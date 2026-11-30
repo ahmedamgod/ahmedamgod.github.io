@@ -437,3 +437,10 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .install-card { margin-top: 1rem; border: 2px solid var(--orange); }
 /* installed app: respect the phone notch / status bar */
 @media (display-mode: standalone) { .topbar { padding-top: calc(env(safe-area-inset-top) + .7rem); } }
+.update-bar {
+  position: fixed; inset-inline: .75rem; bottom: calc(var(--nav-h) + .75rem + env(safe-area-inset-bottom)); z-index: 150;
+  background: var(--forest); color: #fff; border-radius: 14px; padding: .6rem .8rem; display: flex; gap: .6rem; align-items: center;
+  box-shadow: var(--shadow-lg); font-weight: 700; max-width: 520px; margin: 0 auto; border: 2px solid var(--orange);
+}
+.update-bar span { flex: 1; }
+@media (min-width: 900px) { .update-bar { bottom: 1rem; } }
