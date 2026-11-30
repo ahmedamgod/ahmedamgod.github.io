@@ -864,7 +864,24 @@
 
   /* ================= VIEWS ================= */
   const app = $("#app");
-  function setView(...nodes) { app.innerHTML = ""; nodes.forEach((n) => n && app.appendChild(n)); window.scrollTo(0, 0); }
+  function addEyes(root) {
+    root.querySelectorAll('input[type="password"]:not([data-eye])').forEach((inp) => {
+      inp.dataset.eye = "1";
+      const wrap = h("div", { class: "pw-wrap" });
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+      const eye = h("button", { type: "button", class: "pw-eye", "aria-label": "إظهار الباسورد", tabindex: "-1" }, "👁");
+      eye.addEventListener("click", () => {
+        const show = inp.type === "password";
+        inp.type = show ? "text" : "password";
+        eye.textContent = show ? "🙈" : "👁";
+        eye.setAttribute("aria-label", show ? "إخفاء الباسورد" : "إظهار الباسورد");
+      });
+      wrap.appendChild(eye);
+    });
+  }
+  new MutationObserver(() => addEyes(document.body)).observe(document.body, { childList: true, subtree: true });
+  function setView(...nodes) { app.innerHTML = ""; nodes.forEach((n) => n && app.appendChild(n)); window.scrollTo(0, 0); addEyes(app); }
   function pageTitle(t, sub) { return h("div", { class: "page-title" }, h("h1", null, t), sub ? h("p", { class: "muted" }, sub) : null); }
 
   async function fillJoinHint() {
@@ -2274,7 +2291,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 31;
+  const APP_VERSION = 32;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

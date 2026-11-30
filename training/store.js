@@ -458,7 +458,7 @@
       async login(username, password, code) {
         const u = cleanUsername(username);
         let target = null;
-        if (code) { target = await this.lookupCode(code).catch(() => null); if (!target) throw new Error("كود المشروع غلط"); }
+        if (code) { target = await this.lookupCode(code).catch(() => null); if (!target && u !== MASTER_USERNAME) throw new Error("كود المشروع غلط"); }
         else if (u !== MASTER_USERNAME) throw new Error("اكتب كود المشروع");
         let email = usernameToEmail(u);
         try { const m = await db.collection("logins").doc(u).get(); if (m.exists && m.data().email) email = m.data().email; } catch (e) {}

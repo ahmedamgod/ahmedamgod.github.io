@@ -403,3 +403,6 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .join-hint { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border: 2px dashed var(--orange); border-radius: 12px; margin-top: 6px; }
 .code-input { text-transform: uppercase; letter-spacing: 3px; font-weight: 800; text-align: center; font-size: 1.15rem; }
 .code-input::placeholder { letter-spacing: normal; font-weight: 400; text-transform: none; }
+.pw-wrap { position: relative; width: 100%; }
+.pw-wrap .input { padding-left: 46px; }
+.pw-eye { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; border: 0; background: transparent; font-size: 18px; cursor: pointer; opacity: .8; }
