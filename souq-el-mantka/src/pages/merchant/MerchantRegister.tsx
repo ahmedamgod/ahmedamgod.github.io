@@ -3,20 +3,18 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
-import { useCategories, useCities, useNeighborhoods } from '../../lib/data';
+import { useCategories } from '../../lib/data';
 import { errorMessage, isValidEgMobile, normalizePhone, localPhone } from '../../lib/format';
 import { defaultHours } from '../../lib/hours';
 import type { WorkingHours } from '../../lib/types';
 import { ErrorBox, useToast } from '../../components/ui';
-import { MapPicker } from '../../components/MapPicker';
+import { LocationPicker } from '../../components/LocationPicker';
 import { HoursEditor } from '../../components/HoursEditor';
 
 export default function MerchantRegister() {
   const { tr, pick } = useLang();
   const { profile, hasRole, refresh, session, ready } = useAuth();
   const cats = useCategories() ?? [];
-  const cities = useCities() ?? [];
-  const hoods = useNeighborhoods() ?? [];
   const nav = useNavigate();
   const toast = useToast();
   const [f, setF] = useState({
@@ -33,11 +31,11 @@ export default function MerchantRegister() {
 
   if (ready && !session) return <Navigate to="/login?next=/merchant/register" replace />;
   if (hasRole('merchant')) return <Navigate to="/merchant" replace />;
-  const cityId = f.city_id || String(cities[0]?.id ?? '');
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setError(null);
     if (!isValidEgMobile(f.owner_phone) || !isValidEgMobile(f.phone)) { setError(tr('رقم الموبايل غير صحيح', 'Invalid phone number')); return; }
+    if (!f.city_id) { setError(tr('حدد مكان المحل على الخريطة', 'Set the shop location')); return; }
     if (!f.category_id || !f.name.trim() || !f.address.trim()) { setError(tr('كمّل البيانات المطلوبة (*)', 'Fill required fields (*)')); return; }
     if (!f.offers_delivery && !f.offers_pickup) { setError(tr('اختار التوصيل أو الاستلام على الأقل', 'Choose delivery or pickup')); return; }
     setBusy(true);
@@ -47,7 +45,7 @@ export default function MerchantRegister() {
         p_shop: {
           name: f.name, name_en: f.name_en, description: f.description, category_id: Number(f.category_id),
           phone: normalizePhone(f.phone), whatsapp: f.whatsapp ? normalizePhone(f.whatsapp) : '',
-          city_id: Number(cityId), neighborhood_id: f.neighborhood_id, address: f.address, lat: f.lat ?? '', lng: f.lng ?? '',
+          city_id: Number(f.city_id), neighborhood_id: f.neighborhood_id, address: f.address, lat: f.lat ?? '', lng: f.lng ?? '',
           working_hours: hours, offers_delivery: f.offers_delivery, offers_pickup: f.offers_pickup,
           delivery_fee: Number(f.delivery_fee || 0), min_order: Number(f.min_order || 0),
         },
@@ -82,16 +80,12 @@ export default function MerchantRegister() {
                 <option value="">{tr('اختار', 'Choose')}</option>{cats.map((c) => <option key={c.id} value={c.id}>{pick(c)}</option>)}</select></label>
             <label className="field"><span>{tr('تليفون المحل (للطلبات)', 'Shop phone (orders)')} *</span><input className="input" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} required /></label>
             <label className="field"><span>{tr('واتساب (اختياري)', 'WhatsApp (optional)')}</span><input className="input" dir="ltr" value={f.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} /></label>
-            <label className="field"><span>{tr('المدينة', 'City')} *</span>
-              <select className="input" value={cityId} onChange={(e) => set({ city_id: e.target.value, neighborhood_id: '' })}>{cities.map((c) => <option key={c.id} value={c.id}>{pick(c)}</option>)}</select></label>
-            <label className="field"><span>{tr('الحي', 'Neighborhood')}</span>
-              <select className="input" value={f.neighborhood_id} onChange={(e) => set({ neighborhood_id: e.target.value })}>
-                <option value="">—</option>{hoods.filter((h) => String(h.city_id) === cityId).map((h) => <option key={h.id} value={h.id}>{pick(h)}</option>)}</select></label>
           </div>
-          <label className="field"><span>{tr('العنوان بالتفصيل', 'Full address')} *</span><input className="input" value={f.address} onChange={(e) => set({ address: e.target.value })} required /></label>
           <label className="field"><span>{tr('وصف المحل', 'Description')}</span><textarea className="input" value={f.description} onChange={(e) => set({ description: e.target.value })} maxLength={1000} /></label>
-          <span className="label">{tr('مكان المحل على الخريطة', 'Shop location on map')}</span>
-          <MapPicker lat={f.lat} lng={f.lng} onChange={(lat, lng) => set({ lat, lng })} />
+          <span className="label">{tr('مكان المحل', 'Shop location')} *</span>
+          <LocationPicker showMap addressLabel={tr('العنوان بالتفصيل *', 'Full address *')}
+            value={{ city_id: f.city_id ? Number(f.city_id) : null, neighborhood_id: f.neighborhood_id ? Number(f.neighborhood_id) : null, lat: f.lat, lng: f.lng, address: f.address }}
+            onChange={(v) => set({ city_id: v.city_id ? String(v.city_id) : '', neighborhood_id: v.neighborhood_id ? String(v.neighborhood_id) : '', lat: v.lat, lng: v.lng, address: v.address ?? '' })} />
         </div>
         <div className="card">
           <h3>{tr('التوصيل والاستلام', 'Delivery & pickup')}</h3>
