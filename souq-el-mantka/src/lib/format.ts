@@ -115,6 +115,15 @@ const ERRORS: Record<string, [string, string]> = {
   INVALID_IMAGE: ['ملف صورة غير صالح', 'Invalid image'],
   IMAGE_TOO_LARGE: ['الصورة كبيرة جداً', 'Image too large'],
   'Failed to fetch': ['مفيش اتصال بالإنترنت أو بالسيرفر', 'Network error'],
+  'schema cache': ['الميزة دي محتاجة تحديث لقاعدة البيانات من الإدارة. جرّب تاني بعد شوية.', 'This feature needs a server update by the admin. Please try again later.'],
+  'does not exist': ['الميزة دي محتاجة تحديث لقاعدة البيانات من الإدارة. جرّب تاني بعد شوية.', 'This feature needs a server update by the admin. Please try again later.'],
+  'permission denied': ['معندكش صلاحية للعملية دي', 'Permission denied'],
+  'row-level security': ['معندكش صلاحية للعملية دي', 'Permission denied'],
+  'JWT expired': ['انتهت الجلسة، سجّل دخول تاني', 'Session expired, please sign in again'],
+  POST_DAILY_LIMIT: ['وصلت للحد الأقصى للمنشورات النهارده (10)', 'Daily post limit reached (10)'],
+  COMMENT_RATE_LIMIT: ['تعليقات كتير في وقت قصير، استنى شوية', 'Too many comments, slow down'],
+  SHOP_NOT_APPROVED: ['المحل لسه مستني موافقة الإدارة', 'Shop awaiting approval'],
+  POST_NOT_FOUND: ['المنشور مش موجود', 'Post not found'],
 };
 
 export function errorMessage(e: unknown, tr: Tr) {
