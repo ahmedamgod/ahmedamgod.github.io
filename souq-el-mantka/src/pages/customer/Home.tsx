@@ -9,6 +9,7 @@ import type { NearbyShop } from '../../lib/types';
 import { Badge, CategoryIcon, Empty, ErrorBox, Spinner } from '../../components/ui';
 import { ShopCard } from '../../components/ShopCard';
 import { LocationModal } from '../../components/LocationModal';
+import { InstallBanner } from '../../components/InstallBanner';
 
 interface Ad { id: string; title_ar: string; title_en: string | null; subtitle_ar: string | null; subtitle_en: string | null;
   image_url: string | null; bg_color: string; link_type: string; link_value: string | null; placement: string }
@@ -68,6 +69,8 @@ export default function Home() {
           <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('ابحث عن منتج، محل أو خدمة...', 'Search products, shops or services...')} aria-label={tr('بحث', 'Search')} />
         </form>
       </section>
+
+      <InstallBanner />
 
       {(ads.data?.length ?? 0) > 0 && (
         <div className="hscroll" style={{ marginTop: '1rem' }}>

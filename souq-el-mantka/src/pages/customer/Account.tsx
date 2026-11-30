@@ -9,6 +9,7 @@ import { askBrowserNotifications } from '../../lib/sound';
 import { readLocalLoc } from '../../lib/data';
 import { Badge, useAction } from '../../components/ui';
 import { LocationModal } from '../../components/LocationModal';
+import { InstallBanner } from '../../components/InstallBanner';
 
 export default function Account() {
   const { tr, lang, setLang } = useLang();
@@ -27,6 +28,7 @@ export default function Account() {
   return (
     <div className="page page-narrow">
       <h1>{tr('حسابي', 'My account')}</h1>
+      <InstallBanner force />
       <div className="card">
         <div className="row-between">
           <div><b>{profile?.full_name || tr('بدون اسم', 'No name')}</b><br /><small className="muted ltr">{localPhone(profile?.phone)}</small></div>
