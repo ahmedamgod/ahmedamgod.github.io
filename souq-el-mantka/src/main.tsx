@@ -38,3 +38,12 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
     </LangProvider>
   </React.StrictMode>,
 );
+
+// hide the animated launch screen once the app has rendered (and the intro had time to play)
+const splashStart = performance.now();
+requestAnimationFrame(() => {
+  const el = document.getElementById('splash');
+  if (!el) return;
+  const wait = Math.max(0, 2000 - (performance.now() - splashStart));
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 500); }, wait);
+});
