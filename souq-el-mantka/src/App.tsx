@@ -7,6 +7,7 @@ import { Spinner } from './components/ui';
 import { UpdateBar } from './components/UpdateBar';
 import Home from './pages/customer/Home';
 import Login from './pages/auth/Login';
+import Welcome from './pages/Welcome';
 
 // code-split the heavier areas
 const Search = lazy(() => import('./pages/customer/Search'));
@@ -53,6 +54,7 @@ export default function App() {
       <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/login" element={<Login />} />
+          <Route path="/welcome" element={<Welcome />} />
           <Route element={<CustomerLayout />}>
             <Route path="/" element={<Home />} />
             <Route path="/search" element={<Search />} />

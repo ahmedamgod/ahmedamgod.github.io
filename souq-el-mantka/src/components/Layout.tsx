@@ -8,14 +8,15 @@ import { useNotifications } from '../lib/notify';
 import { alarmActive, stopAlarm, unlockAudio } from '../lib/sound';
 import type { Role } from '../lib/types';
 import { Spinner } from './ui';
+import { AnimatedLogo } from './AnimatedLogo';
+import { hasSeenWelcome } from '../pages/Welcome';
 
-const base = import.meta.env.BASE_URL;
 
 export function Logo({ sub = true }: { sub?: boolean }) {
   const { tr } = useLang();
   return (
     <span className="brand">
-      <img src={`${base}icon.svg`} alt="" />
+      <AnimatedLogo size={34} variant="mini" />
       <span>{tr('سوق المنطقة', 'Souq El Mantka')}{sub && <small>{tr('كل اللي محتاجه... حواليك', 'Everything you need, around you')}</small>}</span>
     </span>
   );
@@ -60,7 +61,9 @@ export function CustomerLayout() {
   const { tr } = useLang();
   const { count } = useCart();
   const { unread } = useNotifications();
-  const { session } = useAuth();
+  const { session, ready } = useAuth();
+  const loc = useLocation();
+  if (ready && !session && loc.pathname === '/' && !hasSeenWelcome()) return <Navigate to="/welcome" replace />;
   return (
     <>
       <AlarmBar />

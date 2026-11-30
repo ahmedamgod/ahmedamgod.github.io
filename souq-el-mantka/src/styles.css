@@ -448,3 +448,60 @@ html.phone .dash { grid-template-columns: 1fr; } html.phone .dash-side { positio
 html.phone .cc-layout { grid-template-columns: 1fr; }
 html.phone .cc-layout.has-sel > :last-child { order: -1; }
 html.phone .stat { padding: .7rem; gap: .55rem; } html.phone .stat-icon { width: 36px; height: 36px; } html.phone .stat-value { font-size: 1.1rem; }
+
+/* ------------------------------------------------------------- living logo */
+.alogo { display: block; overflow: visible; }
+.alogo-bag, .alogo-pin, .alogo-ring, .alogo-sparks circle { transform-box: fill-box; }
+.alogo-bag { transform-origin: 50% 0%; }
+.alogo-pin { transform-origin: 50% 100%; }
+.alogo-ring { transform-origin: center; opacity: 0; }
+/* hero: intro then idle life */
+.alogo-hero { animation: alogo-pop .7s cubic-bezier(.34, 1.56, .64, 1) both; }
+.alogo-hero .alogo-handle { stroke-dasharray: 1; stroke-dashoffset: 1; animation: alogo-draw .8s .35s ease-out forwards; }
+.alogo-hero .alogo-bag { animation: alogo-swing 3.2s 1.4s ease-in-out infinite; }
+.alogo-hero .alogo-pin { animation: alogo-drop .75s .75s cubic-bezier(.34, 1.56, .64, 1) both, alogo-bob 2.4s 1.6s ease-in-out infinite; }
+.alogo-hero .alogo-ring { animation: alogo-radar 2.4s 1.5s ease-out infinite; }
+.alogo-hero .alogo-ring2 { animation-delay: 2.7s; }
+.alogo-hero .alogo-sparks circle { transform-origin: center; animation: alogo-twinkle 2.6s ease-in-out infinite; opacity: 0; }
+.alogo-hero .alogo-sparks circle:nth-child(2) { animation-delay: .7s; }
+.alogo-hero .alogo-sparks circle:nth-child(3) { animation-delay: 1.3s; }
+.alogo-hero .alogo-sparks circle:nth-child(4) { animation-delay: 1.9s; }
+.alogo-hero .alogo-shine { animation: alogo-shine 4s 2s ease-in-out infinite; }
+/* mini (header): calm pulse, wiggle on tap */
+.alogo-mini .alogo-ring { animation: alogo-radar 3.5s 1s ease-out infinite; }
+.alogo-mini .alogo-pin { animation: alogo-bob 3.5s ease-in-out infinite; }
+.brand:active .alogo-mini .alogo-bag, .brand:hover .alogo-mini .alogo-bag { animation: alogo-wiggle .6s ease-in-out; }
+@keyframes alogo-pop { from { transform: scale(.4) rotate(-12deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes alogo-draw { to { stroke-dashoffset: 0; } }
+@keyframes alogo-swing { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(2.5deg); } 75% { transform: rotate(-2.5deg); } }
+@keyframes alogo-drop { 0% { transform: translateY(-260px) scale(.6); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes alogo-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+@keyframes alogo-radar { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(4.2); opacity: 0; } }
+@keyframes alogo-twinkle { 0%, 100% { transform: scale(0); opacity: 0; } 50% { transform: scale(1); opacity: 1; } }
+@keyframes alogo-shine { 0%, 70%, 100% { opacity: .12; } 80% { opacity: .35; } }
+@keyframes alogo-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-8deg); } 75% { transform: rotate(8deg); } }
+@media (prefers-reduced-motion: reduce) { .alogo *, .alogo { animation: none !important; } .alogo-handle { stroke-dashoffset: 0 !important; } .alogo-ring { display: none; } }
+
+/* ------------------------------------------------------------- welcome screen */
+.welcome {
+  min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: calc(env(safe-area-inset-top) + 1.5rem) 1.2rem calc(env(safe-area-inset-bottom) + 1.5rem);
+  background: radial-gradient(circle at 80% 0%, rgba(245,158,11,.28), transparent 38%), radial-gradient(circle at 0% 100%, rgba(46,139,87,.45), transparent 45%), linear-gradient(165deg, #123C32, #0b261f 75%);
+  color: #fff; text-align: center;
+}
+.welcome-inner { width: 100%; max-width: 420px; display: grid; gap: 1rem; justify-items: center; }
+.welcome h1 { color: #fff; font-size: 2rem; margin: .4rem 0 0; animation: wel-up .6s .9s both; }
+.welcome .tagline { color: #f6c35b; font-weight: 700; font-size: 1.1rem; margin: 0; animation: wel-up .6s 1.05s both; }
+.welcome .sub { color: #cfe6dc; margin: 0; font-size: .92rem; animation: wel-up .6s 1.2s both; }
+.welcome-card { width: 100%; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); border-radius: 20px; padding: 1rem; display: grid; gap: .75rem; text-align: start; animation: wel-up .6s 1.35s both; backdrop-filter: blur(6px); }
+.welcome-card .label { color: #d6ebe1; }
+.welcome-card .input { background: rgba(255,255,255,.95); }
+.welcome .seg { background: rgba(255,255,255,.1); }
+.welcome .seg button { color: #d6ebe1; }
+.welcome .seg button.active { background: #fff; color: var(--forest); }
+.welcome-actions { width: 100%; display: grid; gap: .6rem; animation: wel-up .6s 1.5s both; }
+.welcome .btn-ghost { color: #fff; border-color: rgba(255,255,255,.35); }
+.welcome .btn-ghost:hover { background: rgba(255,255,255,.08); }
+.welcome a.merchant-link { color: #f6c35b; font-weight: 700; animation: wel-up .6s 1.65s both; }
+@keyframes wel-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .welcome * { animation: none !important; } }
