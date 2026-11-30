@@ -7,6 +7,14 @@ import { CartProvider } from './lib/cart';
 import { NotificationsProvider } from './lib/notify';
 import { ToastProvider } from './components/ui';
 import './styles.css';
+import { initInstall } from './lib/install';
+import { startUpdateChecks } from './lib/update';
+
+initInstall();
+startUpdateChecks();
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));
+}
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

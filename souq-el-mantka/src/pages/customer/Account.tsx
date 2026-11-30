@@ -9,6 +9,8 @@ import { askBrowserNotifications } from '../../lib/sound';
 import { readLocalLoc } from '../../lib/data';
 import { Badge, useAction } from '../../components/ui';
 import { LocationModal } from '../../components/LocationModal';
+import { InstallBanner } from '../../components/InstallBanner';
+import { applyUpdate, checkForUpdate, useUpdate } from '../../lib/update';
 
 export default function Account() {
   const { tr, lang, setLang } = useLang();
@@ -16,6 +18,8 @@ export default function Account() {
   const [name, setName] = useState('');
   const [locOpen, setLocOpen] = useState(false);
   const { busy, run } = useAction();
+  const upd = useUpdate();
+  const [checking, setChecking] = useState(false);
   useEffect(() => setName(profile?.full_name ?? ''), [profile]);
 
   const Item = ({ to, icon, label, extra }: { to: string; icon: React.ReactNode; label: string; extra?: React.ReactNode }) => (
@@ -27,6 +31,7 @@ export default function Account() {
   return (
     <div className="page page-narrow">
       <h1>{tr('حسابي', 'My account')}</h1>
+      <InstallBanner force />
       <div className="card">
         <div className="row-between">
           <div><b>{profile?.full_name || tr('بدون اسم', 'No name')}</b><br /><small className="muted ltr">{localPhone(profile?.phone)}</small></div>
@@ -65,6 +70,15 @@ export default function Account() {
           const p = await askBrowserNotifications();
           alert(p === 'granted' ? tr('تم تفعيل إشعارات المتصفح', 'Browser notifications enabled') : tr('الإشعارات غير مفعلة من المتصفح', 'Browser notifications not allowed'));
         }}>{tr('تفعيل إشعارات المتصفح', 'Enable browser notifications')}</button>
+      </div>
+      <div className="card">
+        <div className="row-between">
+          <div><b>{tr('إصدار التطبيق', 'App version')}</b> <span className="ltr">{upd.current}</span>
+            <br /><small className="muted">{upd.available ? tr(`فيه تحديث جديد: ${upd.remote?.version}`, `Update available: ${upd.remote?.version}`) : tr('عندك أحدث نسخة', 'You have the latest version')}</small></div>
+          {upd.available
+            ? <button className="btn btn-orange btn-sm" onClick={applyUpdate}>{tr('تحديث الآن', 'Update now')}</button>
+            : <button className="btn btn-soft btn-sm" disabled={checking} onClick={async () => { setChecking(true); await checkForUpdate(); setChecking(false); }}>{checking ? '...' : tr('التحقق من التحديثات', 'Check for updates')}</button>}
+        </div>
       </div>
       <button className="btn btn-ghost btn-block" style={{ marginTop: '1rem', color: 'var(--red)' }} onClick={() => signOut()}><LogOut size={18} /> {tr('تسجيل الخروج', 'Sign out')}</button>
       {locOpen && <LocationModal open onClose={() => setLocOpen(false)} value={profile ? { city_id: profile.city_id, neighborhood_id: profile.neighborhood_id, lat: profile.lat, lng: profile.lng, address: profile.address_text } : readLocalLoc()} onSaved={() => {}} />}

@@ -4,6 +4,7 @@ import { isConfigured } from './lib/supabase';
 import { useLang } from './lib/i18n';
 import { CustomerLayout, RequireRole, useUnlockAudioOnce, Logo } from './components/Layout';
 import { Spinner } from './components/ui';
+import { UpdateBar } from './components/UpdateBar';
 import Home from './pages/customer/Home';
 import Login from './pages/auth/Login';
 
@@ -48,6 +49,7 @@ export default function App() {
   if (!isConfigured) return <SetupRequired />;
   return (
     <HashRouter>
+      <UpdateBar />
       <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/login" element={<Login />} />
