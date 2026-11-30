@@ -7,8 +7,8 @@ import { AUTH_MODE } from '../../lib/supabase';
 import { errorMessage, isValidEgMobile } from '../../lib/format';
 import { ErrorBox } from '../../components/ui';
 import { LangToggle } from '../../components/Layout';
+import { AnimatedLogo } from '../../components/AnimatedLogo';
 
-const base = import.meta.env.BASE_URL;
 
 export default function Login() {
   const { tr } = useLang();
@@ -16,7 +16,7 @@ export default function Login() {
   const nav = useNavigate();
   const [params] = useSearchParams();
   const next = params.get('next') || '/';
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register'>(params.get('mode') === 'register' ? 'register' : 'login');
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -54,7 +54,7 @@ export default function Login() {
       <div className="auth-card">
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}><LangToggle /></div>
         <div className="auth-logo">
-          <img src={`${base}icon.svg`} alt="" />
+          <AnimatedLogo size={84} />
           <h1>{tr('سوق المنطقة', 'Souq El Mantka')}</h1>
           <small className="muted">{tr('كل اللي محتاجه... حواليك', 'Everything you need, around you')}</small>
         </div>
