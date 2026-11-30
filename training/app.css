@@ -401,3 +401,5 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .proj-code.big { flex-direction: column; align-items: center; }
 .proj-code.big b { font-size: 2rem; padding: 8px 18px; }
 .join-hint { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border: 2px dashed var(--orange); border-radius: 12px; margin-top: 6px; }
+.code-input { text-transform: uppercase; letter-spacing: 3px; font-weight: 800; text-align: center; font-size: 1.15rem; }
+.code-input::placeholder { letter-spacing: normal; font-weight: 400; text-transform: none; }

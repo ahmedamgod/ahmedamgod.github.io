@@ -142,11 +142,16 @@
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
       currentProject() { return project; },
-      async login(username, password) {
+      async login(username, password, code) {
         await tick();
-        const u = vals(data.users).find((x) => x.username === cleanUsername(username));
+        const un = cleanUsername(username);
+        const p = code ? await this.lookupCode(code) : null;
+        if (un !== MASTER_USERNAME && !p) throw new Error(code ? "كود المشروع غلط" : "اكتب كود المشروع");
+        const u = vals(data.users).find((x) => x.username === un);
         if (!u || u.password !== password) throw new Error("اسم المستخدم أو الباسورد غلط");
         if (!u.active) throw new Error(inactiveMsg(u));
+        if (un !== MASTER_USERNAME && u.projectId !== p.pid) throw new Error("الحساب ده مش تبع المشروع ده، اتأكد من الكود");
+        if (un === MASTER_USERNAME && p) saSet(p.pid);
         setCurrent(u);
         try { sessionStorage.setItem(SESSION_KEY, u.uid); } catch (e) {}
         emit();
@@ -179,6 +184,16 @@
         saSet(pid); setCurrent(data.users[current.uid]); emit();
       },
       async needsMigration() { return false; },
+      async setProjectCode(pid, code) {
+        await tick();
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        code = cleanCode(code);
+        if (code.length < 4 || code.length > 12) throw new Error("الكود من 4 لـ 12 حرف أو رقم");
+        if (data.codes[code]) throw new Error("الكود ده مستخدم في مشروع تاني");
+        const pr = data.projects[pid]; if (!pr) return;
+        delete data.codes[pr.code]; data.codes[code] = { pid }; pr.code = code; save();
+        if (project && project.id === pid) project.code = code;
+      },
 
       /* ---- الحسابات ---- */
       async listUsers() { await tick(); return projUsers().map(pubUser).sort((a, b) => a.name.localeCompare(b.name)); },
@@ -440,15 +455,21 @@
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
       currentProject() { return project; },
-      async login(username, password) {
+      async login(username, password, code) {
         const u = cleanUsername(username);
+        let target = null;
+        if (code) { target = await this.lookupCode(code).catch(() => null); if (!target) throw new Error("كود المشروع غلط"); }
+        else if (u !== MASTER_USERNAME) throw new Error("اكتب كود المشروع");
         let email = usernameToEmail(u);
         try { const m = await db.collection("logins").doc(u).get(); if (m.exists && m.data().email) email = m.data().email; } catch (e) {}
+        if (u === MASTER_USERNAME && target) saSet(target.pid);   // the app owner goes straight into that project
         let cred;
         try { cred = await auth.signInWithEmailAndPassword(email, password); } catch (e) { throw authError(e); }
         const prof = await db.collection("users").doc(cred.user.uid).get().catch(() => null);
         const pd = prof && prof.exists ? prof.data() : null;
         if (u !== MASTER_USERNAME && (!pd || !pd.active)) { await auth.signOut(); throw new Error(inactiveMsg(pd)); }
+        if (u !== MASTER_USERNAME && target && pd.projectId !== target.pid) { await auth.signOut(); throw new Error("الحساب ده مش تبع المشروع ده، اتأكد من الكود"); }
+
         if (u !== MASTER_USERNAME && pd.projectId) {
           const p = await loadProject(pd.projectId).catch(() => null);
           if (!p) { await auth.signOut(); throw new Error("المشروع بتاع الحساب ده مش موجود، كلم الأدمن"); }
@@ -508,17 +529,32 @@
         await setCurrentFrom(current.uid, profile);
         emit();
       },
+      async setProjectCode(pid, code) {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        code = cleanCode(code);
+        if (code.length < 4 || code.length > 12) throw new Error("الكود من 4 لـ 12 حرف أو رقم");
+        const exists = await db.collection("codes").doc(code).get();
+        if (exists.exists) throw new Error("الكود ده مستخدم في مشروع تاني");
+        const p = await loadProject(pid); if (!p) throw new Error("المشروع مش موجود");
+        const batch = db.batch();
+        batch.set(db.collection("codes").doc(code), { pid, name: p.name, createdBy: p.createdBy || current.uid, active: p.status === "active" });
+        if (p.code) batch.delete(db.collection("codes").doc(p.code));
+        batch.update(db.collection("projects").doc(pid), { code });
+        await batch.commit();
+        if (project && project.id === pid) project.code = code;
+      },
       /** old single-project data lives at the top level: it has to move into a project once */
       async needsMigration() {
         if (!current || !current.superAdmin || profile.projectId) return false;
         return true;
       },
-      async migrateLegacy({ name, notifyTopic } = {}, onProgress) {
+      async migrateLegacy({ name, notifyTopic, code: wanted } = {}, onProgress) {
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
         const pid = LEGACY_PROJECT_ID;
         let p = await loadProject(pid);
         if (!p) {
-          const code = randomCode(6);
+          let code = cleanCode(wanted) || randomCode(6);
+          if ((await db.collection("codes").doc(code).get()).exists) code = randomCode(6);
           p = { id: pid, name: name || LEGACY_PROJECT_NAME, code, status: "active", notifyTopic: notifyTopic || randomTopic(), createdBy: current.uid, ts: Date.now() };
           await db.collection("projects").doc(pid).set(p);
           await db.collection("codes").doc(code).set({ pid, name: p.name, createdBy: current.uid });
