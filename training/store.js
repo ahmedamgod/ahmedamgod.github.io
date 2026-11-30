@@ -1,18 +1,24 @@
 /*
  * طبقة البيانات: نفس الدوال بتشتغل على Firebase أو على وضع التجربة (localStorage).
+ *
+ * التطبيق بيخدم أكتر من مشروع: كل مشروع ليه بياناته لوحده تحت projects/{id}/...
+ * (العمال، المحاضرات، الحضور، الأوامر). الحسابات (users) مربوطة بمشروع عن طريق projectId.
+ * حساب admin هو صاحب التطبيق: بيشوف كل المشاريع ويوافق على المشاريع الجديدة.
  */
 (function () {
   "use strict";
 
   const MASTER_USERNAME = "admin";
   const EMAIL_DOMAIN = "hse.example.com";
+  const SA_PROJECT_KEY = "hse_sa_project";
+  const LEGACY_PROJECT_ID = "nefer";
+  const LEGACY_PROJECT_NAME = "Nefer – Hassan Allam";
 
   /* ---------- helpers ---------- */
   const pad = (n) => String(n).padStart(2, "0");
   function todayStr(d = new Date()) {
     return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
   }
-
   function normalizeArabic(s) {
     return String(s || "")
       .replace(/[ً-ْٰـ]/g, "")
@@ -34,14 +40,18 @@
     const toks = worker.tokens || nameTokens(worker.name);
     return words.every((w) => toks.some((t) => t.startsWith(w)));
   }
-  function randomCode() {
+  function randomCode(n = 8) {
     const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const arr = new Uint32Array(8);
+    const arr = new Uint32Array(n);
     crypto.getRandomValues(arr);
-    return Array.from(arr, (n) => abc[n % abc.length]).join("");
+    return Array.from(arr, (x) => abc[x % abc.length]).join("");
   }
+  const randomTopic = () => "hse-" + randomCode(16).toLowerCase();
   const cleanUsername = (u) => String(u || "").trim().toLowerCase().split("@")[0];
   const usernameToEmail = (u) => cleanUsername(u) + "@" + EMAIL_DOMAIN;
+  const cleanCode = (c) => String(c || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const saGet = () => { try { return localStorage.getItem(SA_PROJECT_KEY) || ""; } catch (e) { return ""; } };
+  const saSet = (v) => { try { if (v) localStorage.setItem(SA_PROJECT_KEY, v); else localStorage.removeItem(SA_PROJECT_KEY); } catch (e) {} };
 
   function prepareWorker(w) {
     const out = Object.assign({}, w);
@@ -53,65 +63,135 @@
   }
   function inactiveMsg(u) {
     if (!u) return "الحساب ده مش موجود، كلم الأدمن";
+    if (u.status === "pending" && u.isOwner) return "طلب المشروع لسه مستني موافقة صاحب التطبيق";
     if (u.status === "pending") return "طلبك لسه مستني موافقة الأدمن";
-    if (u.status === "rejected") return "طلب الحساب ده اترفض، كلم الأدمن";
+    if (u.status === "rejected") return "الطلب ده اترفض، كلم الأدمن";
     return "الحساب ده متوقف، كلم الأدمن";
   }
+  function checkUsername(username) {
+    if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error("اسم المستخدم بالإنجليزي وأرقام بس (3 حروف على الأقل)");
+    if (username === MASTER_USERNAME) throw new Error("اسم المستخدم ده محجوز");
+  }
+  /** shape the logged-in account the way the app expects */
+  function makeCurrent(uid, u, projectId) {
+    const superAdmin = u.username === MASTER_USERNAME;
+    return {
+      uid, username: u.username, name: u.name, active: u.active,
+      projectId: projectId || null,
+      superAdmin,
+      isOwner: !!u.isOwner,
+      owner: superAdmin || !!u.isOwner,                  // can delete accounts / wipe project data
+      role: superAdmin || u.isOwner ? "master" : (u.role || "officer")
+    };
+  }
   const byTsDesc = (a, b) => (b.ts || 0) - (a.ts || 0);
+  const ATT_TOPIC_IMPORT = "Induction – استيراد من إكسل";
 
   /* =========================================================
-   *  DEMO STORE (localStorage)
+   *  DEMO STORE (localStorage) — نفس الشكل بتاع Firebase
    * ========================================================= */
   function DemoStore() {
-    const KEY = "hse_training_demo_v1";
+    const KEY = "hse_training_demo_v2";
     const SESSION_KEY = "hse_training_demo_user";
     let data;
     try { data = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { data = null; }
-    if (data && !data.announcements) data.announcements = {};
     if (!data) {
-      data = { announcements: {},
-        users: { u_admin: { uid: "u_admin", username: "admin", password: "admin", name: "مدير النظام", role: "master", active: true, ts: Date.now() } },
-        workers: {}, faces: {}, sessions: {}, attendance: {}
+      data = {
+        users: { u_admin: { uid: "u_admin", username: "admin", password: "admin", name: "مدير النظام", role: "master", isOwner: true, projectId: "demo", active: true, ts: Date.now() } },
+        projects: { demo: { id: "demo", name: "مشروع تجريبي", code: "DEMO01", status: "active", notifyTopic: "", createdBy: "u_admin", ts: Date.now() } },
+        codes: { DEMO01: { pid: "demo" } },
+        p: {}
       };
     }
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { console.warn(e); } };
-    let current = null;
+    let current = null, project = null;
     const listeners = [];
     const emit = () => listeners.forEach((cb) => cb(current));
-    const pub = (u) => u && { uid: u.uid, username: u.username, name: u.name, role: u.role, active: u.active, owner: u.username === MASTER_USERNAME };
-    const vals = (o) => Object.values(o);
+    const vals = (o) => Object.values(o || {});
     const tick = () => new Promise((r) => setTimeout(r, 30));
+    const D = () => {
+      const pid = current && current.projectId;
+      if (!pid) throw new Error("مفيش مشروع مختار");
+      if (!data.p[pid]) data.p[pid] = { workers: {}, faces: {}, sessions: {}, attendance: {}, announcements: {} };
+      return data.p[pid];
+    };
+    function setCurrent(u) {
+      const pid = (u.username === MASTER_USERNAME && saGet() && data.projects[saGet()]) ? saGet() : u.projectId;
+      current = makeCurrent(u.uid, u, pid);
+      project = pid ? data.projects[pid] || null : null;
+    }
+    const projUsers = () => vals(data.users).filter((u) => u.projectId === current.projectId || (u.username === MASTER_USERNAME && current.superAdmin && false));
+    const pubUser = (u) => ({ uid: u.uid, username: u.username, name: u.name, role: u.role, isOwner: !!u.isOwner, active: u.active, status: u.status, jobTitle: u.jobTitle, company: u.company, phone: u.phone, ts: u.ts, projectId: u.projectId });
+    function newProjectRecord(name, createdBy, status) {
+      let code; do { code = randomCode(6); } while (data.codes[code]);
+      const id = "p_" + randomCode(10).toLowerCase();
+      data.projects[id] = { id, name, code, status, notifyTopic: randomTopic(), createdBy, ts: Date.now() };
+      data.codes[code] = { pid: id };
+      return data.projects[id];
+    }
 
     return {
       mode: "demo",
       async init() {
         try {
           const uid = sessionStorage.getItem(SESSION_KEY);
-          if (uid && data.users[uid] && data.users[uid].active) current = pub(data.users[uid]);
+          if (uid && data.users[uid] && data.users[uid].active) setCurrent(data.users[uid]);
         } catch (e) {}
         setTimeout(emit, 0);
       },
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
+      currentProject() { return project; },
       async login(username, password) {
         await tick();
         const u = vals(data.users).find((x) => x.username === cleanUsername(username));
         if (!u || u.password !== password) throw new Error("اسم المستخدم أو الباسورد غلط");
         if (!u.active) throw new Error(inactiveMsg(u));
-        current = pub(u);
+        setCurrent(u);
         try { sessionStorage.setItem(SESSION_KEY, u.uid); } catch (e) {}
         emit();
       },
-      async logout() { current = null; try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} emit(); },
+      async logout() { current = null; project = null; try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} emit(); },
 
-      async listUsers() { await tick(); return vals(data.users).map((u) => Object.assign(pub(u), { status: u.status, jobTitle: u.jobTitle, company: u.company, phone: u.phone, ts: u.ts })).sort((a, b) => a.name.localeCompare(b.name)); },
-      async register({ username, password, name, jobTitle, company, phone }) {
+      /* ---- المشاريع ---- */
+      async lookupCode(code) { await tick(); const c = data.codes[cleanCode(code)]; const p = c && data.projects[c.pid]; return p && p.status === "active" ? { pid: p.id, name: p.name } : null; },
+      async listProjects() { await tick(); return vals(data.projects).map((p) => Object.assign({}, p, { owner: vals(data.users).find((u) => u.projectId === p.id && u.isOwner) || null, users: vals(data.users).filter((u) => u.projectId === p.id).length })).sort(byTsDesc); },
+      async createProject(name) {
         await tick();
-        username = cleanUsername(username);
-        if (username === MASTER_USERNAME || vals(data.users).some((u) => u.username === username)) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره");
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        return newProjectRecord(name, current.uid, "active");
+      },
+      async decideProject(pid, approve) {
+        await tick();
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const p = data.projects[pid]; if (!p) return;
+        p.status = approve ? "active" : "rejected";
+        vals(data.users).filter((u) => u.projectId === pid && u.isOwner).forEach((u) => Object.assign(u, approve ? { active: true, status: "approved" } : { active: false, status: "rejected" }));
+        save();
+      },
+      async renameProject(name) {
+        await tick();
+        if (!current.owner) throw new Error("ده لصاحب المشروع بس");
+        project.name = name; save(); return project;
+      },
+      async switchProject(pid) {
+        if (!current.superAdmin) return;
+        saSet(pid); setCurrent(data.users[current.uid]); emit();
+      },
+      async needsMigration() { return false; },
+
+      /* ---- الحسابات ---- */
+      async listUsers() { await tick(); return projUsers().map(pubUser).sort((a, b) => a.name.localeCompare(b.name)); },
+      async register({ username, password, name, jobTitle, company, phone, code, newProjectName }) {
+        await tick();
+        username = cleanUsername(username); checkUsername(username);
+        if (vals(data.users).some((u) => u.username === username)) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره");
         if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
         const uid = "u_" + randomCode();
-        data.users[uid] = { uid, username, password, name, jobTitle, company, phone, role: "officer", active: false, status: "pending", ts: Date.now() };
+        let projectId, isOwner = false, role = "officer";
+        if (newProjectName) { projectId = newProjectRecord(newProjectName, uid, "pending").id; isOwner = true; role = "master"; }
+        else { const p = await this.lookupCode(code); if (!p) throw new Error("كود المشروع غلط"); projectId = p.pid; }
+        data.users[uid] = { uid, username, password, name, jobTitle, company, phone, role, isOwner, projectId, active: false, status: "pending", ts: Date.now() };
         save();
       },
       async decideRequest(uid, approve, role) {
@@ -122,94 +202,124 @@
       },
       async createUser({ username, password, name, role }) {
         await tick();
-        username = cleanUsername(username);
+        username = cleanUsername(username); checkUsername(username);
         if (vals(data.users).some((u) => u.username === username)) throw new Error("اسم المستخدم ده موجود قبل كده");
         const uid = "u_" + randomCode();
-        data.users[uid] = { uid, username, password, name, role, active: true, ts: Date.now() };
+        data.users[uid] = { uid, username, password, name, role, projectId: current.projectId, active: true, ts: Date.now() };
         save();
       },
       async setUserActive(uid, active) {
         await tick();
         const u = data.users[uid]; if (!u) return;
-        if (u.username === MASTER_USERNAME && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب التطبيق");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
         u.active = active; save();
       },
       async deleteUser(uid) {
         await tick();
-        if (!current.owner) throw new Error("حذف الحسابات لصاحب التطبيق بس");
+        if (!current.owner) throw new Error("حذف الحسابات لصاحب المشروع بس");
         const u = data.users[uid]; if (!u) return;
-        if (u.username === MASTER_USERNAME) throw new Error("مينفعش تمسح حساب صاحب التطبيق");
+        if (u.username === MASTER_USERNAME || (u.isOwner && !current.superAdmin)) throw new Error("مينفعش تمسح الحساب ده");
         delete data.users[uid]; save();
       },
       async resetPassword(uid, password) {
         await tick();
-        if (!data.users[uid]) throw new Error("مش موجود");
-        if (data.users[uid].username === MASTER_USERNAME && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب التطبيق");
+        const u = data.users[uid];
+        if (!u) throw new Error("مش موجود");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
         if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
-        data.users[uid].password = password; save();
+        u.password = password; save();
       },
 
-      async getWorker(nid) { await tick(); return data.workers[nid] || null; },
-      async getWorkerByCode(code) { await tick(); return vals(data.workers).find((w) => w.code === code) || null; },
+      /* ---- العمال ---- */
+      async getWorker(nid) { await tick(); return D().workers[nid] || null; },
+      async getWorkerByCode(code) { await tick(); return vals(D().workers).find((w) => w.code === code) || null; },
       async createWorker(w) {
         await tick();
         if (current.role !== "master") throw new Error("تسجيل العمال الجداد من الأدمن بس");
-        if (data.workers[w.nid]) throw new Error("العامل ده متسجل قبل كده");
+        if (D().workers[w.nid]) throw new Error("العامل ده متسجل قبل كده");
         const out = prepareWorker(Object.assign({}, w, { ts: Date.now(), createdBy: current.uid, createdByName: current.name }));
-        data.workers[w.nid] = out; save(); return out;
+        D().workers[w.nid] = out; save(); return out;
       },
       async updateWorker(nid, patch) {
         await tick();
-        const w = data.workers[nid]; if (!w) throw new Error("مش موجود");
+        const w = D().workers[nid]; if (!w) throw new Error("مش موجود");
         const out = prepareWorker(Object.assign({}, w, patch));
-        data.workers[nid] = out; save(); return out;
+        D().workers[nid] = out; save(); return out;
       },
-      async deleteWorker(nid) { await tick(); delete data.workers[nid]; delete data.faces[nid]; save(); },
-      async deleteWorkers(nids) { await tick(); nids.forEach((n) => { delete data.workers[n]; delete data.faces[n]; }); save(); },
-      async searchWorkers(q) { await tick(); return vals(data.workers).filter((w) => matchesName(w, q)).slice(0, 30); },
-      async listAllWorkers() { await tick(); return vals(data.workers).sort(byTsDesc); },
-      async existingIds(ids) { await tick(); return new Set(ids.filter((id) => data.workers[id])); },
-      /** items: [{ worker, date }] -> creates workers + one induction session per date */
+      async deleteWorker(nid) { await tick(); delete D().workers[nid]; delete D().faces[nid]; save(); },
+      async deleteWorkers(nids) { await tick(); nids.forEach((n) => { delete D().workers[n]; delete D().faces[n]; }); save(); },
+      async searchWorkers(q) { await tick(); return vals(D().workers).filter((w) => matchesName(w, q)).slice(0, 30); },
+      async listAllWorkers() { await tick(); return vals(D().workers).sort(byTsDesc); },
+      async existingIds(ids) { await tick(); return new Set(ids.filter((id) => D().workers[id])); },
       async importWorkers(items, onProgress) {
         if (current.role !== "master") throw new Error("الاستيراد من الأدمن بس");
-        const sessions = {};
+        const P = D(), sessions = {};
         let done = 0;
         for (const it of items) {
-          if (data.workers[it.worker.nid]) continue;
+          if (P.workers[it.worker.nid]) continue;
           let s = sessions[it.date];
           if (!s) {
             const id = "s_" + Date.now().toString(36) + randomCode().slice(0, 4);
-            s = sessions[it.date] = { id, type: "induction", topic: "Induction – استيراد من إكسل", location: "", date: it.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0, imported: true };
-            data.sessions[id] = s;
+            s = sessions[it.date] = { id, type: "induction", topic: ATT_TOPIC_IMPORT, location: "", date: it.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0, imported: true };
+            P.sessions[id] = s;
           }
           const w = prepareWorker(Object.assign({}, it.worker, { inductionDate: it.date, inductionBy: current.name, ts: Date.now(), createdBy: current.uid, createdByName: current.name, imported: true }));
-          data.workers[w.nid] = w;
+          P.workers[w.nid] = w;
           const aid = s.id + "_" + w.nid;
-          data.attendance[aid] = { id: aid, sessionId: s.id, nid: w.nid, workerName: w.name, company: w.company || "", type: "induction", topic: s.topic, date: s.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), imported: true };
-          s.count++;
-          done++;
+          P.attendance[aid] = { id: aid, sessionId: s.id, nid: w.nid, workerName: w.name, company: w.company || "", type: "induction", topic: s.topic, date: s.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), imported: true };
+          s.count++; done++;
           if (onProgress && done % 50 === 0) onProgress(done);
         }
         save();
         return done;
       },
-      async listFaces() { await tick(); return vals(data.faces); },
-      async saveFace(nid, name, descriptor) { data.faces[nid] = { nid, name, d: descriptor }; save(); },
+      async listFaces() { await tick(); return vals(D().faces); },
+      async saveFace(nid, name, descriptor) { D().faces[nid] = { nid, name, d: descriptor }; save(); },
 
+      /* ---- المحاضرات والحضور ---- */
       async createSession(s) {
         await tick();
         const id = "s_" + Date.now().toString(36) + randomCode().slice(0, 4);
         if (s.type !== "daily" && current.role !== "master") throw new Error("الاندكشن بيتسجل من الأدمن بس");
         const out = Object.assign({ id, date: todayStr(), officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0 }, s);
-        data.sessions[id] = out; save(); return out;
+        D().sessions[id] = out; save(); return out;
       },
-      async getSession(id) { await tick(); return data.sessions[id] || null; },
-      async listSessionsByDate(date) { await tick(); return vals(data.sessions).filter((s) => s.date === date).sort(byTsDesc); },
-      async setSessionCount(id, n) { if (data.sessions[id]) { data.sessions[id].count = n; save(); } },
+      async getSession(id) { await tick(); return D().sessions[id] || null; },
+      async listSessionsByDate(date) { await tick(); return vals(D().sessions).filter((s) => s.date === date).sort(byTsDesc); },
+      async listSessionsRange(from, to) { await tick(); return vals(D().sessions).filter((s) => s.date >= from && s.date <= to).sort(byTsDesc); },
+      async setSessionCount(id, n) { if (D().sessions[id]) { D().sessions[id].count = n; save(); } },
+      async deleteSessions(ids) {
+        await tick();
+        if (current.role !== "master") throw new Error("مسح المحاضرات من الأدمن بس");
+        const P = D(), set = new Set(ids);
+        Object.keys(P.attendance).forEach((k) => { if (set.has(P.attendance[k].sessionId)) delete P.attendance[k]; });
+        ids.forEach((id) => delete P.sessions[id]);
+        save();
+      },
+      async addAttendance(session, worker) {
+        await tick();
+        const P = D(), id = session.id + "_" + worker.nid;
+        if (P.attendance[id]) return { duplicate: true, rec: P.attendance[id] };
+        const rec = { id, sessionId: session.id, nid: worker.nid, workerName: worker.name, company: worker.company || "", type: session.type, topic: session.topic, date: session.date,
+          officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now() };
+        P.attendance[id] = rec;
+        if (P.sessions[session.id]) P.sessions[session.id].count = (P.sessions[session.id].count || 0) + 1;
+        save(); return { duplicate: false, rec };
+      },
+      async removeAttendance(id) {
+        await tick();
+        const P = D(), rec = P.attendance[id]; if (!rec) return;
+        delete P.attendance[id];
+        const s = P.sessions[rec.sessionId]; if (s) s.count = Math.max(0, (s.count || 1) - 1);
+        save();
+      },
+      async listAttendanceBySession(sid) { await tick(); return vals(D().attendance).filter((a) => a.sessionId === sid).sort(byTsDesc); },
+      async listAttendanceByWorker(nid) { await tick(); return vals(D().attendance).filter((a) => a.nid === nid).sort(byTsDesc); },
+      async listAttendanceRange(from, to) { await tick(); return vals(D().attendance).filter((a) => a.date >= from && a.date <= to).sort(byTsDesc); },
 
       /* ---- الأوامر الإدارية ---- */
       watchAnnouncements(cb) {
-        const push = () => cb(vals(data.announcements).sort(byTsDesc).slice(0, 30));
+        const push = () => { try { cb(vals(D().announcements).sort(byTsDesc).slice(0, 30)); } catch (e) {} };
         this._annCb = push; setTimeout(push, 0);
         return () => { this._annCb = null; };
       },
@@ -217,63 +327,31 @@
         await tick();
         if (current.role !== "master") throw new Error("الأوامر الإدارية من الماستر بس");
         const id = "a_" + Date.now().toString(36) + randomCode().slice(0, 4);
-        data.announcements[id] = { id, text, urgent: !!urgent, speak: !!speak, sender: sender || "", createdBy: current.uid, createdByName: current.name, ts: Date.now(), acks: {} };
+        D().announcements[id] = { id, text, urgent: !!urgent, speak: !!speak, sender: sender || "", createdBy: current.uid, createdByName: current.name, ts: Date.now(), acks: {} };
         save(); if (this._annCb) this._annCb();
       },
-      async deleteAnnouncement(id) { await tick(); delete data.announcements[id]; save(); if (this._annCb) this._annCb(); },
+      async deleteAnnouncement(id) { await tick(); delete D().announcements[id]; save(); if (this._annCb) this._annCb(); },
       async ackAnnouncement(id) {
-        const a = data.announcements[id]; if (!a) return;
+        const a = D().announcements[id]; if (!a) return;
         a.acks = a.acks || {}; a.acks[current.uid] = { uid: current.uid, name: current.name, username: current.username, ts: Date.now() }; save();
       },
-      async listAcks(id) { await tick(); const a = data.announcements[id]; return a ? vals(a.acks || {}).sort((x, y) => x.ts - y.ts) : []; },
+      async listAcks(id) { await tick(); const a = D().announcements[id]; return a ? vals(a.acks).sort((x, y) => x.ts - y.ts) : []; },
 
-      /* ---- نسخة احتياطية ومسح كامل ---- */
+      /* ---- نسخة احتياطية ومسح المشروع ---- */
       async exportAll() {
         await tick();
-        return { workers: vals(data.workers), sessions: vals(data.sessions), attendance: vals(data.attendance),
-          users: vals(data.users).map((u) => { const c = Object.assign({}, u); delete c.password; return c; }),
-          announcements: vals(data.announcements).map((a) => Object.assign({}, a, { acks: vals(a.acks || {}) })) };
+        const P = D();
+        return { workers: vals(P.workers), sessions: vals(P.sessions), attendance: vals(P.attendance),
+          users: projUsers().map((u) => { const c = Object.assign({}, u); delete c.password; return c; }),
+          announcements: vals(P.announcements).map((a) => Object.assign({}, a, { acks: vals(a.acks) })) };
       },
-      async wipeAll({ accounts } = {}, onProgress) {
+      async wipeAll({ accounts } = {}) {
         await tick();
-        if (!current.owner) throw new Error("مسح كل البيانات لصاحب التطبيق بس");
-        data.workers = {}; data.faces = {}; data.sessions = {}; data.attendance = {}; data.announcements = {};
-        if (accounts) Object.keys(data.users).forEach((k) => { if (data.users[k].username !== MASTER_USERNAME) delete data.users[k]; });
+        if (!current.owner) throw new Error("مسح البيانات لصاحب المشروع بس");
+        data.p[current.projectId] = { workers: {}, faces: {}, sessions: {}, attendance: {}, announcements: {} };
+        if (accounts) Object.keys(data.users).forEach((k) => { const u = data.users[k]; if (u.projectId === current.projectId && !u.isOwner && u.username !== MASTER_USERNAME) delete data.users[k]; });
         save(); if (this._annCb) this._annCb();
-      },
-      async deleteSessions(ids) {
-        await tick();
-        if (current.role !== "master") throw new Error("مسح المحاضرات من الأدمن بس");
-        const set = new Set(ids);
-        Object.keys(data.attendance).forEach((k) => { if (set.has(data.attendance[k].sessionId)) delete data.attendance[k]; });
-        ids.forEach((id) => delete data.sessions[id]);
-        save();
-      },
-      async listSessionsRange(from, to) { await tick(); return vals(data.sessions).filter((s) => s.date >= from && s.date <= to).sort(byTsDesc); },
-
-      async addAttendance(session, worker) {
-        await tick();
-        const id = session.id + "_" + worker.nid;
-        if (data.attendance[id]) return { duplicate: true, rec: data.attendance[id] };
-        const rec = {
-          id, sessionId: session.id, nid: worker.nid, workerName: worker.name, company: worker.company || "",
-          type: session.type, topic: session.topic, date: session.date,
-          officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now()
-        };
-        data.attendance[id] = rec;
-        if (data.sessions[session.id]) data.sessions[session.id].count = (data.sessions[session.id].count || 0) + 1;
-        save(); return { duplicate: false, rec };
-      },
-      async removeAttendance(id) {
-        await tick();
-        const rec = data.attendance[id]; if (!rec) return;
-        delete data.attendance[id];
-        const s = data.sessions[rec.sessionId]; if (s) s.count = Math.max(0, (s.count || 1) - 1);
-        save();
-      },
-      async listAttendanceBySession(sid) { await tick(); return vals(data.attendance).filter((a) => a.sessionId === sid).sort(byTsDesc); },
-      async listAttendanceByWorker(nid) { await tick(); return vals(data.attendance).filter((a) => a.nid === nid).sort(byTsDesc); },
-      async listAttendanceRange(from, to) { await tick(); return vals(data.attendance).filter((a) => a.date >= from && a.date <= to).sort(byTsDesc); }
+      }
     };
   }
 
@@ -286,10 +364,15 @@
     const db = app.firestore();
     try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
     const FV = firebase.firestore.FieldValue;
-    let current = null;
+    let current = null, project = null, profile = null;
     const listeners = [];
     const emit = () => listeners.forEach((cb) => cb(current));
     const docs = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+    /** a collection inside the current project */
+    const P = (name) => {
+      if (!current || !current.projectId) throw new Error("مفيش مشروع مختار");
+      return db.collection("projects").doc(current.projectId).collection(name);
+    };
 
     function authError(e) {
       const c = (e && e.code) || "";
@@ -303,22 +386,42 @@
       if (c.includes("permission-denied")) return new Error("مالكش صلاحية تعمل كده");
       return e;
     }
-
-    async function newAuthAccount(email, password) {
-      // تطبيق ثانوي عشان إنشاء حساب جديد ما يخرجش الأدمن من حسابه
-      const sec = firebase.apps.find((a) => a.name === "secondary") || firebase.initializeApp(cfg, "secondary");
-      try {
-        const cred = await sec.auth().createUserWithEmailAndPassword(email, password);
-        await sec.auth().signOut();
-        return cred.user.uid;
-      } catch (e) { throw authError(e); }
+    const secondary = () => firebase.apps.find((a) => a.name === "secondary") || firebase.initializeApp(cfg, "secondary");
+    /** new login account in a side app so the current user stays signed in; reuses a fresh email if the old one is taken */
+    async function newAuthAccount(username, password, sec) {
+      sec = sec || secondary();
+      let email = usernameToEmail(username), cred;
+      try { cred = await sec.auth().createUserWithEmailAndPassword(email, password); }
+      catch (e) {
+        const err = authError(e);
+        if (!/موجود قبل كده/.test(err.message)) throw err;
+        email = username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
+        try { cred = await sec.auth().createUserWithEmailAndPassword(email, password); } catch (e2) { throw authError(e2); }
+      }
+      return { uid: cred.user.uid, email };
+    }
+    async function loadProject(pid) {
+      if (!pid) return null;
+      const s = await db.collection("projects").doc(pid).get();
+      return s.exists ? Object.assign({ id: s.id }, s.data()) : null;
+    }
+    async function setCurrentFrom(uid, u) {
+      profile = u;
+      let pid = u.projectId || null;
+      if (u.username === MASTER_USERNAME && saGet()) pid = saGet();
+      current = makeCurrent(uid, u, pid);
+      project = null;
+      if (pid) {
+        try { project = await loadProject(pid); } catch (e) { project = null; }
+        if (!project && pid !== u.projectId && u.projectId) { saSet(""); current.projectId = u.projectId; project = await loadProject(u.projectId).catch(() => null); }
+      }
     }
 
     return {
       mode: "firebase",
       async init() {
         auth.onAuthStateChanged(async (fu) => {
-          if (!fu) { current = null; emit(); return; }
+          if (!fu) { current = null; project = null; emit(); return; }
           try {
             const ref = db.collection("users").doc(fu.uid);
             let snap = await ref.get();
@@ -327,84 +430,189 @@
               await ref.set({ username, name: "مدير النظام", role: "master", active: true, ts: Date.now() });
               snap = await ref.get();
             }
-            if (!snap.exists || !snap.data().active) {
-              await auth.signOut();
-              current = null; emit();
-              return;
-            }
-            const u = snap.data();
-            current = { uid: fu.uid, username: u.username, name: u.name, role: u.role, active: u.active, owner: u.username === MASTER_USERNAME };
-          } catch (e) {
-            console.error(e); current = null;
-          }
+            if (!snap.exists || !snap.data().active) { await auth.signOut(); current = null; project = null; emit(); return; }
+            await setCurrentFrom(fu.uid, snap.data());
+            if (!current.superAdmin && (!project || project.status !== "active")) { await auth.signOut(); current = null; project = null; }
+          } catch (e) { console.error(e); current = null; project = null; }
           emit();
         });
       },
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
-      async register({ username, password, name, jobTitle, company, phone }) {
-        username = cleanUsername(username);
-        if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw new Error("اسم المستخدم بالإنجليزي وأرقام بس (3 حروف على الأقل)");
-        if (username === MASTER_USERNAME) throw new Error("اسم المستخدم ده محجوز");
-        if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
-        const m = await db.collection("logins").doc(username).get();
-        if (m.exists) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره");
-        // الحساب بيتعمل في تطبيق ثانوي عشان مايدخلش على طول
-        const sec = firebase.apps.find((a) => a.name === "secondary") || firebase.initializeApp(cfg, "secondary");
-        let email = usernameToEmail(username), cred;
-        try { cred = await sec.auth().createUserWithEmailAndPassword(email, password); }
-        catch (e) {
-          const err = authError(e);
-          if (!/موجود قبل كده/.test(err.message)) throw err;
-          email = username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
-          try { cred = await sec.auth().createUserWithEmailAndPassword(email, password); } catch (e2) { throw authError(e2); }
-        }
-        const sdb = sec.firestore();
-        try {
-          await sdb.collection("users").doc(cred.user.uid).set({ username, name, jobTitle, company, phone, role: "officer", active: false, status: "pending", ts: Date.now() });
-          await sdb.collection("logins").doc(username).set({ email, uid: cred.user.uid });
-        } finally { await sec.auth().signOut(); }
-      },
-      async decideRequest(uid, approve, role) {
-        const patch = approve ? { active: true, status: "approved", role: role || "officer", approvedBy: current.name } : { active: false, status: "rejected", rejectedBy: current.name };
-        await db.collection("users").doc(uid).update(patch);
-      },
+      currentProject() { return project; },
       async login(username, password) {
         const u = cleanUsername(username);
         let email = usernameToEmail(u);
-        try {
-          const m = await db.collection("logins").doc(u).get();
-          if (m.exists && m.data().email) email = m.data().email;
-        } catch (e) { /* offline or no mapping: use default */ }
+        try { const m = await db.collection("logins").doc(u).get(); if (m.exists && m.data().email) email = m.data().email; } catch (e) {}
         let cred;
-        try { cred = await auth.signInWithEmailAndPassword(email, password); }
-        catch (e) { throw authError(e); }
+        try { cred = await auth.signInWithEmailAndPassword(email, password); } catch (e) { throw authError(e); }
         const prof = await db.collection("users").doc(cred.user.uid).get().catch(() => null);
         const pd = prof && prof.exists ? prof.data() : null;
         if (u !== MASTER_USERNAME && (!pd || !pd.active)) { await auth.signOut(); throw new Error(inactiveMsg(pd)); }
+        if (u !== MASTER_USERNAME && pd.projectId) {
+          const p = await loadProject(pd.projectId).catch(() => null);
+          if (!p) { await auth.signOut(); throw new Error("المشروع بتاع الحساب ده مش موجود، كلم الأدمن"); }
+          if (p.status !== "active") { await auth.signOut(); throw new Error(p.status === "pending" ? "المشروع لسه مستني موافقة صاحب التطبيق" : "المشروع ده متوقف"); }
+        } else if (u !== MASTER_USERNAME && !pd.projectId) {
+          await auth.signOut(); throw new Error("التطبيق بيتحدّث دلوقتي، جرّب تدخل بعد شوية");
+        }
       },
       async logout() { await auth.signOut(); },
 
+      /* ---- المشاريع ---- */
+      async lookupCode(code) {
+        code = cleanCode(code);
+        if (code.length < 4) return null;
+        const c = await db.collection("codes").doc(code).get();
+        return c.exists && c.data().active !== false ? { pid: c.data().pid, name: c.data().name || "" } : null;
+      },
+      async listProjects() {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const [ps, us] = await Promise.all([db.collection("projects").get(), db.collection("users").get()]);
+        const users = us.docs.map((d) => Object.assign({ uid: d.id }, d.data())).filter((u) => !u.replacedBy);
+        return docs(ps).map((p) => Object.assign(p, {
+          owner: users.find((u) => u.projectId === p.id && u.isOwner) || null,
+          users: users.filter((u) => u.projectId === p.id).length
+        })).sort(byTsDesc);
+      },
+      async createProject(name) {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const ref = db.collection("projects").doc();
+        const code = randomCode(6);
+        const p = { id: ref.id, name, code, status: "active", notifyTopic: randomTopic(), createdBy: current.uid, ts: Date.now() };
+        const batch = db.batch();
+        batch.set(ref, p);
+        batch.set(db.collection("codes").doc(code), { pid: ref.id, name, createdBy: current.uid });
+        await batch.commit();
+        return p;
+      },
+      async decideProject(pid, approve) {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const owners = await db.collection("users").where("projectId", "==", pid).where("isOwner", "==", true).get();
+        const batch = db.batch();
+        batch.update(db.collection("projects").doc(pid), { status: approve ? "active" : "rejected", decidedAt: Date.now() });
+        owners.docs.forEach((d) => batch.update(d.ref, approve ? { active: true, status: "approved" } : { active: false, status: "rejected" }));
+        const p = await loadProject(pid);
+        if (p && p.code) batch.set(db.collection("codes").doc(p.code), { pid, name: p.name, createdBy: p.createdBy || current.uid, active: !!approve });
+        await batch.commit();
+      },
+      async renameProject(name) {
+        if (!current.owner) throw new Error("ده لصاحب المشروع بس");
+        await db.collection("projects").doc(current.projectId).update({ name });
+        if (project.code) await db.collection("codes").doc(project.code).set({ pid: project.id, name, createdBy: project.createdBy || current.uid }, { merge: true }).catch(() => {});
+        project.name = name; return project;
+      },
+      async switchProject(pid) {
+        if (!current.superAdmin) return;
+        saSet(pid);
+        await setCurrentFrom(current.uid, profile);
+        emit();
+      },
+      /** old single-project data lives at the top level: it has to move into a project once */
+      async needsMigration() {
+        if (!current || !current.superAdmin || profile.projectId) return false;
+        return true;
+      },
+      async migrateLegacy({ name, notifyTopic } = {}, onProgress) {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const pid = LEGACY_PROJECT_ID;
+        let p = await loadProject(pid);
+        if (!p) {
+          const code = randomCode(6);
+          p = { id: pid, name: name || LEGACY_PROJECT_NAME, code, status: "active", notifyTopic: notifyTopic || randomTopic(), createdBy: current.uid, ts: Date.now() };
+          await db.collection("projects").doc(pid).set(p);
+          await db.collection("codes").doc(code).set({ pid, name: p.name, createdBy: current.uid });
+        }
+        const dst = (c) => db.collection("projects").doc(pid).collection(c);
+        let batch = db.batch(), ops = 0, done = 0;
+        const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; if (onProgress) onProgress(done); } };
+        const put = async (ref, d) => { batch.set(ref, d); ops++; done++; if (ops >= 400) await flush(); };
+        const del = async (ref) => { batch.delete(ref); ops++; if (ops >= 400) await flush(); };
+        // copy
+        for (const c of ["workers", "faces", "sessions", "attendance"]) {
+          const snap = await db.collection(c).get();
+          for (const d of snap.docs) await put(dst(c).doc(d.id), d.data());
+        }
+        const anns = await db.collection("announcements").get();
+        for (const a of anns.docs) {
+          await put(dst("announcements").doc(a.id), a.data());
+          const acks = await a.ref.collection("acks").get();
+          for (const k of acks.docs) await put(dst("announcements").doc(a.id).collection("acks").doc(k.id), k.data());
+        }
+        const us = await db.collection("users").get();
+        for (const d of us.docs) {
+          const u = d.data();
+          if (u.projectId) continue;
+          batch.update(d.ref, Object.assign({ projectId: pid }, u.username === MASTER_USERNAME ? { isOwner: true } : {})); ops++;
+          if (ops >= 400) await flush();
+        }
+        await flush();
+        // remove the old top-level copies only after everything was copied
+        for (const a of anns.docs) {
+          const acks = await a.ref.collection("acks").get();
+          for (const k of acks.docs) await del(k.ref);
+          await del(a.ref);
+        }
+        for (const c of ["attendance", "sessions", "faces", "workers"]) {
+          const snap = await db.collection(c).get();
+          for (const d of snap.docs) await del(d.ref);
+        }
+        await flush();
+        saSet("");
+        const fresh = await db.collection("users").doc(current.uid).get();
+        await setCurrentFrom(current.uid, fresh.data());
+        emit();
+        return done;
+      },
+
+      /* ---- الحسابات ---- */
+      async register({ username, password, name, jobTitle, company, phone, code, newProjectName }) {
+        username = cleanUsername(username); checkUsername(username);
+        if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
+        const m = await db.collection("logins").doc(username).get();
+        if (m.exists) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره");
+        let joinPid = null;
+        if (!newProjectName) {
+          const p = await this.lookupCode(code);
+          if (!p) throw new Error("كود المشروع غلط، اتأكد منه من الأدمن بتاعك");
+          joinPid = p.pid;
+        }
+        const sec = secondary();
+        const acc = await newAuthAccount(username, password, sec);
+        const sdb = sec.firestore();
+        try {
+          let projectId = joinPid, extra = { role: "officer" };
+          if (newProjectName) {
+            const ref = sdb.collection("projects").doc();
+            const pcode = randomCode(6);
+            await ref.set({ id: ref.id, name: newProjectName, code: pcode, status: "pending", notifyTopic: randomTopic(), createdBy: acc.uid, ts: Date.now() });
+            await sdb.collection("codes").doc(pcode).set({ pid: ref.id, name: newProjectName, createdBy: acc.uid, active: false });
+            projectId = ref.id; extra = { role: "master", isOwner: true };
+          }
+          await sdb.collection("users").doc(acc.uid).set(Object.assign({ username, name, jobTitle, company, phone, projectId, active: false, status: "pending", ts: Date.now() }, extra));
+          await sdb.collection("logins").doc(username).set({ email: acc.email, uid: acc.uid });
+        } catch (e) { throw authError(e); }
+        finally { await sec.auth().signOut(); }
+      },
+      async decideRequest(uid, approve, role) {
+        const patch = approve ? { active: true, status: "approved", role: role || "officer", approvedBy: current.name } : { active: false, status: "rejected", rejectedBy: current.name };
+        try { await db.collection("users").doc(uid).update(patch); } catch (e) { throw authError(e); }
+      },
       async listUsers() {
-        const s = await db.collection("users").get();
+        const s = await db.collection("users").where("projectId", "==", current.projectId).get();
         return s.docs.map((d) => Object.assign({ uid: d.id }, d.data())).filter((u) => !u.replacedBy)
           .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
       },
       async createUser({ username, password, name, role }) {
-        username = cleanUsername(username);
-        if (username === MASTER_USERNAME) throw new Error("اسم المستخدم ده محجوز");
+        username = cleanUsername(username); checkUsername(username);
         const m = await db.collection("logins").doc(username).get();
         if (m.exists) throw new Error("اسم المستخدم ده موجود قبل كده");
-        let email = usernameToEmail(username), uid;
-        try { uid = await newAuthAccount(email, password); }
-        catch (e) {
-          // اسم مستخدم اتمسح قبل كده: حساب الدخول القديم لسه موجود، فنعمل واحد جديد
-          if (!/موجود قبل كده/.test(e.message)) throw e;
-          email = username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
-          uid = await newAuthAccount(email, password);
-        }
-        await db.collection("users").doc(uid).set({ username, name, role, active: true, ts: Date.now() });
-        await db.collection("logins").doc(username).set({ email, uid });
+        const acc = await newAuthAccount(username, password);
+        await secondary().auth().signOut();
+        try {
+          await db.collection("users").doc(acc.uid).set({ username, name, role, projectId: current.projectId, active: true, ts: Date.now() });
+          await db.collection("logins").doc(username).set({ email: acc.email, uid: acc.uid });
+        } catch (e) { throw authError(e); }
       },
       /* Firebase مبيسمحش للأدمن يغيّر باسورد حد تاني من المتصفح، فبنعمل للأوفيسر
          حساب دخول جديد بنفس اسم المستخدم والصلاحيات، والقديم بيتقفل. */
@@ -415,42 +623,48 @@
         if (!snap.exists) throw new Error("مش موجود");
         const u = snap.data();
         if (u.username === MASTER_USERNAME) throw new Error("باسورد صاحب التطبيق بيتغير من Firebase");
+        if (u.isOwner && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
         const email = u.username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
-        const newUid = await newAuthAccount(email, password);
-        await db.collection("users").doc(newUid).set({ username: u.username, name: u.name, role: u.role, active: u.active !== false, ts: u.ts || Date.now(), previousUid: uid });
-        await db.collection("logins").doc(u.username).set({ email, uid: newUid });
-        await ref.update({ active: false, replacedBy: newUid });
+        const sec = secondary();
+        let newUid;
+        try { newUid = (await sec.auth().createUserWithEmailAndPassword(email, password)).user.uid; } catch (e) { throw authError(e); }
+        await sec.auth().signOut();
+        const keep = {}; ["username", "name", "role", "isOwner", "projectId", "jobTitle", "company", "phone", "status"].forEach((k) => { if (u[k] !== undefined) keep[k] = u[k]; });
+        try {
+          await db.collection("users").doc(newUid).set(Object.assign(keep, { active: u.active !== false, ts: u.ts || Date.now(), previousUid: uid }));
+          await db.collection("logins").doc(u.username).set({ email, uid: newUid });
+          await ref.update({ active: false, replacedBy: newUid });
+        } catch (e) { throw authError(e); }
       },
       async setUserActive(uid, active) {
         const snap = await db.collection("users").doc(uid).get();
-        if (snap.exists && snap.data().username === MASTER_USERNAME && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب التطبيق");
-        await db.collection("users").doc(uid).update({ active });
+        const u = snap.exists ? snap.data() : {};
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
+        try { await db.collection("users").doc(uid).update({ active }); } catch (e) { throw authError(e); }
       },
       /* بيمسح الحساب من التطبيق: صاحبه مش هيقدر يدخل تاني، وسجل المحاضرات اللي عملها بيفضل زي ما هو */
       async deleteUser(uid) {
-        if (!current.owner) throw new Error("حذف الحسابات لصاحب التطبيق بس");
+        if (!current.owner) throw new Error("حذف الحسابات لصاحب المشروع بس");
         const snap = await db.collection("users").doc(uid).get();
         if (!snap.exists) return;
         const u = snap.data();
-        if (u.username === MASTER_USERNAME) throw new Error("مينفعش تمسح حساب صاحب التطبيق");
-        const all = await db.collection("users").where("username", "==", u.username).get();
+        if (u.username === MASTER_USERNAME || (u.isOwner && !current.superAdmin)) throw new Error("مينفعش تمسح الحساب ده");
+        const all = await db.collection("users").where("projectId", "==", u.projectId).where("username", "==", u.username).get();
         const batch = db.batch();
         all.docs.forEach((d) => batch.delete(d.ref));
         batch.delete(db.collection("logins").doc(u.username));
         try { await batch.commit(); } catch (e) { throw authError(e); }
       },
 
-      async getWorker(nid) {
-        const s = await db.collection("workers").doc(nid).get();
-        return s.exists ? s.data() : null;
-      },
+      /* ---- العمال ---- */
+      async getWorker(nid) { const s = await P("workers").doc(nid).get(); return s.exists ? s.data() : null; },
       async getWorkerByCode(code) {
-        const s = await db.collection("workers").where("code", "==", code).limit(1).get();
+        const s = await P("workers").where("code", "==", code).limit(1).get();
         return s.empty ? null : s.docs[0].data();
       },
       async createWorker(w) {
         if (current.role !== "master") throw new Error("تسجيل العمال الجداد من الأدمن بس");
-        const ref = db.collection("workers").doc(w.nid);
+        const ref = P("workers").doc(w.nid);
         const out = prepareWorker(Object.assign({}, w, { ts: Date.now(), createdBy: current.uid, createdByName: current.name }));
         try {
           await db.runTransaction(async (tx) => {
@@ -462,7 +676,7 @@
         return out;
       },
       async updateWorker(nid, patch) {
-        const ref = db.collection("workers").doc(nid);
+        const ref = P("workers").doc(nid);
         const s = await ref.get(); if (!s.exists) throw new Error("مش موجود");
         const out = prepareWorker(Object.assign({}, s.data(), patch));
         await ref.set(out); return out;
@@ -470,21 +684,21 @@
       async deleteWorkers(nids) {
         for (let i = 0; i < nids.length; i += 200) {
           const batch = db.batch();
-          nids.slice(i, i + 200).forEach((n) => { batch.delete(db.collection("workers").doc(n)); batch.delete(db.collection("faces").doc(n)); });
+          nids.slice(i, i + 200).forEach((n) => { batch.delete(P("workers").doc(n)); batch.delete(P("faces").doc(n)); });
           await batch.commit();
         }
       },
       async deleteWorker(nid) {
-        await db.collection("workers").doc(nid).delete();
-        await db.collection("faces").doc(nid).delete().catch(() => {});
+        await P("workers").doc(nid).delete();
+        await P("faces").doc(nid).delete().catch(() => {});
       },
       async searchWorkers(q) {
         const norm = normalizeArabic(q);
         if (!norm) return [];
         const first = norm.split(" ")[0];
         const [a, b] = await Promise.all([
-          db.collection("workers").where("nameNorm", ">=", norm).where("nameNorm", "<=", norm + "").limit(30).get(),
-          db.collection("workers").where("tokens", "array-contains", first).limit(60).get()
+          P("workers").where("nameNorm", ">=", norm).where("nameNorm", "<=", norm + "").limit(30).get(),
+          P("workers").where("tokens", "array-contains", first).limit(60).get()
         ]);
         const map = new Map();
         [...a.docs, ...b.docs].forEach((d) => map.set(d.id, d.data()));
@@ -494,8 +708,7 @@
         const found = new Set();
         const FP = firebase.firestore.FieldPath.documentId();
         for (let i = 0; i < ids.length; i += 30) {
-          const chunk = ids.slice(i, i + 30);
-          const snap = await db.collection("workers").where(FP, "in", chunk).get();
+          const snap = await P("workers").where(FP, "in", ids.slice(i, i + 30)).get();
           snap.docs.forEach((d) => found.add(d.id));
         }
         return found;
@@ -504,164 +717,132 @@
         if (current.role !== "master") throw new Error("الاستيراد من الأدمن بس");
         const existing = await this.existingIds(items.map((it) => it.worker.nid));
         const todo = items.filter((it) => !existing.has(it.worker.nid));
-        const sessions = {};
-        const counts = {};
+        const sessions = {}, counts = {};
         let batch = db.batch(), ops = 0, done = 0;
         const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
         for (const it of todo) {
           let s = sessions[it.date];
           if (!s) {
-            const ref = db.collection("sessions").doc();
-            s = sessions[it.date] = { id: ref.id, type: "induction", topic: "Induction – استيراد من إكسل", location: "", date: it.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0, imported: true };
+            const ref = P("sessions").doc();
+            s = sessions[it.date] = { id: ref.id, type: "induction", topic: ATT_TOPIC_IMPORT, location: "", date: it.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0, imported: true };
             batch.set(ref, s); ops++;
           }
           const w = prepareWorker(Object.assign({}, it.worker, { inductionDate: it.date, inductionBy: current.name, ts: Date.now(), createdBy: current.uid, createdByName: current.name, imported: true }));
-          batch.set(db.collection("workers").doc(w.nid), w); ops++;
+          batch.set(P("workers").doc(w.nid), w); ops++;
           const aid = s.id + "_" + w.nid;
-          batch.set(db.collection("attendance").doc(aid), { id: aid, sessionId: s.id, nid: w.nid, workerName: w.name, company: w.company || "", type: "induction", topic: s.topic, date: s.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), imported: true }); ops++;
+          batch.set(P("attendance").doc(aid), { id: aid, sessionId: s.id, nid: w.nid, workerName: w.name, company: w.company || "", type: "induction", topic: s.topic, date: s.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), imported: true }); ops++;
           counts[s.id] = (counts[s.id] || 0) + 1;
           done++;
           if (ops >= 400) { await flush(); if (onProgress) onProgress(done); }
         }
-        for (const id in counts) { batch.update(db.collection("sessions").doc(id), { count: counts[id] }); ops++; if (ops >= 400) await flush(); }
+        for (const id in counts) { batch.update(P("sessions").doc(id), { count: counts[id] }); ops++; if (ops >= 400) await flush(); }
         await flush();
         return done;
       },
-      async listAllWorkers() {
-        const s = await db.collection("workers").get();
-        return s.docs.map((d) => d.data()).sort(byTsDesc);
-      },
-      async listFaces() {
-        const s = await db.collection("faces").get();
-        return s.docs.map((d) => d.data());
-      },
-      async saveFace(nid, name, descriptor) { await db.collection("faces").doc(nid).set({ nid, name, d: descriptor }); },
+      async listAllWorkers() { const s = await P("workers").get(); return s.docs.map((d) => d.data()).sort(byTsDesc); },
+      async listFaces() { const s = await P("faces").get(); return s.docs.map((d) => d.data()); },
+      async saveFace(nid, name, descriptor) { await P("faces").doc(nid).set({ nid, name, d: descriptor }); },
 
+      /* ---- المحاضرات والحضور ---- */
       async createSession(s) {
-        const ref = db.collection("sessions").doc();
+        const ref = P("sessions").doc();
         if (s.type !== "daily" && current.role !== "master") throw new Error("الاندكشن بيتسجل من الأدمن بس");
         const out = Object.assign({ id: ref.id, date: todayStr(), officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0 }, s);
         await ref.set(out); return out;
       },
-      async getSession(id) { const s = await db.collection("sessions").doc(id).get(); return s.exists ? s.data() : null; },
-      async setSessionCount(id, n) { await db.collection("sessions").doc(id).update({ count: n }); },
-
-      /* ---- الأوامر الإدارية ---- */
-      async fetchAnnouncements() {
-        const snap = await db.collection("announcements").orderBy("ts", "desc").limit(30).get({ source: "server" });
-        return docs(snap);
-      },
-      watchAnnouncements(cb) {
-        return db.collection("announcements").orderBy("ts", "desc").limit(30)
-          .onSnapshot((snap) => cb(docs(snap)), (e) => console.warn("announcements", e));
-      },
-      async addAnnouncement({ text, urgent, speak, sender }) {
-        if (current.role !== "master") throw new Error("الأوامر الإدارية من الماستر بس");
-        const ref = db.collection("announcements").doc();
-        try { await ref.set({ id: ref.id, text, urgent: !!urgent, speak: !!speak, sender: sender || "", createdBy: current.uid, createdByName: current.name, ts: Date.now() }); }
-        catch (e) { throw authError(e); }
-      },
-      async deleteAnnouncement(id) {
-        const acks = await db.collection("announcements").doc(id).collection("acks").get();
-        const batch = db.batch();
-        acks.docs.forEach((d) => batch.delete(d.ref));
-        batch.delete(db.collection("announcements").doc(id));
-        try { await batch.commit(); } catch (e) { throw authError(e); }
-      },
-      async ackAnnouncement(id) {
-        await db.collection("announcements").doc(id).collection("acks").doc(current.uid)
-          .set({ uid: current.uid, name: current.name, username: current.username, ts: Date.now() });
-      },
-      async listAcks(id) {
-        const s = await db.collection("announcements").doc(id).collection("acks").get();
-        return s.docs.map((d) => d.data()).sort((a, b) => a.ts - b.ts);
-      },
-
-      /* ---- نسخة احتياطية ومسح كامل ---- */
-      async exportAll() {
-        const all = async (c) => (await db.collection(c).get()).docs.map((d) => Object.assign({ _id: d.id }, d.data()));
-        const [workers, sessions, attendance, users, announcements] = await Promise.all(["workers", "sessions", "attendance", "users", "announcements"].map(all));
-        for (const a of announcements) a.acks = (await db.collection("announcements").doc(a._id).collection("acks").get()).docs.map((d) => d.data());
-        return { workers, sessions, attendance, users, announcements };
-      },
-      async wipeAll({ accounts } = {}, onProgress) {
-        if (!current.owner) throw new Error("مسح كل البيانات لصاحب التطبيق بس");
-        let batch = db.batch(), ops = 0, done = 0;
-        const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; if (onProgress) onProgress(done); } };
-        const del = async (ref) => { batch.delete(ref); ops++; done++; if (ops >= 400) await flush(); };
-        try {
-          const anns = await db.collection("announcements").get();
-          for (const a of anns.docs) {
-            const acks = await a.ref.collection("acks").get();
-            for (const k of acks.docs) await del(k.ref);
-            await del(a.ref);
-          }
-          for (const c of ["attendance", "sessions", "faces", "workers"]) {
-            const snap = await db.collection(c).get();
-            for (const d of snap.docs) await del(d.ref);
-          }
-          if (accounts) {
-            const us = await db.collection("users").get();
-            const names = new Set();
-            for (const d of us.docs) { const un = d.data().username; if (un !== MASTER_USERNAME) { names.add(un); await del(d.ref); } }
-            for (const un of names) if (un) await del(db.collection("logins").doc(un));
-          }
-          await flush();
-        } catch (e) { throw authError(e); }
-        return done;
-      },
+      async getSession(id) { const s = await P("sessions").doc(id).get(); return s.exists ? s.data() : null; },
+      async setSessionCount(id, n) { await P("sessions").doc(id).update({ count: n }); },
+      async listSessionsByDate(date) { const s = await P("sessions").where("date", "==", date).get(); return docs(s).sort(byTsDesc); },
+      async listSessionsRange(from, to) { const s = await P("sessions").where("date", ">=", from).where("date", "<=", to).get(); return docs(s).sort(byTsDesc); },
       /* بيمسح المحاضرات ومعاها تسجيلات الحضور بتاعتها */
       async deleteSessions(ids) {
         if (current.role !== "master") throw new Error("مسح المحاضرات من الأدمن بس");
         let batch = db.batch(), ops = 0;
         const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
         for (const id of ids) {
-          const att = await db.collection("attendance").where("sessionId", "==", id).get();
+          const att = await P("attendance").where("sessionId", "==", id).get();
           for (const d of att.docs) { batch.delete(d.ref); if (++ops >= 400) await flush(); }
-          batch.delete(db.collection("sessions").doc(id)); if (++ops >= 400) await flush();
+          batch.delete(P("sessions").doc(id)); if (++ops >= 400) await flush();
         }
         await flush();
       },
-      async listSessionsByDate(date) {
-        const s = await db.collection("sessions").where("date", "==", date).get();
-        return docs(s).sort(byTsDesc);
-      },
-      async listSessionsRange(from, to) {
-        const s = await db.collection("sessions").where("date", ">=", from).where("date", "<=", to).get();
-        return docs(s).sort(byTsDesc);
-      },
-
       async addAttendance(session, worker) {
         const id = session.id + "_" + worker.nid;
-        const ref = db.collection("attendance").doc(id);
-        const rec = {
-          id, sessionId: session.id, nid: worker.nid, workerName: worker.name, company: worker.company || "",
-          type: session.type, topic: session.topic, date: session.date,
-          officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now()
-        };
+        const ref = P("attendance").doc(id);
+        const rec = { id, sessionId: session.id, nid: worker.nid, workerName: worker.name, company: worker.company || "", type: session.type, topic: session.topic, date: session.date,
+          officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now() };
         const existing = await ref.get();
         if (existing.exists) return { duplicate: true, rec: existing.data() };
         await ref.set(rec);
-        db.collection("sessions").doc(session.id).update({ count: FV.increment(1) }).catch(() => {});
+        P("sessions").doc(session.id).update({ count: FV.increment(1) }).catch(() => {});
         return { duplicate: false, rec };
       },
       async removeAttendance(id) {
-        const ref = db.collection("attendance").doc(id);
+        const ref = P("attendance").doc(id);
         const s = await ref.get(); if (!s.exists) return;
         await ref.delete();
-        db.collection("sessions").doc(s.data().sessionId).update({ count: FV.increment(-1) }).catch(() => {});
+        P("sessions").doc(s.data().sessionId).update({ count: FV.increment(-1) }).catch(() => {});
       },
-      async listAttendanceBySession(sid) {
-        const s = await db.collection("attendance").where("sessionId", "==", sid).get();
-        return docs(s).sort(byTsDesc);
+      async listAttendanceBySession(sid) { const s = await P("attendance").where("sessionId", "==", sid).get(); return docs(s).sort(byTsDesc); },
+      async listAttendanceByWorker(nid) { const s = await P("attendance").where("nid", "==", nid).get(); return docs(s).sort(byTsDesc); },
+      async listAttendanceRange(from, to) { const s = await P("attendance").where("date", ">=", from).where("date", "<=", to).get(); return docs(s).sort(byTsDesc); },
+
+      /* ---- الأوامر الإدارية ---- */
+      async fetchAnnouncements() { const snap = await P("announcements").orderBy("ts", "desc").limit(30).get({ source: "server" }); return docs(snap); },
+      watchAnnouncements(cb) {
+        return P("announcements").orderBy("ts", "desc").limit(30).onSnapshot((snap) => cb(docs(snap)), (e) => console.warn("announcements", e));
       },
-      async listAttendanceByWorker(nid) {
-        const s = await db.collection("attendance").where("nid", "==", nid).get();
-        return docs(s).sort(byTsDesc);
+      async addAnnouncement({ text, urgent, speak, sender }) {
+        if (current.role !== "master") throw new Error("الأوامر الإدارية من الماستر بس");
+        const ref = P("announcements").doc();
+        try { await ref.set({ id: ref.id, text, urgent: !!urgent, speak: !!speak, sender: sender || "", createdBy: current.uid, createdByName: current.name, ts: Date.now() }); }
+        catch (e) { throw authError(e); }
       },
-      async listAttendanceRange(from, to) {
-        const s = await db.collection("attendance").where("date", ">=", from).where("date", "<=", to).get();
-        return docs(s).sort(byTsDesc);
+      async deleteAnnouncement(id) {
+        const acks = await P("announcements").doc(id).collection("acks").get();
+        const batch = db.batch();
+        acks.docs.forEach((d) => batch.delete(d.ref));
+        batch.delete(P("announcements").doc(id));
+        try { await batch.commit(); } catch (e) { throw authError(e); }
+      },
+      async ackAnnouncement(id) {
+        await P("announcements").doc(id).collection("acks").doc(current.uid).set({ uid: current.uid, name: current.name, username: current.username, ts: Date.now() });
+      },
+      async listAcks(id) { const s = await P("announcements").doc(id).collection("acks").get(); return s.docs.map((d) => d.data()).sort((a, b) => a.ts - b.ts); },
+
+      /* ---- نسخة احتياطية ومسح المشروع ---- */
+      async exportAll() {
+        const all = async (c) => (await P(c).get()).docs.map((d) => Object.assign({ _id: d.id }, d.data()));
+        const [workers, sessions, attendance, announcements] = await Promise.all(["workers", "sessions", "attendance", "announcements"].map(all));
+        for (const a of announcements) a.acks = (await P("announcements").doc(a._id).collection("acks").get()).docs.map((d) => d.data());
+        const users = await this.listUsers();
+        return { workers, sessions, attendance, users, announcements };
+      },
+      async wipeAll({ accounts } = {}, onProgress) {
+        if (!current.owner) throw new Error("مسح البيانات لصاحب المشروع بس");
+        let batch = db.batch(), ops = 0, done = 0;
+        const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; if (onProgress) onProgress(done); } };
+        const del = async (ref) => { batch.delete(ref); ops++; done++; if (ops >= 400) await flush(); };
+        try {
+          const anns = await P("announcements").get();
+          for (const a of anns.docs) {
+            const acks = await a.ref.collection("acks").get();
+            for (const k of acks.docs) await del(k.ref);
+            await del(a.ref);
+          }
+          for (const c of ["attendance", "sessions", "faces", "workers"]) {
+            const snap = await P(c).get();
+            for (const d of snap.docs) await del(d.ref);
+          }
+          if (accounts) {
+            const us = await db.collection("users").where("projectId", "==", current.projectId).get();
+            const names = new Set();
+            for (const d of us.docs) { const u = d.data(); if (u.username !== MASTER_USERNAME && !u.isOwner) { names.add(u.username); await del(d.ref); } }
+            for (const un of names) if (un) await del(db.collection("logins").doc(un));
+          }
+          await flush();
+        } catch (e) { throw authError(e); }
+        return done;
       }
     };
   }
@@ -669,6 +850,6 @@
   const cfg = (window.HSE_CONFIG || {}).firebase;
   window.HSE = {
     store: cfg && window.firebase ? FirebaseStore(cfg) : DemoStore(),
-    util: { todayStr, normalizeArabic, randomCode }
+    util: { todayStr, normalizeArabic, randomCode, cleanCode }
   };
 })();

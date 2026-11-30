@@ -394,3 +394,10 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .tile { min-height: 132px; justify-content: space-between; }
 .share-body .stack { min-width: 0; }
 .share-body .stack [dir="ltr"] { overflow-wrap: anywhere; word-break: break-all; }
+
+/* ---------- projects ---------- */
+.proj-code { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.proj-code b { font-family: ui-monospace, monospace; font-size: 1.1rem; letter-spacing: 3px; background: var(--bg); border: 1px dashed var(--orange); border-radius: 8px; padding: 4px 10px; color: var(--orange); }
+.proj-code.big { flex-direction: column; align-items: center; }
+.proj-code.big b { font-size: 2rem; padding: 8px 18px; }
+.join-hint { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px; border: 2px dashed var(--orange); border-radius: 12px; margin-top: 6px; }

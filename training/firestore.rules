@@ -1,5 +1,5 @@
 rules_version = '2';
-// قواعد الحماية: محدش يقدر يقرا أو يكتب غير الأوفيسرز اللي ليهم حساب مفعّل.
+// قواعد الحماية: كل مشروع ليه بياناته لوحده، ومحدش يشوف بيانات مشروع تاني.
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
@@ -9,67 +9,108 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
         && profile().active == true;
     }
-    function master() { return active() && profile().role == 'master'; }
-    // صاحب التطبيق = حساب admin
-    function owner() { return active() && request.auth.token.email == 'admin@hse.example.com'; }
+    // صاحب التطبيق (حساب admin): بيشوف ويدير كل المشاريع
+    function superAdmin() { return active() && request.auth.token.email == 'admin@hse.example.com'; }
+    function member(pid) { return active() && profile().get('projectId', '') == pid; }
+    function master(pid) { return member(pid) && (profile().role == 'master' || profile().get('isOwner', false) == true); }
+    function owner(pid) { return member(pid) && profile().get('isOwner', false) == true; }
+    function projectOf(pid) { return get(/databases/$(database)/documents/projects/$(pid)).data; }
+
+    // صاحب التطبيق يقدر يعمل أي حاجة
+    match /{document=**} {
+      allow read, write: if superAdmin();
+    }
 
     match /users/{uid} {
-      allow read: if active() || (signedIn() && request.auth.uid == uid);
-      // أول دخول لحساب admin بيعمل نفسه ماستر
-      allow create: if master() || (
-        signedIn() && request.auth.uid == uid
-        && request.auth.token.email == 'admin@hse.example.com'
-        && request.resource.data.role == 'master'
-        && request.resource.data.active == true) || (
-        signedIn() && request.auth.uid == uid
-        && request.resource.data.role == 'officer'
-        && request.resource.data.active == false
-        && request.resource.data.status == 'pending'
-        && request.resource.data.username != 'admin');
-      allow update: if owner() || (master() && resource.data.username != 'admin');
-      allow delete: if owner() && resource.data.username != 'admin';
+      allow read: if (signedIn() && request.auth.uid == uid)
+        || (active() && resource.data.get('projectId', '') == profile().get('projectId', '-'));
+      allow create: if
+        // أول دخول لحساب admin
+        (signedIn() && request.auth.uid == uid
+          && request.auth.token.email == 'admin@hse.example.com'
+          && request.resource.data.role == 'master' && request.resource.data.active == true)
+        // ماستر بيضيف حساب في مشروعه
+        || (master(request.resource.data.projectId) && request.resource.data.get('isOwner', false) == false)
+        // أوفيسر بيطلب ينضم لمشروع شغال (بيتعمل متوقف لحد الموافقة)
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.role == 'officer'
+          && request.resource.data.active == false
+          && request.resource.data.status == 'pending'
+          && request.resource.data.get('isOwner', false) == false
+          && projectOf(request.resource.data.projectId).status == 'active')
+        // حد بيطلب مشروع جديد ويبقى صاحبه (بيستنى موافقة صاحب التطبيق)
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.isOwner == true
+          && request.resource.data.active == false
+          && request.resource.data.status == 'pending'
+          && projectOf(request.resource.data.projectId).createdBy == request.auth.uid);
+      allow update: if
+        (owner(resource.data.get('projectId', '-')) && resource.data.username != 'admin'
+          && request.resource.data.projectId == resource.data.projectId)
+        || (master(resource.data.get('projectId', '-')) && resource.data.get('isOwner', false) == false
+          && resource.data.username != 'admin'
+          && request.resource.data.projectId == resource.data.projectId
+          && request.resource.data.get('isOwner', false) == false);
+      allow delete: if owner(resource.data.get('projectId', '-'))
+        && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false;
     }
-    // اسم المستخدم ← حساب الدخول (للباسورد الجديد)
+
     match /logins/{username} {
       allow get: if true;
       allow list: if false;
-      allow create: if username != 'admin' && (master() || (signedIn() && request.resource.data.uid == request.auth.uid));
-      allow update: if master() && username != 'admin';
-      allow delete: if owner();
+      allow create: if username != 'admin' && signedIn();
+      allow update: if username != 'admin' && active() && profile().role == 'master';
+      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true;
     }
-    // تسجيل العمال والاندكشن من الأدمن بس
-    // الأوامر الإدارية: الماستر بيبعت، والكل يقرا ويأكد الاستلام
-    match /announcements/{id} {
-      allow read: if active();
-      allow create: if master() && request.resource.data.createdBy == request.auth.uid;
-      allow delete: if master();
-      match /acks/{uid} {
-        allow read: if active();
-        allow create, update: if active() && uid == request.auth.uid;
-        allow delete: if master();
+
+    // كود المشروع: أي حد يقدر يتأكد منه وهو بيطلب حساب
+    match /codes/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update: if owner(resource.data.pid);
+    }
+
+    match /projects/{pid} {
+      allow get: if member(pid) || (signedIn() && resource.data.createdBy == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if owner(pid)
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.code == resource.data.code;
+
+      match /workers/{id} {
+        allow read: if member(pid);
+        allow write: if master(pid);
       }
-    }
-    match /workers/{id} {
-      allow read: if active();
-      allow write: if master();
-    }
-    match /faces/{id} {
-      allow read: if active();
-      allow write: if master();
-    }
-    match /sessions/{id} {
-      allow read: if active();
-      allow create: if active() && (request.resource.data.type == 'daily' || master());
-      allow update: if active();
-      allow delete: if master();
-    }
-    match /attendance/{id} {
-      allow read: if active();
-      allow create: if active() && request.resource.data.officerUid == request.auth.uid
-        && (request.resource.data.type == 'daily' || master());
-      allow delete: if master() || (active() && (resource.data.officerUid == request.auth.uid
-        || resource.data.get('officerUsername', '') == profile().username));
-      allow update: if master();
+      match /faces/{id} {
+        allow read: if member(pid);
+        allow write: if master(pid);
+      }
+      match /sessions/{id} {
+        allow read: if member(pid);
+        allow create: if member(pid) && (request.resource.data.type == 'daily' || master(pid));
+        allow update: if member(pid);
+        allow delete: if master(pid);
+      }
+      match /attendance/{id} {
+        allow read: if member(pid);
+        allow create: if member(pid) && request.resource.data.officerUid == request.auth.uid
+          && (request.resource.data.type == 'daily' || master(pid));
+        allow delete: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
+          || resource.data.get('officerUsername', '') == profile().username));
+        allow update: if master(pid);
+      }
+      match /announcements/{id} {
+        allow read: if member(pid);
+        allow create: if master(pid) && request.resource.data.createdBy == request.auth.uid;
+        allow delete: if master(pid);
+        match /acks/{uid} {
+          allow read: if member(pid);
+          allow create, update: if member(pid) && uid == request.auth.uid;
+          allow delete: if master(pid);
+        }
+      }
     }
   }
 }

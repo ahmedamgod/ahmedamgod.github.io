@@ -75,6 +75,17 @@
   const LOGO_SVG = '<svg class="logo-svg" viewBox="0 0 24 24" aria-hidden="true"><path class="lg-shield" pathLength="1" d="M12 2.5 20 6v5.5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path class="lg-check" pathLength="1" d="m8.5 12 2.3 2.3 4.8-5"/></svg>';
   const animLogo = (cls = "") => h("div", { class: "logo-anim " + cls, html: '<span class="lg-ring"></span>' + LOGO_SVG });
   const credit = () => h("div", { class: "credit", dir: "ltr" }, "Created by Eng.Ahmed Amgad");
+  const proj = () => (S.currentProject && S.currentProject()) || null;
+  const projName = () => (proj() && proj().name) || CFG.siteName || "";
+  // a shared link like .../training/?p=CODE fills the project code in the sign-up form
+  const JOIN_KEY = "hse_join_code";
+  (function grabJoinCode() {
+    try {
+      const c = new URLSearchParams(location.search).get("p");
+      if (c) localStorage.setItem(JOIN_KEY, U.cleanCode(c));
+    } catch (e) {}
+  })();
+  const joinCode = () => { try { return localStorage.getItem(JOIN_KEY) || ""; } catch (e) { return ""; } };
 
   const pad = (n) => String(n).padStart(2, "0");
   const today = () => U.todayStr();
@@ -816,7 +827,7 @@
     const sheet = h("div", { class: "cards-sheet" });
     workers.forEach((w) => {
       sheet.appendChild(h("div", { class: "id-card" },
-        h("div", { class: "id-card-top" }, h("span", null, "HSE · Induction Card"), h("span", null, CFG.siteName || "")),
+        h("div", { class: "id-card-top" }, h("span", null, "HSE · Induction Card"), h("span", null, projName())),
         h("div", { class: "id-card-body" },
           h("div", { class: "id-card-info" },
             w.photo ? h("img", { src: w.photo, class: "id-card-photo", alt: "" }) : null,
@@ -856,6 +867,14 @@
   function setView(...nodes) { app.innerHTML = ""; nodes.forEach((n) => n && app.appendChild(n)); window.scrollTo(0, 0); }
   function pageTitle(t, sub) { return h("div", { class: "page-title" }, h("h1", null, t), sub ? h("p", { class: "muted" }, sub) : null); }
 
+  async function fillJoinHint() {
+    const el = document.getElementById("joinHint"); if (!el) return;
+    try {
+      const p = await S.lookupCode(joinCode());
+      if (p) el.append(h("div", null, "انت داخل على مشروع:"), h("div", { class: "strong" }, p.name), h("a", { class: "btn small primary", href: "#/signup" }, "اطلب حساب في المشروع ده"));
+      else el.remove();
+    } catch (e) { el.remove(); }
+  }
   function viewLogin() {
     const user = h("input", { class: "input", autocomplete: "username", placeholder: "اسم المستخدم", required: true, autocapitalize: "none", dir: "ltr" });
     const pass = h("input", { class: "input", type: "password", autocomplete: "current-password", placeholder: "الباسورد", required: true, dir: "ltr" });
@@ -865,7 +884,7 @@
       animLogo(),
       h("h1", null, "متابعة التدريب والمحاضرات"),
       credit(),
-      h("p", { class: "muted" }, CFG.siteName || ""),
+      joinCode() ? h("div", { class: "join-hint", id: "joinHint" }) : null,
       h("form", { class: "stack", onsubmit: async (e) => {
         e.preventDefault(); err.textContent = ""; busy(btn, true);
         try { await S.login(user.value, pass.value); } catch (ex) { err.textContent = errMsg(ex); }
@@ -875,6 +894,7 @@
       S.mode === "demo" ? h("p", { class: "muted small" }, "وضع التجربة: ادخل بـ admin والباسورد admin") : null
     ));
     setTimeout(() => user.focus(), 50);
+    fillJoinHint();
   }
 
   function viewSignup() {
@@ -886,22 +906,55 @@
     const pass = h("input", { class: "input", type: "password", required: true, minlength: 6, dir: "ltr", autocomplete: "new-password" });
     const pass2 = h("input", { class: "input", type: "password", required: true, minlength: 6, dir: "ltr", autocomplete: "new-password" });
     const btn = h("button", { class: "btn primary big", type: "submit" }, "ابعت طلب الحساب");
+    let mode = "join";
+    const code = h("input", { class: "input big-input", dir: "ltr", autocapitalize: "characters", placeholder: "مثال: NFR7K2", value: joinCode(), style: "text-transform:uppercase;letter-spacing:3px" });
+    const codeInfo = h("div", { class: "hint" });
+    const projectName = h("input", { class: "input", placeholder: "مثال: محطة طاقة شمسية – أسوان" });
+    let codeT;
+    async function checkCode() {
+      const c = U.cleanCode(code.value);
+      codeInfo.textContent = ""; codeInfo.className = "hint";
+      if (c.length < 4) return;
+      try {
+        const p = await S.lookupCode(c);
+        codeInfo.textContent = p ? "✓ المشروع: " + p.name : "الكود ده مش موجود";
+        codeInfo.className = "hint " + (p ? "ok" : "err");
+      } catch (e) {}
+    }
+    code.addEventListener("input", () => { clearTimeout(codeT); codeT = setTimeout(checkCode, 400); });
+    const joinBox = h("div", { class: "stack" }, field("كود المشروع (خده من الأدمن بتاعك)", code, codeInfo));
+    const newBox = h("div", { class: "stack", hidden: true }, field("اسم المشروع الجديد", projectName),
+      h("p", { class: "muted small" }, "هتبقى صاحب المشروع ده: تضيف الأوفيسرز وتوافق على طلباتهم. المشروع بيشتغل بعد موافقة صاحب التطبيق."));
+    const modeTabs = h("div", { class: "seg" },
+      h("button", { type: "button", class: "seg-btn on", onclick: (e) => setMode("join", e.currentTarget) }, "انضم لمشروع"),
+      h("button", { type: "button", class: "seg-btn", onclick: (e) => setMode("new", e.currentTarget) }, "مشروع جديد"));
+    function setMode(m, b) {
+      mode = m;
+      modeTabs.querySelectorAll(".seg-btn").forEach((x) => x.classList.toggle("on", x === b));
+      joinBox.hidden = m !== "join"; newBox.hidden = m !== "new";
+      btn.textContent = m === "new" ? "ابعت طلب المشروع" : "ابعت طلب الحساب";
+    }
+    if (code.value) setTimeout(checkCode, 50);
     const form = h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault();
+      if (mode === "join" && U.cleanCode(code.value).length < 4) { toast("اكتب كود المشروع", "err"); code.focus(); return; }
+      if (mode === "new" && projectName.value.trim().length < 3) { toast("اكتب اسم المشروع", "err"); projectName.focus(); return; }
       if (pass.value !== pass2.value) { toast("الباسورد مش زي بعضه في الخانتين", "err"); return; }
       const ph = toWesternDigits(phone.value).replace(/[^\d+]/g, "");
       if (ph.length < 8) { toast("اكتب رقم تليفون صحيح", "err"); return; }
       busy(btn, true, "بيبعت...");
       try {
-        await S.register({ username: username.value, password: pass.value, name: name.value.trim(), jobTitle: job.value.trim(), company: company.value.trim(), phone: ph });
+        await S.register({ username: username.value, password: pass.value, name: name.value.trim(), jobTitle: job.value.trim(), company: company.value.trim(), phone: ph,
+          code: mode === "join" ? code.value : "", newProjectName: mode === "new" ? projectName.value.trim() : "" });
         setView(h("div", { class: "login" },
           animLogo(),
           h("h1", null, "طلبك اتبعت ✓"),
-          h("p", { class: "muted" }, "الأدمن هيراجع طلبك. أول ما يوافق تقدر تدخل باسم المستخدم:"),
+          h("p", { class: "muted" }, mode === "new" ? "صاحب التطبيق هيراجع طلب المشروع. أول ما يوافق تقدر تدخل باسم المستخدم:" : "الأدمن هيراجع طلبك. أول ما يوافق تقدر تدخل باسم المستخدم:"),
           h("p", { class: "strong", dir: "ltr" }, username.value.trim().toLowerCase()),
           h("a", { class: "btn primary big", href: "#/" }, "رجوع لصفحة الدخول")));
       } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
     } },
+      modeTabs, joinBox, newBox,
       field("الاسم بالكامل", name),
       field("اسم المستخدم (بالإنجليزي، هتدخل بيه)", username),
       field("الوظيفة", job),
@@ -912,7 +965,7 @@
       btn,
       h("a", { class: "btn", href: "#/" }, "عندي حساب، رجوع للدخول"));
     setView(h("div", { class: "login", style: "margin-top:3vh" }, h("h1", null, "طلب حساب جديد"),
-      h("p", { class: "muted small" }, "املا بياناتك، وحسابك هيشتغل بعد ما الأدمن يوافق عليه."), form));
+      h("p", { class: "muted small" }, "انضم لمشروع موجود بالكود بتاعه، أو اطلب مشروع جديد لموقعك."), form));
   }
 
   async function viewHome() {
@@ -930,10 +983,17 @@
     const sv = (n, l) => h("div", { class: "stat" }, h("div", { class: "stat-n" }, n), h("div", { class: "stat-l" }, l));
     const statsBox = h("div", { class: "stats home-stats" }, sv("…", "محاضرة النهارده"), sv("…", "حضور النهارده"), sv("…", "اندكشن النهارده"));
     setView(h("div", { class: "home" },
-      pageTitle("أهلاً " + me.name, "النهارده " + fmtDate(today())), reqBox, statsBox, tiles, todayBox, shareCard(),
+      pageTitle("أهلاً " + me.name, (projName() ? projName() + " · " : "") + fmtDate(today())), reqBox, statsBox, tiles, todayBox, shareCard(),
       h("button", { class: "btn", type: "button", style: "width:100%", onclick: startTour }, "❓ شرح التطبيق"),
       h("div", { class: "app-footer" }, animLogo("tiny"), credit())));
     maybeTour();
+    if (me.superAdmin && S.listProjects) {
+      S.listProjects().then((ps) => {
+        const n = ps.filter((p) => p.status === "pending").length;
+        if (n) reqBox.appendChild(h("a", { class: "badge warn", href: "#/admin/projects", style: "display:block;margin-bottom:14px" },
+          h("div", { class: "badge-title" }, "🏗 فيه " + n + " طلب مشروع جديد مستني موافقتك"), h("div", { class: "badge-sub" }, "دوس هنا عشان تقبل أو ترفض")));
+      }).catch(() => {});
+    }
     if (me.role === "master") {
       S.listUsers().then((us) => {
         const n = us.filter((u) => u.status === "pending").length;
@@ -959,7 +1019,8 @@
   const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   const appUrl = () => location.origin + location.pathname.replace(/index\.html$/, "");
   function shareCard() {
-    const url = appUrl();
+    const p = proj();
+    const url = appUrl() + (p && p.code ? "?p=" + p.code : "");
     const qr = h("div", { class: "share-qr", html: qrSvg(url, 4) });
     const shareBtn = h("button", { class: "btn primary", type: "button", onclick: async () => {
       const data = { title: "HSE Training Tracker", text: "تطبيق متابعة الاندكشن والمحاضرات", url };
@@ -977,10 +1038,11 @@
         h("p", { class: "muted small" }, "بعدها هيبقى ليه أيقونة على الشاشة ويفتح زي أي تطبيق.")));
     } }, "ثبّت التطبيق على الموبايل");
     return h("div", { class: "card share" },
-      h("h3", null, "شارك التطبيق مع الأوفيسرز"),
+      h("h3", null, "ضيف أوفيسرز لمشروعك"),
       h("div", { class: "share-body" }, qr,
         h("div", { class: "stack grow" },
-          h("p", { class: "muted small" }, "خلّي الأوفيسر يصوّر الـ QR ده بكاميرا موبايله، أو ابعتله اللينك. وبعدها تعمله حساب من لوحة الأدمن."),
+          h("p", { class: "muted small" }, "خلّي الأوفيسر يصوّر الـ QR ده أو ابعتله اللينك، ويدوس «اطلب حساب». الكود بتاع مشروعك هيكون متكتب لوحده، وطلبه هيوصلك توافق عليه."),
+          p && p.code ? h("div", { class: "proj-code" }, h("span", { class: "muted small" }, "كود المشروع:"), h("b", { dir: "ltr" }, p.code)) : null,
           h("div", { class: "muted small", dir: "ltr" }, url),
           h("div", { class: "row wrap" }, shareBtn, isStandalone() ? null : installBtn))));
   }
@@ -1250,7 +1312,8 @@
     if (me.role !== "master") { location.hash = "#/home"; return; }
     tab = tab || "reports";
     const tabs = h("div", { class: "seg tabs-grid" },
-      [["reports", "التقارير"], ["officers", "الأوفيسرز"], ["workers", "العمال"], ["import", "استيراد إكسل"], ["data", "البيانات"]].map(([k, l]) =>
+      [["reports", "التقارير"], ["officers", "الأوفيسرز"], ["workers", "العمال"], ["import", "استيراد إكسل"], ["data", "البيانات"], ["project", "المشروع"]]
+        .concat(me.superAdmin ? [["projects", "كل المشاريع"]] : []).map(([k, l]) =>
         h("a", { class: "seg-btn" + (k === tab ? " on" : ""), href: "#/admin/" + k }, l)));
     const body = h("div");
     setView(pageTitle("لوحة الأدمن", "نسخة التطبيق " + APP_VERSION), tabs, body,
@@ -1260,6 +1323,8 @@
     if (tab === "workers") adminWorkers(body);
     if (tab === "import") adminImport(body);
     if (tab === "data") adminData(body);
+    if (tab === "project") adminProject(body);
+    if (tab === "projects" && me.superAdmin) adminProjects(body);
   }
 
   function adminReports(body) {
@@ -1387,18 +1452,20 @@
         list.innerHTML = ""; list.appendChild(h("h3", null, "الحسابات (" + users.length + ")"));
         users.forEach((u) => list.appendChild(h("div", { class: "list-item" + (u.active ? "" : " off") },
           h("div", { class: "grow" },
-            h("div", { class: "strong" }, u.name, u.username === "admin" ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "صاحب التطبيق") : null),
+            h("div", { class: "strong" }, u.name,
+              u.username === "admin" ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "صاحب التطبيق")
+                : u.isOwner ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "صاحب المشروع") : null),
             h("div", { class: "muted small", dir: "ltr" }, u.username + " · " + (u.role === "master" ? "master" : "officer")),
             (u.jobTitle || u.company || u.phone) ? h("div", { class: "muted small" }, [u.jobTitle, u.company, u.phone].filter(Boolean).join(" · ")) : null,
             u.status === "rejected" ? h("div", { class: "hint err" }, "طلب مرفوض") : null),
           u.uid === me.uid ? h("span", { class: "muted small" }, "أنت")
-            : (u.username === "admin" && !me.owner) ? h("span", { class: "muted small" }, "🔒")
+            : ((u.username === "admin" || u.isOwner) && !me.owner) || (u.username === "admin" && !me.superAdmin) ? h("span", { class: "muted small" }, "🔒")
             : h("div", { class: "row wrap" },
               h("button", { class: "btn small", type: "button", onclick: () => resetPasswordDialog(u, draw) }, "باسورد جديد"),
               h("button", { class: "btn small", type: "button", onclick: async () => {
                 try { await S.setUserActive(u.uid, !u.active); draw(); } catch (e) { toast(errMsg(e), "err"); }
               } }, u.active ? "إيقاف" : "تفعيل"),
-              me.owner ? h("button", { class: "btn small danger", type: "button", onclick: async () => {
+              me.owner && !(u.isOwner && !me.superAdmin) ? h("button", { class: "btn small danger", type: "button", onclick: async () => {
                 if (!confirm("متأكد إنك عايز تمسح حساب " + u.name + " (" + u.username + ")؟\nمش هيقدر يدخل التطبيق تاني. سجل المحاضرات اللي عملها هيفضل موجود.")) return;
                 try { await S.deleteUser(u.uid); toast("اتمسح الحساب", "ok"); draw(); } catch (e) { toast(errMsg(e), "err"); }
               } }, "حذف") : null))));
@@ -1671,8 +1738,8 @@
 
   /* ================= الأوامر الإدارية ================= */
   let orders = [], ordersUnsub = null, ordersReady = false, ordersUid = null;
-  const seenKey = () => "hse_orders_seen:" + (S.currentUser() || {}).uid;
-  const ackKey = () => "hse_orders_ack:" + (S.currentUser() || {}).uid;
+  const seenKey = () => "hse_orders_seen:" + (S.currentUser() || {}).uid + ":" + (S.currentUser() || {}).projectId;
+  const ackKey = () => "hse_orders_ack:" + (S.currentUser() || {}).uid + ":" + (S.currentUser() || {}).projectId;
   function getSeen() { try { return +localStorage.getItem(seenKey()) || 0; } catch (e) { return 0; } }
   function setSeen(ts) { try { if (ts > getSeen()) localStorage.setItem(seenKey(), String(ts)); } catch (e) {} updateBell(); }
   function getAcked() { try { return new Set(JSON.parse(localStorage.getItem(ackKey()) || "[]")); } catch (e) { return new Set(); } }
@@ -1690,9 +1757,9 @@
 
   function startOrders() {
     const me = S.currentUser();
-    if (!me || ordersUid === me.uid) return;
+    if (!me || !me.projectId || ordersUid === me.uid + ":" + me.projectId) return;
     stopOrders();
-    ordersUid = me.uid; ordersReady = false;
+    ordersUid = me.uid + ":" + me.projectId; ordersReady = false;
     ordersUnsub = S.watchAnnouncements((list) => {
       const before = new Set(orders.map((o) => o.id));
       orders = list;
@@ -1830,8 +1897,14 @@
 
   /* push to phones even when the app is closed, through the free ntfy app.
      The notification carries no order text: the order stays inside the app. */
-  const NTFY = CFG.notify && CFG.notify.topic ? CFG.notify : null;
+  // every project has its own private alert channel
+  const ntfyCfg = () => {
+    const p = proj(), server = (CFG.notify && CFG.notify.server) || "https://ntfy.sh";
+    if (p && p.notifyTopic) return { server, topic: p.notifyTopic };
+    return CFG.notify && CFG.notify.topic ? CFG.notify : null;
+  };
   async function pushOrder(urgent) {
+    const NTFY = ntfyCfg();
     if (!NTFY) return;
     try {
       await fetch(NTFY.server.replace(/\/$/, "") + "/", {
@@ -1848,6 +1921,7 @@
     } catch (e) { console.warn("ntfy", e); }
   }
   function ntfyCard() {
+    const NTFY = ntfyCfg();
     if (!NTFY) return null;
     const host = NTFY.server.replace(/^https?:\/\//, "").replace(/\/$/, "");
     return h("details", { class: "card ntfy-card" },
@@ -1937,7 +2011,7 @@
       h("p", { class: "muted small" }, "ملف إكسل واحد فيه: العمال، المحاضرات، الحضور، الحسابات، والأوامر الإدارية ومين استلمها. احتفظ بيه كنسخة احتياطية."),
       dl));
     if (!me.owner) {
-      body.append(h("div", { class: "card muted small" }, "🔒 مسح كل البيانات متاح لصاحب التطبيق بس."));
+      body.append(h("div", { class: "card muted small" }, "🔒 مسح بيانات المشروع متاح لصاحب المشروع بس."));
       return;
     }
     const accounts = h("input", { type: "checkbox" });
@@ -1957,7 +2031,7 @@
       } catch (e) { toast(errMsg(e), "err"); busy(wipe, false); }
     });
     body.append(h("div", { class: "card stack danger-zone" },
-      h("h3", null, "⚠️ مسح كل البيانات (التطبيق يرجع جديد)"),
+      h("h3", null, "⚠️ مسح كل بيانات المشروع (يرجع جديد)"),
       h("p", { class: "small" }, "هيتمسح: كل العمال، والمحاضرات، والحضور، والأوامر الإدارية. المسح ده مش هيرجع تاني."),
       h("p", { class: "small strong" }, "نزّل نسخة من البيانات الأول من الزرار اللي فوق."),
       h("label", { class: "check small" }, accounts, "امسح حسابات الأوفيسرز والماسترز كمان (حسابك إنت هيفضل)"),
@@ -2036,6 +2110,101 @@
     if (!done) setTimeout(() => { if ((location.hash || "#/home").match(/^#?\/?(home)?$/) || location.hash === "#/home" || location.hash === "") startTour(); }, 700);
   }
 
+  /* ================= المشاريع ================= */
+  function viewNoProject() {
+    const me = S.currentUser();
+    if (!me.superAdmin) {
+      setView(h("div", { class: "card center stack" }, h("h2", null, "الحساب ده مش مربوط بمشروع"), h("p", { class: "muted" }, "كلم الأدمن بتاعك."),
+        h("button", { class: "btn", type: "button", onclick: () => S.logout() }, "خروج")));
+      return;
+    }
+    const name = h("input", { class: "input", value: "Nefer – Hassan Allam" });
+    const btn = h("button", { class: "btn primary big", type: "button" }, "انقل البيانات لمشروع ✓");
+    const info = h("div", { class: "hint" });
+    btn.addEventListener("click", async () => {
+      if (!name.value.trim()) return;
+      busy(btn, true, "بينقل البيانات...");
+      try {
+        const n = await S.migrateLegacy({ name: name.value.trim(), notifyTopic: CFG.notify && CFG.notify.topic }, (k) => (btn.textContent = "بينقل... " + k));
+        toast("اتنقل " + n + " سجل للمشروع ✓", "ok");
+        location.hash = "#/home"; route();
+      } catch (e) { info.textContent = errMsg(e) + " — اتأكد إنك حدّثت Rules في Firebase."; info.className = "hint err"; busy(btn, false); }
+    });
+    setView(pageTitle("خطوة أخيرة: مشروعك الأول"), h("div", { class: "card stack" },
+      h("p", null, "التطبيق بقى بيخدم أكتر من مشروع، وكل مشروع ليه بياناته لوحده."),
+      h("p", null, "البيانات الحالية كلها (العمال، المحاضرات، الحضور، الأوامر، والحسابات) هتتنقل لمشروع باسم:"),
+      field("اسم المشروع", name),
+      h("p", { class: "muted small" }, "مفيش حاجة هتضيع، وقناة إشعارات ntfy الحالية هتفضل شغالة."),
+      btn, info));
+  }
+
+  function adminProject(body) {
+    const me = S.currentUser(), p = proj();
+    if (!p) { body.append(h("div", { class: "card muted" }, "مفيش مشروع مختار")); return; }
+    const url = appUrl() + "?p=" + p.code;
+    const nameIn = h("input", { class: "input", value: p.name });
+    const save = h("button", { class: "btn primary", type: "button", onclick: async (e) => {
+      const v = nameIn.value.trim(); if (!v) return;
+      busy(e.currentTarget, true);
+      try { await S.renameProject(v); $("#siteName").textContent = v; toast("اتغير الاسم ✓", "ok"); } catch (err) { toast(errMsg(err), "err"); }
+      busy(e.currentTarget, false);
+    } }, "حفظ الاسم");
+    body.append(
+      h("div", { class: "card stack" },
+        h("h3", null, "بيانات المشروع"),
+        me.owner ? h("div", { class: "row wrap" }, nameIn, save) : h("div", { class: "strong" }, p.name),
+        h("div", { class: "proj-code big" }, h("span", { class: "muted small" }, "كود المشروع"), h("b", { dir: "ltr" }, p.code)),
+        h("p", { class: "muted small" }, "الأوفيسر يدخل اللينك ده ويدوس «اطلب حساب»، والكود بيتكتب لوحده:"),
+        h("div", { class: "row" }, h("code", { class: "topic", dir: "ltr" }, url),
+          h("button", { class: "btn small", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(url); toast("اتنسخ", "ok"); } catch (e) { toast(url); } } }, "نسخ")),
+        h("div", { class: "share-qr", style: "margin:0 auto", html: qrSvg(url, 4) })),
+      h("div", { class: "card muted small" }, "كل مشروع بياناته منفصلة تمامًا: العمال، المحاضرات، الحضور، الأوامر، والحسابات. محدش من مشروع تاني يقدر يشوفها."));
+  }
+
+  async function adminProjects(body) {
+    const me = S.currentUser();
+    const box = h("div", { class: "stack" }, h("div", { class: "muted" }, "بيحمّل..."));
+    const newName = h("input", { class: "input", placeholder: "اسم المشروع" });
+    const addBtn = h("button", { class: "btn primary", type: "button" }, "اعمل مشروع");
+    addBtn.addEventListener("click", async () => {
+      const v = newName.value.trim(); if (!v) return;
+      busy(addBtn, true);
+      try { const p = await S.createProject(v); toast("اتعمل المشروع، الكود: " + p.code, "ok"); newName.value = ""; draw(); } catch (e) { toast(errMsg(e), "err"); }
+      busy(addBtn, false);
+    });
+    body.append(box, h("details", { class: "card" }, h("summary", null, "اعمل مشروع جديد بنفسك"),
+      h("div", { class: "stack", style: "margin-top:12px" }, newName,
+        h("p", { class: "muted small" }, "بعدها ادخله من هنا وضيف أول ماستر فيه من تاب الأوفيسرز، أو ابعت الكود لصاحب المشروع يطلب حساب."), addBtn)));
+    async function draw() {
+      let ps;
+      try { ps = await S.listProjects(); } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "hint err" }, errMsg(e))); return; }
+      box.innerHTML = "";
+      const pending = ps.filter((p) => p.status === "pending");
+      if (pending.length) {
+        box.append(h("div", { class: "card req-card stack" }, h("h3", null, "طلبات مشاريع جديدة (" + pending.length + ")"),
+          pending.map((p) => h("div", { class: "req-item" },
+            h("div", { class: "strong" }, p.name),
+            p.owner ? h("div", { class: "muted small" }, "صاحب الطلب: " + p.owner.name + (p.owner.jobTitle ? " · " + p.owner.jobTitle : "") + (p.owner.company ? " · " + p.owner.company : "")) : null,
+            p.owner ? h("div", { class: "muted small", dir: "ltr" }, p.owner.username + (p.owner.phone ? " · " + p.owner.phone : "")) : null,
+            h("div", { class: "row wrap" },
+              h("button", { class: "btn small primary", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideProject(p.id, true); toast("اتقبل المشروع ✓", "ok"); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✓ قبول"),
+              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { if (!confirm("ترفض مشروع " + p.name + "؟")) return; busy(e.currentTarget, true); try { await S.decideProject(p.id, false); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض"))))));
+      }
+      const others = ps.filter((p) => p.status !== "pending");
+      box.append(h("div", { class: "card" }, h("h3", null, "المشاريع (" + others.length + ")"),
+        h("div", { class: "list" }, others.map((p) => h("div", { class: "list-item" + (p.status === "active" ? "" : " off") },
+          h("div", { class: "grow" },
+            h("div", { class: "strong" }, p.name, p.id === me.projectId ? h("span", { class: "pill pill-daily", style: "margin-inline-start:6px" }, "انت فيه دلوقتي") : null),
+            h("div", { class: "muted small", dir: "ltr" }, "كود: " + p.code + " · " + p.users + " حساب"),
+            p.owner ? h("div", { class: "muted small" }, "صاحب المشروع: " + p.owner.name) : null,
+            p.status === "rejected" ? h("div", { class: "hint err" }, "مرفوض") : null),
+          p.id !== me.projectId && p.status === "active" ? h("button", { class: "btn small", type: "button", onclick: async () => {
+            await S.switchProject(p.id); toast("دخلت مشروع " + p.name, "ok"); location.hash = "#/home"; route();
+          } }, "ادخله") : null)))));
+    }
+    draw();
+  }
+
   /* ================= router ================= */
   function nav() {
     const me = S.currentUser();
@@ -2054,6 +2223,8 @@
     $("#topbar").hidden = !me; $("#bottomnav").hidden = !me;
     if (!me) { stopOrders(); if (location.hash.startsWith("#/signup")) viewSignup(); else viewLogin(); return; }
     $("#whoName").textContent = me.name;
+    $("#siteName").textContent = projName() || "HSE Training Tracker";
+    if (!me.projectId) { stopOrders(); viewNoProject(); return; }
     startOrders();
     nav();
     const parts = location.hash.replace(/^#\/?/, "").split("/");
@@ -2080,7 +2251,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 29;
+  const APP_VERSION = 30;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
