@@ -1,0 +1,2687 @@
+-- SOUQ EL MANTKA – full database setup (all migrations + seed) in ONE file.
+-- Generated from supabase/migrations/*.sql + seed.sql. Run once on a NEW project.
+
+
+-- ===================== migrations/20261130000001_schema.sql =====================
+-- =====================================================================
+-- SOUQ EL MANTKA – سوق المنطقة
+-- Migration 1: types, tables, constraints, indexes
+-- =====================================================================
+create extension if not exists pgcrypto;
+
+-- ---------------------------------------------------------------- enums
+create type public.app_role as enum ('customer', 'merchant', 'support', 'super_admin');
+
+create type public.approval_status as enum ('pending', 'approved', 'rejected', 'suspended');
+
+create type public.order_status as enum (
+  'PENDING', 'ESCALATED', 'ACCEPTED', 'REJECTED', 'PREPARING',
+  'READY', 'OUT_FOR_DELIVERY', 'COMPLETED', 'CANCELLED'
+);
+
+create type public.fulfillment_type as enum ('delivery', 'pickup');
+
+create type public.escalation_status as enum ('open', 'in_progress', 'resolved');
+
+create type public.call_outcome as enum (
+  -- calls to the merchant
+  'merchant_answered',
+  'merchant_confirmed',        -- merchant SAID they will accept; does NOT change the order
+  'merchant_needs_more_time',
+  'merchant_rejected',         -- merchant SAID they will reject; does NOT change the order
+  'merchant_no_answer',
+  'merchant_invalid_number',
+  -- calls to the customer
+  'customer_informed_delay',
+  'customer_wants_to_wait',
+  'customer_requested_cancel',
+  'customer_no_answer'
+);
+
+create type public.subscription_status as enum ('pending_payment', 'active', 'expired', 'cancelled');
+create type public.payment_status as enum ('pending', 'paid', 'failed', 'refunded', 'void');
+create type public.commission_status as enum ('due', 'paid', 'waived');
+create type public.ticket_status as enum ('open', 'in_progress', 'resolved', 'closed');
+
+-- ---------------------------------------------------------------- generic updated_at trigger
+create or replace function public.tg_set_updated_at() returns trigger
+language plpgsql as $$
+begin
+  new.updated_at := now();
+  return new;
+end $$;
+
+-- ---------------------------------------------------------------- locations
+create table public.cities (
+  id            bigint generated always as identity primary key,
+  name_ar       text not null,
+  name_en       text not null,
+  governorate_ar text not null,
+  governorate_en text not null,
+  lat           double precision,
+  lng           double precision,
+  is_active     boolean not null default true,
+  created_at    timestamptz not null default now(),
+  unique (name_en, governorate_en)
+);
+
+create table public.neighborhoods (
+  id          bigint generated always as identity primary key,
+  city_id     bigint not null references public.cities(id) on delete cascade,
+  name_ar     text not null,
+  name_en     text not null,
+  lat         double precision,
+  lng         double precision,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  unique (city_id, name_en)
+);
+create index neighborhoods_city_idx on public.neighborhoods(city_id);
+
+-- ---------------------------------------------------------------- users
+create table public.profiles (
+  id              uuid primary key references auth.users(id) on delete cascade,
+  full_name       text not null default '',
+  phone           text unique check (phone is null or phone ~ '^\+?[0-9]{8,15}$'),
+  email           text,
+  avatar_url      text,
+  city_id         bigint references public.cities(id),
+  neighborhood_id bigint references public.neighborhoods(id),
+  address_text    text,
+  lat             double precision check (lat is null or lat between -90 and 90),
+  lng             double precision check (lng is null or lng between -180 and 180),
+  locale          text not null default 'ar' check (locale in ('ar', 'en')),
+  is_suspended    boolean not null default false,
+  created_at      timestamptz not null default now(),
+  updated_at      timestamptz not null default now()
+);
+create trigger profiles_updated before update on public.profiles
+  for each row execute function public.tg_set_updated_at();
+
+create table public.user_roles (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  role        public.app_role not null,
+  granted_by  uuid references public.profiles(id),
+  created_at  timestamptz not null default now(),
+  unique (user_id, role)
+);
+create index user_roles_role_idx on public.user_roles(role);
+
+-- ---------------------------------------------------------------- catalog
+create table public.categories (
+  id          bigint generated always as identity primary key,
+  slug        text not null unique check (slug ~ '^[a-z0-9-]+$'),
+  name_ar     text not null,
+  name_en     text not null,
+  icon        text not null default 'store',
+  color       text not null default '#2E8B57',
+  sort_order  int  not null default 0,
+  is_active   boolean not null default true,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create trigger categories_updated before update on public.categories
+  for each row execute function public.tg_set_updated_at();
+
+create table public.merchants (
+  id                  uuid primary key default gen_random_uuid(),
+  user_id             uuid not null unique references public.profiles(id) on delete cascade,
+  owner_name          text not null,
+  phone               text not null check (phone ~ '^\+?[0-9]{8,15}$'),
+  commercial_register text,
+  tax_card            text,
+  status              public.approval_status not null default 'pending',
+  approved_at         timestamptz,
+  approved_by         uuid references public.profiles(id),
+  created_at          timestamptz not null default now(),
+  updated_at          timestamptz not null default now()
+);
+create trigger merchants_updated before update on public.merchants
+  for each row execute function public.tg_set_updated_at();
+
+create table public.shops (
+  id                uuid primary key default gen_random_uuid(),
+  merchant_id       uuid not null references public.merchants(id) on delete cascade,
+  category_id       bigint not null references public.categories(id),
+  name              text not null check (char_length(name) between 2 and 80),
+  name_en           text,
+  description       text check (char_length(description) <= 1000),
+  logo_url          text,
+  cover_url         text,
+  gallery           text[] not null default '{}',
+  phone             text not null check (phone ~ '^\+?[0-9]{8,15}$'),
+  whatsapp          text check (whatsapp is null or whatsapp ~ '^\+?[0-9]{8,15}$'),
+  city_id           bigint not null references public.cities(id),
+  neighborhood_id   bigint references public.neighborhoods(id),
+  address           text not null,
+  lat               double precision check (lat is null or lat between -90 and 90),
+  lng               double precision check (lng is null or lng between -180 and 180),
+  -- {"sat":{"open":"09:00","close":"23:00","closed":false}, ...}
+  working_hours     jsonb not null default '{}'::jsonb,
+  is_open           boolean not null default true,     -- manual open/closed switch
+  offers_delivery   boolean not null default true,
+  offers_pickup     boolean not null default true,
+  delivery_fee      numeric(10,2) not null default 0 check (delivery_fee >= 0),
+  min_order         numeric(10,2) not null default 0 check (min_order >= 0),
+  delivery_radius_km numeric(6,2) not null default 5 check (delivery_radius_km > 0),
+  status            public.approval_status not null default 'pending',
+  status_reason     text,
+  commission_rate   numeric(5,4) check (commission_rate is null or commission_rate between 0 and 1),
+  is_featured       boolean not null default false,
+  featured_until    timestamptz,
+  rating_avg        numeric(3,2) not null default 0,
+  rating_count      int not null default 0,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now(),
+  check (offers_delivery or offers_pickup)
+);
+create index shops_merchant_idx on public.shops(merchant_id);
+create index shops_category_idx on public.shops(category_id) where status = 'approved';
+create index shops_city_idx on public.shops(city_id, neighborhood_id) where status = 'approved';
+create index shops_status_idx on public.shops(status);
+create index shops_name_search_idx on public.shops using gin (to_tsvector('simple', coalesce(name,'') || ' ' || coalesce(name_en,'') || ' ' || coalesce(description,'')));
+create trigger shops_updated before update on public.shops
+  for each row execute function public.tg_set_updated_at();
+
+create table public.products (
+  id               uuid primary key default gen_random_uuid(),
+  shop_id          uuid not null references public.shops(id) on delete cascade,
+  name             text not null check (char_length(name) between 1 and 120),
+  name_en          text,
+  description      text check (char_length(description) <= 2000),
+  price            numeric(10,2) not null check (price >= 0),
+  compare_at_price numeric(10,2) check (compare_at_price is null or compare_at_price > 0),
+  unit             text not null default 'piece',
+  is_available     boolean not null default true,
+  is_sponsored     boolean not null default false,
+  sponsored_until  timestamptz,
+  sort_order       int not null default 0,
+  is_deleted       boolean not null default false,
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+create index products_shop_idx on public.products(shop_id) where not is_deleted;
+create index products_search_idx on public.products using gin (to_tsvector('simple', coalesce(name,'') || ' ' || coalesce(name_en,'') || ' ' || coalesce(description,'')));
+create trigger products_updated before update on public.products
+  for each row execute function public.tg_set_updated_at();
+
+create table public.product_images (
+  id          bigint generated always as identity primary key,
+  product_id  uuid not null references public.products(id) on delete cascade,
+  url         text not null,
+  sort_order  int not null default 0,
+  created_at  timestamptz not null default now()
+);
+create index product_images_product_idx on public.product_images(product_id);
+
+-- quantity NULL = stock not tracked (always available while is_available)
+create table public.inventory (
+  product_id          uuid primary key references public.products(id) on delete cascade,
+  quantity            int check (quantity is null or quantity >= 0),
+  low_stock_threshold int not null default 3 check (low_stock_threshold >= 0),
+  updated_at          timestamptz not null default now()
+);
+create trigger inventory_updated before update on public.inventory
+  for each row execute function public.tg_set_updated_at();
+
+-- ---------------------------------------------------------------- monetization config
+create table public.subscription_plans (
+  id                bigint generated always as identity primary key,
+  code              text not null unique,
+  name_ar           text not null,
+  name_en           text not null,
+  price_monthly     numeric(10,2) not null check (price_monthly >= 0),
+  max_products      int check (max_products is null or max_products > 0),
+  featured_included boolean not null default false,
+  features_ar       text[] not null default '{}',
+  features_en       text[] not null default '{}',
+  is_active         boolean not null default true,
+  sort_order        int not null default 0,
+  created_at        timestamptz not null default now()
+);
+
+create table public.subscriptions (
+  id            uuid primary key default gen_random_uuid(),
+  shop_id       uuid not null references public.shops(id) on delete cascade,
+  plan_id       bigint not null references public.subscription_plans(id),
+  status        public.subscription_status not null default 'pending_payment',
+  price         numeric(10,2) not null check (price >= 0),
+  months        int not null default 1 check (months between 1 and 12),
+  starts_at     timestamptz,
+  ends_at       timestamptz,
+  activated_by  uuid references public.profiles(id),
+  created_at    timestamptz not null default now(),
+  updated_at    timestamptz not null default now()
+);
+create index subscriptions_shop_idx on public.subscriptions(shop_id, status);
+create trigger subscriptions_updated before update on public.subscriptions
+  for each row execute function public.tg_set_updated_at();
+
+create table public.coupons (
+  id                 uuid primary key default gen_random_uuid(),
+  code               text not null check (code ~ '^[A-Z0-9_-]{3,20}$'),
+  shop_id            uuid references public.shops(id) on delete cascade,  -- NULL = platform-wide
+  title              text,
+  discount_type      text not null check (discount_type in ('percent', 'fixed')),
+  value              numeric(10,2) not null check (value > 0),
+  min_order          numeric(10,2) not null default 0,
+  max_discount       numeric(10,2),
+  starts_at          timestamptz not null default now(),
+  ends_at            timestamptz,
+  usage_limit        int,
+  per_customer_limit int not null default 1,
+  used_count         int not null default 0,
+  is_active          boolean not null default true,
+  created_by         uuid references public.profiles(id),
+  created_at         timestamptz not null default now(),
+  check (discount_type <> 'percent' or value <= 100)
+);
+create unique index coupons_code_scope_idx on public.coupons(code, coalesce(shop_id, '00000000-0000-0000-0000-000000000000'::uuid));
+
+-- ---------------------------------------------------------------- orders
+create sequence public.order_number_seq start 1001;
+
+create table public.orders (
+  id                        uuid primary key default gen_random_uuid(),
+  order_number              bigint not null unique default nextval('public.order_number_seq'),
+  client_request_id         uuid not null,          -- idempotency key generated by the client
+  customer_id               uuid not null references public.profiles(id),
+  shop_id                   uuid not null references public.shops(id),
+  status                    public.order_status not null default 'PENDING',
+  fulfillment               public.fulfillment_type not null,
+  payment_method            text not null default 'cash' check (payment_method in ('cash')),
+  subtotal                  numeric(10,2) not null check (subtotal >= 0),
+  discount                  numeric(10,2) not null default 0 check (discount >= 0),
+  delivery_fee              numeric(10,2) not null default 0 check (delivery_fee >= 0),
+  total                     numeric(10,2) not null check (total >= 0),
+  coupon_id                 uuid references public.coupons(id),
+  commission_rate           numeric(5,4) not null default 0,
+  customer_name             text not null,
+  customer_phone            text not null,
+  delivery_address          text,
+  delivery_lat              double precision,
+  delivery_lng              double precision,
+  neighborhood_id           bigint references public.neighborhoods(id),
+  notes                     text check (char_length(notes) <= 500),
+  -- lifecycle timestamps (all server-side)
+  created_at                timestamptz not null default now(),
+  merchant_notified_at      timestamptz,
+  reminder_sent_at          timestamptz,
+  escalated_at              timestamptz,
+  supervisor_notified_at    timestamptz,
+  customer_delay_notified_at timestamptz,
+  responded_at              timestamptz,             -- first accept / reject by merchant
+  accepted_at               timestamptz,
+  completed_at              timestamptz,
+  cancelled_at              timestamptz,
+  cancel_reason             text,
+  cancelled_by_role         text,
+  reject_reason             text,
+  updated_at                timestamptz not null default now(),
+  unique (customer_id, client_request_id),
+  check (fulfillment = 'pickup' or delivery_address is not null)
+);
+create index orders_customer_idx on public.orders(customer_id, created_at desc);
+create index orders_shop_idx on public.orders(shop_id, created_at desc);
+create index orders_status_idx on public.orders(status, created_at);
+create index orders_open_idx on public.orders(created_at) where status in ('PENDING', 'ESCALATED');
+create trigger orders_updated before update on public.orders
+  for each row execute function public.tg_set_updated_at();
+
+create table public.order_items (
+  id            bigint generated always as identity primary key,
+  order_id      uuid not null references public.orders(id) on delete cascade,
+  product_id    uuid not null references public.products(id),
+  product_name  text not null,
+  unit_price    numeric(10,2) not null check (unit_price >= 0),
+  quantity      int not null check (quantity between 1 and 999),
+  line_total    numeric(10,2) not null check (line_total >= 0)
+);
+create index order_items_order_idx on public.order_items(order_id);
+
+create table public.order_status_history (
+  id          bigint generated always as identity primary key,
+  order_id    uuid not null references public.orders(id) on delete cascade,
+  from_status public.order_status,
+  to_status   public.order_status not null,
+  actor_id    uuid references public.profiles(id),
+  actor_role  text not null check (actor_role in ('customer','merchant','support','admin','system')),
+  note        text,
+  created_at  timestamptz not null default now()
+);
+create index order_status_history_order_idx on public.order_status_history(order_id, created_at);
+
+-- every non-status event too (notifications sent, reminders, assignments, calls...)
+create table public.order_activity (
+  id          bigint generated always as identity primary key,
+  order_id    uuid not null references public.orders(id) on delete cascade,
+  event       text not null,
+  actor_id    uuid references public.profiles(id),
+  actor_role  text not null default 'system',
+  details     jsonb not null default '{}'::jsonb,
+  created_at  timestamptz not null default now()
+);
+create index order_activity_order_idx on public.order_activity(order_id, created_at);
+
+-- ---------------------------------------------------------------- order follow-up
+create table public.support_employees (
+  user_id          uuid primary key references public.profiles(id) on delete cascade,
+  employee_code    text unique,
+  is_supervisor    boolean not null default false,
+  is_active        boolean not null default true,
+  can_cancel_on_customer_request boolean not null default true,
+  created_by       uuid references public.profiles(id),
+  created_at       timestamptz not null default now(),
+  updated_at       timestamptz not null default now()
+);
+create trigger support_employees_updated before update on public.support_employees
+  for each row execute function public.tg_set_updated_at();
+
+create table public.order_escalations (
+  id                      uuid primary key default gen_random_uuid(),
+  order_id                uuid not null unique references public.orders(id) on delete cascade,
+  status                  public.escalation_status not null default 'open',
+  level                   text not null default 'support' check (level in ('support', 'supervisor')),
+  escalated_at            timestamptz not null default now(),
+  supervisor_notified_at  timestamptz,
+  assigned_to             uuid references public.profiles(id),
+  assigned_at             timestamptz,
+  lock_expires_at         timestamptz,
+  first_contact_at        timestamptz,
+  resolved_at             timestamptz,
+  resolution              text,
+  updated_at              timestamptz not null default now()
+);
+create index order_escalations_status_idx on public.order_escalations(status, escalated_at);
+create index order_escalations_assignee_idx on public.order_escalations(assigned_to) where status <> 'resolved';
+create trigger order_escalations_updated before update on public.order_escalations
+  for each row execute function public.tg_set_updated_at();
+
+create table public.employee_assignments (
+  id              bigint generated always as identity primary key,
+  escalation_id   uuid not null references public.order_escalations(id) on delete cascade,
+  order_id        uuid not null references public.orders(id) on delete cascade,
+  employee_id     uuid not null references public.profiles(id),
+  assigned_by     uuid references public.profiles(id),
+  assigned_at     timestamptz not null default now(),
+  released_at     timestamptz,
+  release_reason  text
+);
+create index employee_assignments_employee_idx on public.employee_assignments(employee_id, assigned_at desc);
+create index employee_assignments_order_idx on public.employee_assignments(order_id);
+
+create table public.call_attempts (
+  id            bigint generated always as identity primary key,
+  order_id      uuid not null references public.orders(id) on delete cascade,
+  escalation_id uuid references public.order_escalations(id) on delete set null,
+  employee_id   uuid not null references public.profiles(id),
+  target        text not null check (target in ('merchant', 'customer')),
+  phone_number  text not null,
+  outcome       public.call_outcome not null,
+  notes         text check (char_length(notes) <= 1000),
+  attempted_at  timestamptz not null default now(),   -- server time when the record was saved
+  -- telephony provider fields stay NULL until a provider is integrated;
+  -- the UI never claims a call was completed based on a button press.
+  provider_call_id text,
+  provider_status  text,
+  created_at    timestamptz not null default now()
+);
+create index call_attempts_order_idx on public.call_attempts(order_id, attempted_at);
+create index call_attempts_employee_idx on public.call_attempts(employee_id, attempted_at desc);
+
+create table public.follow_up_notes (
+  id           bigint generated always as identity primary key,
+  order_id     uuid not null references public.orders(id) on delete cascade,
+  employee_id  uuid not null references public.profiles(id),
+  note         text not null check (char_length(note) between 1 and 2000),
+  created_at   timestamptz not null default now()
+);
+create index follow_up_notes_order_idx on public.follow_up_notes(order_id, created_at);
+
+-- ---------------------------------------------------------------- money records
+create table public.payments (
+  id              uuid primary key default gen_random_uuid(),
+  kind            text not null check (kind in ('subscription', 'commission', 'advertisement', 'featured')),
+  shop_id         uuid references public.shops(id) on delete set null,
+  subscription_id uuid references public.subscriptions(id) on delete set null,
+  amount          numeric(10,2) not null check (amount >= 0),
+  -- 'gateway' is reserved for a real payment integration (not configured in the MVP)
+  method          text not null check (method in ('cash', 'bank_transfer', 'instapay', 'vodafone_cash', 'gateway')),
+  status          public.payment_status not null default 'paid',
+  reference       text,
+  notes           text,
+  recorded_by     uuid references public.profiles(id),
+  created_at      timestamptz not null default now()
+);
+create index payments_shop_idx on public.payments(shop_id, created_at desc);
+create index payments_kind_idx on public.payments(kind, created_at desc);
+
+create table public.commissions (
+  id          uuid primary key default gen_random_uuid(),
+  order_id    uuid not null unique references public.orders(id) on delete cascade,
+  shop_id     uuid not null references public.shops(id),
+  order_total numeric(10,2) not null,
+  rate        numeric(5,4) not null,
+  amount      numeric(10,2) not null,
+  status      public.commission_status not null default 'due',
+  payment_id  uuid references public.payments(id),
+  created_at  timestamptz not null default now()
+);
+create index commissions_shop_idx on public.commissions(shop_id, status);
+
+-- ---------------------------------------------------------------- engagement
+create table public.reviews (
+  id              uuid primary key default gen_random_uuid(),
+  shop_id         uuid not null references public.shops(id) on delete cascade,
+  order_id        uuid not null unique references public.orders(id) on delete cascade,
+  customer_id     uuid not null references public.profiles(id) on delete cascade,
+  customer_name   text not null default '',
+  rating          int not null check (rating between 1 and 5),
+  comment         text check (char_length(comment) <= 1000),
+  merchant_reply  text check (char_length(merchant_reply) <= 1000),
+  replied_at      timestamptz,
+  is_hidden       boolean not null default false,
+  created_at      timestamptz not null default now()
+);
+create index reviews_shop_idx on public.reviews(shop_id, created_at desc);
+
+create table public.favorites (
+  customer_id uuid not null references public.profiles(id) on delete cascade,
+  shop_id     uuid not null references public.shops(id) on delete cascade,
+  created_at  timestamptz not null default now(),
+  primary key (customer_id, shop_id)
+);
+
+create table public.notifications (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  type        text not null,
+  title       text not null,
+  body        text not null default '',
+  order_id    uuid references public.orders(id) on delete cascade,
+  data        jsonb not null default '{}'::jsonb,
+  priority    text not null default 'normal' check (priority in ('normal', 'high', 'critical')),
+  is_read     boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index notifications_user_idx on public.notifications(user_id, is_read, created_at desc);
+
+-- device tokens for Firebase Cloud Messaging (used once FCM is configured)
+create table public.push_tokens (
+  id          bigint generated always as identity primary key,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  token       text not null unique,
+  platform    text not null default 'web',
+  created_at  timestamptz not null default now()
+);
+
+create table public.advertisements (
+  id          uuid primary key default gen_random_uuid(),
+  title_ar    text not null,
+  title_en    text,
+  subtitle_ar text,
+  subtitle_en text,
+  image_url   text,
+  bg_color    text not null default '#123C32',
+  placement   text not null default 'home_banner' check (placement in ('home_banner', 'category_top', 'campaign')),
+  link_type   text not null default 'none' check (link_type in ('none', 'shop', 'category', 'url')),
+  link_value  text,
+  shop_id     uuid references public.shops(id) on delete set null,
+  price       numeric(10,2) not null default 0,
+  starts_at   timestamptz not null default now(),
+  ends_at     timestamptz,
+  is_active   boolean not null default true,
+  sort_order  int not null default 0,
+  impressions bigint not null default 0,
+  clicks      bigint not null default 0,
+  created_at  timestamptz not null default now()
+);
+
+create table public.support_tickets (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  order_id    uuid references public.orders(id) on delete set null,
+  shop_id     uuid references public.shops(id) on delete set null,
+  type        text not null default 'complaint' check (type in ('complaint', 'inquiry', 'suggestion')),
+  subject     text not null check (char_length(subject) between 3 and 150),
+  message     text not null check (char_length(message) between 3 and 3000),
+  status      public.ticket_status not null default 'open',
+  assigned_to uuid references public.profiles(id),
+  reply       text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index support_tickets_status_idx on public.support_tickets(status, created_at desc);
+create trigger support_tickets_updated before update on public.support_tickets
+  for each row execute function public.tg_set_updated_at();
+
+-- ---------------------------------------------------------------- platform config + audit
+create table public.app_settings (
+  key         text primary key,
+  value       jsonb not null,
+  description text,
+  updated_by  uuid references public.profiles(id),
+  updated_at  timestamptz not null default now()
+);
+create trigger app_settings_updated before update on public.app_settings
+  for each row execute function public.tg_set_updated_at();
+
+create table public.audit_logs (
+  id           bigint generated always as identity primary key,
+  actor_id     uuid references public.profiles(id) on delete set null,
+  action       text not null,
+  entity_type  text not null,
+  entity_id    text,
+  details      jsonb not null default '{}'::jsonb,
+  created_at   timestamptz not null default now()
+);
+create index audit_logs_created_idx on public.audit_logs(created_at desc);
+create index audit_logs_entity_idx on public.audit_logs(entity_type, entity_id);
+
+-- ===================== migrations/20261130000002_core_functions.sql =====================
+-- =====================================================================
+-- Migration 2: helpers, auth hooks, guards, notifications
+-- All privileged logic is SECURITY DEFINER with a fixed search_path and
+-- validates the caller explicitly.
+-- =====================================================================
+
+-- ---------------------------------------------------------------- settings
+create or replace function public.setting(p_key text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select value from public.app_settings where key = p_key
+$$;
+
+create or replace function public.setting_num(p_key text, p_field text, p_default numeric)
+returns numeric language sql stable security definer set search_path = public as $$
+  select coalesce((select (value ->> p_field)::numeric from public.app_settings where key = p_key), p_default)
+$$;
+
+create or replace function public.server_now()
+returns timestamptz language sql stable as $$ select now() $$;
+
+-- ---------------------------------------------------------------- roles
+create or replace function public.has_role(p_role public.app_role, p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.user_roles where user_id = p_user and role = p_role)
+$$;
+
+create or replace function public.is_admin(p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.has_role('super_admin', p_user)
+$$;
+
+create or replace function public.is_support(p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin(p_user) or exists (
+    select 1 from public.support_employees se
+    join public.user_roles r on r.user_id = se.user_id and r.role = 'support'
+    where se.user_id = p_user and se.is_active)
+$$;
+
+create or replace function public.is_supervisor(p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.is_admin(p_user) or exists (
+    select 1 from public.support_employees se
+    where se.user_id = p_user and se.is_active and se.is_supervisor)
+$$;
+
+create or replace function public.my_merchant_id()
+returns uuid language sql stable security definer set search_path = public as $$
+  select id from public.merchants where user_id = auth.uid()
+$$;
+
+create or replace function public.owns_shop(p_shop uuid, p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.shops s join public.merchants m on m.id = s.merchant_id
+                 where s.id = p_shop and m.user_id = p_user)
+$$;
+
+create or replace function public.shop_owner(p_shop uuid)
+returns uuid language sql stable security definer set search_path = public as $$
+  select m.user_id from public.shops s join public.merchants m on m.id = s.merchant_id where s.id = p_shop
+$$;
+
+create or replace function public.my_roles()
+returns public.app_role[] language sql stable security definer set search_path = public as $$
+  select coalesce(array_agg(role order by role), '{}') from public.user_roles where user_id = auth.uid()
+$$;
+
+-- Returns the caller id or raises when not authenticated / suspended.
+create or replace function public._require_user()
+returns uuid language plpgsql stable security definer set search_path = public as $$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then
+    raise exception 'AUTH_REQUIRED' using errcode = '28000';
+  end if;
+  if exists (select 1 from public.profiles where id = v_uid and is_suspended) then
+    raise exception 'ACCOUNT_SUSPENDED' using errcode = '42501';
+  end if;
+  return v_uid;
+end $$;
+
+create or replace function public._require_admin()
+returns uuid language plpgsql stable security definer set search_path = public as $$
+declare v_uid uuid := public._require_user();
+begin
+  if not public.is_admin(v_uid) then
+    raise exception 'FORBIDDEN_ADMIN_ONLY' using errcode = '42501';
+  end if;
+  return v_uid;
+end $$;
+
+create or replace function public._require_support()
+returns uuid language plpgsql stable security definer set search_path = public as $$
+declare v_uid uuid := public._require_user();
+begin
+  if not public.is_support(v_uid) then
+    raise exception 'FORBIDDEN_SUPPORT_ONLY' using errcode = '42501';
+  end if;
+  return v_uid;
+end $$;
+
+-- ---------------------------------------------------------------- audit
+create or replace function public._audit(p_action text, p_entity text, p_entity_id text, p_details jsonb default '{}')
+returns void language sql security definer set search_path = public as $$
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id, details)
+  values (auth.uid(), p_action, p_entity, p_entity_id, coalesce(p_details, '{}'))
+$$;
+
+-- generic trigger: records admin changes to configuration tables
+create or replace function public.tg_audit_admin_change()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is not null and public.is_admin() then
+    insert into public.audit_logs(actor_id, action, entity_type, entity_id, details)
+    values (auth.uid(), lower(tg_op), tg_table_name,
+            coalesce((case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end) ->> 'id',
+                     (case when tg_op = 'DELETE' then to_jsonb(old) else to_jsonb(new) end) ->> 'key'),
+            jsonb_build_object('old', case when tg_op <> 'INSERT' then to_jsonb(old) end,
+                               'new', case when tg_op <> 'DELETE' then to_jsonb(new) end));
+  end if;
+  return coalesce(new, old);
+end $$;
+
+create trigger audit_categories after insert or update or delete on public.categories
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_plans after insert or update or delete on public.subscription_plans
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_ads after insert or update or delete on public.advertisements
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_coupons after insert or update or delete on public.coupons
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_products after update or delete on public.products
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_tickets after update on public.support_tickets
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_cities after insert or update or delete on public.cities
+  for each row execute function public.tg_audit_admin_change();
+create trigger audit_neighborhoods after insert or update or delete on public.neighborhoods
+  for each row execute function public.tg_audit_admin_change();
+
+-- ---------------------------------------------------------------- notifications
+create or replace function public._notify(
+  p_user uuid, p_type text, p_title text, p_body text,
+  p_order uuid default null, p_priority text default 'normal', p_data jsonb default '{}')
+returns void language sql security definer set search_path = public as $$
+  insert into public.notifications(user_id, type, title, body, order_id, priority, data)
+  select p_user, p_type, p_title, coalesce(p_body, ''), p_order, p_priority, coalesce(p_data, '{}')
+  where p_user is not null
+$$;
+
+create or replace function public._notify_support(p_supervisors_only boolean,
+  p_type text, p_title text, p_body text, p_order uuid, p_priority text, p_data jsonb default '{}')
+returns int language plpgsql security definer set search_path = public as $$
+declare v_count int;
+begin
+  insert into public.notifications(user_id, type, title, body, order_id, priority, data)
+  select distinct u.id, p_type, p_title, p_body, p_order, p_priority, coalesce(p_data, '{}')
+  from (
+    select se.user_id as id from public.support_employees se
+      join public.user_roles r on r.user_id = se.user_id and r.role = 'support'
+     where se.is_active and (not p_supervisors_only or se.is_supervisor)
+    union
+    select user_id from public.user_roles where role = 'super_admin' and p_supervisors_only
+  ) u;
+  get diagnostics v_count = row_count;
+  return v_count;
+end $$;
+
+create or replace function public._notify_admins(p_type text, p_title text, p_body text, p_data jsonb default '{}')
+returns void language sql security definer set search_path = public as $$
+  insert into public.notifications(user_id, type, title, body, data)
+  select user_id, p_type, p_title, p_body, coalesce(p_data, '{}') from public.user_roles where role = 'super_admin'
+$$;
+
+create or replace function public.mark_notifications_read(p_ids bigint[] default null)
+returns int language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); v_n int;
+begin
+  update public.notifications set is_read = true
+   where user_id = v_uid and not is_read and (p_ids is null or id = any(p_ids));
+  get diagnostics v_n = row_count;
+  return v_n;
+end $$;
+
+-- ---------------------------------------------------------------- new auth user → profile
+create or replace function public.handle_new_user()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare
+  v_phone text := nullif(regexp_replace(coalesce(new.raw_user_meta_data ->> 'phone', new.phone, ''), '[^0-9+]', '', 'g'), '');
+begin
+  insert into public.profiles(id, full_name, phone, email)
+  values (new.id,
+          coalesce(nullif(trim(new.raw_user_meta_data ->> 'full_name'), ''), ''),
+          v_phone,
+          case when new.email like '%@phone.%' then null else new.email end)
+  on conflict (id) do nothing;
+  insert into public.user_roles(user_id, role) values (new.id, 'customer') on conflict do nothing;
+  return new;
+end $$;
+
+create trigger on_auth_user_created after insert on auth.users
+  for each row execute function public.handle_new_user();
+
+-- ---------------------------------------------------------------- column guards
+-- Trusted SECURITY DEFINER code sets souq.internal = 'on' (transaction-local)
+-- before touching guarded columns on behalf of the system.
+create or replace function public._internal()
+returns boolean language sql stable as $$
+  select coalesce(current_setting('souq.internal', true), '') = 'on'
+$$;
+-- profiles: users may not change suspension or their login phone
+create or replace function public.tg_guard_profile()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_admin() or auth.uid() is null or public._internal() then return new; end if;
+  if new.is_suspended is distinct from old.is_suspended then
+    raise exception 'FORBIDDEN_FIELD:is_suspended' using errcode = '42501';
+  end if;
+  if new.phone is distinct from old.phone and old.phone is not null then
+    raise exception 'FORBIDDEN_FIELD:phone' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger profiles_guard before update on public.profiles
+  for each row execute function public.tg_guard_profile();
+
+-- shops: merchants cannot self-approve, self-feature, change rating or commission
+create or replace function public.tg_guard_shop()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_admin() or auth.uid() is null or public._internal() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.status := 'pending'; new.is_featured := false; new.featured_until := null;
+    new.rating_avg := 0; new.rating_count := 0; new.commission_rate := null; new.status_reason := null;
+    return new;
+  end if;
+  if new.status is distinct from old.status
+     or new.is_featured is distinct from old.is_featured
+     or new.featured_until is distinct from old.featured_until
+     or new.rating_avg is distinct from old.rating_avg
+     or new.rating_count is distinct from old.rating_count
+     or new.commission_rate is distinct from old.commission_rate
+     or new.status_reason is distinct from old.status_reason
+     or new.merchant_id is distinct from old.merchant_id then
+    raise exception 'FORBIDDEN_FIELD:shop_admin_fields' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger shops_guard before insert or update on public.shops
+  for each row execute function public.tg_guard_shop();
+
+-- products: sponsorship is a paid placement set by admins; enforce plan product limit
+create or replace function public.shop_plan(p_shop uuid)
+returns public.subscription_plans language sql stable security definer set search_path = public as $$
+  select coalesce(
+    (select p from public.subscriptions s join public.subscription_plans p on p.id = s.plan_id
+      where s.shop_id = p_shop and s.status = 'active' and (s.ends_at is null or s.ends_at > now())
+      order by s.ends_at desc nulls first limit 1),
+    (select p from public.subscription_plans p where p.code = 'free' limit 1))
+$$;
+
+create or replace function public.tg_guard_product()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_plan public.subscription_plans; v_count int;
+begin
+  if public.is_admin() or auth.uid() is null or public._internal() then return new; end if;
+  if tg_op = 'INSERT' then
+    new.is_sponsored := false; new.sponsored_until := null;
+    v_plan := public.shop_plan(new.shop_id);
+    if v_plan.max_products is not null then
+      select count(*) into v_count from public.products where shop_id = new.shop_id and not is_deleted;
+      if v_count >= v_plan.max_products then
+        raise exception 'PLAN_PRODUCT_LIMIT:%', v_plan.max_products using errcode = 'P0001';
+      end if;
+    end if;
+    return new;
+  end if;
+  if new.is_sponsored is distinct from old.is_sponsored or new.sponsored_until is distinct from old.sponsored_until
+     or new.shop_id is distinct from old.shop_id then
+    raise exception 'FORBIDDEN_FIELD:product_admin_fields' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger products_guard before insert or update on public.products
+  for each row execute function public.tg_guard_product();
+
+-- every product gets an inventory row
+create or replace function public.tg_product_inventory()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.inventory(product_id) values (new.id) on conflict do nothing;
+  return new;
+end $$;
+create trigger products_inventory after insert on public.products
+  for each row execute function public.tg_product_inventory();
+
+-- reviews: keep shop rating aggregates in sync
+create or replace function public.tg_review_rating()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_shop uuid := coalesce(new.shop_id, old.shop_id);
+begin
+  perform set_config('souq.internal', 'on', true);
+  update public.shops s set
+    rating_avg   = coalesce((select round(avg(rating)::numeric, 2) from public.reviews where shop_id = v_shop and not is_hidden), 0),
+    rating_count = (select count(*) from public.reviews where shop_id = v_shop and not is_hidden)
+  where s.id = v_shop;
+  perform set_config('souq.internal', 'off', true);
+  return coalesce(new, old);
+end $$;
+create trigger reviews_rating after insert or update or delete on public.reviews
+  for each row execute function public.tg_review_rating();
+
+-- ---------------------------------------------------------------- shop opening hours
+-- working_hours = {"sat":{"open":"09:00","close":"23:00","closed":false}, ...}
+create or replace function public.is_open_now(s public.shops)
+returns boolean language plpgsql stable set search_path = public as $$
+declare
+  v_local timestamp := now() at time zone 'Africa/Cairo';
+  v_day text := lower(to_char(v_local, 'dy'));
+  v_prev text := lower(to_char(v_local - interval '1 day', 'dy'));
+  v_t time := v_local::time;
+  d jsonb; p jsonb;
+  v_open time; v_close time;
+begin
+  if not s.is_open or s.status <> 'approved' then return false; end if;
+  if s.working_hours is null or s.working_hours = '{}'::jsonb then return true; end if;
+  d := s.working_hours -> v_day;
+  if d is not null and not coalesce((d ->> 'closed')::boolean, false) then
+    v_open := (d ->> 'open')::time; v_close := (d ->> 'close')::time;
+    if v_open = v_close then return true; end if;                       -- 24h
+    if v_close > v_open and v_t >= v_open and v_t < v_close then return true; end if;
+    if v_close < v_open and v_t >= v_open then return true; end if;      -- closes after midnight
+  end if;
+  p := s.working_hours -> v_prev;                                        -- yesterday's late shift
+  if p is not null and not coalesce((p ->> 'closed')::boolean, false) then
+    v_open := (p ->> 'open')::time; v_close := (p ->> 'close')::time;
+    if v_close < v_open and v_t < v_close then return true; end if;
+  end if;
+  return false;
+end $$;
+
+-- ---------------------------------------------------------------- discovery
+create or replace function public.nearby_shops(
+  p_lat double precision default null, p_lng double precision default null,
+  p_city_id bigint default null, p_neighborhood_id bigint default null,
+  p_category_id bigint default null, p_search text default null,
+  p_limit int default 50)
+returns table (
+  id uuid, name text, name_en text, description text, logo_url text, cover_url text,
+  category_id bigint, city_id bigint, neighborhood_id bigint, address text, phone text,
+  lat double precision, lng double precision, rating_avg numeric, rating_count int,
+  offers_delivery boolean, offers_pickup boolean, delivery_fee numeric, min_order numeric,
+  is_featured boolean, open_now boolean, distance_km double precision)
+language sql stable security definer set search_path = public as $$
+  select s.id, s.name, s.name_en, s.description, s.logo_url, s.cover_url,
+         s.category_id, s.city_id, s.neighborhood_id, s.address, s.phone,
+         s.lat, s.lng, s.rating_avg, s.rating_count,
+         s.offers_delivery, s.offers_pickup, s.delivery_fee, s.min_order,
+         (s.is_featured and (s.featured_until is null or s.featured_until > now())) as is_featured,
+         public.is_open_now(s) as open_now,
+         case when p_lat is null or p_lng is null or s.lat is null or s.lng is null then null
+              else 6371 * 2 * asin(sqrt(power(sin(radians(s.lat - p_lat) / 2), 2)
+                   + cos(radians(p_lat)) * cos(radians(s.lat)) * power(sin(radians(s.lng - p_lng) / 2), 2)))
+         end as distance_km
+  from public.shops s
+  join public.merchants m on m.id = s.merchant_id and m.status = 'approved'
+  where s.status = 'approved'
+    and (p_city_id is null or s.city_id = p_city_id)
+    and (p_neighborhood_id is null or s.neighborhood_id = p_neighborhood_id)
+    and (p_category_id is null or s.category_id = p_category_id)
+    and (p_search is null or p_search = '' or s.name ilike '%' || p_search || '%'
+         or s.name_en ilike '%' || p_search || '%' or s.description ilike '%' || p_search || '%')
+  order by (s.is_featured and (s.featured_until is null or s.featured_until > now())) desc,
+           public.is_open_now(s) desc,
+           distance_km asc nulls last,
+           s.rating_avg desc
+  limit least(greatest(p_limit, 1), 200)
+$$;
+
+-- ===================== migrations/20261130000003_orders.sql =====================
+-- =====================================================================
+-- Migration 3: order creation, status workflow, smart escalation engine
+-- =====================================================================
+
+-- ---------------------------------------------------------------- transition rules
+-- Single source of truth for which role may move an order between states.
+create or replace function public.order_transition_allowed(
+  p_from public.order_status, p_to public.order_status, p_role text, p_fulfillment public.fulfillment_type)
+returns boolean language sql immutable as $$
+  select case p_role
+    when 'merchant' then
+      (p_from in ('PENDING','ESCALATED') and p_to in ('ACCEPTED','REJECTED'))
+      or (p_from = 'ACCEPTED'  and p_to in ('PREPARING','CANCELLED'))
+      or (p_from = 'PREPARING' and p_to in ('READY','CANCELLED'))
+      or (p_from = 'READY' and p_to = 'OUT_FOR_DELIVERY' and p_fulfillment = 'delivery')
+      or (p_from = 'READY' and p_to = 'COMPLETED')
+      or (p_from = 'OUT_FOR_DELIVERY' and p_to = 'COMPLETED')
+    when 'customer' then p_from in ('PENDING','ESCALATED') and p_to = 'CANCELLED'
+    -- support may cancel ONLY an unconfirmed order and ONLY at the customer's request
+    when 'support'  then p_from in ('PENDING','ESCALATED') and p_to = 'CANCELLED'
+    when 'admin'    then p_from not in ('COMPLETED','CANCELLED','REJECTED') and p_to = 'CANCELLED'
+    when 'system'   then p_from = 'PENDING' and p_to = 'ESCALATED'
+    else false
+  end
+$$;
+
+-- Defence in depth: status can only change inside _change_order_status().
+create or replace function public.tg_guard_order_status()
+returns trigger language plpgsql as $$
+begin
+  if new.status is distinct from old.status then
+    if coalesce(current_setting('souq.status_change', true), '') <> 'on' then
+      raise exception 'ORDER_STATUS_DIRECT_UPDATE_FORBIDDEN' using errcode = '42501';
+    end if;
+  end if;
+  -- monetary fields are immutable after creation
+  if new.subtotal <> old.subtotal or new.total <> old.total or new.discount <> old.discount
+     or new.delivery_fee <> old.delivery_fee or new.customer_id <> old.customer_id or new.shop_id <> old.shop_id then
+    raise exception 'ORDER_IMMUTABLE_FIELDS' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger orders_guard_status before update on public.orders
+  for each row execute function public.tg_guard_order_status();
+
+create or replace function public._order_activity(p_order uuid, p_event text, p_role text, p_details jsonb default '{}')
+returns void language sql security definer set search_path = public as $$
+  insert into public.order_activity(order_id, event, actor_id, actor_role, details)
+  values (p_order, p_event, auth.uid(), p_role, coalesce(p_details, '{}'))
+$$;
+
+create or replace function public._status_label_ar(p public.order_status)
+returns text language sql immutable as $$
+  select case p
+    when 'PENDING' then 'في انتظار رد المحل'
+    when 'ESCALATED' then 'فريق المتابعة بيتواصل مع المحل'
+    when 'ACCEPTED' then 'المحل قبل طلبك'
+    when 'REJECTED' then 'المحل اعتذر عن الطلب'
+    when 'PREPARING' then 'طلبك بيتجهز'
+    when 'READY' then 'طلبك جاهز'
+    when 'OUT_FOR_DELIVERY' then 'طلبك في الطريق'
+    when 'COMPLETED' then 'تم تسليم الطلب'
+    when 'CANCELLED' then 'تم إلغاء الطلب'
+  end
+$$;
+
+-- ---------------------------------------------------------------- core state machine
+create or replace function public._change_order_status(
+  p_order uuid, p_to public.order_status, p_role text, p_note text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare
+  o public.orders;
+  v_from public.order_status;
+  v_merchant uuid;
+  v_esc public.order_escalations;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  v_from := o.status;
+
+  if v_from = p_to then
+    raise exception 'ORDER_ALREADY_%', p_to using errcode = 'P0001';
+  end if;
+  if not public.order_transition_allowed(v_from, p_to, p_role, o.fulfillment) then
+    raise exception 'INVALID_TRANSITION:%->%:%', v_from, p_to, p_role using errcode = 'P0001';
+  end if;
+
+  perform set_config('souq.status_change', 'on', true);
+  update public.orders set
+    status        = p_to,
+    responded_at  = case when p_to in ('ACCEPTED','REJECTED') and responded_at is null then now() else responded_at end,
+    accepted_at   = case when p_to = 'ACCEPTED' then now() else accepted_at end,
+    escalated_at  = case when p_to = 'ESCALATED' then now() else escalated_at end,
+    completed_at  = case when p_to = 'COMPLETED' then now() else completed_at end,
+    cancelled_at  = case when p_to = 'CANCELLED' then now() else cancelled_at end,
+    cancelled_by_role = case when p_to = 'CANCELLED' then p_role else cancelled_by_role end,
+    cancel_reason = case when p_to = 'CANCELLED' then p_note else cancel_reason end,
+    reject_reason = case when p_to = 'REJECTED' then p_note else reject_reason end
+  where id = p_order
+  returning * into o;
+  perform set_config('souq.status_change', 'off', true);
+
+  insert into public.order_status_history(order_id, from_status, to_status, actor_id, actor_role, note)
+  values (p_order, v_from, p_to, auth.uid(), p_role, p_note);
+
+  -- give reserved stock back
+  if p_to in ('REJECTED', 'CANCELLED') then
+    update public.inventory i set quantity = i.quantity + x.qty
+      from (select product_id, sum(quantity) qty from public.order_items where order_id = p_order group by product_id) x
+     where i.product_id = x.product_id and i.quantity is not null;
+    if o.coupon_id is not null then
+      update public.coupons set used_count = greatest(used_count - 1, 0) where id = o.coupon_id;
+    end if;
+  end if;
+
+  -- close any open escalation once the order no longer waits for the merchant
+  if p_to in ('ACCEPTED', 'REJECTED', 'CANCELLED') then
+    update public.order_escalations set
+      status = 'resolved', resolved_at = now(), lock_expires_at = null,
+      resolution = case p_to when 'ACCEPTED' then 'merchant_accepted'
+                             when 'REJECTED' then 'merchant_rejected'
+                             else 'cancelled_by_' || p_role end
+    where order_id = p_order and status <> 'resolved'
+    returning * into v_esc;
+    if v_esc.id is not null then
+      update public.employee_assignments set released_at = now(), release_reason = 'order_resolved'
+       where escalation_id = v_esc.id and released_at is null;
+      if v_esc.assigned_to is not null then
+        perform public._notify(v_esc.assigned_to, 'escalation_resolved',
+          'تم حل الطلب #' || o.order_number, public._status_label_ar(p_to), p_order, 'normal',
+          jsonb_build_object('status', p_to, 'title_en', 'Order #' || o.order_number || ' resolved'));
+      end if;
+    end if;
+  end if;
+
+  -- commission is earned only on completed orders
+  if p_to = 'COMPLETED' and o.commission_rate > 0 then
+    insert into public.commissions(order_id, shop_id, order_total, rate, amount)
+    values (o.id, o.shop_id, o.subtotal - o.discount, o.commission_rate,
+            round((o.subtotal - o.discount) * o.commission_rate, 2))
+    on conflict (order_id) do nothing;
+  end if;
+
+  -- customer is told about every change (except the internal escalation, handled by the engine)
+  if p_to <> 'ESCALATED' then
+    perform public._notify(o.customer_id, 'order_status',
+      'طلب #' || o.order_number || ': ' || public._status_label_ar(p_to),
+      coalesce(p_note, ''), p_order, case when p_to in ('ACCEPTED','REJECTED','OUT_FOR_DELIVERY') then 'high' else 'normal' end,
+      jsonb_build_object('status', p_to, 'title_en', 'Order #' || o.order_number || ': ' || p_to));
+  end if;
+  -- merchant is told when somebody else cancels
+  if p_to = 'CANCELLED' and p_role <> 'merchant' then
+    v_merchant := public.shop_owner(o.shop_id);
+    perform public._notify(v_merchant, 'order_cancelled', 'تم إلغاء الطلب #' || o.order_number,
+      coalesce(p_note, ''), p_order, 'high', jsonb_build_object('by', p_role, 'title_en', 'Order #' || o.order_number || ' cancelled'));
+  end if;
+
+  return o;
+end $$;
+
+-- ---------------------------------------------------------------- order placement
+create or replace function public.place_order(
+  p_shop_id uuid,
+  p_items jsonb,                       -- [{"product_id": "...", "quantity": 2}, ...]
+  p_fulfillment public.fulfillment_type,
+  p_client_request_id uuid,
+  p_delivery_address text default null,
+  p_delivery_lat double precision default null,
+  p_delivery_lng double precision default null,
+  p_neighborhood_id bigint default null,
+  p_notes text default null,
+  p_coupon_code text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._require_user();
+  v_profile public.profiles;
+  v_shop public.shops;
+  v_existing public.orders;
+  v_order_id uuid;
+  v_order_number bigint;
+  v_subtotal numeric(10,2) := 0;
+  v_discount numeric(10,2) := 0;
+  v_fee numeric(10,2) := 0;
+  v_coupon public.coupons;
+  v_rate numeric(5,4) := 0;
+  v_open_count int;
+  v_max_open int := public.setting_num('orders', 'max_open_per_customer', 5)::int;
+  r record;
+begin
+  if p_client_request_id is null then raise exception 'CLIENT_REQUEST_ID_REQUIRED'; end if;
+
+  -- idempotency: a retried / double-clicked submission returns the original order
+  select * into v_existing from public.orders where customer_id = v_uid and client_request_id = p_client_request_id;
+  if found then
+    return jsonb_build_object('id', v_existing.id, 'order_number', v_existing.order_number, 'duplicate', true);
+  end if;
+
+  select * into v_profile from public.profiles where id = v_uid;
+  if coalesce(v_profile.phone, '') = '' then raise exception 'PROFILE_PHONE_REQUIRED'; end if;
+  if coalesce(trim(v_profile.full_name), '') = '' then raise exception 'PROFILE_NAME_REQUIRED'; end if;
+
+  select count(*) into v_open_count from public.orders
+   where customer_id = v_uid and status in ('PENDING','ESCALATED');
+  if v_open_count >= v_max_open then raise exception 'TOO_MANY_OPEN_ORDERS'; end if;
+
+  select * into v_shop from public.shops where id = p_shop_id for share;
+  if not found or v_shop.status <> 'approved'
+     or not exists (select 1 from public.merchants where id = v_shop.merchant_id and status = 'approved') then
+    raise exception 'SHOP_UNAVAILABLE';
+  end if;
+  if public.owns_shop(p_shop_id, v_uid) then raise exception 'CANNOT_ORDER_FROM_OWN_SHOP'; end if;
+  if not public.is_open_now(v_shop) then raise exception 'SHOP_CLOSED'; end if;
+  if p_fulfillment = 'delivery' and not v_shop.offers_delivery then raise exception 'DELIVERY_NOT_OFFERED'; end if;
+  if p_fulfillment = 'pickup' and not v_shop.offers_pickup then raise exception 'PICKUP_NOT_OFFERED'; end if;
+  if p_fulfillment = 'delivery' and coalesce(trim(p_delivery_address), '') = '' then raise exception 'DELIVERY_ADDRESS_REQUIRED'; end if;
+
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 then raise exception 'CART_EMPTY'; end if;
+  if jsonb_array_length(p_items) > 50 then raise exception 'CART_TOO_LARGE'; end if;
+
+  -- normalise items (merge duplicates), lock products + inventory, price from the DB only
+  create temporary table if not exists _cart (product_id uuid primary key, quantity int, name text, price numeric(10,2)) on commit drop;
+  truncate _cart;
+  insert into _cart(product_id, quantity)
+  select (e ->> 'product_id')::uuid, sum((e ->> 'quantity')::int)
+    from jsonb_array_elements(p_items) e group by 1;
+  if exists (select 1 from _cart where quantity is null or quantity < 1 or quantity > 999) then
+    raise exception 'INVALID_QUANTITY';
+  end if;
+
+  -- lock rows in a stable order to avoid deadlocks between concurrent orders
+  perform 1 from public.products where id in (select product_id from _cart) order by id for update;
+  perform 1 from public.inventory where product_id in (select product_id from _cart) order by product_id for update;
+  for r in
+    select c.product_id, c.quantity, p.name, p.price, p.is_available, p.is_deleted, p.shop_id, i.quantity as stock
+      from _cart c
+      left join public.products p on p.id = c.product_id
+      left join public.inventory i on i.product_id = c.product_id
+     order by c.product_id
+  loop
+    if r.shop_id is null or r.shop_id <> p_shop_id or r.is_deleted then
+      raise exception 'PRODUCT_NOT_IN_SHOP:%', r.product_id;
+    end if;
+    if not r.is_available then raise exception 'PRODUCT_UNAVAILABLE:%', r.name; end if;
+    if r.stock is not null and r.stock < r.quantity then
+      raise exception 'INSUFFICIENT_STOCK:%:%', r.name, r.stock;
+    end if;
+    update _cart set name = r.name, price = r.price where product_id = r.product_id;
+    v_subtotal := v_subtotal + r.price * r.quantity;
+  end loop;
+
+  if v_subtotal < v_shop.min_order then raise exception 'BELOW_MIN_ORDER:%', v_shop.min_order; end if;
+  if p_fulfillment = 'delivery' then v_fee := v_shop.delivery_fee; end if;
+
+  -- coupon (shop coupon or platform-wide coupon)
+  if coalesce(trim(p_coupon_code), '') <> '' then
+    select * into v_coupon from public.coupons
+     where code = upper(trim(p_coupon_code)) and is_active
+       and (shop_id = p_shop_id or shop_id is null)
+       and starts_at <= now() and (ends_at is null or ends_at > now())
+     order by shop_id nulls last limit 1
+     for update;
+    if not found then raise exception 'COUPON_INVALID'; end if;
+    if v_coupon.usage_limit is not null and v_coupon.used_count >= v_coupon.usage_limit then raise exception 'COUPON_EXHAUSTED'; end if;
+    if v_subtotal < v_coupon.min_order then raise exception 'COUPON_MIN_ORDER:%', v_coupon.min_order; end if;
+    if (select count(*) from public.orders where customer_id = v_uid and coupon_id = v_coupon.id
+          and status not in ('CANCELLED','REJECTED')) >= v_coupon.per_customer_limit then
+      raise exception 'COUPON_ALREADY_USED';
+    end if;
+    v_discount := case v_coupon.discount_type when 'percent' then round(v_subtotal * v_coupon.value / 100, 2) else v_coupon.value end;
+    if v_coupon.max_discount is not null then v_discount := least(v_discount, v_coupon.max_discount); end if;
+    v_discount := least(v_discount, v_subtotal);
+    update public.coupons set used_count = used_count + 1 where id = v_coupon.id;
+  end if;
+
+  if coalesce((public.setting('commission') ->> 'enabled')::boolean, false) then
+    v_rate := coalesce(v_shop.commission_rate, public.setting_num('commission', 'default_rate', 0));
+  end if;
+
+  insert into public.orders(client_request_id, customer_id, shop_id, fulfillment,
+      subtotal, discount, delivery_fee, total, coupon_id, commission_rate,
+      customer_name, customer_phone, delivery_address, delivery_lat, delivery_lng, neighborhood_id, notes,
+      merchant_notified_at)
+  values (p_client_request_id, v_uid, p_shop_id, p_fulfillment,
+      v_subtotal, v_discount, v_fee, v_subtotal - v_discount + v_fee, v_coupon.id, v_rate,
+      v_profile.full_name, v_profile.phone,
+      case when p_fulfillment = 'delivery' then trim(p_delivery_address) end,
+      p_delivery_lat, p_delivery_lng, coalesce(p_neighborhood_id, v_profile.neighborhood_id),
+      nullif(trim(p_notes), ''), now())
+  on conflict (customer_id, client_request_id) do nothing
+  returning id, order_number into v_order_id, v_order_number;
+
+  if v_order_id is null then   -- lost a race with an identical concurrent request
+    select * into v_existing from public.orders where customer_id = v_uid and client_request_id = p_client_request_id;
+    return jsonb_build_object('id', v_existing.id, 'order_number', v_existing.order_number, 'duplicate', true);
+  end if;
+
+  insert into public.order_items(order_id, product_id, product_name, unit_price, quantity, line_total)
+  select v_order_id, product_id, name, price, quantity, price * quantity from _cart;
+
+  update public.inventory i set quantity = i.quantity - c.quantity
+    from _cart c where i.product_id = c.product_id and i.quantity is not null;
+
+  insert into public.order_status_history(order_id, from_status, to_status, actor_id, actor_role, note)
+  values (v_order_id, null, 'PENDING', v_uid, 'customer', null);
+  perform public._order_activity(v_order_id, 'order_created', 'customer',
+    jsonb_build_object('total', v_subtotal - v_discount + v_fee, 'items', (select count(*) from _cart)));
+
+  -- STEP 2 + 4: the merchant is notified immediately (realtime + sound in the dashboard)
+  perform public._notify(public.shop_owner(p_shop_id), 'new_order',
+    'طلب جديد #' || v_order_number,
+    'إجمالي ' || (v_subtotal - v_discount + v_fee) || ' ج.م — من فضلك اقبل أو ارفض الطلب',
+    v_order_id, 'critical',
+    jsonb_build_object('title_en', 'New order #' || v_order_number));
+  perform public._order_activity(v_order_id, 'merchant_notified', 'system', '{}');
+
+  perform public._notify(v_uid, 'order_placed', 'تم إرسال طلبك #' || v_order_number,
+    'الطلب وصل للمحل وفي انتظار تأكيده', v_order_id, 'normal',
+    jsonb_build_object('title_en', 'Order #' || v_order_number || ' sent'));
+
+  return jsonb_build_object('id', v_order_id, 'order_number', v_order_number, 'duplicate', false);
+end $$;
+
+-- ---------------------------------------------------------------- role-specific actions
+create or replace function public.merchant_respond_order(p_order uuid, p_accept boolean, p_reason text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); o public.orders;
+begin
+  select * into o from public.orders where id = p_order;
+  if not found or not public.owns_shop(o.shop_id, v_uid) then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  if not p_accept and coalesce(trim(p_reason), '') = '' then raise exception 'REJECT_REASON_REQUIRED'; end if;
+  o := public._change_order_status(p_order, case when p_accept then 'ACCEPTED' else 'REJECTED' end::public.order_status,
+                                   'merchant', nullif(trim(p_reason), ''));
+  perform public._order_activity(p_order, case when p_accept then 'merchant_accepted' else 'merchant_rejected' end, 'merchant',
+    jsonb_build_object('response_seconds', round(extract(epoch from (o.responded_at - o.created_at)))));
+  return o;
+end $$;
+
+create or replace function public.merchant_update_order_status(p_order uuid, p_status public.order_status, p_note text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); o public.orders;
+begin
+  select * into o from public.orders where id = p_order;
+  if not found or not public.owns_shop(o.shop_id, v_uid) then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  if p_status in ('ACCEPTED','REJECTED') then
+    return public.merchant_respond_order(p_order, p_status = 'ACCEPTED', p_note);
+  end if;
+  if p_status = 'CANCELLED' and coalesce(trim(p_note), '') = '' then raise exception 'CANCEL_REASON_REQUIRED'; end if;
+  return public._change_order_status(p_order, p_status, 'merchant', nullif(trim(p_note), ''));
+end $$;
+
+create or replace function public.customer_cancel_order(p_order uuid, p_reason text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); o public.orders;
+begin
+  select * into o from public.orders where id = p_order;
+  if not found or o.customer_id <> v_uid then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  if o.status not in ('PENDING','ESCALATED') then raise exception 'ORDER_ALREADY_CONFIRMED_CANNOT_CANCEL'; end if;
+  return public._change_order_status(p_order, 'CANCELLED', 'customer', coalesce(nullif(trim(p_reason), ''), 'ألغاه العميل'));
+end $$;
+
+-- ---------------------------------------------------------------- smart escalation engine
+-- Called every few seconds by pg_cron (see migration 5). Idempotent and safe
+-- to call concurrently: rows are claimed with FOR UPDATE SKIP LOCKED and
+-- every step is recorded with its own timestamp, so nothing fires twice.
+-- All timing uses the database clock; no browser countdown is involved.
+create or replace function public.process_order_timers()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare
+  v_reminder int := public.setting_num('order_timers', 'reminder_seconds', 30)::int;
+  v_escalate int := public.setting_num('order_timers', 'escalation_seconds', 60)::int;
+  v_supervisor int := public.setting_num('order_timers', 'supervisor_seconds', 180)::int;
+  v_n_rem int := 0; v_n_esc int := 0; v_n_sup int := 0; v_n_locks int := 0;
+  o record; v_shop public.shops;
+begin
+  -- 30 s: reminder to merchant
+  for o in
+    select * from public.orders
+     where status = 'PENDING' and reminder_sent_at is null
+       and created_at <= now() - make_interval(secs => v_reminder)
+       and created_at >  now() - make_interval(secs => v_escalate)
+     for update skip locked
+  loop
+    update public.orders set reminder_sent_at = now() where id = o.id;
+    perform public._notify(public.shop_owner(o.shop_id), 'order_reminder',
+      'تذكير: الطلب #' || o.order_number || ' مستني ردك',
+      'لو مفيش رد خلال ' || (v_escalate - v_reminder) || ' ثانية هيتحول لفريق المتابعة',
+      o.id, 'critical', jsonb_build_object('title_en', 'Reminder: order #' || o.order_number || ' is waiting'));
+    perform public._order_activity(o.id, 'merchant_reminder_sent', 'system',
+      jsonb_build_object('after_seconds', v_reminder));
+    v_n_rem := v_n_rem + 1;
+  end loop;
+
+  -- 60 s: escalate to the Order Control Center
+  for o in
+    select * from public.orders
+     where status = 'PENDING' and created_at <= now() - make_interval(secs => v_escalate)
+     for update skip locked
+  loop
+    perform public._change_order_status(o.id, 'ESCALATED', 'system',
+      'لا يوجد رد من المحل خلال ' || v_escalate || ' ثانية');
+    insert into public.order_escalations(order_id, escalated_at) values (o.id, now())
+      on conflict (order_id) do nothing;
+    select * into v_shop from public.shops where id = o.shop_id;
+    perform public._notify_support(false, 'order_escalated',
+      'طلب متأخر #' || o.order_number || ' — ' || v_shop.name,
+      'المحل لم يرد. اتصل بالمحل: ' || v_shop.phone, o.id, 'critical',
+      jsonb_build_object('title_en', 'Escalated order #' || o.order_number));
+    -- the customer is informed about the delay automatically
+    update public.orders set customer_delay_notified_at = now() where id = o.id;
+    perform public._notify(o.customer_id, 'order_delayed',
+      'طلبك #' || o.order_number || ' متأخر شوية',
+      'المحل لسه مأكدش الطلب، وفريق المتابعة بيتواصل معاه دلوقتي. تقدر تلغي الطلب لو حابب.',
+      o.id, 'high', jsonb_build_object('title_en', 'Your order #' || o.order_number || ' is delayed'));
+    perform public._notify(public.shop_owner(o.shop_id), 'order_escalated_merchant',
+      'الطلب #' || o.order_number || ' اتحول لفريق المتابعة',
+      'لسه تقدر تقبل أو ترفض الطلب من لوحة التحكم', o.id, 'critical',
+      jsonb_build_object('title_en', 'Order #' || o.order_number || ' escalated'));
+    perform public._order_activity(o.id, 'escalated_to_support', 'system', jsonb_build_object('after_seconds', v_escalate));
+    perform public._order_activity(o.id, 'customer_delay_notified', 'system', '{}');
+    v_n_esc := v_n_esc + 1;
+  end loop;
+
+  -- 3 min: notify supervisors if still unresolved
+  for o in
+    select ord.* from public.orders ord
+     where ord.status = 'ESCALATED' and ord.supervisor_notified_at is null
+       and ord.created_at <= now() - make_interval(secs => v_supervisor)
+     for update skip locked
+  loop
+    update public.orders set supervisor_notified_at = now() where id = o.id;
+    update public.order_escalations set level = 'supervisor', supervisor_notified_at = now() where order_id = o.id;
+    perform public._notify_support(true, 'order_supervisor_alert',
+      'تنبيه مشرف: الطلب #' || o.order_number || ' بدون حل',
+      'مر أكثر من ' || (v_supervisor / 60.0)::numeric(5,1) || ' دقيقة بدون رد من المحل', o.id, 'critical',
+      jsonb_build_object('title_en', 'Supervisor alert: order #' || o.order_number));
+    perform public._order_activity(o.id, 'supervisor_notified', 'system', jsonb_build_object('after_seconds', v_supervisor));
+    v_n_sup := v_n_sup + 1;
+  end loop;
+
+  -- expired handling locks are released so another employee can pick the order up
+  with expired as (
+    update public.order_escalations set assigned_to = null, lock_expires_at = null, status = 'open'
+     where status = 'in_progress' and lock_expires_at < now()
+    returning id, order_id)
+  , closed as (
+    update public.employee_assignments a set released_at = now(), release_reason = 'lock_expired'
+      from expired e where a.escalation_id = e.id and a.released_at is null
+    returning a.order_id)
+  select count(*) into v_n_locks from expired;
+
+  return jsonb_build_object('reminders', v_n_rem, 'escalated', v_n_esc,
+                            'supervisor_alerts', v_n_sup, 'locks_released', v_n_locks, 'at', now());
+end $$;
+
+-- housekeeping: subscriptions, featured placements, sponsored products
+create or replace function public.process_housekeeping()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_subs int; v_feat int; v_spon int;
+begin
+  update public.subscriptions set status = 'expired' where status = 'active' and ends_at is not null and ends_at < now();
+  get diagnostics v_subs = row_count;
+  update public.shops set is_featured = false where is_featured and featured_until is not null and featured_until < now();
+  get diagnostics v_feat = row_count;
+  update public.products set is_sponsored = false where is_sponsored and sponsored_until is not null and sponsored_until < now();
+  get diagnostics v_spon = row_count;
+  return jsonb_build_object('subscriptions_expired', v_subs, 'featured_expired', v_feat, 'sponsored_expired', v_spon);
+end $$;
+
+-- ---------------------------------------------------------------- reviews
+create or replace function public.submit_review(p_order uuid, p_rating int, p_comment text default null)
+returns public.reviews language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); o public.orders; r public.reviews;
+begin
+  select * into o from public.orders where id = p_order;
+  if not found or o.customer_id <> v_uid then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  if o.status <> 'COMPLETED' then raise exception 'REVIEW_ONLY_COMPLETED_ORDERS'; end if;
+  if p_rating not between 1 and 5 then raise exception 'INVALID_RATING'; end if;
+  insert into public.reviews(shop_id, order_id, customer_id, customer_name, rating, comment)
+  values (o.shop_id, o.id, v_uid, split_part(o.customer_name, ' ', 1), p_rating, nullif(trim(p_comment), ''))
+  on conflict (order_id) do update set rating = excluded.rating, comment = excluded.comment, created_at = now()
+  returning * into r;
+  perform public._notify(public.shop_owner(o.shop_id), 'new_review', 'تقييم جديد ' || p_rating || '/5',
+    coalesce(left(p_comment, 140), ''), o.id, 'normal', jsonb_build_object('title_en', 'New review ' || p_rating || '/5'));
+  return r;
+end $$;
+
+create or replace function public.merchant_reply_review(p_review uuid, p_reply text)
+returns public.reviews language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); r public.reviews;
+begin
+  select * into r from public.reviews where id = p_review;
+  if not found or not public.owns_shop(r.shop_id, v_uid) then raise exception 'REVIEW_NOT_FOUND' using errcode = 'P0002'; end if;
+  update public.reviews set merchant_reply = nullif(trim(p_reply), ''), replied_at = now() where id = p_review returning * into r;
+  return r;
+end $$;
+
+-- ===================== migrations/20261130000004_followup_admin.sql =====================
+-- =====================================================================
+-- Migration 4: Order Control Center (follow-up), merchant + admin APIs,
+--              performance scoring and reports
+-- =====================================================================
+
+-- ---------------------------------------------------------------- control center queue
+create or replace function public.control_center_queue(p_scope text default 'active')
+returns table (
+  order_id uuid, order_number bigint, status public.order_status, fulfillment public.fulfillment_type,
+  total numeric, created_at timestamptz, escalated_at timestamptz, reminder_sent_at timestamptz,
+  supervisor_notified_at timestamptz, waiting_seconds int,
+  escalation_id uuid, escalation_status public.escalation_status, escalation_level text,
+  assigned_to uuid, assigned_name text, lock_expires_at timestamptz, resolved_at timestamptz, resolution text,
+  shop_id uuid, shop_name text, shop_phone text, merchant_name text, merchant_phone text,
+  customer_name text, customer_phone text, items_summary text,
+  call_count int, last_call_outcome public.call_outcome, last_call_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._require_support();
+  return query
+  select o.id, o.order_number, o.status, o.fulfillment, o.total, o.created_at, o.escalated_at, o.reminder_sent_at,
+         o.supervisor_notified_at,
+         extract(epoch from (coalesce(o.responded_at, o.cancelled_at, now()) - o.created_at))::int,
+         e.id, e.status, e.level, e.assigned_to, ap.full_name, e.lock_expires_at, e.resolved_at, e.resolution,
+         s.id, s.name, s.phone, m.owner_name, m.phone,
+         o.customer_name, o.customer_phone,
+         (select string_agg(oi.quantity || '× ' || oi.product_name, '، ' order by oi.id) from public.order_items oi where oi.order_id = o.id),
+         (select count(*)::int from public.call_attempts c where c.order_id = o.id),
+         (select c.outcome from public.call_attempts c where c.order_id = o.id order by c.attempted_at desc limit 1),
+         (select max(c.attempted_at) from public.call_attempts c where c.order_id = o.id)
+    from public.orders o
+    join public.shops s on s.id = o.shop_id
+    join public.merchants m on m.id = s.merchant_id
+    left join public.order_escalations e on e.order_id = o.id
+    left join public.profiles ap on ap.id = e.assigned_to
+   where case p_scope
+           when 'active'   then o.status in ('PENDING', 'ESCALATED')
+           when 'mine'     then e.assigned_to = auth.uid() and e.status <> 'resolved'
+           when 'resolved' then e.status = 'resolved' and e.resolved_at > now() - interval '24 hours'
+           else false end
+   order by (o.status = 'ESCALATED') desc, o.created_at asc
+   limit 300;
+end $$;
+
+create or replace function public.control_center_order(p_order uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v jsonb;
+begin
+  perform public._require_support();
+  select jsonb_build_object(
+    'order', to_jsonb(o),
+    'shop', jsonb_build_object('id', s.id, 'name', s.name, 'phone', s.phone, 'whatsapp', s.whatsapp, 'address', s.address,
+                               'owner_name', m.owner_name, 'owner_phone', m.phone, 'is_open', s.is_open, 'open_now', public.is_open_now(s)),
+    'items', (select coalesce(jsonb_agg(to_jsonb(i) order by i.id), '[]') from public.order_items i where i.order_id = o.id),
+    'history', (select coalesce(jsonb_agg(to_jsonb(h) || jsonb_build_object('actor_name', p.full_name) order by h.created_at), '[]')
+                  from public.order_status_history h left join public.profiles p on p.id = h.actor_id where h.order_id = o.id),
+    'activity', (select coalesce(jsonb_agg(to_jsonb(a) || jsonb_build_object('actor_name', p.full_name) order by a.created_at), '[]')
+                  from public.order_activity a left join public.profiles p on p.id = a.actor_id where a.order_id = o.id),
+    'calls', (select coalesce(jsonb_agg(to_jsonb(c) || jsonb_build_object('employee_name', p.full_name) order by c.attempted_at), '[]')
+                  from public.call_attempts c join public.profiles p on p.id = c.employee_id where c.order_id = o.id),
+    'notes', (select coalesce(jsonb_agg(to_jsonb(n) || jsonb_build_object('employee_name', p.full_name) order by n.created_at), '[]')
+                  from public.follow_up_notes n join public.profiles p on p.id = n.employee_id where n.order_id = o.id),
+    'escalation', (select to_jsonb(e) || jsonb_build_object('assigned_name', p.full_name)
+                     from public.order_escalations e left join public.profiles p on p.id = e.assigned_to where e.order_id = o.id),
+    'assignments', (select coalesce(jsonb_agg(to_jsonb(a) || jsonb_build_object('employee_name', p.full_name) order by a.assigned_at), '[]')
+                  from public.employee_assignments a join public.profiles p on p.id = a.employee_id where a.order_id = o.id),
+    'server_now', now())
+  into v
+  from public.orders o join public.shops s on s.id = o.shop_id join public.merchants m on m.id = s.merchant_id
+  where o.id = p_order;
+  if v is null then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  return v;
+end $$;
+
+-- ---------------------------------------------------------------- assignment & locking
+-- Only one employee can hold an escalated order at a time. The lock is a row
+-- lock + an expiring assignment; an expired lock is released automatically.
+create or replace function public.support_claim_order(p_order uuid, p_force boolean default false)
+returns public.order_escalations language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._require_support();
+  v_minutes int := public.setting_num('order_timers', 'lock_minutes', 10)::int;
+  e public.order_escalations; v_holder text;
+begin
+  select * into e from public.order_escalations where order_id = p_order for update;
+  if not found then raise exception 'ESCALATION_NOT_FOUND' using errcode = 'P0002'; end if;
+  if e.status = 'resolved' then raise exception 'ESCALATION_ALREADY_RESOLVED'; end if;
+
+  if e.assigned_to is not null and e.assigned_to <> v_uid and e.lock_expires_at > now() then
+    if not (p_force and public.is_supervisor(v_uid)) then
+      select full_name into v_holder from public.profiles where id = e.assigned_to;
+      raise exception 'ORDER_LOCKED_BY:%', coalesce(v_holder, '?') using errcode = '55P03';
+    end if;
+  end if;
+
+  if e.assigned_to is distinct from v_uid then
+    update public.employee_assignments set released_at = now(),
+           release_reason = case when p_force then 'taken_over_by_supervisor' else 'reassigned' end
+     where escalation_id = e.id and released_at is null;
+    insert into public.employee_assignments(escalation_id, order_id, employee_id, assigned_by)
+    values (e.id, p_order, v_uid, v_uid);
+    perform public._order_activity(p_order, 'employee_claimed', 'support',
+      jsonb_build_object('employee_id', v_uid, 'forced', p_force));
+  end if;
+
+  update public.order_escalations set assigned_to = v_uid, assigned_at = coalesce(case when assigned_to = v_uid then assigned_at end, now()),
+         status = 'in_progress', lock_expires_at = now() + make_interval(mins => v_minutes)
+   where id = e.id returning * into e;
+  return e;
+end $$;
+
+create or replace function public.support_release_order(p_order uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_support(); e public.order_escalations;
+begin
+  select * into e from public.order_escalations where order_id = p_order for update;
+  if not found then raise exception 'ESCALATION_NOT_FOUND' using errcode = 'P0002'; end if;
+  if e.assigned_to is distinct from v_uid and not public.is_supervisor(v_uid) then raise exception 'NOT_ASSIGNED_TO_YOU'; end if;
+  update public.order_escalations set assigned_to = null, lock_expires_at = null,
+         status = case when status = 'resolved' then status else 'open' end where id = e.id;
+  update public.employee_assignments set released_at = now(), release_reason = 'released'
+   where escalation_id = e.id and released_at is null;
+  perform public._order_activity(p_order, 'employee_released', 'support', jsonb_build_object('employee_id', v_uid));
+end $$;
+
+create or replace function public.admin_assign_escalation(p_order uuid, p_employee uuid)
+returns public.order_escalations language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._require_user();
+  v_minutes int := public.setting_num('order_timers', 'lock_minutes', 10)::int;
+  e public.order_escalations; o public.orders;
+begin
+  if not public.is_supervisor(v_uid) then raise exception 'FORBIDDEN_SUPERVISOR_ONLY' using errcode = '42501'; end if;
+  if not public.is_support(p_employee) then raise exception 'TARGET_NOT_SUPPORT_EMPLOYEE'; end if;
+  select * into e from public.order_escalations where order_id = p_order for update;
+  if not found then raise exception 'ESCALATION_NOT_FOUND' using errcode = 'P0002'; end if;
+  if e.status = 'resolved' then raise exception 'ESCALATION_ALREADY_RESOLVED'; end if;
+  update public.employee_assignments set released_at = now(), release_reason = 'reassigned_by_admin'
+   where escalation_id = e.id and released_at is null;
+  insert into public.employee_assignments(escalation_id, order_id, employee_id, assigned_by) values (e.id, p_order, p_employee, v_uid);
+  update public.order_escalations set assigned_to = p_employee, assigned_at = now(), status = 'in_progress',
+         lock_expires_at = now() + make_interval(mins => v_minutes) where id = e.id returning * into e;
+  select * into o from public.orders where id = p_order;
+  perform public._notify(p_employee, 'escalation_assigned', 'تم تكليفك بالطلب #' || o.order_number,
+    'من فضلك تواصل مع المحل فوراً', p_order, 'critical', jsonb_build_object('title_en', 'Order #' || o.order_number || ' assigned to you'));
+  perform public._order_activity(p_order, 'employee_assigned', 'admin', jsonb_build_object('employee_id', p_employee));
+  perform public._audit('assign_escalation', 'order', p_order::text, jsonb_build_object('employee_id', p_employee));
+  return e;
+end $$;
+
+-- the caller must currently hold the order (or be a supervisor/admin)
+create or replace function public._require_holder(p_order uuid)
+returns public.order_escalations language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_support(); e public.order_escalations;
+begin
+  select * into e from public.order_escalations where order_id = p_order for update;
+  if not found then raise exception 'ESCALATION_NOT_FOUND' using errcode = 'P0002'; end if;
+  if (e.assigned_to is distinct from v_uid or e.lock_expires_at < now()) and not public.is_supervisor(v_uid) then
+    raise exception 'CLAIM_ORDER_FIRST' using errcode = '55P03';
+  end if;
+  return e;
+end $$;
+
+-- record a call attempt. The phone number is resolved on the server, the
+-- timestamp is the server time, and the outcome is what the employee reports.
+-- Pressing "call" in the UI never creates a record by itself.
+create or replace function public.support_log_call(
+  p_order uuid, p_target text, p_outcome public.call_outcome, p_notes text default null)
+returns public.call_attempts language plpgsql security definer set search_path = public as $$
+declare
+  v_uid uuid := public._require_support();
+  v_minutes int := public.setting_num('order_timers', 'lock_minutes', 10)::int;
+  e public.order_escalations; o public.orders; v_phone text; c public.call_attempts;
+begin
+  e := public._require_holder(p_order);
+  select * into o from public.orders where id = p_order;
+  if p_target = 'merchant' then
+    if p_outcome::text not like 'merchant_%' then raise exception 'OUTCOME_TARGET_MISMATCH'; end if;
+    select phone into v_phone from public.shops where id = o.shop_id;
+  elsif p_target = 'customer' then
+    if p_outcome::text not like 'customer_%' then raise exception 'OUTCOME_TARGET_MISMATCH'; end if;
+    v_phone := o.customer_phone;
+  else
+    raise exception 'INVALID_TARGET';
+  end if;
+
+  insert into public.call_attempts(order_id, escalation_id, employee_id, target, phone_number, outcome, notes)
+  values (p_order, e.id, v_uid, p_target, v_phone, p_outcome, nullif(trim(p_notes), ''))
+  returning * into c;
+
+  update public.order_escalations set first_contact_at = coalesce(first_contact_at, now()),
+         lock_expires_at = case when status <> 'resolved' then now() + make_interval(mins => v_minutes) end
+   where id = e.id;
+  perform public._order_activity(p_order, 'call_logged', 'support',
+    jsonb_build_object('target', p_target, 'outcome', p_outcome, 'call_id', c.id));
+
+  -- a verbal confirmation is NOT an acceptance: ask the merchant to confirm in the app
+  if p_outcome in ('merchant_confirmed', 'merchant_answered', 'merchant_needs_more_time') and o.status in ('PENDING','ESCALATED') then
+    perform public._notify(public.shop_owner(o.shop_id), 'confirm_in_app',
+      'من فضلك أكّد الطلب #' || o.order_number || ' من لوحة التحكم',
+      'فريق المتابعة كلمك بخصوص الطلب. القبول أو الرفض لازم يكون منك من التطبيق.', p_order, 'critical',
+      jsonb_build_object('title_en', 'Please confirm order #' || o.order_number || ' in the app'));
+  end if;
+  return c;
+end $$;
+
+create or replace function public.support_add_note(p_order uuid, p_note text)
+returns public.follow_up_notes language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_support(); n public.follow_up_notes;
+begin
+  if not exists (select 1 from public.orders where id = p_order) then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  insert into public.follow_up_notes(order_id, employee_id, note) values (p_order, v_uid, trim(p_note)) returning * into n;
+  perform public._order_activity(p_order, 'note_added', 'support', jsonb_build_object('note_id', n.id));
+  return n;
+end $$;
+
+create or replace function public.support_message_customer(p_order uuid, p_message text)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_support(); o public.orders;
+begin
+  perform public._require_holder(p_order);
+  select * into o from public.orders where id = p_order;
+  if coalesce(trim(p_message), '') = '' then raise exception 'MESSAGE_REQUIRED'; end if;
+  perform public._notify(o.customer_id, 'support_message', 'رسالة من فريق المتابعة بخصوص طلب #' || o.order_number,
+    trim(p_message), p_order, 'high', jsonb_build_object('title_en', 'Message from support about order #' || o.order_number));
+  update public.orders set customer_delay_notified_at = now() where id = p_order;
+  perform public._order_activity(p_order, 'customer_messaged', 'support', jsonb_build_object('message', trim(p_message)));
+end $$;
+
+create or replace function public.support_remind_merchant(p_order uuid)
+returns void language plpgsql security definer set search_path = public as $$
+declare o public.orders;
+begin
+  perform public._require_holder(p_order);
+  select * into o from public.orders where id = p_order;
+  if o.status not in ('PENDING','ESCALATED') then raise exception 'ORDER_NOT_WAITING'; end if;
+  perform public._notify(public.shop_owner(o.shop_id), 'order_reminder', 'تذكير من فريق المتابعة: الطلب #' || o.order_number,
+    'العميل مستني. من فضلك اقبل أو ارفض الطلب حالاً.', p_order, 'critical',
+    jsonb_build_object('title_en', 'Support reminder: order #' || o.order_number));
+  perform public._order_activity(p_order, 'merchant_reminded_by_support', 'support', '{}');
+end $$;
+
+-- support can cancel only at the CUSTOMER's explicit request, never accept or reject
+create or replace function public.support_cancel_order(p_order uuid, p_reason text)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_support();
+begin
+  perform public._require_holder(p_order);
+  if not public.is_admin(v_uid) and not exists (
+      select 1 from public.support_employees where user_id = v_uid and can_cancel_on_customer_request) then
+    raise exception 'FORBIDDEN_CANCEL_PERMISSION' using errcode = '42501';
+  end if;
+  if coalesce(trim(p_reason), '') = '' then raise exception 'CANCEL_REASON_REQUIRED'; end if;
+  if not exists (select 1 from public.call_attempts where order_id = p_order and outcome = 'customer_requested_cancel') then
+    raise exception 'CUSTOMER_CANCEL_REQUEST_NOT_RECORDED';
+  end if;
+  return public._change_order_status(p_order, 'CANCELLED', 'support', 'بناءً على طلب العميل: ' || trim(p_reason));
+end $$;
+
+create or replace function public.admin_cancel_order(p_order uuid, p_reason text)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare o public.orders;
+begin
+  perform public._require_admin();
+  if coalesce(trim(p_reason), '') = '' then raise exception 'CANCEL_REASON_REQUIRED'; end if;
+  o := public._change_order_status(p_order, 'CANCELLED', 'admin', trim(p_reason));
+  perform public._audit('cancel_order', 'order', p_order::text, jsonb_build_object('reason', p_reason));
+  return o;
+end $$;
+
+-- ---------------------------------------------------------------- merchant onboarding
+create or replace function public.register_merchant(
+  p_owner_name text, p_owner_phone text, p_commercial_register text, p_tax_card text, p_shop jsonb)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); v_mid uuid; v_sid uuid;
+begin
+  if exists (select 1 from public.merchants where user_id = v_uid) then raise exception 'ALREADY_MERCHANT'; end if;
+  if coalesce(trim(p_owner_name), '') = '' then raise exception 'OWNER_NAME_REQUIRED'; end if;
+  insert into public.merchants(user_id, owner_name, phone, commercial_register, tax_card)
+  values (v_uid, trim(p_owner_name), regexp_replace(p_owner_phone, '[^0-9+]', '', 'g'),
+          nullif(trim(p_commercial_register), ''), nullif(trim(p_tax_card), ''))
+  returning id into v_mid;
+  insert into public.shops(merchant_id, category_id, name, name_en, description, phone, whatsapp,
+                           city_id, neighborhood_id, address, lat, lng, working_hours,
+                           offers_delivery, offers_pickup, delivery_fee, min_order)
+  values (v_mid, (p_shop ->> 'category_id')::bigint, trim(p_shop ->> 'name'), nullif(trim(p_shop ->> 'name_en'), ''),
+          nullif(trim(p_shop ->> 'description'), ''),
+          regexp_replace(coalesce(p_shop ->> 'phone', p_owner_phone), '[^0-9+]', '', 'g'),
+          nullif(regexp_replace(coalesce(p_shop ->> 'whatsapp', ''), '[^0-9+]', '', 'g'), ''),
+          (p_shop ->> 'city_id')::bigint, nullif(p_shop ->> 'neighborhood_id', '')::bigint, trim(p_shop ->> 'address'),
+          nullif(p_shop ->> 'lat', '')::double precision, nullif(p_shop ->> 'lng', '')::double precision,
+          coalesce(p_shop -> 'working_hours', '{}'::jsonb),
+          coalesce((p_shop ->> 'offers_delivery')::boolean, true), coalesce((p_shop ->> 'offers_pickup')::boolean, true),
+          coalesce((p_shop ->> 'delivery_fee')::numeric, 0), coalesce((p_shop ->> 'min_order')::numeric, 0))
+  returning id into v_sid;
+  insert into public.user_roles(user_id, role) values (v_uid, 'merchant') on conflict do nothing;
+  perform public._notify_admins('merchant_registered', 'طلب تسجيل محل جديد: ' || (p_shop ->> 'name'),
+    'في انتظار المراجعة والموافقة', jsonb_build_object('shop_id', v_sid, 'title_en', 'New shop registration'));
+  return jsonb_build_object('merchant_id', v_mid, 'shop_id', v_sid);
+end $$;
+
+create or replace function public.merchant_request_subscription(p_shop uuid, p_plan bigint, p_months int default 1)
+returns public.subscriptions language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); v_plan public.subscription_plans; s public.subscriptions;
+begin
+  if not public.owns_shop(p_shop, v_uid) then raise exception 'SHOP_NOT_FOUND' using errcode = 'P0002'; end if;
+  select * into v_plan from public.subscription_plans where id = p_plan and is_active;
+  if not found then raise exception 'PLAN_NOT_FOUND'; end if;
+  if p_months not between 1 and 12 then raise exception 'INVALID_MONTHS'; end if;
+  update public.subscriptions set status = 'cancelled' where shop_id = p_shop and status = 'pending_payment';
+  -- no money is charged here: an admin activates it after receiving payment
+  insert into public.subscriptions(shop_id, plan_id, status, price, months)
+  values (p_shop, p_plan, (case when v_plan.price_monthly = 0 then 'active' else 'pending_payment' end)::public.subscription_status,
+          v_plan.price_monthly * p_months, p_months)
+  returning * into s;
+  if s.status = 'active' then
+    update public.subscriptions set starts_at = now(), ends_at = null where id = s.id returning * into s;
+  else
+    perform public._notify_admins('subscription_requested', 'طلب اشتراك: ' || v_plan.name_ar,
+      'المبلغ ' || s.price || ' ج.م — في انتظار التحصيل والتفعيل', jsonb_build_object('subscription_id', s.id, 'title_en', 'Subscription request'));
+  end if;
+  return s;
+end $$;
+
+create or replace function public.merchant_dashboard(p_shop uuid)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); v jsonb; v_tz text := 'Africa/Cairo';
+begin
+  if not public.owns_shop(p_shop, v_uid) and not public.is_admin(v_uid) then raise exception 'SHOP_NOT_FOUND' using errcode = 'P0002'; end if;
+  select jsonb_build_object(
+    'today_orders', count(*) filter (where (o.created_at at time zone v_tz)::date = (now() at time zone v_tz)::date),
+    'waiting', count(*) filter (where o.status in ('PENDING','ESCALATED')),
+    'in_progress', count(*) filter (where o.status in ('ACCEPTED','PREPARING','READY','OUT_FOR_DELIVERY')),
+    'sales_today', coalesce(sum(o.total) filter (where o.status = 'COMPLETED' and (o.completed_at at time zone v_tz)::date = (now() at time zone v_tz)::date), 0),
+    'sales_7d', coalesce(sum(o.total) filter (where o.status = 'COMPLETED' and o.completed_at > now() - interval '7 days'), 0),
+    'sales_30d', coalesce(sum(o.total) filter (where o.status = 'COMPLETED' and o.completed_at > now() - interval '30 days'), 0),
+    'completed_30d', count(*) filter (where o.status = 'COMPLETED' and o.completed_at > now() - interval '30 days'),
+    'commission_due', (select coalesce(sum(amount), 0) from public.commissions where shop_id = p_shop and status = 'due'),
+    'daily', (select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'sales', d.sales, 'orders', d.cnt) order by d.day), '[]')
+                from (select g.day::date as day,
+                             coalesce(sum(x.total) filter (where x.status = 'COMPLETED'), 0) as sales,
+                             count(x.id) as cnt
+                        from generate_series((now() at time zone v_tz)::date - 13, (now() at time zone v_tz)::date, interval '1 day') g(day)
+                        left join public.orders x on x.shop_id = p_shop and (x.created_at at time zone v_tz)::date = g.day::date
+                       group by g.day) d),
+    'top_products', (select coalesce(jsonb_agg(t), '[]') from (
+                        select oi.product_name as name, sum(oi.quantity) as qty, sum(oi.line_total) as revenue
+                          from public.order_items oi join public.orders x on x.id = oi.order_id
+                         where x.shop_id = p_shop and x.status = 'COMPLETED' and x.completed_at > now() - interval '30 days'
+                         group by oi.product_name order by sum(oi.quantity) desc limit 5) t),
+    'performance', (select to_jsonb(p) from public.merchant_performance(now() - interval '30 days') p where p.shop_id = p_shop))
+  into v
+  from public.orders o where o.shop_id = p_shop;
+  return v;
+end $$;
+
+-- ---------------------------------------------------------------- performance scoring
+create or replace function public.merchant_performance(p_from timestamptz default now() - interval '30 days')
+returns table (shop_id uuid, shop_name text, shop_phone text, shop_status public.approval_status,
+  total_orders int, responded int, accepted int, rejected int, unanswered int, late_responses int,
+  avg_response_seconds numeric, acceptance_rate numeric, rejection_rate numeric, score numeric, level text)
+language plpgsql stable security definer set search_path = public as $$
+declare v_esc int := public.setting_num('order_timers', 'escalation_seconds', 60)::int;
+begin
+  if not public.is_admin() and public.my_merchant_id() is null and not public.is_support() then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  return query
+  with base as (
+    select s.id, s.name, s.phone, s.status as st,
+           count(o.id)::int as total,
+           count(o.responded_at)::int as resp,
+           count(*) filter (where o.accepted_at is not null)::int as acc,
+           count(*) filter (where o.status = 'REJECTED')::int as rej,
+           -- escalated and never answered by the merchant
+           count(*) filter (where o.escalated_at is not null and o.responded_at is null
+                              and o.status in ('ESCALATED','CANCELLED'))::int as unans,
+           count(*) filter (where o.responded_at - o.created_at > make_interval(secs => v_esc))::int as late,
+           avg(extract(epoch from (o.responded_at - o.created_at))) as avg_s
+      from public.shops s
+      left join public.orders o on o.shop_id = s.id and o.created_at >= p_from
+             and not (o.status = 'CANCELLED' and o.cancelled_by_role = 'customer' and o.responded_at is null
+                      and o.cancelled_at - o.created_at < make_interval(secs => v_esc))
+     where public.is_admin() or public.is_support() or s.merchant_id = public.my_merchant_id()
+     group by s.id)
+  select b.id, b.name, b.phone, b.st, b.total, b.resp, b.acc, b.rej, b.unans, b.late,
+         round(b.avg_s::numeric, 1),
+         case when b.resp > 0 then round(100.0 * b.acc / b.resp, 1) end,
+         case when b.resp > 0 then round(100.0 * b.rej / b.resp, 1) end,
+         case when b.total = 0 then null else round(
+           40 * greatest(0, 1 - coalesce(b.avg_s, v_esc * 3) / (v_esc * 3.0))     -- speed
+         + 35 * (1 - b.unans::numeric / b.total)                                     -- answered
+         + 15 * (1 - b.late::numeric / b.total)                                      -- on time
+         + 10 * (case when b.resp > 0 then b.acc::numeric / b.resp else 0 end), 1) end,
+         case
+           when b.total = 0 then 'new'
+           when coalesce(b.avg_s, 1e9) <= v_esc * 0.5 and b.unans::numeric / b.total <= 0.05 and b.late::numeric / b.total <= 0.10 then 'excellent'
+           when coalesce(b.avg_s, 1e9) <= v_esc       and b.unans::numeric / b.total <= 0.15 then 'good'
+           when coalesce(b.avg_s, 1e9) <= v_esc * 3   and b.unans::numeric / b.total <= 0.30 then 'slow'
+           else 'unreliable' end
+    from base b
+   order by 14 desc nulls last;
+end $$;
+
+create or replace function public.employee_performance(p_from timestamptz default now() - interval '30 days')
+returns table (employee_id uuid, full_name text, phone text, employee_code text, is_supervisor boolean, is_active boolean,
+  orders_handled int, calls int, merchant_calls int, customer_calls int, resolved int,
+  avg_first_contact_seconds numeric, notes int)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not public.is_supervisor() then raise exception 'FORBIDDEN' using errcode = '42501'; end if;
+  return query
+  select se.user_id, p.full_name, p.phone, se.employee_code, se.is_supervisor, se.is_active,
+         (select count(distinct a.order_id)::int from public.employee_assignments a where a.employee_id = se.user_id and a.assigned_at >= p_from),
+         (select count(*)::int from public.call_attempts c where c.employee_id = se.user_id and c.attempted_at >= p_from),
+         (select count(*)::int from public.call_attempts c where c.employee_id = se.user_id and c.target = 'merchant' and c.attempted_at >= p_from),
+         (select count(*)::int from public.call_attempts c where c.employee_id = se.user_id and c.target = 'customer' and c.attempted_at >= p_from),
+         (select count(*)::int from public.order_escalations e
+            where e.status = 'resolved' and e.resolved_at >= p_from
+              and exists (select 1 from public.employee_assignments a where a.escalation_id = e.id and a.employee_id = se.user_id)),
+         (select round(avg(extract(epoch from (c1.first_call - e.escalated_at)))::numeric, 1)
+            from public.order_escalations e
+            join lateral (select min(c.attempted_at) first_call from public.call_attempts c
+                           where c.escalation_id = e.id and c.employee_id = se.user_id) c1 on c1.first_call is not null
+           where e.escalated_at >= p_from),
+         (select count(*)::int from public.follow_up_notes n where n.employee_id = se.user_id and n.created_at >= p_from)
+    from public.support_employees se join public.profiles p on p.id = se.user_id
+   order by 9 desc;
+end $$;
+
+-- ---------------------------------------------------------------- admin dashboard
+create or replace function public.admin_dashboard()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v jsonb; v_esc int := public.setting_num('order_timers', 'escalation_seconds', 60)::int;
+begin
+  perform public._require_admin();
+  select jsonb_build_object(
+    'customers', (select count(*) from public.user_roles where role = 'customer'),
+    'merchants', (select count(*) from public.merchants),
+    'active_shops', (select count(*) from public.shops where status = 'approved'),
+    'pending_shops', (select count(*) from public.shops where status = 'pending'),
+    'support_employees', (select count(*) from public.support_employees where is_active),
+    'orders_total', (select count(*) from public.orders),
+    'orders_today', (select count(*) from public.orders where created_at > date_trunc('day', now() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo'),
+    'orders_pending', (select count(*) from public.orders where status = 'PENDING'),
+    'orders_escalated', (select count(*) from public.orders where status = 'ESCALATED'),
+    'orders_delayed', (select count(*) from public.orders where status in ('PENDING','ESCALATED') and created_at < now() - make_interval(secs => v_esc)),
+    'orders_cancelled', (select count(*) from public.orders where status = 'CANCELLED'),
+    'orders_rejected', (select count(*) from public.orders where status = 'REJECTED'),
+    'orders_completed', (select count(*) from public.orders where status = 'COMPLETED'),
+    'total_sales', (select coalesce(sum(total), 0) from public.orders where status = 'COMPLETED'),
+    'sales_30d', (select coalesce(sum(total), 0) from public.orders where status = 'COMPLETED' and completed_at > now() - interval '30 days'),
+    'subscription_revenue', (select coalesce(sum(amount), 0) from public.payments where kind = 'subscription' and status = 'paid'),
+    'commission_earned', (select coalesce(sum(amount), 0) from public.commissions where status <> 'waived'),
+    'commission_collected', (select coalesce(sum(amount), 0) from public.commissions where status = 'paid'),
+    'commission_due', (select coalesce(sum(amount), 0) from public.commissions where status = 'due'),
+    'ads_revenue', (select coalesce(sum(amount), 0) from public.payments where kind in ('advertisement','featured') and status = 'paid'),
+    'complaints_open', (select count(*) from public.support_tickets where type = 'complaint' and status in ('open','in_progress')),
+    'complaints_total', (select count(*) from public.support_tickets where type = 'complaint'),
+    'pending_subscriptions', (select count(*) from public.subscriptions where status = 'pending_payment'),
+    'avg_response_seconds_30d', (select round(avg(extract(epoch from (responded_at - created_at)))::numeric, 1)
+                                   from public.orders where responded_at is not null and created_at > now() - interval '30 days'),
+    'escalation_rate_30d', (select round(100.0 * count(*) filter (where escalated_at is not null) / nullif(count(*), 0), 1)
+                              from public.orders where created_at > now() - interval '30 days'),
+    'daily', (select coalesce(jsonb_agg(jsonb_build_object('day', d.day, 'orders', d.cnt, 'sales', d.sales, 'escalated', d.esc) order by d.day), '[]')
+                from (select g.day::date as day, count(o.id) cnt,
+                             coalesce(sum(o.total) filter (where o.status = 'COMPLETED'), 0) sales,
+                             count(o.escalated_at) esc
+                        from generate_series((now() at time zone 'Africa/Cairo')::date - 13, (now() at time zone 'Africa/Cairo')::date, interval '1 day') g(day)
+                        left join public.orders o on (o.created_at at time zone 'Africa/Cairo')::date = g.day::date
+                       group by g.day) d),
+    'by_status', (select coalesce(jsonb_object_agg(status, c), '{}') from (select status, count(*) c from public.orders group by status) s),
+    'by_category', (select coalesce(jsonb_agg(jsonb_build_object('name', c.name_ar, 'name_en', c.name_en, 'shops', x.n) order by x.n desc), '[]')
+                      from (select category_id, count(*) n from public.shops where status = 'approved' group by category_id) x
+                      join public.categories c on c.id = x.category_id))
+  into v;
+  return v;
+end $$;
+
+-- ---------------------------------------------------------------- admin actions
+create or replace function public.admin_set_shop_status(p_shop uuid, p_status public.approval_status, p_reason text default null)
+returns public.shops language plpgsql security definer set search_path = public as $$
+declare s public.shops;
+begin
+  perform public._require_admin();
+  update public.shops set status = p_status, status_reason = nullif(trim(p_reason), '') where id = p_shop returning * into s;
+  if not found then raise exception 'SHOP_NOT_FOUND' using errcode = 'P0002'; end if;
+  if p_status = 'approved' then
+    update public.merchants set status = 'approved', approved_at = coalesce(approved_at, now()), approved_by = auth.uid()
+     where id = s.merchant_id and status <> 'approved';
+  end if;
+  perform public._notify(public.shop_owner(p_shop), 'shop_status',
+    case p_status when 'approved' then 'تمت الموافقة على محلك 🎉' when 'rejected' then 'تم رفض طلب المحل'
+                  when 'suspended' then 'تم إيقاف المحل مؤقتاً' else 'تحديث حالة المحل' end,
+    coalesce(p_reason, ''), null, 'high', jsonb_build_object('status', p_status, 'title_en', 'Shop status: ' || p_status));
+  perform public._audit('set_shop_status', 'shop', p_shop::text, jsonb_build_object('status', p_status, 'reason', p_reason));
+  return s;
+end $$;
+
+create or replace function public.admin_update_shop_monetization(p_shop uuid, p_commission_rate numeric, p_featured_until timestamptz, p_featured boolean)
+returns public.shops language plpgsql security definer set search_path = public as $$
+declare s public.shops;
+begin
+  perform public._require_admin();
+  if p_commission_rate is not null and p_commission_rate not between 0 and 1 then raise exception 'INVALID_RATE'; end if;
+  update public.shops set commission_rate = p_commission_rate, is_featured = coalesce(p_featured, false),
+         featured_until = case when p_featured then p_featured_until end
+   where id = p_shop returning * into s;
+  perform public._audit('update_shop_monetization', 'shop', p_shop::text,
+    jsonb_build_object('commission_rate', p_commission_rate, 'featured', p_featured, 'featured_until', p_featured_until));
+  return s;
+end $$;
+
+create or replace function public.admin_set_product_sponsored(p_product uuid, p_sponsored boolean, p_until timestamptz default null)
+returns public.products language plpgsql security definer set search_path = public as $$
+declare p public.products;
+begin
+  perform public._require_admin();
+  update public.products set is_sponsored = p_sponsored, sponsored_until = case when p_sponsored then p_until end
+   where id = p_product returning * into p;
+  perform public._audit('set_product_sponsored', 'product', p_product::text, jsonb_build_object('sponsored', p_sponsored, 'until', p_until));
+  return p;
+end $$;
+
+create or replace function public.admin_find_user(p_query text)
+returns table (id uuid, full_name text, phone text, email text, is_suspended boolean, roles public.app_role[], created_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  return query
+  select p.id, p.full_name, p.phone, p.email, p.is_suspended,
+         coalesce((select array_agg(r.role order by r.role) from public.user_roles r where r.user_id = p.id), '{}'),
+         p.created_at
+    from public.profiles p
+   where p_query is null or p_query = '' or p.phone like '%' || regexp_replace(p_query, '[^0-9]', '', 'g') || '%'
+         and regexp_replace(p_query, '[^0-9]', '', 'g') <> ''
+      or p.full_name ilike '%' || p_query || '%'
+   order by p.created_at desc limit 200;
+end $$;
+
+create or replace function public.admin_set_role(p_user uuid, p_role public.app_role, p_grant boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin();
+begin
+  if p_user = v_admin and p_role = 'super_admin' and not p_grant then raise exception 'CANNOT_REMOVE_OWN_ADMIN'; end if;
+  if p_grant then
+    insert into public.user_roles(user_id, role, granted_by) values (p_user, p_role, v_admin) on conflict do nothing;
+    if p_role = 'support' then
+      insert into public.support_employees(user_id, created_by) values (p_user, v_admin)
+      on conflict (user_id) do update set is_active = true;
+    end if;
+  else
+    delete from public.user_roles where user_id = p_user and role = p_role;
+    if p_role = 'support' then update public.support_employees set is_active = false where user_id = p_user; end if;
+  end if;
+  perform public._audit(case when p_grant then 'grant_role' else 'revoke_role' end, 'user', p_user::text, jsonb_build_object('role', p_role));
+end $$;
+
+create or replace function public.admin_set_suspended(p_user uuid, p_suspended boolean)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin();
+begin
+  if p_user = v_admin then raise exception 'CANNOT_SUSPEND_SELF'; end if;
+  update public.profiles set is_suspended = p_suspended where id = p_user;
+  perform public._audit(case when p_suspended then 'suspend_user' else 'unsuspend_user' end, 'user', p_user::text, '{}');
+end $$;
+
+create or replace function public.admin_update_employee(p_user uuid, p_code text, p_supervisor boolean, p_active boolean, p_can_cancel boolean)
+returns public.support_employees language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin(); e public.support_employees;
+begin
+  insert into public.user_roles(user_id, role, granted_by) values (p_user, 'support', v_admin) on conflict do nothing;
+  insert into public.support_employees(user_id, employee_code, is_supervisor, is_active, can_cancel_on_customer_request, created_by)
+  values (p_user, nullif(trim(p_code), ''), p_supervisor, p_active, p_can_cancel, v_admin)
+  on conflict (user_id) do update set employee_code = excluded.employee_code, is_supervisor = excluded.is_supervisor,
+     is_active = excluded.is_active, can_cancel_on_customer_request = excluded.can_cancel_on_customer_request
+  returning * into e;
+  perform public._audit('update_employee', 'support_employee', p_user::text, to_jsonb(e));
+  return e;
+end $$;
+
+create or replace function public.admin_update_setting(p_key text, p_value jsonb)
+returns public.app_settings language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin(); s public.app_settings; v_old jsonb;
+begin
+  if p_key = 'order_timers' then
+    if (p_value ->> 'reminder_seconds')::int < 10
+       or (p_value ->> 'escalation_seconds')::int <= (p_value ->> 'reminder_seconds')::int
+       or (p_value ->> 'supervisor_seconds')::int <= (p_value ->> 'escalation_seconds')::int
+       or coalesce((p_value ->> 'lock_minutes')::int, 10) not between 1 and 120 then
+      raise exception 'INVALID_TIMERS: reminder >= 10s and reminder < escalation < supervisor';
+    end if;
+  elsif p_key = 'commission' then
+    if (p_value ->> 'default_rate')::numeric not between 0 and 1 then raise exception 'INVALID_RATE'; end if;
+  end if;
+  select value into v_old from public.app_settings where key = p_key;
+  insert into public.app_settings(key, value, updated_by) values (p_key, p_value, v_admin)
+  on conflict (key) do update set value = excluded.value, updated_by = v_admin
+  returning * into s;
+  perform public._audit('update_setting', 'app_settings', p_key, jsonb_build_object('old', v_old, 'new', p_value));
+  return s;
+end $$;
+
+create or replace function public.admin_activate_subscription(p_subscription uuid, p_method text, p_reference text default null)
+returns public.subscriptions language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin(); s public.subscriptions; v_start timestamptz;
+begin
+  select * into s from public.subscriptions where id = p_subscription for update;
+  if not found then raise exception 'SUBSCRIPTION_NOT_FOUND' using errcode = 'P0002'; end if;
+  if s.status = 'active' then raise exception 'ALREADY_ACTIVE'; end if;
+  -- extend after the current active subscription, if any
+  select greatest(now(), coalesce(max(ends_at), now())) into v_start from public.subscriptions
+   where shop_id = s.shop_id and status = 'active';
+  update public.subscriptions set status = 'active', starts_at = v_start,
+         ends_at = v_start + make_interval(months => s.months), activated_by = v_admin
+   where id = s.id returning * into s;
+  insert into public.payments(kind, shop_id, subscription_id, amount, method, status, reference, recorded_by)
+  values ('subscription', s.shop_id, s.id, s.price, p_method, 'paid', nullif(trim(p_reference), ''), v_admin);
+  perform public._notify(public.shop_owner(s.shop_id), 'subscription_active', 'تم تفعيل اشتراكك',
+    'ساري حتى ' || to_char(s.ends_at at time zone 'Africa/Cairo', 'YYYY-MM-DD'), null, 'normal', jsonb_build_object('title_en', 'Subscription activated'));
+  perform public._audit('activate_subscription', 'subscription', s.id::text, jsonb_build_object('method', p_method, 'reference', p_reference, 'amount', s.price));
+  return s;
+end $$;
+
+create or replace function public.admin_settle_commissions(p_shop uuid, p_method text, p_reference text default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin(); v_total numeric; v_pay uuid; v_n int;
+begin
+  select coalesce(sum(amount), 0), count(*) into v_total, v_n from public.commissions where shop_id = p_shop and status = 'due';
+  if v_n = 0 then raise exception 'NOTHING_DUE'; end if;
+  insert into public.payments(kind, shop_id, amount, method, status, reference, recorded_by)
+  values ('commission', p_shop, v_total, p_method, 'paid', nullif(trim(p_reference), ''), v_admin) returning id into v_pay;
+  update public.commissions set status = 'paid', payment_id = v_pay where shop_id = p_shop and status = 'due';
+  perform public._audit('settle_commissions', 'shop', p_shop::text, jsonb_build_object('amount', v_total, 'count', v_n, 'payment_id', v_pay));
+  return jsonb_build_object('amount', v_total, 'count', v_n, 'payment_id', v_pay);
+end $$;
+
+create or replace function public.admin_record_payment(p_kind text, p_shop uuid, p_amount numeric, p_method text, p_reference text, p_notes text)
+returns public.payments language plpgsql security definer set search_path = public as $$
+declare v_admin uuid := public._require_admin(); p public.payments;
+begin
+  if p_kind not in ('advertisement', 'featured') then raise exception 'INVALID_KIND'; end if;
+  insert into public.payments(kind, shop_id, amount, method, status, reference, notes, recorded_by)
+  values (p_kind, p_shop, p_amount, p_method, 'paid', nullif(trim(p_reference), ''), nullif(trim(p_notes), ''), v_admin)
+  returning * into p;
+  perform public._audit('record_payment', 'payment', p.id::text, to_jsonb(p));
+  return p;
+end $$;
+
+-- run ONCE from the SQL editor (service role) to create the first super admin
+create or replace function public.bootstrap_super_admin(p_phone text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  select id into v_id from public.profiles where phone = regexp_replace(p_phone, '[^0-9+]', '', 'g');
+  if v_id is null then raise exception 'USER_WITH_PHONE_NOT_FOUND (register in the app first)'; end if;
+  insert into public.user_roles(user_id, role) values (v_id, 'super_admin') on conflict do nothing;
+  insert into public.audit_logs(actor_id, action, entity_type, entity_id) values (null, 'bootstrap_super_admin', 'user', v_id::text);
+  return v_id;
+end $$;
+
+-- ===================== migrations/20261130000005_security_rls.sql =====================
+-- =====================================================================
+-- Migration 5: Row Level Security, function grants, storage, realtime,
+--              background scheduling (pg_cron)
+-- =====================================================================
+
+-- ---------------------------------------------------------------- extra helpers
+create or replace function public.can_view_order(p_order uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.orders o
+     where o.id = p_order
+       and (o.customer_id = auth.uid() or public.owns_shop(o.shop_id) or public.is_support()))
+$$;
+
+create or replace function public.check_coupon(p_shop uuid, p_code text, p_subtotal numeric)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare c public.coupons; v_discount numeric;
+begin
+  perform public._require_user();
+  select * into c from public.coupons
+   where code = upper(trim(p_code)) and is_active and (shop_id = p_shop or shop_id is null)
+     and starts_at <= now() and (ends_at is null or ends_at > now())
+     and (usage_limit is null or used_count < usage_limit)
+   order by shop_id nulls last limit 1;
+  if not found then return jsonb_build_object('valid', false, 'error', 'COUPON_INVALID'); end if;
+  if p_subtotal < c.min_order then return jsonb_build_object('valid', false, 'error', 'COUPON_MIN_ORDER', 'min_order', c.min_order); end if;
+  v_discount := case c.discount_type when 'percent' then round(p_subtotal * c.value / 100, 2) else c.value end;
+  if c.max_discount is not null then v_discount := least(v_discount, c.max_discount); end if;
+  return jsonb_build_object('valid', true, 'discount', least(v_discount, p_subtotal), 'title', c.title, 'code', c.code);
+end $$;
+
+-- merchants cannot approve themselves
+create or replace function public.tg_guard_merchant()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if public.is_admin() or auth.uid() is null or public._internal() then return new; end if;
+  if new.status is distinct from old.status or new.approved_at is distinct from old.approved_at
+     or new.approved_by is distinct from old.approved_by or new.user_id is distinct from old.user_id then
+    raise exception 'FORBIDDEN_FIELD:merchant_status' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger merchants_guard before update on public.merchants
+  for each row execute function public.tg_guard_merchant();
+
+-- ---------------------------------------------------------------- enable RLS everywhere
+do $$
+declare t text;
+begin
+  foreach t in array array[
+    'cities','neighborhoods','profiles','user_roles','categories','merchants','shops','products','product_images',
+    'inventory','subscription_plans','subscriptions','coupons','orders','order_items','order_status_history',
+    'order_activity','support_employees','order_escalations','employee_assignments','call_attempts','follow_up_notes',
+    'payments','commissions','reviews','favorites','notifications','push_tokens','advertisements','support_tickets',
+    'app_settings','audit_logs']
+  loop
+    execute format('alter table public.%I enable row level security', t);
+  end loop;
+end $$;
+
+-- ---------------------------------------------------------------- reference data (public read, admin write)
+create policy cities_read on public.cities for select using (is_active or public.is_admin());
+create policy cities_admin on public.cities for all using (public.is_admin()) with check (public.is_admin());
+create policy neighborhoods_read on public.neighborhoods for select using (is_active or public.is_admin());
+create policy neighborhoods_admin on public.neighborhoods for all using (public.is_admin()) with check (public.is_admin());
+create policy categories_read on public.categories for select using (is_active or public.is_admin());
+create policy categories_admin on public.categories for all using (public.is_admin()) with check (public.is_admin());
+create policy plans_read on public.subscription_plans for select using (is_active or public.is_admin());
+create policy plans_admin on public.subscription_plans for all using (public.is_admin()) with check (public.is_admin());
+create policy settings_read on public.app_settings for select using (true);   -- never store secrets here
+create policy ads_read on public.advertisements for select
+  using ((is_active and starts_at <= now() and (ends_at is null or ends_at > now())) or public.is_admin());
+create policy ads_admin on public.advertisements for all using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------- users
+create policy profiles_self_read on public.profiles for select using (id = auth.uid() or public.is_admin());
+create policy profiles_self_update on public.profiles for update
+  using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
+create policy roles_self_read on public.user_roles for select using (user_id = auth.uid() or public.is_admin());
+
+-- ---------------------------------------------------------------- merchants & shops
+create policy merchants_read on public.merchants for select
+  using (user_id = auth.uid() or public.is_admin() or public.is_support());
+create policy merchants_update on public.merchants for update
+  using (user_id = auth.uid() or public.is_admin()) with check (user_id = auth.uid() or public.is_admin());
+
+create policy shops_read on public.shops for select
+  using (status = 'approved' or public.owns_shop(id) or public.is_admin() or public.is_support());
+create policy shops_update on public.shops for update
+  using (public.owns_shop(id) or public.is_admin()) with check (public.owns_shop(id) or public.is_admin());
+create policy shops_delete on public.shops for delete using (public.is_admin());
+
+create policy products_read on public.products for select
+  using ((not is_deleted and exists (select 1 from public.shops s where s.id = shop_id and s.status = 'approved'))
+         or public.owns_shop(shop_id) or public.is_admin());
+create policy products_insert on public.products for insert
+  with check (public.owns_shop(shop_id) or public.is_admin());
+create policy products_update on public.products for update
+  using (public.owns_shop(shop_id) or public.is_admin()) with check (public.owns_shop(shop_id) or public.is_admin());
+create policy products_delete on public.products for delete using (public.owns_shop(shop_id) or public.is_admin());
+
+create policy product_images_read on public.product_images for select using (true);
+create policy product_images_write on public.product_images for all
+  using (exists (select 1 from public.products p where p.id = product_id and (public.owns_shop(p.shop_id) or public.is_admin())))
+  with check (exists (select 1 from public.products p where p.id = product_id and (public.owns_shop(p.shop_id) or public.is_admin())));
+
+create policy inventory_read on public.inventory for select using (true);
+create policy inventory_write on public.inventory for update
+  using (exists (select 1 from public.products p where p.id = product_id and (public.owns_shop(p.shop_id) or public.is_admin())))
+  with check (exists (select 1 from public.products p where p.id = product_id and (public.owns_shop(p.shop_id) or public.is_admin())));
+
+create policy subscriptions_read on public.subscriptions for select using (public.owns_shop(shop_id) or public.is_admin());
+create policy subscriptions_admin on public.subscriptions for update using (public.is_admin()) with check (public.is_admin());
+
+create policy coupons_read on public.coupons for select
+  using ((shop_id is not null and public.owns_shop(shop_id)) or public.is_admin());
+create policy coupons_write on public.coupons for all
+  using ((shop_id is not null and public.owns_shop(shop_id)) or public.is_admin())
+  with check ((shop_id is not null and public.owns_shop(shop_id)) or public.is_admin());
+
+-- ---------------------------------------------------------------- orders (read-only for clients; writes go through RPCs)
+create policy orders_read on public.orders for select
+  using (customer_id = auth.uid() or public.owns_shop(shop_id) or public.is_support());
+create policy order_items_read on public.order_items for select using (public.can_view_order(order_id));
+create policy order_history_read on public.order_status_history for select using (public.can_view_order(order_id));
+create policy order_activity_read on public.order_activity for select using (public.is_support());
+create policy escalations_read on public.order_escalations for select using (public.is_support());
+create policy support_employees_read on public.support_employees for select using (user_id = auth.uid() or public.is_support());
+create policy assignments_read on public.employee_assignments for select using (public.is_support());
+create policy calls_read on public.call_attempts for select using (public.is_support());
+create policy notes_read on public.follow_up_notes for select using (public.is_support());
+
+-- ---------------------------------------------------------------- money
+create policy payments_read on public.payments for select using ((shop_id is not null and public.owns_shop(shop_id)) or public.is_admin());
+create policy commissions_read on public.commissions for select using (public.owns_shop(shop_id) or public.is_admin());
+create policy commissions_admin on public.commissions for update using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------- engagement
+create policy reviews_read on public.reviews for select
+  using (not is_hidden or customer_id = auth.uid() or public.owns_shop(shop_id) or public.is_admin());
+create policy reviews_admin on public.reviews for update using (public.is_admin()) with check (public.is_admin());
+create policy reviews_admin_delete on public.reviews for delete using (public.is_admin() or customer_id = auth.uid());
+
+create policy favorites_own on public.favorites for all
+  using (customer_id = auth.uid()) with check (customer_id = auth.uid());
+
+create policy notifications_own_read on public.notifications for select using (user_id = auth.uid());
+create policy notifications_own_update on public.notifications for update using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy notifications_own_delete on public.notifications for delete using (user_id = auth.uid());
+
+create policy push_tokens_own on public.push_tokens for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create policy tickets_read on public.support_tickets for select using (user_id = auth.uid() or public.is_support());
+create policy tickets_insert on public.support_tickets for insert
+  with check (user_id = auth.uid() and status = 'open' and reply is null and assigned_to is null);
+create policy tickets_staff_update on public.support_tickets for update using (public.is_support()) with check (public.is_support());
+
+create policy audit_admin_read on public.audit_logs for select using (public.is_admin());
+
+-- ---------------------------------------------------------------- table privileges
+-- Explicit grants (projects created with "Grant API access to new tables
+-- automatically" turned off don't get them by default). RLS above decides
+-- which rows each role can actually see or change.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------- function privileges
+-- Default deny: nobody can execute anything unless granted below.
+revoke execute on all functions in schema public from public, anon, authenticated;
+alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+
+-- helpers used inside RLS policies must be executable by every API role
+grant execute on function public.has_role(public.app_role, uuid), public.is_admin(uuid), public.is_support(uuid),
+  public.is_supervisor(uuid), public.owns_shop(uuid, uuid), public.my_merchant_id(), public.can_view_order(uuid),
+  public.shop_owner(uuid), public.my_roles(), public.server_now(), public.setting(text),
+  public.setting_num(text, text, numeric), public.is_open_now(public.shops), public.shop_plan(uuid),
+  public.order_transition_allowed(public.order_status, public.order_status, text, public.fulfillment_type),
+  public.nearby_shops(double precision, double precision, bigint, bigint, bigint, text, int)
+  to anon, authenticated;
+
+-- public API for signed-in users (each function re-checks the caller's role)
+grant execute on function
+  public.place_order(uuid, jsonb, public.fulfillment_type, uuid, text, double precision, double precision, bigint, text, text),
+  public.check_coupon(uuid, text, numeric),
+  public.customer_cancel_order(uuid, text),
+  public.merchant_respond_order(uuid, boolean, text),
+  public.merchant_update_order_status(uuid, public.order_status, text),
+  public.merchant_reply_review(uuid, text),
+  public.merchant_request_subscription(uuid, bigint, int),
+  public.merchant_dashboard(uuid),
+  public.merchant_performance(timestamptz),
+  public.register_merchant(text, text, text, text, jsonb),
+  public.submit_review(uuid, int, text),
+  public.mark_notifications_read(bigint[]),
+  public.process_order_timers(),            -- idempotent safety net; pg_cron is the primary driver
+  public.control_center_queue(text),
+  public.control_center_order(uuid),
+  public.support_claim_order(uuid, boolean),
+  public.support_release_order(uuid),
+  public.support_log_call(uuid, text, public.call_outcome, text),
+  public.support_add_note(uuid, text),
+  public.support_message_customer(uuid, text),
+  public.support_remind_merchant(uuid),
+  public.support_cancel_order(uuid, text),
+  public.employee_performance(timestamptz),
+  public.admin_assign_escalation(uuid, uuid),
+  public.admin_cancel_order(uuid, text),
+  public.admin_dashboard(),
+  public.admin_set_shop_status(uuid, public.approval_status, text),
+  public.admin_update_shop_monetization(uuid, numeric, timestamptz, boolean),
+  public.admin_set_product_sponsored(uuid, boolean, timestamptz),
+  public.admin_find_user(text),
+  public.admin_set_role(uuid, public.app_role, boolean),
+  public.admin_set_suspended(uuid, boolean),
+  public.admin_update_employee(uuid, text, boolean, boolean, boolean),
+  public.admin_update_setting(text, jsonb),
+  public.admin_activate_subscription(uuid, text, text),
+  public.admin_settle_commissions(uuid, text, text),
+  public.admin_record_payment(text, uuid, numeric, text, text, text)
+  to authenticated;
+
+-- service_role (server-side only, never shipped to browsers) may run everything
+grant execute on all functions in schema public to service_role;
+
+-- ---------------------------------------------------------------- storage (images)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('media', 'media', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+-- files live under "<auth.uid()>/..." so a user can only write inside their own folder
+create policy media_public_read on storage.objects for select using (bucket_id = 'media');
+create policy media_owner_insert on storage.objects for insert to authenticated
+  with check (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy media_owner_update on storage.objects for update to authenticated
+  using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy media_owner_delete on storage.objects for delete to authenticated
+  using (bucket_id = 'media' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------------------------------------------------------------- realtime
+alter publication supabase_realtime add table public.orders, public.notifications, public.order_escalations;
+
+-- ---------------------------------------------------------------- background jobs
+-- pg_cron drives the escalation engine every 5 seconds on the database server,
+-- independent of any open browser.
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    create extension if not exists pg_cron;
+    execute $q$ select cron.schedule('souq-order-timers', '5 seconds', 'select public.process_order_timers()') $q$;
+    execute $q$ select cron.schedule('souq-housekeeping', '*/5 * * * *', 'select public.process_housekeeping()') $q$;
+  else
+    raise notice 'pg_cron not available: schedule public.process_order_timers() externally (see docs/DEPLOYMENT.md)';
+  end if;
+end $$;
+
+-- ===================== migrations/20261201000006_social_feed.sql =====================
+-- =====================================================================
+-- Migration 6: social feed — shops publish offers, recipes, news;
+--              customers like and comment. Moderated by admins.
+-- =====================================================================
+
+create table public.posts (
+  id             uuid primary key default gen_random_uuid(),
+  shop_id        uuid not null references public.shops(id) on delete cascade,
+  author_id      uuid not null references public.profiles(id),
+  type           text not null default 'offer' check (type in ('offer', 'recipe', 'news', 'product')),
+  title          text check (char_length(title) <= 120),
+  body           text not null check (char_length(body) between 1 and 3000),
+  images         text[] not null default '{}' check (cardinality(images) <= 6),
+  product_id     uuid references public.products(id) on delete set null,
+  coupon_code    text check (coupon_code is null or coupon_code ~ '^[A-Z0-9_-]{3,20}$'),
+  valid_until    timestamptz,
+  is_hidden      boolean not null default false,
+  hidden_reason  text,
+  likes_count    int not null default 0,
+  comments_count int not null default 0,
+  created_at     timestamptz not null default now(),
+  updated_at     timestamptz not null default now()
+);
+create index posts_feed_idx on public.posts(created_at desc) where not is_hidden;
+create index posts_shop_idx on public.posts(shop_id, created_at desc);
+create trigger posts_updated before update on public.posts for each row execute function public.tg_set_updated_at();
+
+create table public.post_likes (
+  post_id    uuid not null references public.posts(id) on delete cascade,
+  user_id    uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (post_id, user_id)
+);
+create index post_likes_user_idx on public.post_likes(user_id);
+
+create table public.post_comments (
+  id          bigint generated always as identity primary key,
+  post_id     uuid not null references public.posts(id) on delete cascade,
+  user_id     uuid not null references public.profiles(id) on delete cascade,
+  author_name text not null default '',
+  body        text not null check (char_length(body) between 1 and 500),
+  is_hidden   boolean not null default false,
+  created_at  timestamptz not null default now()
+);
+create index post_comments_post_idx on public.post_comments(post_id, created_at);
+
+-- ---------------------------------------------------------------- guards & counters
+create or replace function public.tg_guard_post()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare v_today int;
+begin
+  if public._internal() or auth.uid() is null then return new; end if;
+  if tg_op = 'INSERT' then
+    if not public.is_admin() then
+      if not exists (select 1 from public.shops where id = new.shop_id and status = 'approved') then
+        raise exception 'SHOP_NOT_APPROVED';
+      end if;
+      select count(*) into v_today from public.posts where shop_id = new.shop_id and created_at > now() - interval '24 hours';
+      if v_today >= 10 then raise exception 'POST_DAILY_LIMIT'; end if;
+    end if;
+    new.author_id := auth.uid(); new.likes_count := 0; new.comments_count := 0;
+    if not public.is_admin() then new.is_hidden := false; new.hidden_reason := null; end if;
+    if new.product_id is not null and not exists (select 1 from public.products where id = new.product_id and shop_id = new.shop_id) then
+      raise exception 'PRODUCT_NOT_IN_SHOP';
+    end if;
+    return new;
+  end if;
+  if not public.is_admin() and (new.is_hidden is distinct from old.is_hidden or new.hidden_reason is distinct from old.hidden_reason
+      or new.likes_count is distinct from old.likes_count or new.comments_count is distinct from old.comments_count
+      or new.shop_id is distinct from old.shop_id or new.author_id is distinct from old.author_id) then
+    raise exception 'FORBIDDEN_FIELD:post_admin_fields' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger posts_guard before insert or update on public.posts for each row execute function public.tg_guard_post();
+
+create or replace function public.tg_post_like_count()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('souq.internal', 'on', true);
+  update public.posts set likes_count = greatest(0, likes_count + case when tg_op = 'INSERT' then 1 else -1 end)
+   where id = coalesce(new.post_id, old.post_id);
+  perform set_config('souq.internal', 'off', true);
+  return coalesce(new, old);
+end $$;
+create trigger post_likes_count after insert or delete on public.post_likes for each row execute function public.tg_post_like_count();
+
+create or replace function public.tg_post_comment()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare p public.posts;
+begin
+  if tg_op = 'INSERT' then
+    -- spam protection: max 20 comments per user per hour
+    if (select count(*) from public.post_comments where user_id = new.user_id and created_at > now() - interval '1 hour') > 20 then
+      raise exception 'COMMENT_RATE_LIMIT';
+    end if;
+  end if;
+  perform set_config('souq.internal', 'on', true);
+  update public.posts set comments_count = (select count(*) from public.post_comments where post_id = coalesce(new.post_id, old.post_id) and not is_hidden)
+   where id = coalesce(new.post_id, old.post_id) returning * into p;
+  perform set_config('souq.internal', 'off', true);
+  if tg_op = 'INSERT' and p.author_id is distinct from new.user_id then
+    perform public._notify(public.shop_owner(p.shop_id), 'post_comment', 'تعليق جديد على منشورك',
+      left(new.body, 140), null, 'normal', jsonb_build_object('post_id', p.id, 'title_en', 'New comment on your post'));
+  end if;
+  return coalesce(new, old);
+end $$;
+create trigger post_comments_after after insert or update or delete on public.post_comments for each row execute function public.tg_post_comment();
+
+create or replace function public.tg_comment_defaults()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'INSERT' then
+    new.user_id := auth.uid();
+    new.author_name := coalesce(nullif(split_part((select full_name from public.profiles where id = auth.uid()), ' ', 1), ''), 'عميل');
+    if not public.is_admin() then new.is_hidden := false; end if;
+  elsif not public.is_admin() and not public._internal() then
+    raise exception 'FORBIDDEN' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+create trigger post_comments_defaults before insert or update on public.post_comments for each row execute function public.tg_comment_defaults();
+
+-- followers (customers who favorited the shop) hear about new offers
+create or replace function public.tg_post_notify_followers()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare s public.shops;
+begin
+  if new.type <> 'offer' or new.is_hidden then return new; end if;
+  select * into s from public.shops where id = new.shop_id;
+  insert into public.notifications(user_id, type, title, body, data)
+  select f.customer_id, 'new_offer', 'عرض جديد من ' || s.name, left(coalesce(new.title, new.body), 140),
+         jsonb_build_object('post_id', new.id, 'shop_id', s.id, 'title_en', 'New offer from ' || coalesce(s.name_en, s.name))
+    from public.favorites f where f.shop_id = new.shop_id and f.customer_id <> new.author_id;
+  return new;
+end $$;
+create trigger posts_notify after insert on public.posts for each row execute function public.tg_post_notify_followers();
+
+-- ---------------------------------------------------------------- feed API
+create or replace function public.get_feed(
+  p_type text default null, p_shop uuid default null, p_city_id bigint default null,
+  p_before timestamptz default null, p_limit int default 20)
+returns table (
+  id uuid, shop_id uuid, type text, title text, body text, images text[], product_id uuid, coupon_code text,
+  valid_until timestamptz, likes_count int, comments_count int, created_at timestamptz,
+  shop_name text, shop_name_en text, shop_logo text, shop_category_id bigint, liked_by_me boolean,
+  product_name text, product_price numeric)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.shop_id, p.type, p.title, p.body, p.images, p.product_id, p.coupon_code, p.valid_until,
+         p.likes_count, p.comments_count, p.created_at,
+         s.name, s.name_en, s.logo_url, s.category_id,
+         exists (select 1 from public.post_likes l where l.post_id = p.id and l.user_id = auth.uid()),
+         pr.name, pr.price
+    from public.posts p
+    join public.shops s on s.id = p.shop_id and s.status = 'approved'
+    left join public.products pr on pr.id = p.product_id and not pr.is_deleted
+   where not p.is_hidden
+     and (p_type is null or p.type = p_type)
+     and (p_shop is null or p.shop_id = p_shop)
+     and (p_city_id is null or s.city_id = p_city_id)
+     and (p_before is null or p.created_at < p_before)
+   order by p.created_at desc
+   limit least(greatest(p_limit, 1), 50)
+$$;
+
+create or replace function public.toggle_post_like(p_post uuid)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user();
+begin
+  if not exists (select 1 from public.posts where id = p_post and not is_hidden) then raise exception 'POST_NOT_FOUND' using errcode = 'P0002'; end if;
+  delete from public.post_likes where post_id = p_post and user_id = v_uid;
+  if found then return false; end if;
+  insert into public.post_likes(post_id, user_id) values (p_post, v_uid);
+  return true;
+end $$;
+
+create or replace function public.admin_moderate_post(p_post uuid, p_hidden boolean, p_reason text default null)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  perform public._require_admin();
+  update public.posts set is_hidden = p_hidden, hidden_reason = case when p_hidden then nullif(trim(p_reason), '') end where id = p_post;
+  perform public._audit(case when p_hidden then 'hide_post' else 'unhide_post' end, 'post', p_post::text, jsonb_build_object('reason', p_reason));
+end $$;
+
+-- ---------------------------------------------------------------- RLS
+alter table public.posts enable row level security;
+alter table public.post_likes enable row level security;
+alter table public.post_comments enable row level security;
+
+create policy posts_read on public.posts for select
+  using ((not is_hidden and exists (select 1 from public.shops s where s.id = shop_id and s.status = 'approved'))
+         or public.owns_shop(shop_id) or public.is_admin());
+create policy posts_insert on public.posts for insert with check (public.owns_shop(shop_id) or public.is_admin());
+create policy posts_update on public.posts for update using (public.owns_shop(shop_id) or public.is_admin()) with check (public.owns_shop(shop_id) or public.is_admin());
+create policy posts_delete on public.posts for delete using (public.owns_shop(shop_id) or public.is_admin());
+
+create policy post_likes_read on public.post_likes for select using (true);
+create policy post_likes_own on public.post_likes for insert with check (user_id = auth.uid());
+create policy post_likes_own_delete on public.post_likes for delete using (user_id = auth.uid());
+
+create policy comments_read on public.post_comments for select
+  using (not is_hidden or user_id = auth.uid() or public.is_admin()
+         or exists (select 1 from public.posts p where p.id = post_id and public.owns_shop(p.shop_id)));
+create policy comments_insert on public.post_comments for insert to authenticated
+  with check (exists (select 1 from public.posts p where p.id = post_id and not p.is_hidden));
+create policy comments_delete on public.post_comments for delete
+  using (user_id = auth.uid() or public.is_admin() or exists (select 1 from public.posts p where p.id = post_id and public.owns_shop(p.shop_id)));
+create policy comments_admin_update on public.post_comments for update using (public.is_admin()) with check (public.is_admin());
+
+-- ---------------------------------------------------------------- privileges
+grant select, insert, update, delete on public.posts, public.post_likes, public.post_comments to anon, authenticated;
+grant all on public.posts, public.post_likes, public.post_comments to service_role;
+grant usage, select on all sequences in schema public to anon, authenticated, service_role;
+revoke execute on all functions in schema public from public, anon, authenticated;
+-- re-grant everything the earlier migrations granted + the new feed API
+grant execute on function public.has_role(public.app_role, uuid), public.is_admin(uuid), public.is_support(uuid),
+  public.is_supervisor(uuid), public.owns_shop(uuid, uuid), public.my_merchant_id(), public.can_view_order(uuid),
+  public.shop_owner(uuid), public.my_roles(), public.server_now(), public.setting(text),
+  public.setting_num(text, text, numeric), public.is_open_now(public.shops), public.shop_plan(uuid),
+  public.order_transition_allowed(public.order_status, public.order_status, text, public.fulfillment_type),
+  public.nearby_shops(double precision, double precision, bigint, bigint, bigint, text, int),
+  public.get_feed(text, uuid, bigint, timestamptz, int)
+  to anon, authenticated;
+grant execute on function
+  public.place_order(uuid, jsonb, public.fulfillment_type, uuid, text, double precision, double precision, bigint, text, text),
+  public.check_coupon(uuid, text, numeric), public.customer_cancel_order(uuid, text),
+  public.merchant_respond_order(uuid, boolean, text), public.merchant_update_order_status(uuid, public.order_status, text),
+  public.merchant_reply_review(uuid, text), public.merchant_request_subscription(uuid, bigint, int),
+  public.merchant_dashboard(uuid), public.merchant_performance(timestamptz),
+  public.register_merchant(text, text, text, text, jsonb), public.submit_review(uuid, int, text),
+  public.mark_notifications_read(bigint[]), public.process_order_timers(),
+  public.control_center_queue(text), public.control_center_order(uuid),
+  public.support_claim_order(uuid, boolean), public.support_release_order(uuid),
+  public.support_log_call(uuid, text, public.call_outcome, text), public.support_add_note(uuid, text),
+  public.support_message_customer(uuid, text), public.support_remind_merchant(uuid), public.support_cancel_order(uuid, text),
+  public.employee_performance(timestamptz), public.admin_assign_escalation(uuid, uuid), public.admin_cancel_order(uuid, text),
+  public.admin_dashboard(), public.admin_set_shop_status(uuid, public.approval_status, text),
+  public.admin_update_shop_monetization(uuid, numeric, timestamptz, boolean), public.admin_set_product_sponsored(uuid, boolean, timestamptz),
+  public.admin_find_user(text), public.admin_set_role(uuid, public.app_role, boolean), public.admin_set_suspended(uuid, boolean),
+  public.admin_update_employee(uuid, text, boolean, boolean, boolean), public.admin_update_setting(text, jsonb),
+  public.admin_activate_subscription(uuid, text, text), public.admin_settle_commissions(uuid, text, text),
+  public.admin_record_payment(text, uuid, numeric, text, text, text),
+  public.toggle_post_like(uuid), public.admin_moderate_post(uuid, boolean, text)
+  to authenticated;
+grant execute on all functions in schema public to service_role;
+
+-- ===================== seed.sql =====================
+-- =====================================================================
+-- SOUQ EL MANTKA – initial reference data
+-- Safe to re-run (upserts). Prices / rates are starter values that the
+-- super admin can change from the dashboard.
+-- =====================================================================
+
+-- ---------------------------------------------------------------- categories
+insert into public.categories (slug, name_ar, name_en, icon, color, sort_order) values
+  ('supermarkets',  'سوبر ماركت وبقالة',        'Supermarkets & Groceries',       'shopping-basket', '#2E8B57', 1),
+  ('pharmacies',    'صيدليات',                  'Pharmacies',                     'pill',            '#0EA5E9', 2),
+  ('restaurants',   'مطاعم وكافيهات',           'Restaurants & Cafes',            'utensils',        '#F59E0B', 3),
+  ('mobiles',       'موبايلات وإكسسوارات',      'Mobile Phones & Accessories',    'smartphone',      '#6366F1', 4),
+  ('fashion',       'ملابس وموضة',              'Clothing & Fashion',             'shirt',           '#EC4899', 5),
+  ('electronics',   'إلكترونيات',               'Electronics',                    'tv',              '#8B5CF6', 6),
+  ('produce',       'خضار وفاكهة',              'Vegetables & Fruits',            'apple',           '#22C55E', 7),
+  ('home',          'أدوات منزلية',             'Home Supplies',                  'home',            '#14B8A6', 8),
+  ('automotive',    'موتوسيكلات وسيارات',       'Motorcycle & Automotive',        'bike',            '#EF4444', 9),
+  ('maintenance',   'صيانة وتصليحات',           'Maintenance & Repairs',          'wrench',          '#64748B', 10),
+  ('beauty',        'تجميل وعناية شخصية',       'Beauty & Personal Care',         'sparkles',        '#D946EF', 11),
+  ('sports',        'ملاعب ونوادي رياضية',      'Sports Facilities',              'dumbbell',        '#F97316', 12),
+  ('other',         'خدمات محلية أخرى',         'Other Local Services',           'store',           '#123C32', 13)
+on conflict (slug) do update set name_ar = excluded.name_ar, name_en = excluded.name_en,
+  icon = excluded.icon, color = excluded.color, sort_order = excluded.sort_order;
+
+-- ---------------------------------------------------------------- launch market: Kom Ombo, Aswan
+insert into public.cities (name_ar, name_en, governorate_ar, governorate_en, lat, lng) values
+  ('كوم أمبو', 'Kom Ombo', 'أسوان', 'Aswan', 24.4766, 32.9465)
+on conflict (name_en, governorate_en) do nothing;
+
+-- Starter neighbourhoods. REVIEW AND EDIT these from Admin → Locations before
+-- launch so they match the areas you actually serve.
+insert into public.neighborhoods (city_id, name_ar, name_en, lat, lng)
+select c.id, n.name_ar, n.name_en, n.lat, n.lng
+from public.cities c,
+  (values ('وسط البلد', 'Downtown', 24.4766, 32.9465),
+          ('منطقة المحطة', 'Railway Station Area', 24.4790, 32.9440)) as n(name_ar, name_en, lat, lng)
+where c.name_en = 'Kom Ombo'
+on conflict (city_id, name_en) do nothing;
+
+-- ---------------------------------------------------------------- settings
+insert into public.app_settings (key, value, description) values
+  ('order_timers', '{"reminder_seconds":30,"escalation_seconds":60,"supervisor_seconds":180,"lock_minutes":10}',
+     'Merchant reminder, escalation to customer service, supervisor alert, follow-up lock duration'),
+  ('commission', '{"enabled":true,"default_rate":0.05}',
+     'Commission per COMPLETED order (rate 0..1). Recorded as due; collected manually until a payment gateway is configured'),
+  ('orders', '{"max_open_per_customer":5}', 'Anti-abuse limit for simultaneous unconfirmed orders'),
+  ('notifications', '{"merchant_sound":true,"browser_notifications":true,"sms_enabled":false,"push_enabled":false}',
+     'sms / push require external providers (see docs/INTEGRATIONS.md)'),
+  ('monetization', '{"featured_price_monthly":300,"sponsored_product_price_weekly":50,"banner_ad_price_weekly":150}',
+     'Price list shown to merchants (EGP). Nothing is charged automatically'),
+  ('payments', '{"online_gateway_configured":false,"manual_methods":["cash","bank_transfer","instapay","vodafone_cash"]}',
+     'Online payments are disabled until a gateway (Paymob / Fawry …) is integrated'),
+  ('platform', '{"support_phone":"","support_whatsapp":"","default_city":"Kom Ombo"}', 'Public contact info')
+on conflict (key) do nothing;
+
+-- ---------------------------------------------------------------- subscription plans (EGP / month)
+insert into public.subscription_plans (code, name_ar, name_en, price_monthly, max_products, featured_included, features_ar, features_en, sort_order) values
+  ('free',  'مجاني',   'Free',  0,   20,   false, array['حتى 20 منتج','استقبال طلبات بلا حدود'], array['Up to 20 products','Unlimited orders'], 1),
+  ('basic', 'أساسي',   'Basic', 150, 200,  false, array['حتى 200 منتج','تقارير المبيعات','كوبونات خصم'], array['Up to 200 products','Sales reports','Discount coupons'], 2),
+  ('pro',   'احترافي', 'Pro',   350, null, true,  array['منتجات بلا حدود','ظهور مميز في الرئيسية','أولوية في البحث'], array['Unlimited products','Featured on home page','Search priority'], 3)
+on conflict (code) do nothing;

@@ -8,6 +8,7 @@ import { requestPermission, tick } from '../notify.js';
 import { pinHash, lockJournal } from './journal.js';
 import * as db from '../db.js';
 import { installHelp } from '../install.js';
+import { cropImage } from '../cropper.js';
 import { APP_VERSION, hasUpdate, checkNow } from '../update.js';
 import * as cloud from '../cloud.js';
 import { flushSync, stopSync } from '../sync.js';
@@ -44,6 +45,7 @@ export default {
     <div id="staff-link"></div>
     <section class="card menu">
       <a href="#/profile/settings">${icon('gear', 20)} الإعدادات<span class="go">${icon('back', 16)}</span></a>
+      <button data-terms>${icon('archive', 20)} الشروط والأحكام</button>
       <button data-act="export">${icon('download', 20)} تصدير بياناتي (نسخة احتياطية)</button>
       <label>${icon('upload', 20)} استرجاع نسخة احتياطية<input type="file" accept="application/json,.json" id="imp" hidden></label>
       ${!ses?.guest ? `<button data-act="pw">${icon('lock', 20)} غيّر الباسورد</button>` : ''}
@@ -56,8 +58,10 @@ export default {
     if (params[0] === 'settings') return mountSettings(el);
     el.querySelector('#av')?.addEventListener('change', async (e) => {
       const f = e.target.files[0];
+      e.target.value = '';
       if (!f) return;
-      try { const img = await compressImage(f, 300, 0.8); update((s) => { s.profile.avatar = img; }); toast('صورة حلوة 😍'); } catch { toast('مقدرناش نفتح الصورة', 'err'); }
+      const img = await cropImage(f, { shape: 'circle', aspect: 1, out: 480 });
+      if (img) { update((s) => { s.profile.avatar = img; }); toast('صورة حلوة 😍'); }
     });
     el.querySelector('#imp')?.addEventListener('change', async (e) => {
       const f = e.target.files[0];

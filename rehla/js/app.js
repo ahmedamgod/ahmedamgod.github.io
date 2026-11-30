@@ -14,6 +14,8 @@ import { systemNotify } from './notify.js';
 import * as db from './db.js';
 import { formError, backable, discardLayers } from './ui.js';
 import { esc } from './util.js';
+import { termsHtml } from './data/terms.js';
+import { sheet as openSheet } from './ui.js';
 
 import home from './screens/home.js';
 import worship from './screens/worship.js';
@@ -105,6 +107,13 @@ document.addEventListener('click', (e) => {
 });
 
 window.addEventListener('hashchange', () => { while (closeTopSheet({ noHistory: true })); if (store.getState()?.onboarded) render(); });
+// الشروط والأحكام
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-terms]')) return;
+  e.preventDefault();
+  openSheet({ title: 'Terms & Conditions', body: termsHtml() + '<button class="btn primary block mt" data-close>تمام</button>' });
+});
+
 // التثبيت كتطبيق
 document.addEventListener('click', async (e) => {
   if (e.target.closest('[data-install]')) {
@@ -120,6 +129,17 @@ const rerenderIfReady = () => { if (store.getState()?.onboarded) render({ keepSc
 window.addEventListener('rehla:installable', rerenderIfReady);
 window.addEventListener('rehla:installed', () => { toast('اتثبتت! هتلاقي رحلة على الشاشة الرئيسية 🎉'); rerenderIfReady(); });
 document.documentElement.classList.toggle('standalone', isStandalone());
+// لو حصل أي خطأ، نوري رسالة بدل ما التطبيق يقف ساكت
+const shownErrors = new Set();
+function reportError(msg) {
+  const m = String(msg || '').slice(0, 140);
+  if (!m || shownErrors.has(m) || /ResizeObserver|Script error/.test(m)) return;
+  shownErrors.add(m);
+  console.error(m);
+  toast('حصلت مشكلة: ' + m + ' — جرّب تقفل التطبيق وتفتحه', 'err');
+}
+window.addEventListener('error', (e) => reportError(e.message));
+window.addEventListener('unhandledrejection', (e) => { const r = e.reason; if (r?.code?.startsWith?.('auth/') || r?.name === 'FirebaseError') return; reportError(r?.message || r); });
 window.addEventListener('rehla:save-error', () => toast('مقدرناش نحفظ — ممكن مساحة الجهاز مليانة', 'err'));
 window.addEventListener('online', () => toast('رجع النت 🌿'));
 window.addEventListener('offline', () => toast('إنت أوفلاين — كل حاجة بتتحفظ على جهازك عادي', 'info'));
@@ -172,19 +192,43 @@ export async function startSession(session) {
   discardLayers();
   const acc = auth.accounts().find((a) => a.id === session.id);
   if (session.cloud) {
-    const user = cloud.currentUser();
-    // بيانات المستخدم على السيرفر + الموافقة
-    const doc = await withTimeout(cloud.getUserDoc(user.uid).catch(() => 'offline'), 8000);
-    if (doc && doc !== 'offline' && doc !== 'timeout' && doc.disabled) return showDisabled();
-    if (doc === null || (doc && typeof doc === 'object' && !doc.consentAt)) await consentGate(user);
-    await store.load(user.uid, user.displayName || doc?.name || '');
-    // لو كان عنده حساب قديم على الجهاز بنفس الإيميل، ننقل بياناته
+    const real = cloud.currentUser();
+    const user = real || { uid: session.id, email: session.email || '', displayName: session.name || '' };
+    if (real) auth.rememberCloudUser(real);
+    // ١. نفتح على طول من البيانات المحفوظة على الموبايل
+    await store.load(user.uid, user.displayName || '');
     if (!store.getState().onboarded) {
+      // لو كان عنده حساب قديم على الجهاز بنفس الإيميل، ننقل بياناته
       const old = auth.accounts().find((a) => a.email === (user.email || '').toLowerCase());
       const oldState = old && (await db.get('state:' + old.id));
       if (oldState?.onboarded) await store.replaceState(oldState);
     }
-    await withTimeout(startSync(user.uid), 10000);
+    // ٢. السيرفر: حالة الحساب + المزامنة
+    const docP = cloud.getUserDoc(user.uid).catch(() => 'offline');
+    const checkDoc = async (doc) => {
+      if (doc && typeof doc === 'object' && doc.disabled) { showDisabled(); return false; }
+      if (doc === null || (doc && typeof doc === 'object' && !doc.consentAt)) { await consentGate(user); return 'consent'; }
+      return true;
+    };
+    if (!real) {
+      // لسه Firebase بيتأكد من الدخول (نت بطيء): نفتح من البيانات المحفوظة، ونتأكد في الخلفية
+      cloud.firstUser().then((u) => {
+        if (!u) { auth.logout(); stopSync(); resetAuthMode(); showAuth(); return; }
+        if (u.uid !== user.uid) { location.reload(); return; }
+        auth.rememberCloudUser(u);
+        startSync(u.uid);
+        docP.then(async (doc) => { const r = await checkDoc(doc); if (r === 'consent') render(); });
+      });
+    } else if (!store.getState().onboarded) {
+      // أول مرة على الجهاز ده: نستنى السيرفر شوية عشان لو عنده بيانات قبل كده منطلبش منه يبدأ من الأول
+      const doc = await withTimeout(docP, 6000);
+      if ((await checkDoc(doc)) === false) return;
+      await withTimeout(startSync(user.uid), 6000);
+    } else {
+      // بيفتح على طول، والسيرفر في الخلفية
+      startSync(user.uid);
+      docP.then(async (doc) => { const r = await checkDoc(doc); if (r === 'consent') render(); });
+    }
   } else {
     stopSync();
     await store.load(session.id, acc?.name || '');
@@ -242,8 +286,10 @@ async function boot() {
   const s = auth.currentSession();
   if (s?.guest) await startSession(s);
   else {
-    const user = await withTimeout(cloud.firstUser(), 8000);
+    const cached = auth.cachedCloudUser();
+    const user = await withTimeout(cloud.firstUser(), cached ? 1500 : 6000);
     if (user && user !== 'timeout') await startSession({ id: user.uid, guest: false, email: user.email, cloud: true });
+    else if (cached?.uid) await startSession({ id: cached.uid, guest: false, email: cached.email, name: cached.name, cloud: true });
     else showAuth();
   }
   document.getElementById('splash')?.classList.add('hide');

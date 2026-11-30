@@ -530,7 +530,8 @@ mark { background: var(--yellow); color: inherit; border-radius: 4px; padding: 0
 
 /* ---------- profile ---------- */
 .profile-card { display: flex; align-items: center; gap: 14px; background: linear-gradient(140deg, var(--green-l), var(--pink)); }
-.avatar { width: 74px; height: 74px; border-radius: 50%; background: var(--card); display: grid; place-items: center; position: relative; cursor: pointer; flex-shrink: 0; box-shadow: var(--shadow); }
+.avatar { width: 74px; height: 74px; border-radius: 50%; background: var(--card); display: grid; place-items: center; position: relative; cursor: pointer; flex-shrink: 0; box-shadow: var(--shadow); overflow: hidden; }
+.avatar input { position: absolute; inset: 0; opacity: 0; }
 .avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
 .avatar span { font-size: 1.8rem; font-family: var(--f-title); color: var(--green-d); }
 .avatar i { position: absolute; bottom: 0; left: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--green); color: #fff; display: grid; place-items: center; }
@@ -557,7 +558,26 @@ mark { background: var(--yellow); color: inherit; border-radius: 4px; padding: 0
 .badge-dot.upd { background: #F6C94F; font-size: 11px; }
 .update-row { padding: 4px 0 10px; border-bottom: 1px dashed var(--line); margin-bottom: 10px; }
 
+/* ---------- cropper ---------- */
+.cropper { position: relative; width: 100%; aspect-ratio: var(--ar, 1); max-height: 60vh; margin: 8px auto 4px; border-radius: 16px; overflow: hidden; background: #111; touch-action: none; user-select: none; }
+.crop-view { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.crop-view:active { cursor: grabbing; }
+.crop-view img { position: absolute; top: 0; left: 0; max-width: none; will-change: transform; touch-action: none; pointer-events: none; }
+.crop-mask { position: absolute; inset: 0; margin: auto; border-radius: 50%; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .5); border: 2px solid rgba(255, 255, 255, .9); pointer-events: none; }
+.crop-frame { position: absolute; inset: 0; border: 2px solid rgba(255, 255, 255, .9); border-radius: 12px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); }
+.crop-zoom { display: flex; align-items: center; gap: 10px; margin: 8px 2px 0; color: var(--muted); }
+.crop-zoom input[type=range] { flex: 1; accent-color: var(--green); min-height: 0; }
+
 /* ---------- consent & admin link ---------- */
+.link-inline { background: none; border: 0; padding: 0; color: var(--green-d); font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.consent-more { display: block; margin: 0 32px 10px 0; background: none; border: 0; padding: 2px 0; color: var(--green-d); font: inherit; font-size: .85rem; font-weight: 700; cursor: pointer; }
+.terms h3 { margin: 16px 0 6px; color: var(--green-d); text-align: left; }
+.terms-ar { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.terms-ar-label { font-weight: 700; color: var(--green-d); font-size: .82rem; margin: 2px 0; }
+.terms p { margin: 6px 0; line-height: 1.9; font-size: .92rem; }
+.terms-key { background: var(--green-l); border-radius: 16px; padding: 4px 14px 10px; margin-top: 8px; }
+.consent-mini { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 4px; font-size: .9rem; line-height: 1.7; cursor: pointer; text-align: right; }
+.consent-mini input { width: 22px; height: 22px; min-height: 0; flex-shrink: 0; margin-top: 3px; accent-color: var(--green); }
 .consent { background: #FFF8E2; border: 1.5px solid #F2CF6B; border-radius: 16px; padding: 12px 14px; margin: 12px 0; font-size: .88rem; line-height: 1.8; text-align: right; }
 .consent p { margin: 4px 0; }
 .consent-title { font-weight: 800; color: #7A5A12; }
@@ -635,11 +655,6 @@ mark { background: var(--yellow); color: inherit; border-radius: 4px; padding: 0
 @keyframes wing { to { transform: scaleX(.6); } }
 @keyframes flutter { 50% { translate: 8px -6px; } }
 
-/* splash */
-#splash { position: fixed; inset: 0; z-index: 200; background: var(--bg); display: grid; place-items: center; transition: opacity .5s; }
-#splash.hide { opacity: 0; pointer-events: none; }
-.splash-in { display: flex; flex-direction: column; align-items: center; gap: 8px; animation: float 2s ease-in-out infinite; }
-.splash-in b { font-family: var(--f-brand); font-size: 2rem; color: var(--green-d); }
 
 @media (max-width: 360px) {
   .grid3 { gap: 6px; } .badges { grid-template-columns: repeat(2, 1fr); }
