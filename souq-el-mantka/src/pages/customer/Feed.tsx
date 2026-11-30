@@ -4,6 +4,7 @@ import { Sparkles } from 'lucide-react';
 import { rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { readLocalLoc } from '../../lib/data';
+import { errorMessage } from '../../lib/format';
 import { Empty, ErrorBox, Spinner, Tabs } from '../../components/ui';
 import { FeedPost, PostCard } from '../../components/PostCard';
 
@@ -25,9 +26,9 @@ export default function Feed({ shopId }: { shopId?: string }) {
       const rows = await rpc<FeedPost[]>('get_feed', { p_type: tab === 'all' ? null : tab, p_shop: shopId ?? null,
         p_city_id: shopId ? null : loc.city_id, p_before: before ?? null, p_limit: 15 });
       setPosts((p) => (before ? [...p, ...rows] : rows)); setMore(rows.length === 15); setError(null);
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    } catch (e) { setError(errorMessage(e, tr)); }
     finally { setLoading(false); }
-  }, [tab, shopId, loc.city_id]);
+  }, [tab, shopId, loc.city_id, tr]);
   useEffect(() => { load(); }, [load]);
   const setTab = (t: T) => { setTabState(t); if (!shopId) setParams(t === 'all' ? {} : { type: t }, { replace: true }); };
 
@@ -37,7 +38,7 @@ export default function Feed({ shopId }: { shopId?: string }) {
         { id: 'all', label: tr('الكل', 'All') }, { id: 'offer', label: tr('عروض 🔥', 'Offers 🔥') },
         { id: 'recipe', label: tr('طريقة عمل 👩‍🍳', 'Recipes 👩‍🍳') }, { id: 'news', label: tr('أخبار 📢', 'News 📢') }]} />
       <ErrorBox error={error} />
-      {loading && posts.length === 0 ? <Spinner /> : posts.length === 0 ? (
+      {loading && posts.length === 0 ? <Spinner /> : error && posts.length === 0 ? null : posts.length === 0 ? (
         <Empty icon={<Sparkles size={32} />} title={tr('لسه مفيش منشورات هنا', 'No posts yet')} hint={tr('أول ما المحلات تنزل عروض ووصفات هتلاقيها هنا', 'Offers and recipes from shops will show up here')} />
       ) : (
         <div className="feed">

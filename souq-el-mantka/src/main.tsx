@@ -12,6 +12,11 @@ import { startUpdateChecks } from './lib/update';
 import { initTheme } from './lib/theme';
 
 initTheme();
+// long-press on images/links shouldn't open the browser menu (feels like a website)
+document.addEventListener('contextmenu', (e) => {
+  const t = e.target as HTMLElement;
+  if (!t.closest('input, textarea, [contenteditable], .selectable')) e.preventDefault();
+});
 initInstall();
 startUpdateChecks();
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
