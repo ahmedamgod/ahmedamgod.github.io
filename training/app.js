@@ -894,18 +894,6 @@
   }
   const LOGIN_CODE_KEY = "hse_login_code";
   function viewLogin() {
-    let saved = ""; try { saved = localStorage.getItem(LOGIN_CODE_KEY) || ""; } catch (e) {}
-    const code = h("input", { class: "input code-input", autocomplete: "organization", placeholder: "كود الشركة / المشروع", autocapitalize: "characters", dir: "ltr", value: joinCode() || saved });
-    const codeInfo = h("div", { class: "hint" });
-    let codeT;
-    async function checkCode() {
-      const c = U.cleanCode(code.value);
-      codeInfo.textContent = ""; codeInfo.className = "hint";
-      if (c.length < 4) return;
-      try { const p = await S.lookupCode(c); codeInfo.textContent = p ? "✓ " + p.name : "الكود ده مش موجود"; codeInfo.className = "hint " + (p ? "ok" : "err"); } catch (e) {}
-    }
-    code.addEventListener("input", () => { clearTimeout(codeT); codeT = setTimeout(checkCode, 400); });
-    if (code.value) setTimeout(checkCode, 50);
     const user = h("input", { class: "input", autocomplete: "username", placeholder: "اسم المستخدم", required: true, autocapitalize: "none", dir: "ltr" });
     const pass = h("input", { class: "input", type: "password", autocomplete: "current-password", placeholder: "الباسورد", required: true, dir: "ltr" });
     const err = h("div", { class: "hint err" });
@@ -917,16 +905,13 @@
       joinCode() ? h("div", { class: "join-hint", id: "joinHint" }) : null,
       h("form", { class: "stack", onsubmit: async (e) => {
         e.preventDefault(); err.textContent = ""; busy(btn, true);
-        try {
-          await S.login(user.value, pass.value, U.cleanCode(code.value));
-          try { if (U.cleanCode(code.value)) localStorage.setItem(LOGIN_CODE_KEY, U.cleanCode(code.value)); } catch (e) {}
-        } catch (ex) { err.textContent = errMsg(ex); }
+        try { await S.login(user.value, pass.value); } catch (ex) { err.textContent = errMsg(ex); }
         busy(btn, false);
-      } }, code, codeInfo, user, pass, err, btn),
+      } }, user, pass, err, btn),
       h("a", { class: "btn", href: "#/signup", style: "margin-top:6px" }, "مش عندك حساب؟ اطلب حساب جديد"),
-      S.mode === "demo" ? h("p", { class: "muted small" }, "وضع التجربة: الكود DEMO01 والمستخدم admin والباسورد admin") : null
+      S.mode === "demo" ? h("p", { class: "muted small" }, "وضع التجربة: ادخل بـ admin والباسورد admin") : null
     ));
-    setTimeout(() => (code.value ? user : code).focus(), 50);
+    setTimeout(() => user.focus(), 50);
     fillJoinHint();
   }
 
@@ -2291,7 +2276,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 32;
+  const APP_VERSION = 33;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

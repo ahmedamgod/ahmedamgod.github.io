@@ -145,12 +145,10 @@
       async login(username, password, code) {
         await tick();
         const un = cleanUsername(username);
-        const p = code ? await this.lookupCode(code) : null;
-        if (un !== MASTER_USERNAME && !p) throw new Error(code ? "كود المشروع غلط" : "اكتب كود المشروع");
+        const p = code && un === MASTER_USERNAME ? await this.lookupCode(code) : null;
         const u = vals(data.users).find((x) => x.username === un);
         if (!u || u.password !== password) throw new Error("اسم المستخدم أو الباسورد غلط");
         if (!u.active) throw new Error(inactiveMsg(u));
-        if (un !== MASTER_USERNAME && u.projectId !== p.pid) throw new Error("الحساب ده مش تبع المشروع ده، اتأكد من الكود");
         if (un === MASTER_USERNAME && p) saSet(p.pid);
         setCurrent(u);
         try { sessionStorage.setItem(SESSION_KEY, u.uid); } catch (e) {}
@@ -458,8 +456,8 @@
       async login(username, password, code) {
         const u = cleanUsername(username);
         let target = null;
-        if (code) { target = await this.lookupCode(code).catch(() => null); if (!target && u !== MASTER_USERNAME) throw new Error("كود المشروع غلط"); }
-        else if (u !== MASTER_USERNAME) throw new Error("اكتب كود المشروع");
+        // the account already knows its project; a code is only used by the app owner to jump into a project
+        if (code && u === MASTER_USERNAME) target = await this.lookupCode(code).catch(() => null);
         let email = usernameToEmail(u);
         try { const m = await db.collection("logins").doc(u).get(); if (m.exists && m.data().email) email = m.data().email; } catch (e) {}
         if (u === MASTER_USERNAME && target) saSet(target.pid);   // the app owner goes straight into that project
@@ -468,7 +466,6 @@
         const prof = await db.collection("users").doc(cred.user.uid).get().catch(() => null);
         const pd = prof && prof.exists ? prof.data() : null;
         if (u !== MASTER_USERNAME && (!pd || !pd.active)) { await auth.signOut(); throw new Error(inactiveMsg(pd)); }
-        if (u !== MASTER_USERNAME && target && pd.projectId !== target.pid) { await auth.signOut(); throw new Error("الحساب ده مش تبع المشروع ده، اتأكد من الكود"); }
 
         if (u !== MASTER_USERNAME && pd.projectId) {
           const p = await loadProject(pd.projectId).catch(() => null);
