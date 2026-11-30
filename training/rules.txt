@@ -1,0 +1,108 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function profile() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function active() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && profile().active == true;
+    }
+    function superAdmin() { return active() && request.auth.token.email == 'admin@hse.example.com'; }
+    function member(pid) { return active() && profile().get('projectId', '') == pid; }
+    function master(pid) { return member(pid) && (profile().role == 'master' || profile().get('isOwner', false) == true); }
+    function owner(pid) { return member(pid) && profile().get('isOwner', false) == true; }
+    function projectOf(pid) { return get(/databases/$(database)/documents/projects/$(pid)).data; }
+
+    match /{document=**} {
+      allow read, write: if superAdmin();
+    }
+
+    match /users/{uid} {
+      allow read: if (signedIn() && request.auth.uid == uid)
+        || (active() && resource.data.get('projectId', '') == profile().get('projectId', '-'));
+      allow create: if
+        (signedIn() && request.auth.uid == uid
+          && request.auth.token.email == 'admin@hse.example.com'
+          && request.resource.data.role == 'master' && request.resource.data.active == true)
+        || (master(request.resource.data.projectId) && request.resource.data.get('isOwner', false) == false)
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.role == 'officer'
+          && request.resource.data.active == false
+          && request.resource.data.status == 'pending'
+          && request.resource.data.get('isOwner', false) == false
+          && projectOf(request.resource.data.projectId).status == 'active')
+        || (signedIn() && request.auth.uid == uid
+          && request.resource.data.isOwner == true
+          && request.resource.data.active == false
+          && request.resource.data.status == 'pending'
+          && projectOf(request.resource.data.projectId).createdBy == request.auth.uid);
+      allow update: if
+        (owner(resource.data.get('projectId', '-')) && resource.data.username != 'admin'
+          && request.resource.data.projectId == resource.data.projectId)
+        || (master(resource.data.get('projectId', '-')) && resource.data.get('isOwner', false) == false
+          && resource.data.username != 'admin'
+          && request.resource.data.projectId == resource.data.projectId
+          && request.resource.data.get('isOwner', false) == false);
+      allow delete: if owner(resource.data.get('projectId', '-'))
+        && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false;
+    }
+
+    match /logins/{username} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if username != 'admin' && signedIn();
+      allow update: if username != 'admin' && active() && profile().role == 'master';
+      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true;
+    }
+
+    match /codes/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
+      allow update: if owner(resource.data.pid);
+    }
+
+    match /projects/{pid} {
+      allow get: if member(pid) || (signedIn() && resource.data.createdBy == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if owner(pid)
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.code == resource.data.code;
+
+      match /workers/{id} {
+        allow read: if member(pid);
+        allow write: if master(pid);
+      }
+      match /faces/{id} {
+        allow read: if member(pid);
+        allow write: if master(pid);
+      }
+      match /sessions/{id} {
+        allow read: if member(pid);
+        allow create: if member(pid) && (request.resource.data.type == 'daily' || master(pid));
+        allow update: if member(pid);
+        allow delete: if master(pid);
+      }
+      match /attendance/{id} {
+        allow read: if member(pid);
+        allow create: if member(pid) && request.resource.data.officerUid == request.auth.uid
+          && (request.resource.data.type == 'daily' || master(pid));
+        allow delete: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
+          || resource.data.get('officerUsername', '') == profile().username));
+        allow update: if master(pid);
+      }
+      match /announcements/{id} {
+        allow read: if member(pid);
+        allow create: if master(pid) && request.resource.data.createdBy == request.auth.uid;
+        allow delete: if master(pid);
+        match /acks/{uid} {
+          allow read: if member(pid);
+          allow create, update: if member(pid) && uid == request.auth.uid;
+          allow delete: if master(pid);
+        }
+      }
+    }
+  }
+}
