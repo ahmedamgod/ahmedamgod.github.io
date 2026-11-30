@@ -1,0 +1,80 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { supabase, must, rpc } from '../../lib/supabase';
+import { useLang } from '../../lib/i18n';
+import { useCategories, useQuery } from '../../lib/data';
+import { dateTime, localPhone, telHref } from '../../lib/format';
+import type { Approval, Shop } from '../../lib/types';
+import { Badge, Empty, Modal, Spinner, Stars, Tabs, useAction } from '../../components/ui';
+
+type Row = Shop & { merchants: { owner_name: string; phone: string; commercial_register: string | null; tax_card: string | null } };
+
+export default function AdminShops({ onChange }: { onChange: () => void }) {
+  const { tr, lang, pick } = useLang();
+  const cats = useCategories() ?? [];
+  const [tab, setTab] = useState<Approval | 'all'>('pending');
+  const [q, setQ] = useState('');
+  const [reasonFor, setReasonFor] = useState<{ shop: Row; status: Approval } | null>(null);
+  const [reason, setReason] = useState('');
+  const [money, setMoney] = useState<{ shop: Row; rate: string; featured: boolean; until: string } | null>(null);
+  const { busy, run } = useAction();
+  const list = useQuery(async () => {
+    let qb = supabase.from('shops').select('*, merchants(owner_name,phone,commercial_register,tax_card)').order('created_at', { ascending: false }).limit(300);
+    if (tab !== 'all') qb = qb.eq('status', tab);
+    return must(await qb) as Row[];
+  }, [tab]);
+  const rows = (list.data ?? []).filter((s) => !q || s.name.includes(q) || s.phone.includes(q) || s.merchants?.owner_name.includes(q));
+
+  const setStatus = (shop: Row, status: Approval, r?: string) => run(shop.id + status, async () => {
+    await rpc('admin_set_shop_status', { p_shop: shop.id, p_status: status, p_reason: r ?? null });
+    setReasonFor(null); setReason(''); list.reload(true); onChange();
+  }, tr('تم التحديث', 'Updated'));
+
+  return (
+    <div>
+      <Tabs value={tab} onChange={setTab} items={[
+        { id: 'pending', label: tr('في انتظار الموافقة', 'Pending') }, { id: 'approved', label: tr('نشطة', 'Approved') },
+        { id: 'suspended', label: tr('موقوفة', 'Suspended') }, { id: 'rejected', label: tr('مرفوضة', 'Rejected') }, { id: 'all', label: tr('الكل', 'All') }]} />
+      <input className="input" style={{ maxWidth: 340, marginBottom: '.8rem' }} placeholder={tr('بحث بالاسم أو الرقم', 'Search name or phone')} value={q} onChange={(e) => setQ(e.target.value)} />
+      {list.loading ? <Spinner /> : !rows.length ? <Empty title={tr('مفيش محلات', 'No shops')} /> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>{tr('المحل', 'Shop')}</th><th>{tr('القسم', 'Category')}</th><th>{tr('صاحب المحل', 'Owner')}</th><th>{tr('العنوان', 'Address')}</th><th>{tr('التسجيل', 'Registered')}</th><th>{tr('الحالة', 'Status')}</th><th>{tr('إجراءات', 'Actions')}</th></tr></thead>
+          <tbody>{rows.map((s) => (
+            <tr key={s.id}>
+              <td><Link to={`/shop/${s.id}`}><b>{s.name}</b></Link>{s.is_featured && <> <Badge tone="warn">★</Badge></>}<br />
+                <a href={telHref(s.phone)} className="ltr"><small>{localPhone(s.phone)}</small></a> {s.rating_count > 0 && <Stars value={s.rating_avg} count={s.rating_count} />}</td>
+              <td>{pick(cats.find((c) => c.id === s.category_id))}</td>
+              <td>{s.merchants?.owner_name}<br /><small className="ltr muted">{localPhone(s.merchants?.phone)}</small>
+                {s.merchants?.commercial_register && <><br /><small className="muted">{tr('س.ت', 'CR')}: {s.merchants.commercial_register}</small></>}</td>
+              <td><small>{s.address}</small></td>
+              <td><small>{dateTime(s.created_at, lang)}</small></td>
+              <td><Badge tone={s.status === 'approved' ? 'ok' : s.status === 'pending' ? 'warn' : 'danger'}>{s.status}</Badge>{s.status_reason && <><br /><small className="muted">{s.status_reason}</small></>}</td>
+              <td><div className="row" style={{ gap: '.3rem' }}>
+                {s.status !== 'approved' && <button className="btn btn-sm" disabled={!!busy} onClick={() => setStatus(s, 'approved')}>{tr('موافقة', 'Approve')}</button>}
+                {s.status === 'pending' && <button className="btn btn-sm btn-ghost" onClick={() => setReasonFor({ shop: s, status: 'rejected' })}>{tr('رفض', 'Reject')}</button>}
+                {s.status === 'approved' && <button className="btn btn-sm btn-danger" onClick={() => setReasonFor({ shop: s, status: 'suspended' })}>{tr('إيقاف', 'Suspend')}</button>}
+                {s.status === 'approved' && <button className="btn btn-sm btn-soft" onClick={() => setMoney({ shop: s, rate: s.commission_rate != null ? String(Number(s.commission_rate) * 100) : '', featured: s.is_featured, until: s.featured_until ? s.featured_until.slice(0, 10) : '' })}>{tr('عمولة/تمييز', 'Commission/feature')}</button>}
+              </div></td>
+            </tr>))}</tbody>
+        </table></div>
+      )}
+      <Modal open={!!reasonFor} onClose={() => setReasonFor(null)} title={reasonFor?.status === 'rejected' ? tr('رفض المحل', 'Reject shop') : tr('إيقاف المحل', 'Suspend shop')}
+        footer={<button className="btn btn-danger" disabled={!reason.trim() || !!busy} onClick={() => setStatus(reasonFor!.shop, reasonFor!.status, reason)}>{tr('تأكيد', 'Confirm')}</button>}>
+        <label className="field"><span>{tr('السبب (بيوصل للتاجر)', 'Reason (sent to merchant)')}</span><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      </Modal>
+      {money && <Modal open onClose={() => setMoney(null)} title={`${tr('العمولة والتمييز', 'Commission & featuring')} – ${money.shop.name}`}
+        footer={<button className="btn" disabled={!!busy} onClick={() => run('m', async () => {
+          await rpc('admin_update_shop_monetization', { p_shop: money.shop.id, p_commission_rate: money.rate === '' ? null : Number(money.rate) / 100,
+            p_featured: money.featured, p_featured_until: money.featured && money.until ? new Date(money.until + 'T23:59:59').toISOString() : null });
+          setMoney(null); list.reload(true);
+        }, tr('تم الحفظ', 'Saved'))}>{tr('حفظ', 'Save')}</button>}>
+        <label className="field"><span>{tr('نسبة عمولة خاصة % (فاضي = النسبة العامة)', 'Custom commission % (empty = default)')}</span>
+          <input className="input" type="number" min="0" max="100" step="0.5" value={money.rate} onChange={(e) => setMoney({ ...money, rate: e.target.value })} /></label>
+        <label className="check"><input type="checkbox" checked={money.featured} onChange={(e) => setMoney({ ...money, featured: e.target.checked })} />{tr('محل مميز (يظهر أولاً)', 'Featured shop (shown first)')}</label>
+        {money.featured && <label className="field"><span>{tr('مميز لحد (فاضي = بدون انتهاء)', 'Featured until (empty = no end)')}</span>
+          <input className="input" type="date" value={money.until} onChange={(e) => setMoney({ ...money, until: e.target.value })} /></label>}
+        <small className="muted">{tr('سجل مبلغ التمييز المحصل من صفحة "الاشتراكات والعمولات".', 'Record the collected featuring fee in "Subscriptions & commissions".')}</small>
+      </Modal>}
+    </div>
+  );
+}

@@ -1,0 +1,140 @@
+import { useEffect, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { Check, MessageCircle, Phone, X, Clock, AlertTriangle } from 'lucide-react';
+import { supabase, must, rpc } from '../../lib/supabase';
+import { useLang } from '../../lib/i18n';
+import { useCart } from '../../lib/cart';
+import { useQuery } from '../../lib/data';
+import { dateTime, errorMessage, money, statusLabel, telHref, timeOnly, waHref, STATUS_FLOW } from '../../lib/format';
+import type { Order, OrderStatus } from '../../lib/types';
+import { Empty, Modal, Spinner, StarInput, StatusBadge, useToast } from '../../components/ui';
+
+interface Hist { id: number; from_status: OrderStatus | null; to_status: OrderStatus; actor_role: string; note: string | null; created_at: string }
+
+export default function OrderDetail() {
+  const { id } = useParams();
+  const { tr, lang } = useLang();
+  const toast = useToast();
+  const cart = useCart();
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [reason, setReason] = useState('');
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const q = useQuery(async () => {
+    const o = must(await supabase.from('orders').select('*, shops(id,name,phone,whatsapp,logo_url,address), order_items(*)').eq('id', id!).maybeSingle()) as Order | null;
+    const h = must(await supabase.from('order_status_history').select('*').eq('order_id', id!).order('created_at')) as Hist[];
+    const r = must(await supabase.from('reviews').select('rating,comment').eq('order_id', id!).maybeSingle()) as { rating: number; comment: string } | null;
+    return { o, h, r };
+  }, [id]);
+
+  // live updates
+  useEffect(() => {
+    if (!id) return;
+    const ch = supabase.channel(`order-${id}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'orders', filter: `id=eq.${id}` }, () => q.reload(true))
+      .subscribe();
+    const t = setInterval(() => q.reload(true), 15000);
+    return () => { supabase.removeChannel(ch); clearInterval(t); };
+  }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (q.loading) return <Spinner />;
+  const o = q.data?.o;
+  if (!o) return <div className="page"><Empty title={tr('الطلب غير موجود', 'Order not found')} /></div>;
+  const hist = q.data!.h;
+  const canCancel = o.status === 'PENDING' || o.status === 'ESCALATED';
+  const ended = ['REJECTED', 'CANCELLED'].includes(o.status);
+  const flow = STATUS_FLOW.filter((s) => o.fulfillment === 'delivery' || s !== 'OUT_FOR_DELIVERY');
+  const reached = (s: OrderStatus) => hist.some((h) => h.to_status === s);
+  const currentIdx = flow.findIndex((s) => s === (o.status === 'ESCALATED' ? 'PENDING' : o.status));
+
+  async function cancel() {
+    setBusy(true);
+    try { await rpc('customer_cancel_order', { p_order: o!.id, p_reason: reason || null }); toast(tr('تم إلغاء الطلب', 'Order cancelled')); setCancelOpen(false); q.reload(); }
+    catch (e) { toast(errorMessage(e, tr), 'danger'); } finally { setBusy(false); }
+  }
+  async function review() {
+    setBusy(true);
+    try { await rpc('submit_review', { p_order: o!.id, p_rating: rating, p_comment: comment || null }); toast(tr('شكراً على تقييمك', 'Thanks for your review')); q.reload(); }
+    catch (e) { toast(errorMessage(e, tr), 'danger'); } finally { setBusy(false); }
+  }
+  function reorder() {
+    cart.clear();
+    o!.order_items!.forEach((i) => cart.add({ id: o!.shop_id, name: o!.shops?.name ?? '' }, { product_id: i.product_id, name: i.product_name, price: Number(i.unit_price) }, i.quantity));
+    toast(tr('اتضافت المنتجات للسلة — الأسعار هتتحدث عند الطلب', 'Added to cart — prices refresh at checkout'));
+  }
+
+  return (
+    <div className="page page-narrow">
+      <div className="row-between"><h1>{tr('طلب', 'Order')} #{o.order_number}</h1><StatusBadge status={o.status} /></div>
+      <small className="muted">{dateTime(o.created_at, lang)}</small>
+
+      {o.status === 'PENDING' && <div className="alert alert-info" style={{ marginTop: '.8rem' }}><Clock size={16} /> {tr('طلبك وصل للمحل وفي انتظار تأكيده. هيوصلك إشعار أول ما يرد.', 'Your order reached the shop and awaits confirmation.')}</div>}
+      {o.status === 'ESCALATED' && <div className="alert alert-warn" style={{ marginTop: '.8rem' }}><AlertTriangle size={16} /> {tr('المحل اتأخر في الرد، وفريق المتابعة بيتواصل معاه دلوقتي. تقدر تستنى أو تلغي الطلب.', 'The shop is late to respond; our team is contacting them. You may wait or cancel.')}</div>}
+      {o.status === 'REJECTED' && <div className="alert alert-danger" style={{ marginTop: '.8rem' }}>{tr('المحل اعتذر عن الطلب', 'The shop declined the order')}{o.reject_reason ? `: ${o.reject_reason}` : ''}</div>}
+      {o.status === 'CANCELLED' && <div className="alert alert-danger" style={{ marginTop: '.8rem' }}>{tr('الطلب اتلغى', 'Order cancelled')}{o.cancel_reason ? `: ${o.cancel_reason}` : ''}</div>}
+
+      {!ended && (
+        <div className="card">
+          <div className="steps">
+            {flow.map((s, i) => {
+              const h = [...hist].reverse().find((x) => x.to_status === s || (s === 'PENDING' && x.to_status === 'ESCALATED'));
+              const done = reached(s) && i < currentIdx || o.status === 'COMPLETED';
+              const cur = i === currentIdx && o.status !== 'COMPLETED';
+              return (
+                <div key={s} className={`step ${done ? 'done' : ''} ${cur ? 'current' : ''}`}>
+                  <span className="ball">{done ? <Check size={16} /> : i + 1}</span>
+                  <div><b>{statusLabel(s, tr)}</b>{h && <small className="muted">{timeOnly(h.created_at, lang)}</small>}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div className="card">
+        <div className="card-title"><Link to={`/shop/${o.shop_id}`}><h3>{o.shops?.name}</h3></Link>
+          <div className="row">
+            {o.shops?.phone && <a className="btn btn-soft btn-sm" href={telHref(o.shops.phone)}><Phone size={15} /> {tr('اتصال', 'Call')}</a>}
+            {o.shops?.whatsapp && <a className="btn btn-soft btn-sm" href={waHref(o.shops.whatsapp, `${tr('بخصوص طلب', 'About order')} #${o.order_number}`)} target="_blank" rel="noopener"><MessageCircle size={15} /></a>}
+          </div>
+        </div>
+        <div className="order-items">
+          {o.order_items?.map((i) => <div key={i.id}><span>{i.quantity} × {i.product_name}</span><b>{money(i.line_total, lang)}</b></div>)}
+        </div>
+        <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(o.subtotal, lang)}</b></div>
+        {Number(o.discount) > 0 && <div className="kv"><span>{tr('خصم', 'Discount')}</span><b>− {money(o.discount, lang)}</b></div>}
+        {o.fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}</span><b>{money(o.delivery_fee, lang)}</b></div>}
+        <div className="kv total-line"><span>{tr('الإجمالي (كاش)', 'Total (cash)')}</span><span>{money(o.total, lang)}</span></div>
+        <div className="divider" />
+        <div className="kv"><span>{tr('الاستلام', 'Fulfillment')}</span><b>{o.fulfillment === 'delivery' ? tr('توصيل', 'Delivery') : tr('استلام من المحل', 'Pickup')}</b></div>
+        {o.delivery_address && <div className="kv"><span>{tr('العنوان', 'Address')}</span><b>{o.delivery_address}</b></div>}
+        {o.notes && <div className="kv"><span>{tr('ملاحظات', 'Notes')}</span><b>{o.notes}</b></div>}
+      </div>
+
+      {canCancel && <button className="btn btn-ghost btn-block" style={{ color: 'var(--red)', marginTop: '1rem' }} onClick={() => setCancelOpen(true)}><X size={17} /> {tr('إلغاء الطلب', 'Cancel order')}</button>}
+
+      {o.status === 'COMPLETED' && (
+        <div className="card">
+          {q.data!.r ? <><h3>{tr('تقييمك', 'Your review')}</h3><StarInput value={q.data!.r.rating} onChange={() => {}} />{q.data!.r.comment && <p style={{ textAlign: 'center' }}>{q.data!.r.comment}</p>}</> : <>
+            <h3 style={{ textAlign: 'center' }}>{tr('قيّم تجربتك مع المحل', 'Rate the shop')}</h3>
+            <StarInput value={rating} onChange={setRating} />
+            <textarea className="input" style={{ marginTop: '.7rem' }} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={tr('رأيك يفرق (اختياري)', 'Your feedback (optional)')} maxLength={1000} />
+            <button className="btn btn-block" style={{ marginTop: '.6rem' }} disabled={!rating || busy} onClick={review}>{tr('إرسال التقييم', 'Submit review')}</button>
+          </>}
+        </div>
+      )}
+      {['COMPLETED', 'CANCELLED', 'REJECTED'].includes(o.status) && <Link to="/cart" onClick={reorder} className="btn btn-soft btn-block" style={{ marginTop: '1rem' }}>{tr('اطلب نفس الطلب تاني', 'Order again')}</Link>}
+      <Link to="/support" state={{ orderId: o.id }} className="btn btn-ghost btn-block" style={{ marginTop: '.6rem' }}>{tr('عندك مشكلة في الطلب؟ قدم شكوى', 'Problem with this order? File a complaint')}</Link>
+
+      <Modal open={cancelOpen} onClose={() => setCancelOpen(false)} title={tr('إلغاء الطلب', 'Cancel order')}
+        footer={<><button className="btn btn-ghost" onClick={() => setCancelOpen(false)}>{tr('رجوع', 'Back')}</button>
+          <button className="btn btn-danger" disabled={busy} onClick={cancel}>{tr('تأكيد الإلغاء', 'Confirm cancel')}</button></>}>
+        <p>{tr('تقدر تلغي الطلب طالما المحل لسه مأكدهوش.', 'You can cancel while the shop has not confirmed.')}</p>
+        <label className="field"><span>{tr('السبب (اختياري)', 'Reason (optional)')}</span>
+          <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+      </Modal>
+    </div>
+  );
+}

@@ -1,0 +1,160 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Bike, Minus, Plus, ShoppingCart, Store, Trash2, Ticket } from 'lucide-react';
+import { supabase, rpc } from '../../lib/supabase';
+import { useLang } from '../../lib/i18n';
+import { useAuth } from '../../lib/auth';
+import { useCart } from '../../lib/cart';
+import { useQuery } from '../../lib/data';
+import { errorMessage, money, uuid } from '../../lib/format';
+import type { Shop } from '../../lib/types';
+import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
+import { MapPicker } from '../../components/MapPicker';
+
+export default function Cart() {
+  const { tr, lang } = useLang();
+  const { session, profile } = useAuth();
+  const cart = useCart();
+  const nav = useNavigate();
+  const toast = useToast();
+  const [fulfillment, setFulfillment] = useState<'delivery' | 'pickup'>('delivery');
+  const [address, setAddress] = useState('');
+  const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: null, lng: null });
+  const [notes, setNotes] = useState('');
+  const [coupon, setCoupon] = useState('');
+  const [discount, setDiscount] = useState<{ code: string; amount: number } | null>(null);
+  const [showMap, setShowMap] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // one idempotency key per checkout attempt: retries / double taps can't create duplicates
+  const requestId = useRef(uuid());
+
+  const shop = useQuery(async () => {
+    if (!cart.shopId) return null;
+    const { data } = await supabase.from('shops').select('id,name,offers_delivery,offers_pickup,delivery_fee,min_order,status, is_open_now').eq('id', cart.shopId).maybeSingle();
+    return data as (Pick<Shop, 'id' | 'name' | 'offers_delivery' | 'offers_pickup' | 'delivery_fee' | 'min_order' | 'status' | 'is_open_now'>) | null;
+  }, [cart.shopId]);
+
+  useEffect(() => {
+    if (profile) {
+      setAddress((a) => a || profile.address_text || '');
+      setCoords((c) => (c.lat ? c : { lat: profile.lat, lng: profile.lng }));
+    }
+  }, [profile]);
+  useEffect(() => { if (shop.data && !shop.data.offers_delivery) setFulfillment('pickup'); }, [shop.data]);
+  useEffect(() => { setDiscount(null); }, [cart.subtotal]);
+
+  if (!cart.count) return (
+    <div className="page page-narrow"><Empty icon={<ShoppingCart size={34} />} title={tr('السلة فاضية', 'Your cart is empty')}
+      hint={tr('اختار محل وضيف منتجاتك', 'Pick a shop and add products')} action={<Link className="btn" to="/">{tr('تصفح المحلات', 'Browse shops')}</Link>} /></div>
+  );
+
+  const s = shop.data;
+  const fee = fulfillment === 'delivery' ? Number(s?.delivery_fee ?? 0) : 0;
+  const below = s && cart.subtotal < Number(s.min_order);
+  const total = cart.subtotal - (discount?.amount ?? 0) + fee;
+
+  async function applyCoupon() {
+    if (!session) { nav('/login?next=/cart'); return; }
+    try {
+      const r = await rpc<{ valid: boolean; discount?: number; error?: string; code?: string }>('check_coupon', { p_shop: cart.shopId, p_code: coupon, p_subtotal: cart.subtotal });
+      if (!r.valid) { toast(errorMessage(r.error, tr), 'danger'); setDiscount(null); }
+      else { setDiscount({ code: r.code!, amount: Number(r.discount) }); toast(tr('تم تطبيق الخصم', 'Discount applied')); }
+    } catch (e) { toast(errorMessage(e, tr), 'danger'); }
+  }
+
+  async function submit() {
+    if (!session) { nav('/login?next=/cart'); return; }
+    setError(null); setBusy(true);
+    try {
+      if (!profile?.full_name) throw new Error('PROFILE_NAME_REQUIRED');
+      const r = await rpc<{ id: string; order_number: number }>('place_order', {
+        p_shop_id: cart.shopId,
+        p_items: cart.items.map((i) => ({ product_id: i.product_id, quantity: i.qty })),
+        p_fulfillment: fulfillment,
+        p_client_request_id: requestId.current,
+        p_delivery_address: fulfillment === 'delivery' ? address : null,
+        p_delivery_lat: fulfillment === 'delivery' ? coords.lat : null,
+        p_delivery_lng: fulfillment === 'delivery' ? coords.lng : null,
+        p_neighborhood_id: profile?.neighborhood_id ?? null,
+        p_notes: notes || null,
+        p_coupon_code: discount?.code ?? null,
+      });
+      cart.clear();
+      requestId.current = uuid();
+      toast(tr(`تم إرسال طلبك #${r.order_number}`, `Order #${r.order_number} sent`));
+      nav(`/orders/${r.id}`, { replace: true });
+    } catch (e) {
+      setError(errorMessage(e, tr));
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="page page-narrow">
+      <h1>{tr('السلة والدفع', 'Cart & checkout')}</h1>
+      <div className="card">
+        <div className="card-title"><Link to={`/shop/${cart.shopId}`} className="row" style={{ color: 'inherit' }}><Store size={18} /><h3>{cart.shopName}</h3></Link>
+          <button className="btn btn-ghost btn-sm" onClick={() => cart.clear()}><Trash2 size={15} /> {tr('تفريغ', 'Clear')}</button></div>
+        {cart.items.map((i) => (
+          <div key={i.product_id} className="row-between" style={{ padding: '.45rem 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ minWidth: 0, flex: 1 }}><b>{i.name}</b><br /><small className="muted">{money(i.price, lang)}</small></div>
+            <span className="qty">
+              <button onClick={() => (i.qty <= 1 ? cart.remove(i.product_id) : cart.setQty(i.product_id, i.qty - 1))} aria-label="-"><Minus size={16} /></button>
+              <span>{i.qty}</span>
+              <button onClick={() => cart.setQty(i.product_id, i.qty + 1)} aria-label="+"><Plus size={16} /></button>
+            </span>
+            <b style={{ minWidth: 80, textAlign: 'end' }}>{money(i.qty * i.price, lang)}</b>
+          </div>
+        ))}
+      </div>
+
+      {shop.loading ? <Spinner /> : !s || s.status !== 'approved' ? <div className="alert alert-danger">{tr('المحل غير متاح حالياً', 'Shop unavailable')}</div> : (
+        <>
+          {!s.is_open_now && <div className="alert alert-warn">{tr('المحل مقفول دلوقتي — مش هتقدر تبعت الطلب غير لما يفتح.', 'The shop is closed now — you can order when it opens.')}</div>}
+          <div className="card">
+            <h3>{tr('طريقة الاستلام', 'Fulfillment')}</h3>
+            <div className="seg" style={{ marginBottom: '.9rem' }}>
+              <button className={fulfillment === 'delivery' ? 'active' : ''} disabled={!s.offers_delivery} onClick={() => setFulfillment('delivery')}><Bike size={17} />{tr('توصيل من المحل', 'Delivery by shop')}</button>
+              <button className={fulfillment === 'pickup' ? 'active' : ''} disabled={!s.offers_pickup} onClick={() => setFulfillment('pickup')}><Store size={17} />{tr('استلام من المحل', 'Pickup')}</button>
+            </div>
+            {fulfillment === 'delivery' && (<>
+              <label className="field"><span>{tr('عنوان التوصيل', 'Delivery address')} *</span>
+                <textarea className="input" style={{ minHeight: 70 }} value={address} onChange={(e) => setAddress(e.target.value)} placeholder={tr('المنطقة، الشارع، علامة مميزة، الدور', 'Area, street, landmark, floor')} /></label>
+              {showMap ? <MapPicker lat={coords.lat} lng={coords.lng} onChange={(lat, lng) => setCoords({ lat, lng })} height={220} />
+                : <button className="btn btn-soft btn-sm" onClick={() => setShowMap(true)}>{coords.lat ? tr('✓ الموقع محدد — تعديل', '✓ Location set — edit') : tr('حدد مكانك على الخريطة (اختياري)', 'Pin location on map (optional)')}</button>}
+            </>)}
+            <label className="field" style={{ marginTop: '.9rem' }}><span>{tr('ملاحظات للمحل', 'Notes for the shop')}</span>
+              <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder={tr('مثلاً: من غير بصل، الباب الخلفي...', 'e.g. no onions, back door...')} /></label>
+          </div>
+
+          <div className="card">
+            <div className="row" style={{ flexWrap: 'nowrap' }}>
+              <Ticket size={18} />
+              <input className="input" value={coupon} onChange={(e) => setCoupon(e.target.value.toUpperCase())} placeholder={tr('كود خصم', 'Coupon code')} dir="ltr" />
+              <button className="btn btn-soft" onClick={applyCoupon} disabled={!coupon}>{tr('تطبيق', 'Apply')}</button>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(cart.subtotal, lang)}</b></div>
+            {discount && <div className="kv" style={{ color: 'var(--green)' }}><span>{tr('خصم', 'Discount')} ({discount.code})</span><b>− {money(discount.amount, lang)}</b></div>}
+            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}</span><b>{fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
+            <div className="divider" />
+            <div className="kv total-line"><span>{tr('الإجمالي', 'Total')}</span><span>{money(total, lang)}</span></div>
+            <small className="muted">{tr('الدفع كاش عند الاستلام. الإجمالي النهائي بيتحسب على السيرفر بأسعار المحل الحالية.', 'Cash on delivery. Final total is calculated on the server from current shop prices.')}</small>
+          </div>
+
+          {below && <div className="alert alert-warn">{tr(`الحد الأدنى للطلب ${money(s.min_order, lang)}`, `Minimum order is ${money(s.min_order, lang)}`)}</div>}
+          <ErrorBox error={error} />
+          {!session ? (
+            <Link to="/login?next=/cart" className="btn btn-lg btn-block btn-orange">{tr('سجل دخول لإرسال الطلب', 'Sign in to place order')}</Link>
+          ) : (
+            <button className="btn btn-lg btn-block btn-orange" onClick={submit} disabled={busy || !!below || !s.is_open_now || (fulfillment === 'delivery' && !address.trim())}>
+              {busy ? tr('جاري الإرسال...', 'Sending...') : tr(`ابعت الطلب للمحل • ${money(total, lang)}`, `Send order • ${money(total, lang)}`)}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
