@@ -10,6 +10,7 @@ import { alarmActive, stopAlarm, unlockAudio } from '../lib/sound';
 import type { Role } from '../lib/types';
 import { Spinner } from './ui';
 import { AnimatedLogo } from './AnimatedLogo';
+import { PullToRefresh } from './PullToRefresh';
 import { hasSeenWelcome } from '../pages/Welcome';
 
 
@@ -80,6 +81,7 @@ export function CustomerLayout() {
   return (
     <>
       <AlarmBar />
+      <PullToRefresh />
       <header className="topbar">
         <div className="topbar-inner">
           <Link to="/"><Logo /></Link>
@@ -117,6 +119,7 @@ export function DashLayout({ title, nav, children, actions, section }: {
   return (
     <div className="dash">
       <AlarmBar />
+      <PullToRefresh />
       {open && <div className="side-backdrop" onClick={() => setOpen(false)} />}
       <aside className={`dash-side ${open ? 'open' : ''}`} aria-label={section}>
         <Link to="/"><Logo sub={false} /></Link>

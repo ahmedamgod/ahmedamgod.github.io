@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Sparkles } from 'lucide-react';
 import { rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
-import { readLocalLoc } from '../../lib/data';
+import { readLocalLoc, useRefreshable } from '../../lib/data';
 import { errorMessage } from '../../lib/format';
 import { Empty, ErrorBox, Spinner, Tabs } from '../../components/ui';
 import { FeedPost, PostCard } from '../../components/PostCard';
@@ -30,6 +30,7 @@ export default function Feed({ shopId }: { shopId?: string }) {
     finally { setLoading(false); }
   }, [tab, shopId, loc.city_id, tr]);
   useEffect(() => { load(); }, [load]);
+  useRefreshable(() => load());
   const setTab = (t: T) => { setTabState(t); if (!shopId) setParams(t === 'all' ? {} : { type: t }, { replace: true }); };
 
   const body = (

@@ -5,7 +5,7 @@
  *  - variant "hero": full intro animation (welcome / login screens)
  *  - variant "mini": header icon, only the soft pin pulse (+ wiggle on tap)
  */
-export function AnimatedLogo({ size = 120, variant = 'hero' }: { size?: number; variant?: 'hero' | 'mini' }) {
+export function AnimatedLogo({ size = 120, variant = 'hero' }: { size?: number; variant?: 'hero' | 'mini' | 'pulse' }) {
   return (
     <svg className={`alogo alogo-${variant}`} width={size} height={size} viewBox="0 0 512 512" role="img" aria-label="سوق المنطقة">
       <rect className="alogo-bg" width="512" height="512" rx="112" fill="#123C32" />
