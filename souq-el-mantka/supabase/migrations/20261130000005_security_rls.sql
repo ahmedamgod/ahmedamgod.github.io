@@ -157,6 +157,15 @@ create policy tickets_staff_update on public.support_tickets for update using (p
 
 create policy audit_admin_read on public.audit_logs for select using (public.is_admin());
 
+-- ---------------------------------------------------------------- table privileges
+-- Explicit grants (projects created with "Grant API access to new tables
+-- automatically" turned off don't get them by default). RLS above decides
+-- which rows each role can actually see or change.
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to anon, authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to anon, authenticated, service_role;
+
 -- ---------------------------------------------------------------- function privileges
 -- Default deny: nobody can execute anything unless granted below.
 revoke execute on all functions in schema public from public, anon, authenticated;
