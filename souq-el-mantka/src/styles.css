@@ -661,3 +661,5 @@ html.phone .stat { padding: .7rem; gap: .55rem; } html.phone .stat-icon { width:
 }
 html.phone .topbar .icon-btn { width: 34px; height: 36px; }
 html.phone .topbar .brand { font-size: 1.02rem; gap: .4rem; }
+/* MapLibre sets .maplibregl-map { position: relative }, which collapsed our map to 0px height */
+.mapbox > .mapbox-canvas.maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; }

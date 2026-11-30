@@ -61,6 +61,8 @@ export function LocationPicker({ value, onChange, showMap = false, dark = false,
             : value.lat ? <b>{tr('موقعك خارج مناطق الخدمة حالياً', 'Your location is outside our service area')}</b>
             : <b>{tr('لسه محددتش موقعك', 'No location yet')}</b>}
           {value.address && <div style={{ fontSize: '.85rem', ...muted }}>{value.address}</div>}
+          {value.lat && value.lng && <a href={`https://www.google.com/maps/search/?api=1&query=${value.lat},${value.lng}`} target="_blank" rel="noopener"
+            style={{ fontSize: '.8rem', fontWeight: 700, color: dark ? '#f6c35b' : 'var(--green)' }}>{tr('📍 شوف المكان على جوجل مابس', '📍 View on Google Maps')}</a>}
           {!value.lat && city && <div style={{ fontSize: '.8rem', ...muted }}>{tr('حدد موقعك علشان نعرض أقرب المحلات ليك', 'Set your location to see the nearest shops')}</div>}
         </div>
         <button type="button" className="icon-btn" style={dark ? { color: '#fff' } : undefined} onClick={() => setManual(!manual)} aria-label={tr('تغيير يدوي', 'Change manually')} title={tr('تغيير يدوي', 'Change manually')}><Pencil size={16} /></button>
