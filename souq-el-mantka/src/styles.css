@@ -505,3 +505,6 @@ html.phone .stat { padding: .7rem; gap: .55rem; } html.phone .stat-icon { width:
 .welcome a.merchant-link { color: #f6c35b; font-weight: 700; animation: wel-up .6s 1.65s both; }
 @keyframes wel-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .welcome * { animation: none !important; } }
+.locpick-result { display: flex; gap: .6rem; align-items: flex-start; margin-top: .6rem; padding: .65rem .75rem; border-radius: 12px; background: var(--green-50); color: var(--forest); }
+.locpick-result.dark { background: rgba(255,255,255,.1); color: #fff; }
+.locpick-result > svg { flex: none; margin-top: .2rem; color: var(--orange); }

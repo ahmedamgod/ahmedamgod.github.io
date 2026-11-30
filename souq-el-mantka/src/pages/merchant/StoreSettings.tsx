@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { supabase, must } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
-import { useCategories, useNeighborhoods } from '../../lib/data';
+import { useCategories } from '../../lib/data';
 import { localPhone, normalizePhone, isValidEgMobile } from '../../lib/format';
 import { useAction } from '../../components/ui';
 import { ImageUpload } from '../../components/ImageUpload';
-import { MapPicker } from '../../components/MapPicker';
+import { LocationPicker } from '../../components/LocationPicker';
 import { HoursEditor } from '../../components/HoursEditor';
 import { useMerchant } from './MerchantApp';
 
@@ -13,11 +13,10 @@ export default function StoreSettings() {
   const { tr, pick } = useLang();
   const { shop, reloadShop } = useMerchant();
   const cats = useCategories() ?? [];
-  const hoods = useNeighborhoods() ?? [];
   const { busy, run } = useAction();
   const [f, setF] = useState({
     name: shop.name, name_en: shop.name_en ?? '', description: shop.description ?? '', category_id: shop.category_id,
-    phone: localPhone(shop.phone), whatsapp: localPhone(shop.whatsapp), neighborhood_id: shop.neighborhood_id ?? '', address: shop.address,
+    phone: localPhone(shop.phone), whatsapp: localPhone(shop.whatsapp), city_id: shop.city_id, neighborhood_id: shop.neighborhood_id as number | null, address: shop.address,
     lat: shop.lat, lng: shop.lng, offers_delivery: shop.offers_delivery, offers_pickup: shop.offers_pickup,
     delivery_fee: String(shop.delivery_fee), min_order: String(shop.min_order), delivery_radius_km: String(shop.delivery_radius_km),
     logo: shop.logo_url ? [shop.logo_url] : [], cover: shop.cover_url ? [shop.cover_url] : [], gallery: shop.gallery ?? [],
@@ -31,7 +30,7 @@ export default function StoreSettings() {
     must(await supabase.from('shops').update({
       name: f.name.trim(), name_en: f.name_en.trim() || null, description: f.description.trim() || null, category_id: Number(f.category_id),
       phone: normalizePhone(f.phone), whatsapp: f.whatsapp ? normalizePhone(f.whatsapp) : null,
-      neighborhood_id: f.neighborhood_id ? Number(f.neighborhood_id) : null, address: f.address.trim(), lat: f.lat, lng: f.lng,
+      city_id: f.city_id, neighborhood_id: f.neighborhood_id, address: f.address.trim(), lat: f.lat, lng: f.lng,
       offers_delivery: f.offers_delivery, offers_pickup: f.offers_pickup, delivery_fee: Number(f.delivery_fee || 0), min_order: Number(f.min_order || 0),
       delivery_radius_km: Number(f.delivery_radius_km || 5), logo_url: f.logo[0] ?? null, cover_url: f.cover[0] ?? null, gallery: f.gallery,
       working_hours: f.working_hours,
@@ -56,14 +55,14 @@ export default function StoreSettings() {
           <label className="field"><span>{tr('اسم المحل', 'Name')}</span><input className="input" value={f.name} onChange={(e) => set({ name: e.target.value })} /></label>
           <label className="field"><span>{tr('الاسم بالإنجليزي', 'English name')}</span><input className="input" dir="ltr" value={f.name_en} onChange={(e) => set({ name_en: e.target.value })} /></label>
           <label className="field"><span>{tr('القسم', 'Category')}</span><select className="input" value={f.category_id} onChange={(e) => set({ category_id: Number(e.target.value) })}>{cats.map((c) => <option key={c.id} value={c.id}>{pick(c)}</option>)}</select></label>
-          <label className="field"><span>{tr('الحي', 'Neighborhood')}</span><select className="input" value={f.neighborhood_id} onChange={(e) => set({ neighborhood_id: e.target.value })}>
-            <option value="">—</option>{hoods.filter((h) => h.city_id === shop.city_id).map((h) => <option key={h.id} value={h.id}>{pick(h)}</option>)}</select></label>
           <label className="field"><span>{tr('تليفون الطلبات', 'Orders phone')}</span><input className="input" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
           <label className="field"><span>{tr('واتساب', 'WhatsApp')}</span><input className="input" dir="ltr" value={f.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} /></label>
         </div>
-        <label className="field"><span>{tr('العنوان', 'Address')}</span><input className="input" value={f.address} onChange={(e) => set({ address: e.target.value })} /></label>
         <label className="field"><span>{tr('الوصف', 'Description')}</span><textarea className="input" value={f.description} onChange={(e) => set({ description: e.target.value })} maxLength={1000} /></label>
-        <MapPicker lat={f.lat} lng={f.lng} onChange={(lat, lng) => set({ lat, lng })} />
+        <span className="label">{tr('مكان المحل', 'Shop location')}</span>
+        <LocationPicker showMap addressLabel={tr('العنوان', 'Address')}
+          value={{ city_id: f.city_id, neighborhood_id: f.neighborhood_id, lat: f.lat, lng: f.lng, address: f.address }}
+          onChange={(v) => set({ city_id: v.city_id ?? f.city_id, neighborhood_id: v.neighborhood_id, lat: v.lat, lng: v.lng, address: v.address ?? '' })} />
       </div>
       <div className="card">
         <h3>{tr('التوصيل', 'Delivery')}</h3>

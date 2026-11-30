@@ -9,7 +9,7 @@ import { useQuery } from '../../lib/data';
 import { errorMessage, money, uuid } from '../../lib/format';
 import type { Shop } from '../../lib/types';
 import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
-import { MapPicker } from '../../components/MapPicker';
+import { LocationPicker } from '../../components/LocationPicker';
 
 export default function Cart() {
   const { tr, lang } = useLang();
@@ -23,7 +23,7 @@ export default function Cart() {
   const [notes, setNotes] = useState('');
   const [coupon, setCoupon] = useState('');
   const [discount, setDiscount] = useState<{ code: string; amount: number } | null>(null);
-  const [showMap, setShowMap] = useState(false);
+  const [hoodId, setHoodId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // one idempotency key per checkout attempt: retries / double taps can't create duplicates
@@ -76,7 +76,7 @@ export default function Cart() {
         p_delivery_address: fulfillment === 'delivery' ? address : null,
         p_delivery_lat: fulfillment === 'delivery' ? coords.lat : null,
         p_delivery_lng: fulfillment === 'delivery' ? coords.lng : null,
-        p_neighborhood_id: profile?.neighborhood_id ?? null,
+        p_neighborhood_id: hoodId ?? profile?.neighborhood_id ?? null,
         p_notes: notes || null,
         p_coupon_code: discount?.code ?? null,
       });
@@ -118,10 +118,9 @@ export default function Cart() {
               <button className={fulfillment === 'pickup' ? 'active' : ''} disabled={!s.offers_pickup} onClick={() => setFulfillment('pickup')}><Store size={17} />{tr('استلام من المحل', 'Pickup')}</button>
             </div>
             {fulfillment === 'delivery' && (<>
-              <label className="field"><span>{tr('عنوان التوصيل', 'Delivery address')} *</span>
-                <textarea className="input" style={{ minHeight: 70 }} value={address} onChange={(e) => setAddress(e.target.value)} placeholder={tr('المنطقة، الشارع، علامة مميزة، الدور', 'Area, street, landmark, floor')} /></label>
-              {showMap ? <MapPicker lat={coords.lat} lng={coords.lng} onChange={(lat, lng) => setCoords({ lat, lng })} height={220} />
-                : <button className="btn btn-soft btn-sm" onClick={() => setShowMap(true)}>{coords.lat ? tr('✓ الموقع محدد — تعديل', '✓ Location set — edit') : tr('حدد مكانك على الخريطة (اختياري)', 'Pin location on map (optional)')}</button>}
+              <LocationPicker addressLabel={tr('عنوان التوصيل *', 'Delivery address *')}
+                value={{ city_id: profile?.city_id ?? null, neighborhood_id: hoodId, lat: coords.lat, lng: coords.lng, address }}
+                onChange={(v) => { setAddress(v.address ?? ''); setCoords({ lat: v.lat, lng: v.lng }); setHoodId(v.neighborhood_id); }} />
             </>)}
             <label className="field" style={{ marginTop: '.9rem' }}><span>{tr('ملاحظات للمحل', 'Notes for the shop')}</span>
               <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder={tr('مثلاً: من غير بصل، الباب الخلفي...', 'e.g. no onions, back door...')} /></label>
