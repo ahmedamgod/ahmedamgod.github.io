@@ -405,7 +405,6 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .auth-logo h1 { margin: 0; color: var(--forest); }
 
 .map { height: 260px; border-radius: 14px; overflow: hidden; border: 1.5px solid var(--line); z-index: 0; }
-.leaflet-container { font-family: var(--font); }
 
 .img-grid { display: flex; gap: .5rem; flex-wrap: wrap; }
 .img-thumb { width: 84px; height: 84px; border-radius: 12px; object-fit: cover; position: relative; background: var(--green-50); }
@@ -508,3 +507,18 @@ html.phone .stat { padding: .7rem; gap: .55rem; } html.phone .stat-icon { width:
 .locpick-result { display: flex; gap: .6rem; align-items: flex-start; margin-top: .6rem; padding: .65rem .75rem; border-radius: 12px; background: var(--green-50); color: var(--forest); }
 .locpick-result.dark { background: rgba(255,255,255,.1); color: #fff; }
 .locpick-result > svg { flex: none; margin-top: .2rem; color: var(--orange); }
+
+/* ------------------------------------------------------------- maps (MapLibre + OpenFreeMap) */
+.mapbox { position: relative; border-radius: 16px; overflow: hidden; border: 1.5px solid var(--line); background: #eef2ef; }
+.mapbox-canvas { position: absolute; inset: 0; }
+.mapbox .maplibregl-ctrl-group { border-radius: 12px; box-shadow: var(--shadow); }
+.mapbox .maplibregl-ctrl-attrib { font-size: 10px; }
+.map-pin { position: absolute; left: 50%; top: 50%; width: 34px; height: 46px; margin: -46px 0 0 -17px; pointer-events: none; z-index: 2; transition: transform .15s ease-out; }
+.map-pin span { position: absolute; inset: 0 0 12px 0; background: var(--green); border: 3px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 4px 10px rgba(0,0,0,.3); }
+.map-pin span::after { content: ''; position: absolute; width: 10px; height: 10px; border-radius: 50%; background: var(--orange); left: 50%; top: 50%; margin: -5px 0 0 -5px; }
+.map-pin::after { content: ''; position: absolute; left: 50%; bottom: -3px; width: 10px; height: 4px; margin-left: -5px; border-radius: 50%; background: rgba(0,0,0,.3); transition: transform .15s; }
+.map-pin.lifted { transform: translateY(-10px); }
+.map-pin.lifted::after { transform: translateY(10px) scale(1.6); opacity: .5; }
+.map-locate { position: absolute; bottom: 38px; inset-inline-end: 10px; z-index: 2; width: 44px; height: 44px; border-radius: 50%; border: none; background: #fff; color: var(--forest); box-shadow: var(--shadow-lg); display: grid; place-items: center; cursor: pointer; }
+.map-hint { position: absolute; top: 10px; left: 56px; right: 10px; z-index: 2; background: rgba(18,60,50,.85); color: #fff; font-size: .75rem; font-weight: 600; padding: .3rem .6rem; border-radius: 10px; text-align: center; pointer-events: none; }
+.map-marker { width: 30px; height: 40px; background: no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 40'%3E%3Cpath d='M15 39C15 39 2 23 2 14a13 13 0 0 1 26 0c0 9-13 25-13 25z' fill='%232E8B57' stroke='%23fff' stroke-width='3'/%3E%3Ccircle cx='15' cy='14' r='5' fill='%23F59E0B'/%3E%3C/svg%3E"); }

@@ -3,7 +3,7 @@ import { Crosshair, MapPin, Map as MapIcon, Pencil, AlertTriangle } from 'lucide
 import { useLang } from '../lib/i18n';
 import { useCities, useNeighborhoods } from '../lib/data';
 import { detectPlace, getPosition, reverseGeocode } from '../lib/geo';
-import { MapPicker } from './MapPicker';
+import { LazyMapPicker as MapPicker } from './LazyMap';
 
 export interface PlaceValue { city_id: number | null; neighborhood_id: number | null; lat: number | null; lng: number | null; address?: string | null }
 

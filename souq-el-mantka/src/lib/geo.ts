@@ -49,3 +49,6 @@ export function getPosition(): Promise<{ lat: number; lng: number }> {
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
   });
 }
+
+export const osmLink = (lat: number, lng: number) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=18/${lat}/${lng}`;
+export const gmapsLink = (lat: number, lng: number) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;

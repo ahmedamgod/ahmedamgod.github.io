@@ -7,7 +7,7 @@ import { localPhone, money, statusLabel, telHref, timeOnly, waHref } from '../..
 import { stopAlarm } from '../../lib/sound';
 import type { Order, OrderStatus } from '../../lib/types';
 import { Elapsed, Modal, ResponseCountdown, StatusBadge, useAction } from '../../components/ui';
-import { gmapsLink } from '../../components/MapPicker';
+import { gmapsLink } from '../../lib/geo';
 
 export function nextStatuses(o: Order): OrderStatus[] {
   switch (o.status) {
