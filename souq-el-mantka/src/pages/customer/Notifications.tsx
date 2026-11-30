@@ -15,6 +15,8 @@ export default function Notifications() {
 
   function open(n: (typeof items)[number]) {
     markRead(n.id); stopAlarm();
+    if (n.type === 'new_offer') { nav('/feed?type=offer'); return; }
+    if (n.type === 'post_comment') { nav('/merchant/posts'); return; }
     if (!n.order_id) return;
     if (['new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'order_cancelled'].includes(n.type) && hasRole('merchant')) nav('/merchant/orders');
     else if (['order_escalated', 'order_supervisor_alert', 'escalation_assigned', 'escalation_resolved'].includes(n.type)) nav(`/control?order=${n.order_id}`);

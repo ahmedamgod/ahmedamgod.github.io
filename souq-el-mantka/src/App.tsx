@@ -11,6 +11,7 @@ import Welcome from './pages/Welcome';
 
 // code-split the heavier areas
 const Search = lazy(() => import('./pages/customer/Search'));
+const Feed = lazy(() => import('./pages/customer/Feed'));
 const Category = lazy(() => import('./pages/customer/Category'));
 const Shop = lazy(() => import('./pages/customer/Shop'));
 const Cart = lazy(() => import('./pages/customer/Cart'));
@@ -58,6 +59,7 @@ export default function App() {
           <Route element={<CustomerLayout />}>
             <Route path="/" element={<Home />} />
             <Route path="/search" element={<Search />} />
+            <Route path="/feed" element={<Feed />} />
             <Route path="/category/:id" element={<Category />} />
             <Route path="/shop/:id" element={<Shop />} />
             <Route path="/cart" element={<Cart />} />

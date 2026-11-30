@@ -1,7 +1,7 @@
 // Souq El Mantka service worker — makes the app installable and loads the
 // app shell instantly / offline. It NEVER caches Supabase API calls (other
 // origin): orders, prices and stock always come live from the server.
-const VERSION = 'souq-1.5.0-mx3kjzhl';
+const VERSION = 'souq-1.6.0-mx3kt88i';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(['./', './index.html', './icon-192.png', './manifest.webmanifest'])).then(() => self.skipWaiting()));
 });

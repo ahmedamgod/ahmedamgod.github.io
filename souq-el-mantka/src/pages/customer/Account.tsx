@@ -11,6 +11,7 @@ import { Badge, useAction } from '../../components/ui';
 import { LocationModal } from '../../components/LocationModal';
 import { InstallBanner } from '../../components/InstallBanner';
 import { applyUpdate, checkForUpdate, useUpdate } from '../../lib/update';
+import { useTheme, ThemePref } from '../../lib/theme';
 
 export default function Account() {
   const { tr, lang, setLang } = useLang();
@@ -19,6 +20,7 @@ export default function Account() {
   const [locOpen, setLocOpen] = useState(false);
   const { busy, run } = useAction();
   const upd = useUpdate();
+  const theme = useTheme();
   const [checking, setChecking] = useState(false);
   useEffect(() => setName(profile?.full_name ?? ''), [profile]);
 
@@ -66,6 +68,12 @@ export default function Account() {
           <span className="row"><Languages size={19} /><b>{tr('اللغة', 'Language')}</b></span>
           <div className="seg"><button className={lang === 'ar' ? 'active' : ''} onClick={() => setLang('ar')}>العربية</button><button className={lang === 'en' ? 'active' : ''} onClick={() => setLang('en')}>English</button></div>
         </div>
+        <div className="row-between" style={{ padding: '.8rem .2rem', borderTop: '1px solid var(--line)' }}>
+          <b>{tr('المظهر', 'Appearance')}</b>
+          <div className="seg">{([['auto', tr('تلقائي', 'Auto')], ['light', tr('☀️ نهاري', '☀️ Light')], ['dark', tr('🌙 ليلي', '🌙 Dark')]] as [ThemePref, string][]).map(([k, l]) =>
+            <button key={k} className={theme.pref === k ? 'active' : ''} onClick={() => theme.set(k)}>{l}</button>)}</div>
+        </div>
+        <small className="muted" style={{ display: 'block', marginBottom: '.6rem' }}>{tr('"تلقائي" بيمشي مع الوضع الليلي/النهاري بتاع موبايلك.', '"Auto" follows your phone\'s light/dark setting.')}</small>
         <button className="btn btn-soft btn-sm" onClick={async () => {
           const p = await askBrowserNotifications();
           alert(p === 'granted' ? tr('تم تفعيل إشعارات المتصفح', 'Browser notifications enabled') : tr('الإشعارات غير مفعلة من المتصفح', 'Browser notifications not allowed'));

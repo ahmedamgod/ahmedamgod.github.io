@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { LayoutDashboard, ClipboardList, Package, Tag, Store, BarChart3, Star, CreditCard } from 'lucide-react';
+import { LayoutDashboard, ClipboardList, Package, Tag, Store, BarChart3, Star, CreditCard, Megaphone } from 'lucide-react';
 import { supabase, must } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
@@ -17,6 +17,7 @@ import StoreSettings from './StoreSettings';
 import Reports from './Reports';
 import Reviews from './Reviews';
 import Subscription from './Subscription';
+import Posts from './Posts';
 
 interface Merchant { id: string; owner_name: string; phone: string; status: string }
 interface Ctx { merchant: Merchant; shop: Shop; reloadShop: () => Promise<void>; live: ReturnType<typeof useLiveOrders> }
@@ -41,7 +42,8 @@ export default function MerchantApp() {
     { to: '/merchant', end: true, label: tr('الرئيسية', 'Overview'), icon: <LayoutDashboard size={18} /> },
     { to: '/merchant/orders', label: tr('الطلبات', 'Orders'), icon: <ClipboardList size={18} />, count: live.waiting.length },
     { to: '/merchant/products', label: tr('المنتجات والمخزون', 'Products & stock'), icon: <Package size={18} /> },
-    { to: '/merchant/offers', label: tr('العروض والخصومات', 'Offers & coupons'), icon: <Tag size={18} /> },
+    { to: '/merchant/posts', label: tr('المنشورات والعروض', 'Posts & promotions'), icon: <Megaphone size={18} /> },
+    { to: '/merchant/offers', label: tr('الكوبونات والخصومات', 'Coupons & discounts'), icon: <Tag size={18} /> },
     { to: '/merchant/store', label: tr('بيانات المحل', 'Store settings'), icon: <Store size={18} /> },
     { to: '/merchant/reports', label: tr('تقارير المبيعات', 'Sales reports'), icon: <BarChart3 size={18} /> },
     { to: '/merchant/reviews', label: tr('التقييمات', 'Reviews'), icon: <Star size={18} /> },
@@ -67,6 +69,7 @@ export default function MerchantApp() {
           <Route index element={<Overview />} />
           <Route path="orders" element={<MerchantOrders />} />
           <Route path="products" element={<Products />} />
+          <Route path="posts" element={<Posts />} />
           <Route path="offers" element={<Offers />} />
           <Route path="store" element={<StoreSettings />} />
           <Route path="reports" element={<Reports />} />

@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { Bell, Home, Search, ShoppingCart, ClipboardList, User, Menu, LogOut, Languages, Store, Headphones, ShieldCheck, BellRing } from 'lucide-react';
+import { Bell, Home, Search, ShoppingCart, ClipboardList, User, Menu, LogOut, Languages, Store, Headphones, ShieldCheck, BellRing, Sun, Moon, Sparkles } from 'lucide-react';
+import { useTheme } from '../lib/theme';
 import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
 import { useCart } from '../lib/cart';
@@ -28,6 +29,18 @@ export function LangToggle({ light }: { light?: boolean }) {
     <button className="icon-btn" style={light ? { color: '#fff' } : undefined} onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
       aria-label={lang === 'ar' ? 'English' : 'العربية'} title={lang === 'ar' ? 'English' : 'العربية'}>
       <Languages size={20} />
+    </button>
+  );
+}
+
+export function ThemeToggle({ light }: { light?: boolean }) {
+  const t = useTheme();
+  const { tr } = useLang();
+  const dark = t.resolved === 'dark';
+  return (
+    <button className="icon-btn theme-btn" style={light ? { color: '#fff' } : undefined} onClick={() => t.set(dark ? 'light' : 'dark')}
+      aria-label={dark ? tr('الوضع النهاري', 'Light mode') : tr('الوضع الليلي', 'Dark mode')} title={dark ? tr('الوضع النهاري', 'Light mode') : tr('الوضع الليلي', 'Dark mode')}>
+      <span key={t.resolved} className="theme-ic">{dark ? <Sun size={20} /> : <Moon size={20} />}</span>
     </button>
   );
 }
@@ -71,6 +84,8 @@ export function CustomerLayout() {
         <div className="topbar-inner">
           <Link to="/"><Logo /></Link>
           <span className="spacer" />
+          <Link to="/search" className="icon-btn" aria-label={tr('بحث', 'Search')} style={{ color: '#fff' }}><Search size={20} /></Link>
+          <ThemeToggle light />
           <LangToggle light />
           <Link to={session ? '/notifications' : '/login'} className="icon-btn" aria-label={tr('الإشعارات', 'Notifications')} style={{ color: '#fff' }}>
             <Bell size={21} />{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}
@@ -79,7 +94,7 @@ export function CustomerLayout() {
       </header>
       <nav className="bottom-nav" aria-label={tr('القائمة الرئيسية', 'Main navigation')}>
         <NavLink to="/" end><Home size={22} />{tr('الرئيسية', 'Home')}</NavLink>
-        <NavLink to="/search"><Search size={22} />{tr('بحث', 'Search')}</NavLink>
+        <NavLink to="/feed"><Sparkles size={22} />{tr('اكتشف', 'Discover')}</NavLink>
         <NavLink to="/cart"><ShoppingCart size={22} />{tr('السلة', 'Cart')}{count > 0 && <span className="dot">{count}</span>}</NavLink>
         <NavLink to="/orders"><ClipboardList size={22} />{tr('طلباتي', 'Orders')}</NavLink>
         <NavLink to="/account"><User size={22} />{tr('حسابي', 'Account')}</NavLink>
@@ -129,6 +144,7 @@ export function DashLayout({ title, nav, children, actions, section }: {
           <h1>{title}</h1>
           <span className="spacer" />
           {actions}
+          <ThemeToggle />
           <LangToggle />
           <Link to="/notifications" className="icon-btn" aria-label={tr('الإشعارات', 'Notifications')}>
             <Bell size={20} />{unread > 0 && <span className="dot">{unread > 9 ? '9+' : unread}</span>}

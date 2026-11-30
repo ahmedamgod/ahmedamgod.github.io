@@ -11,6 +11,7 @@ import { DAYS, fmt12 } from '../../lib/hours';
 import type { Product, Shop as ShopT } from '../../lib/types';
 import { Badge, Empty, Modal, Spinner, Stars, Tabs, useToast } from '../../components/ui';
 import { ProductRow } from '../../components/ProductRow';
+import Feed from './Feed';
 import { gmapsLink } from '../../lib/geo';
 import { LazyMapView as MapView } from '../../components/LazyMap';
 
@@ -23,7 +24,7 @@ export default function Shop() {
   const cart = useCart();
   const toast = useToast();
   const cats = useCategories() ?? [];
-  const [tab, setTab] = useState<'products' | 'info' | 'reviews'>('products');
+  const [tab, setTab] = useState<'products' | 'posts' | 'info' | 'reviews'>('products');
   const [confirmSwitch, setConfirmSwitch] = useState<null | (() => void)>(null);
   const [q, setQ] = useState('');
 
@@ -93,6 +94,7 @@ export default function Shop() {
 
         <Tabs value={tab} onChange={setTab} items={[
           { id: 'products', label: tr('المنتجات', 'Products'), count: products.data?.length },
+          { id: 'posts', label: tr('المنشورات', 'Posts') },
           { id: 'info', label: tr('معلومات', 'Info') },
           { id: 'reviews', label: tr('التقييمات', 'Reviews'), count: reviews.data?.length },
         ]} />
@@ -107,6 +109,8 @@ export default function Shop() {
             </>
           )
         )}
+
+        {tab === 'posts' && <Feed shopId={s.id} />}
 
         {tab === 'info' && (
           <div className="card">
