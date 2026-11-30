@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { startAlarm, stopAlarm } from '../../lib/sound';
+import { useRefreshable } from '../../lib/data';
 import type { Order } from '../../lib/types';
 
 const ACTIVE = ['PENDING', 'ESCALATED', 'ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'];
@@ -29,6 +30,7 @@ export function useLiveOrders(shopId: string | null) {
     setOrders(list); setLoading(false);
   }, [shopId]);
 
+  useRefreshable(load);
   useEffect(() => {
     if (!shopId) return;
     load();
