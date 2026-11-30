@@ -69,10 +69,13 @@ export default function Login() {
             <input className="input" dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" disabled={otpSent} /></label>
           {AUTH_MODE === 'password' && <label className="field"><span>{tr('كلمة السر', 'Password')}</span>
             <div style={{ position: 'relative' }}>
-              <input className="input" dir="ltr" type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
+              <input className="input" dir="ltr" style={{ paddingRight: 52 }} type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 8 : undefined} />
-              <button type="button" className="icon-btn" style={{ position: 'absolute', insetInlineEnd: 4, top: 3 }} onClick={() => setShow(!show)} aria-label="show">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
-            </div></label>}
+              <button type="button" className="icon-btn" style={{ position: 'absolute', right: 4, top: 3 }} onClick={() => setShow(!show)} aria-label={show ? tr('إخفاء كلمة السر', 'Hide password') : tr('إظهار كلمة السر', 'Show password')}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
+            </div>
+            {mode === 'register' && <small style={{ color: password.length >= 8 ? 'var(--green)' : 'var(--muted)' }}>
+              {password.length >= 8 ? tr('✓ كلمة السر مناسبة', '✓ Password OK') : tr(`8 حروف/أرقام على الأقل (${password.length}/8)`, `At least 8 characters (${password.length}/8)`)}</small>}
+            </label>}
           {AUTH_MODE === 'otp' && otpSent && <label className="field"><span>{tr('كود التحقق', 'Verification code')}</span>
             <input className="input" dir="ltr" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" /></label>}
           <ErrorBox error={error} />
