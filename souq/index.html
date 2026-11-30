@@ -18,7 +18,12 @@
         function fit() {
           // scale up only when the browser reports a viewport much wider than the screen
           var z = window.innerWidth / screen.width;
-          d.style.zoom = z > 1.2 ? String(z) : '';
+          var zoomed = z > 1.2;
+          d.style.zoom = zoomed ? String(z) : '';
+          // with zoom, CSS "100vh" would be z-times taller than the screen:
+          // expose the real screen height (in zoomed CSS px) as --app-h
+          if (zoomed) d.style.setProperty('--app-h', (window.innerHeight / z) + 'px');
+          else d.style.removeProperty('--app-h');
         }
         fit();
         window.addEventListener('resize', fit);
@@ -36,8 +41,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-    <script type="module" crossorigin src="/souq/assets/index-CvulQAgy.js"></script>
-    <link rel="stylesheet" crossorigin href="/souq/assets/index-COz5-LK0.css">
+    <script type="module" crossorigin src="/souq/assets/index-w6_P8Xml.js"></script>
+    <link rel="stylesheet" crossorigin href="/souq/assets/index-DRdLjw77.css">
   </head>
   <body>
     <div id="root"></div>

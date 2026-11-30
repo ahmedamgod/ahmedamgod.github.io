@@ -18,7 +18,12 @@
         function fit() {
           // scale up only when the browser reports a viewport much wider than the screen
           var z = window.innerWidth / screen.width;
-          d.style.zoom = z > 1.2 ? String(z) : '';
+          var zoomed = z > 1.2;
+          d.style.zoom = zoomed ? String(z) : '';
+          // with zoom, CSS "100vh" would be z-times taller than the screen:
+          // expose the real screen height (in zoomed CSS px) as --app-h
+          if (zoomed) d.style.setProperty('--app-h', (window.innerHeight / z) + 'px');
+          else d.style.removeProperty('--app-h');
         }
         fit();
         window.addEventListener('resize', fit);
