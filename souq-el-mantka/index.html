@@ -6,6 +6,10 @@
     <meta name="theme-color" content="#123C32" />
     <meta name="description" content="سوق المنطقة – كل اللي محتاجه... حواليك. اطلب من محلات منطقتك في كوم أمبو." />
     <script>
+      // Theme: saved choice or the phone's light/dark setting, applied before first paint.
+      (function () {
+        try { var t = localStorage.getItem('souq.theme'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}
+      })();
       // Phone detection (works even when Chrome's "Desktop site" is on, which fakes a
       // 980px-wide screen): touch screen + small physical screen = phone layout.
       // Desktop / laptop browsers are left untouched and get the desktop layout.

@@ -9,6 +9,7 @@ import { useQuery } from '../../lib/data';
 import { errorMessage, money, uuid } from '../../lib/format';
 import type { Shop } from '../../lib/types';
 import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
+import { confetti, haptic } from '../../lib/fx';
 import { LocationPicker } from '../../components/LocationPicker';
 
 export default function Cart() {
@@ -82,6 +83,7 @@ export default function Cart() {
       });
       cart.clear();
       requestId.current = uuid();
+      confetti(); haptic([20, 40, 20]);
       toast(tr(`تم إرسال طلبك #${r.order_number}`, `Order #${r.order_number} sent`));
       nav(`/orders/${r.id}`, { replace: true });
     } catch (e) {

@@ -9,7 +9,9 @@ import { ToastProvider } from './components/ui';
 import './styles.css';
 import { initInstall } from './lib/install';
 import { startUpdateChecks } from './lib/update';
+import { initTheme } from './lib/theme';
 
+initTheme();
 initInstall();
 startUpdateChecks();
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { LayoutDashboard, Store, Users, Headphones, Tags, MapPin, Package, ClipboardList, Wallet, Megaphone, Settings, BarChart3, MessageSquareWarning, ScrollText } from 'lucide-react';
+import { LayoutDashboard, Store, Users, Headphones, Tags, MapPin, Package, ClipboardList, Wallet, Megaphone, Settings, BarChart3, MessageSquareWarning, ScrollText, Newspaper } from 'lucide-react';
 import { rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useQuery } from '../../lib/data';
@@ -13,6 +13,7 @@ import AdminMoney from './AdminMoney';
 import AdminMarketing from './AdminMarketing';
 import AdminSettings from './AdminSettings';
 import AdminReports from './AdminReports';
+import AdminContent from './AdminContent';
 import { AdminTickets, AdminAudit } from './AdminMisc';
 
 export default function AdminApp() {
@@ -30,6 +31,7 @@ export default function AdminApp() {
     { to: '/admin/locations', label: tr('المدن والمناطق', 'Cities & areas'), icon: <MapPin size={18} /> },
     { to: '/admin/products', label: tr('المنتجات', 'Products'), icon: <Package size={18} /> },
     { to: '/admin/money', label: tr('الاشتراكات والعمولات', 'Subscriptions & commissions'), icon: <Wallet size={18} />, count: s.pending_subscriptions },
+    { to: '/admin/content', label: tr('المحتوى والمنشورات', 'Content & posts'), icon: <Newspaper size={18} /> },
     { to: '/admin/marketing', label: tr('الإعلانات والعروض', 'Ads & promotions'), icon: <Megaphone size={18} /> },
     { to: '/admin/reports', label: tr('التقارير والأداء', 'Reports & performance'), icon: <BarChart3 size={18} /> },
     { to: '/admin/tickets', label: tr('الشكاوى', 'Complaints'), icon: <MessageSquareWarning size={18} />, count: s.complaints_open },
@@ -48,6 +50,7 @@ export default function AdminApp() {
         <Route path="locations" element={<AdminLocations />} />
         <Route path="products" element={<AdminProducts />} />
         <Route path="money" element={<AdminMoney onChange={() => stats.reload(true)} />} />
+        <Route path="content" element={<AdminContent />} />
         <Route path="marketing" element={<AdminMarketing />} />
         <Route path="reports" element={<AdminReports />} />
         <Route path="tickets" element={<AdminTickets />} />

@@ -10,6 +10,8 @@ import { Badge, CategoryIcon, Empty, ErrorBox, Spinner } from '../../components/
 import { ShopCard } from '../../components/ShopCard';
 import { LocationModal } from '../../components/LocationModal';
 import { InstallBanner } from '../../components/InstallBanner';
+import { greeting } from '../../lib/fx';
+import type { FeedPost } from '../../components/PostCard';
 
 interface Ad { id: string; title_ar: string; title_en: string | null; subtitle_ar: string | null; subtitle_en: string | null;
   image_url: string | null; bg_color: string; link_type: string; link_value: string | null; placement: string }
@@ -40,6 +42,8 @@ export default function Home() {
     return (data as Ad[]) ?? [];
   }, []);
 
+  const offers = useQuery(() => rpc<FeedPost[]>('get_feed', { p_type: 'offer', p_city_id: loc.city_id, p_limit: 10 }), [loc.city_id]);
+
   const locLabel = useMemo(() => {
     const h = hoods.find((x) => x.id === loc.neighborhood_id);
     const c = cities.find((x) => x.id === loc.city_id) ?? cities[0];
@@ -62,7 +66,7 @@ export default function Home() {
         <button className="loc-chip" onClick={() => setLocOpen(true)} style={{ marginBottom: '.7rem' }}>
           <MapPin size={15} /> {locLabel} <ChevronDown size={15} />
         </button>
-        <h1>{tr(`أهلاً${profile?.full_name ? ' ' + profile.full_name.split(' ')[0] : ''} 👋`, `Welcome${profile?.full_name ? ', ' + profile.full_name.split(' ')[0] : ''} 👋`)}</h1>
+        <h1 className="hero-greet">{greeting(tr)}{profile?.full_name ? ` ${tr('يا', '')} ${profile.full_name.split(' ')[0]}` : ''}</h1>
         <p>{tr('كل اللي محتاجه... حواليك. اطلب من محلات منطقتك مباشرة.', 'Everything you need, around you. Order directly from local shops.')}</p>
         <form className="search-box" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`); }}>
           <Search size={20} />
@@ -83,6 +87,17 @@ export default function Home() {
           ))}
         </div>
       )}
+
+      {(offers.data?.length ?? 0) > 0 && <>
+        <div className="section"><h2>🔥 {tr('أحدث العروض', 'Latest offers')}</h2><Link to="/feed?type=offer">{tr('الكل', 'All')}</Link></div>
+        <div className="hscroll offers-strip">
+          {offers.data!.map((o) => (
+            <Link key={o.id} to="/feed?type=offer" className="offer-mini">
+              <div className="om-img">{o.images[0] ? <img src={o.images[0]} alt="" loading="lazy" /> : '🔥'}</div>
+              <div className="om-body"><b>{o.title ?? o.body}</b><small className="muted">{o.shop_name}</small></div>
+            </Link>))}
+        </div>
+      </>}
 
       <div className="section"><h2>{tr('الأقسام', 'Categories')}</h2></div>
       {!cats ? <Spinner /> : (

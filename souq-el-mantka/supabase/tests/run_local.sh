@@ -7,7 +7,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE/.."
 DB=${TEST_DB:-souq_test}
 PSQL="psql -X -q -v ON_ERROR_STOP=1 -U ${PGUSER:-postgres}"
-$PSQL -d postgres -c "drop database if exists $DB" -c "create database $DB" 2>/dev/null
+$PSQL -d postgres -c "set client_min_messages = warning" -c "drop database if exists $DB" -c "create database $DB" || { echo "ERROR: cannot reach PostgreSQL (PGHOST/PGPORT?)"; exit 1; }
 $PSQL -d $DB -f tests/00_supabase_shim.sql 2>/dev/null
 for f in migrations/*.sql; do echo "-> $f"; $PSQL -d $DB -c "set client_min_messages = warning" -f "$f"; done
 $PSQL -d $DB -f seed.sql

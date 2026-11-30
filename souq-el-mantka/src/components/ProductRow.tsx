@@ -4,6 +4,7 @@ import { useCart } from '../lib/cart';
 import { money } from '../lib/format';
 import type { Product } from '../lib/types';
 import { Badge, useToast } from './ui';
+import { haptic } from '../lib/fx';
 
 export function ProductRow({ p, shop, canOrder, onOtherShop, showShop }: {
   p: Product; shop: { id: string; name: string }; canOrder: boolean;
@@ -21,7 +22,7 @@ export function ProductRow({ p, shop, canOrder, onOtherShop, showShop }: {
   function add() {
     const r = cart.add(shop, item);
     if (r === 'other_shop') onOtherShop?.(() => cart.replaceShop(shop, item));
-    else toast(tr('اتضاف للسلة', 'Added to cart'));
+    else { haptic(12); toast(tr('اتضاف للسلة 🛒', 'Added to cart 🛒')); }
   }
 
   return (
