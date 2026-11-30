@@ -11,7 +11,8 @@ import { DAYS, fmt12 } from '../../lib/hours';
 import type { Product, Shop as ShopT } from '../../lib/types';
 import { Badge, Empty, Modal, Spinner, Stars, Tabs, useToast } from '../../components/ui';
 import { ProductRow } from '../../components/ProductRow';
-import { MapView, gmapsLink } from '../../components/MapPicker';
+import { gmapsLink } from '../../lib/geo';
+import { LazyMapView as MapView } from '../../components/LazyMap';
 
 interface Review { id: string; rating: number; comment: string | null; customer_name: string; merchant_reply: string | null; created_at: string }
 
