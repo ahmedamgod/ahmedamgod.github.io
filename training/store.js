@@ -90,11 +90,13 @@
   /* =========================================================
    *  DEMO STORE (localStorage) — نفس الشكل بتاع Firebase
    * ========================================================= */
-  function DemoStore() {
-    const KEY = "hse_training_demo_v2";
-    const SESSION_KEY = "hse_training_demo_user";
+  function DemoStore(opts = {}) {
+    const KEY = opts.key || "hse_training_demo_v2";
+    const SESSION_KEY = opts.key ? opts.key + "_user" : "hse_training_demo_user";
+    const box = opts.storage || localStorage;
     let data;
-    try { data = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { data = null; }
+    try { data = JSON.parse(box.getItem(KEY) || "null"); } catch (e) { data = null; }
+    if (!data && opts.seed) data = opts.seed();
     if (!data) {
       data = {
         users: { u_admin: { uid: "u_admin", username: "admin", password: "admin", name: "مدير النظام", role: "master", isOwner: true, projectId: "demo", active: true, ts: Date.now() } },
@@ -103,7 +105,7 @@
         p: {}
       };
     }
-    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { console.warn(e); } };
+    const save = () => { try { box.setItem(KEY, JSON.stringify(data)); } catch (e) { console.warn(e); } };
     let current = null, project = null;
     const listeners = [];
     const emit = () => listeners.forEach((cb) => cb(current));
@@ -131,12 +133,13 @@
     }
 
     return {
-      mode: "demo",
+      mode: opts.mode || "demo",
       async init() {
         try {
-          const uid = sessionStorage.getItem(SESSION_KEY);
+          const uid = opts.autoUser || sessionStorage.getItem(SESSION_KEY);
           if (uid && data.users[uid] && data.users[uid].active) setCurrent(data.users[uid]);
         } catch (e) {}
+        save();
         setTimeout(emit, 0);
       },
       onAuth(cb) { listeners.push(cb); },
@@ -880,9 +883,39 @@
     };
   }
 
+  /* ---------- وضع الضيف: نسخة تجريبية ببيانات وهمية على الجهاز بس ---------- */
+  function guestSeed() {
+    const now = Date.now(), t = todayStr();
+    const day = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return todayStr(d); };
+    const ppl = [
+      ["29001012400017", "محمد أحمد علي", "فني لحام", "مقاول الحفر"], ["28805152400138", "محمود سيد حسن", "سواق ونش", "شركة النيل"],
+      ["29512032400259", "أحمد عبد الرحمن", "كهربائي", "شركة النور"], ["30002142400376", "يوسف خالد محمود", "عامل سقالات", "مقاول الحفر"],
+      ["29107222400491", "إبراهيم مصطفى", "فني تركيبات", "شركة النور"], ["29309302400514", "عمر حسين", "مشرف موقع", "شركة النيل"]
+    ];
+    const workers = {}, sessions = {}, attendance = {};
+    const ind = { id: "s_ind", type: "induction", topic: "Induction – المحاضرة التعريفية", location: "", date: day(5), officerUid: "u_guest", officerUsername: "guest", officerName: "مسؤول السلامة", ts: now - 5 * 864e5, count: 0 };
+    const tb = { id: "s_tb", type: "daily", topic: "العمل على ارتفاعات", location: "Block A", date: t, officerUid: "u_guest", officerUsername: "guest", officerName: "مسؤول السلامة", ts: now - 3600e3, count: 0 };
+    sessions[ind.id] = ind; sessions[tb.id] = tb;
+    ppl.forEach(([nid, name, job, company], i) => {
+      workers[nid] = prepareWorker({ nid, name, job, company, phone: "", inductionDate: ind.date, ts: now - i * 1000, createdBy: "u_guest", createdByName: "مسؤول السلامة" });
+      const add = (s) => { const id = s.id + "_" + nid; attendance[id] = { id, sessionId: s.id, nid, workerName: name, company, type: s.type, topic: s.topic, date: s.date, officerUid: "u_guest", officerUsername: "guest", officerName: "مسؤول السلامة", ts: s.ts + i * 60e3 }; s.count++; };
+      add(ind); if (i < 4) add(tb);
+    });
+    return {
+      users: { u_guest: { uid: "u_guest", username: "guest", password: "", name: "ضيف", role: "master", isOwner: true, projectId: "guest", active: true, ts: now } },
+      projects: { guest: { id: "guest", name: "مشروع تجريبي (وضع الضيف)", code: "GUEST", status: "active", notifyTopic: "", createdBy: "u_guest", ts: now } },
+      codes: {},
+      p: { guest: { workers, faces: {}, sessions, attendance, announcements: {
+        a1: { id: "a1", text: "النهارده عايزين نشد حيلنا شوية:\n1) تفتيش السقالات قبل الساعة 9\n2) مراجعة تصاريح العمل\n3) Toolbox Talk عن الإجهاد الحراري", urgent: false, speak: true, sender: "", createdBy: "u_other", createdByName: "مدير المشروع", ts: now - 7200e3, acks: {} } } } }
+    };
+  }
+  let isGuest = false;
+  try { isGuest = sessionStorage.getItem("hse_guest") === "1"; } catch (e) {}
+
   const cfg = (window.HSE_CONFIG || {}).firebase;
   window.HSE = {
-    store: cfg && window.firebase ? FirebaseStore(cfg) : DemoStore(),
+    store: isGuest ? DemoStore({ key: "hse_guest_v1", storage: sessionStorage, seed: guestSeed, autoUser: "u_guest", mode: "guest" })
+      : cfg && window.firebase ? FirebaseStore(cfg) : DemoStore(),
     util: { todayStr, normalizeArabic, randomCode, cleanCode }
   };
 })();

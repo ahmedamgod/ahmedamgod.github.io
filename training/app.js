@@ -893,6 +893,14 @@
     } catch (e) { el.remove(); }
   }
   const LOGIN_CODE_KEY = "hse_login_code";
+  function enterGuest() {
+    try { sessionStorage.setItem("hse_guest", "1"); sessionStorage.removeItem("hse_guest_v1"); } catch (e) {}
+    location.hash = "#/home"; location.reload();
+  }
+  function exitGuest(toSignup) {
+    try { sessionStorage.removeItem("hse_guest"); sessionStorage.removeItem("hse_guest_v1"); Object.keys(localStorage).filter((k) => k.includes(":guest")).forEach((k) => localStorage.removeItem(k)); } catch (e) {}
+    location.hash = toSignup ? "#/signup" : "#/"; location.reload();
+  }
   function viewLogin() {
     const user = h("input", { class: "input", autocomplete: "username", placeholder: "اسم المستخدم", required: true, autocapitalize: "none", dir: "ltr" });
     const pass = h("input", { class: "input", type: "password", autocomplete: "current-password", placeholder: "الباسورد", required: true, dir: "ltr" });
@@ -909,6 +917,7 @@
         busy(btn, false);
       } }, user, pass, err, btn),
       h("a", { class: "btn", href: "#/signup", style: "margin-top:6px" }, "مش عندك حساب؟ اطلب حساب جديد"),
+      h("button", { class: "btn guest-btn", type: "button", onclick: enterGuest }, "👀 جرّب التطبيق كضيف"),
       S.mode === "demo" ? h("p", { class: "muted small" }, "وضع التجربة: ادخل بـ admin والباسورد admin") : null
     ));
     setTimeout(() => user.focus(), 50);
@@ -1917,6 +1926,7 @@
      The notification carries no order text: the order stays inside the app. */
   // every project has its own private alert channel
   const ntfyCfg = () => {
+    if (S.mode === "guest") return null;
     const p = proj(), server = (CFG.notify && CFG.notify.server) || "https://ntfy.sh";
     if (p && p.notifyTopic) return { server, topic: p.notifyTopic };
     return CFG.notify && CFG.notify.topic ? CFG.notify : null;
@@ -2267,6 +2277,14 @@
   $("#logoutBtn").addEventListener("click", () => S.logout());
   $("#siteName").textContent = CFG.siteName || "HSE Training Tracker";
   $("#demoBanner").hidden = S.mode !== "demo";
+  if (S.mode === "guest") {
+    const gb = h("div", { class: "guest-banner" },
+      h("div", { class: "grow" }, h("b", null, "👀 وضع الضيف"), " — البيانات تجريبية ومش حقيقية"),
+      h("button", { type: "button", class: "btn small primary", onclick: () => exitGuest(true) }, "اطلب حساب"),
+      h("button", { type: "button", class: "btn small", onclick: () => exitGuest(false) }, "خروج"));
+    document.body.insertBefore(gb, $("#app"));
+    $("#logoutBtn").replaceWith(h("button", { class: "btn-ghost small", type: "button", onclick: () => exitGuest(false) }, "خروج"));
+  }
   S.onAuth(() => route());
   S.init();
   const splashStart = Date.now();
@@ -2276,7 +2294,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 33;
+  const APP_VERSION = 34;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
