@@ -5,6 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#123C32" />
     <meta name="description" content="سوق المنطقة – كل اللي محتاجه... حواليك. اطلب من محلات منطقتك في كوم أمبو." />
+    <script>
+      // Phone detection (works even when Chrome's "Desktop site" is on, which fakes a
+      // 980px-wide screen): touch screen + small physical screen = phone layout.
+      // Desktop / laptop browsers are left untouched and get the desktop layout.
+      (function () {
+        var d = document.documentElement;
+        var small = Math.min(screen.width, screen.height) < 700;
+        var touch = (navigator.maxTouchPoints || 0) > 0 || (window.matchMedia && matchMedia('(pointer: coarse)').matches);
+        if (!(small && touch)) return;
+        d.classList.add('phone');
+        function fit() {
+          // scale up only when the browser reports a viewport much wider than the screen
+          var z = window.innerWidth / screen.width;
+          d.style.zoom = z > 1.2 ? String(z) : '';
+        }
+        fit();
+        window.addEventListener('resize', fit);
+        window.addEventListener('orientationchange', function () { setTimeout(fit, 300); });
+      })();
+    </script>
     <title>سوق المنطقة | Souq El Mantka</title>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
