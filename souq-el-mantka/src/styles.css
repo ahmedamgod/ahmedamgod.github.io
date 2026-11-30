@@ -663,3 +663,13 @@ html.phone .topbar .icon-btn { width: 34px; height: 36px; }
 html.phone .topbar .brand { font-size: 1.02rem; gap: .4rem; }
 /* MapLibre sets .maplibregl-map { position: relative }, which collapsed our map to 0px height */
 .mapbox > .mapbox-canvas.maplibregl-map { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ------------------------------------------------------------- native-app feel
+   No text selection / Google "Touch to Search" on long-press, no image
+   callouts, no rubber-band overscroll. Inputs and user-written text stay selectable. */
+html, body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; overscroll-behavior: none; }
+input, textarea, select, [contenteditable], .selectable, .post-text p, .comment span, .table td, .ltr {
+  -webkit-user-select: text; user-select: text; -webkit-touch-callout: default;
+}
+img, svg { -webkit-user-drag: none; -webkit-touch-callout: none; }
+a, button { -webkit-touch-callout: none; }
