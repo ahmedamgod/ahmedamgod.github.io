@@ -163,14 +163,8 @@ textarea.input { min-height: 90px; resize: vertical; }
 }
 .bottom-nav a.active { color: var(--green); }
 .bottom-nav a .dot { inset-inline-end: calc(50% - 22px); }
-@media (min-width: 900px) {
-  .bottom-nav { position: sticky; top: 56px; height: auto; max-width: 1100px; margin: 0 auto; border: none;
-    background: transparent; display: flex; gap: .4rem; padding: .6rem 1rem 0; }
-  .bottom-nav a { flex-direction: row; gap: .4rem; padding: .45rem .9rem; border-radius: 999px; font-size: .9rem; }
-  .bottom-nav a.active { background: var(--green-50); }
-  .bottom-nav a .dot { position: static; }
-  .page { padding-bottom: 2rem; }
-}
+@media (min-width: 900px) { html:not(.phone) .bottom-nav { position: sticky; top: 56px; height: auto; max-width: 1100px; margin: 0 auto; border: none;
+    background: transparent; display: flex; gap: .4rem; padding: .6rem 1rem 0; } html:not(.phone) .bottom-nav a { flex-direction: row; gap: .4rem; padding: .45rem .9rem; border-radius: 999px; font-size: .9rem; } html:not(.phone) .bottom-nav a.active { background: var(--green-50); } html:not(.phone) .bottom-nav a .dot { position: static; } html:not(.phone) .page { padding-bottom: 2rem; } }
 
 .hero {
   background: linear-gradient(135deg, var(--forest) 0%, #1d5a49 60%, var(--green) 140%);
@@ -187,7 +181,7 @@ textarea.input { min-height: 90px; resize: vertical; }
 .search-box .input { padding-inline-start: 2.6rem; min-height: 50px; border: none; }
 
 .cat-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .65rem; }
-@media (min-width: 720px) { .cat-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+@media (min-width: 720px) { html:not(.phone) .cat-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
 .cat {
   display: flex; flex-direction: column; align-items: center; gap: .35rem; text-align: center; color: var(--ink);
   font-size: .76rem; font-weight: 700; line-height: 1.25; padding: .35rem .15rem; border-radius: 14px; cursor: pointer;
@@ -256,7 +250,7 @@ textarea.input { min-height: 90px; resize: vertical; }
   background: var(--forest); color: #fff; border-radius: 16px; padding: .7rem 1rem; display: flex; align-items: center;
   justify-content: space-between; box-shadow: var(--shadow-lg); font-weight: 700; max-width: 1068px; margin: 0 auto;
 }
-@media (min-width: 900px) { .cart-bar { bottom: 1rem; } }
+@media (min-width: 900px) { html:not(.phone) .cart-bar { bottom: 1rem; } }
 
 /* order tracking */
 .steps { display: grid; gap: 0; margin: .5rem 0; }
@@ -377,9 +371,9 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 
 /* ------------------------------------------------------------- misc */
 .modal-backdrop { position: fixed; inset: 0; background: rgba(10,25,20,.5); z-index: 90; display: grid; place-items: end center; padding: 0; }
-@media (min-width: 640px) { .modal-backdrop { place-items: center; padding: 1rem; } }
+@media (min-width: 640px) { html:not(.phone) .modal-backdrop { place-items: center; padding: 1rem; } }
 .modal { background: #fff; width: 100%; max-width: 520px; max-height: 92vh; overflow: auto; border-radius: 22px 22px 0 0; box-shadow: var(--shadow-lg); animation: up .2s ease-out; }
-@media (min-width: 640px) { .modal { border-radius: 22px; } }
+@media (min-width: 640px) { html:not(.phone) .modal { border-radius: 22px; } }
 .modal-wide { max-width: 860px; }
 @keyframes up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 1rem 1.1rem .3rem; position: sticky; top: 0; background: #fff; z-index: 1; }
@@ -431,7 +425,7 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 .footer-note { text-align: center; font-size: .8rem; color: var(--muted); margin: 2rem 0 1rem; }
 @media print { .dash-side, .dash-top, .bottom-nav, .topbar { display: none !important; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-@media (min-width: 900px) { .shops-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 900px) { html:not(.phone) .shops-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .cc-layout.has-sel > :last-child { order: -1; } }
 @media (max-width: 520px) { .stat { padding: .7rem; gap: .55rem; } .stat-icon { width: 36px; height: 36px; } .stat-value { font-size: 1.1rem; } }
 .install-card { margin-top: 1rem; border: 2px solid var(--orange); }
@@ -443,4 +437,14 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
   box-shadow: var(--shadow-lg); font-weight: 700; max-width: 520px; margin: 0 auto; border: 2px solid var(--orange);
 }
 .update-bar span { flex: 1; }
-@media (min-width: 900px) { .update-bar { bottom: 1rem; } }
+@media (min-width: 900px) { html:not(.phone) .update-bar { bottom: 1rem; } }
+
+/* ------------------------------------------------------------- phones in "desktop site" mode
+   html.phone is set in index.html on touch phones. Mobile rules always apply there,
+   desktop-only rules never do, whatever viewport width the browser reports. */
+html.phone .grid-3, html.phone .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.phone .grid-2.stack-sm { grid-template-columns: 1fr; }
+html.phone .dash { grid-template-columns: 1fr; } html.phone .dash-side { position: fixed; inset-block: 0; inset-inline-start: 0; width: 270px; z-index: 60; transform: translateX(110%); transition: transform .25s; } html.phone[dir="ltr"] .dash-side { transform: translateX(-110%); } html.phone .dash-side.open { transform: none !important; box-shadow: var(--shadow-lg); } html.phone .dash-burger { display: inline-grid; } html.phone .dash-content { padding: .9rem; } html.phone .side-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 55; }
+html.phone .cc-layout { grid-template-columns: 1fr; }
+html.phone .cc-layout.has-sel > :last-child { order: -1; }
+html.phone .stat { padding: .7rem; gap: .55rem; } html.phone .stat-icon { width: 36px; height: 36px; } html.phone .stat-value { font-size: 1.1rem; }
