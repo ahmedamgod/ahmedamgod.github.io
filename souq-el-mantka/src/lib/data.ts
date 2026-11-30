@@ -1,6 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from './supabase';
 import type { Category, City, Neighborhood, Timers } from './types';
+
+/** Pull-to-refresh bus: mounted data hooks register a silent reload. */
+const refreshers = new Set<() => Promise<unknown>>();
+export function useRefreshable(fn: () => Promise<unknown>) {
+  const ref = useRef(fn); ref.current = fn;
+  useEffect(() => { const f = () => ref.current(); refreshers.add(f); return () => { refreshers.delete(f); }; }, []);
+}
+export async function refreshAll() {
+  Object.keys(cache).forEach((k) => { cache[k] = undefined; });
+  await Promise.allSettled([...refreshers].map((f) => f()));
+}
 
 /** tiny fetch hook: const { data, loading, error, reload } = useQuery(fn, deps) */
 export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = []) {
@@ -16,6 +27,7 @@ export function useQuery<T>(fn: () => Promise<T>, deps: unknown[] = []) {
     finally { setLoading(false); }
   }, [run]);
   useEffect(() => { reload(); }, [reload]);
+  useRefreshable(() => reload(true));
   return { data, loading, error, reload, setData };
 }
 

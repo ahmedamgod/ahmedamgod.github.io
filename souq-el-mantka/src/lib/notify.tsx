@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, ReactNode } from 'react';
 import { supabase } from './supabase';
 import { useAuth } from './auth';
+import { useRefreshable } from './data';
 import { useLang } from './i18n';
 import { browserNotify, chime, startAlarm } from './sound';
 import { useToast } from '../components/ui';
@@ -38,6 +39,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     setItems((data as Notification[]) ?? []);
   }, [uid]);
 
+  useRefreshable(reload);
   useEffect(() => {
     reload();
     if (!uid) return;
