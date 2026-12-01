@@ -228,6 +228,7 @@ function OrderPanel({ orderId, me, isSupervisor, onChanged }: { orderId: string;
           <a className="btn btn-call btn-block" style={{ marginTop: '.6rem' }} href={telHref(shop.phone)} onClick={() => { setCallTarget('merchant'); setOutcome(null); }}>
             <Phone /> <span>{tr('اتصل بالتاجر', 'CALL MERCHANT')}<br /><small style={{ opacity: .85, fontSize: '.72rem' }}>CALL MERCHANT</small></span></a>
           {shop.owner_phone && shop.owner_phone !== shop.phone && <a className="btn btn-soft btn-sm btn-block" style={{ marginTop: '.4rem' }} href={telHref(shop.owner_phone)} onClick={() => setCallTarget('merchant')}>{tr('موبايل صاحب المحل', 'Owner mobile')} <span className="ltr">{localPhone(shop.owner_phone)}</span></a>}
+          {shop.backup_phone && <a className="btn btn-orange btn-sm btn-block" style={{ marginTop: '.4rem' }} href={telHref(shop.backup_phone)} onClick={() => setCallTarget('merchant')}>🚨 {tr('رقم الطوارئ', 'Emergency number')} <span className="ltr">{localPhone(shop.backup_phone)}</span></a>}
           {shop.whatsapp && <a className="btn btn-ghost btn-sm btn-block" style={{ marginTop: '.4rem' }} href={waHref(shop.whatsapp, `طلب رقم ${o.order_number} مستني تأكيدك على سوق المنطقة`)} target="_blank" rel="noopener"><MessageCircle size={15} /> WhatsApp</a>}
           {waitingMerchant && canAct && <button className="btn btn-soft btn-sm btn-block" style={{ marginTop: '.4rem' }} disabled={!!busy} onClick={() => run('remind', async () => { await rpc('support_remind_merchant', { p_order: orderId }); refresh(); }, tr('اتبعت تنبيه للتاجر', 'Merchant alerted'))}><BellRing size={15} /> {tr('ابعت تنبيه داخل التطبيق للتاجر', 'Send in-app alert to merchant')}</button>}
         </div>
@@ -267,7 +268,7 @@ function OrderPanel({ orderId, me, isSupervisor, onChanged }: { orderId: string;
 
       <div className="card">
         <h3>{tr('تفاصيل الطلب', 'Order details')}</h3>
-        <div className="order-items">{items.map((i) => <div key={i.id}><span>{i.quantity} × {i.product_name}</span><span>{money(i.line_total, lang)}</span></div>)}</div>
+        <div className="order-items">{items.map((i) => <div key={i.id}><span>{i.quantity} × {i.product_name}{i.options_text && <small className="opt-text">↳ {i.options_text}</small>}</span><span>{money(i.line_total, lang)}</span></div>)}</div>
         <div className="kv"><span>{tr('الإجمالي', 'Total')}</span><b>{money(o.total, lang)}</b></div>
         <div className="kv"><span>{tr('الاستلام', 'Fulfillment')}</span><b>{o.fulfillment === 'delivery' ? `${tr('توصيل', 'Delivery')} – ${o.delivery_address ?? ''}` : tr('استلام من المحل', 'Pickup')}</b></div>
         {o.notes && <div className="kv"><span>{tr('ملاحظات', 'Notes')}</span><b>{o.notes}</b></div>}

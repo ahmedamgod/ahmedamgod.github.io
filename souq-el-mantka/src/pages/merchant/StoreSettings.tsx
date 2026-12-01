@@ -11,7 +11,7 @@ import { useMerchant } from './MerchantApp';
 
 export default function StoreSettings() {
   const { tr, pick } = useLang();
-  const { shop, reloadShop } = useMerchant();
+  const { shop, merchant, reloadShop } = useMerchant();
   const cats = useCategories() ?? [];
   const { busy, run } = useAction();
   const [f, setF] = useState({
@@ -21,19 +21,22 @@ export default function StoreSettings() {
     delivery_fee: String(shop.delivery_fee), min_order: String(shop.min_order), delivery_radius_km: String(shop.delivery_radius_km),
     logo: shop.logo_url ? [shop.logo_url] : [], cover: shop.cover_url ? [shop.cover_url] : [], gallery: shop.gallery ?? [],
     working_hours: shop.working_hours ?? {},
+    prep_minutes: shop.prep_minutes ? String(shop.prep_minutes) : '', backup_phone: localPhone((merchant as { backup_phone?: string | null }).backup_phone ?? ''),
   });
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
 
   const save = () => run('save', async () => {
     if (!isValidEgMobile(f.phone)) throw new Error(tr('رقم التليفون غير صحيح', 'Invalid phone'));
     if (!f.offers_delivery && !f.offers_pickup) throw new Error(tr('اختار التوصيل أو الاستلام', 'Choose delivery or pickup'));
+    if (f.backup_phone && !isValidEgMobile(f.backup_phone)) throw new Error(tr('رقم الطوارئ غير صحيح', 'Invalid emergency number'));
+    must(await supabase.from('merchants').update({ backup_phone: f.backup_phone ? normalizePhone(f.backup_phone) : null }).eq('id', merchant.id));
     must(await supabase.from('shops').update({
       name: f.name.trim(), name_en: f.name_en.trim() || null, description: f.description.trim() || null, category_id: Number(f.category_id),
       phone: normalizePhone(f.phone), whatsapp: f.whatsapp ? normalizePhone(f.whatsapp) : null,
       city_id: f.city_id, neighborhood_id: f.neighborhood_id, address: f.address.trim(), lat: f.lat, lng: f.lng,
       offers_delivery: f.offers_delivery, offers_pickup: f.offers_pickup, delivery_fee: Number(f.delivery_fee || 0), min_order: Number(f.min_order || 0),
       delivery_radius_km: Number(f.delivery_radius_km || 5), logo_url: f.logo[0] ?? null, cover_url: f.cover[0] ?? null, gallery: f.gallery,
-      working_hours: f.working_hours,
+      working_hours: f.working_hours, prep_minutes: f.prep_minutes ? Number(f.prep_minutes) : null,
     }).eq('id', shop.id));
     await reloadShop();
   }, tr('تم حفظ بيانات المحل', 'Store saved'));
@@ -57,6 +60,8 @@ export default function StoreSettings() {
           <label className="field"><span>{tr('القسم', 'Category')}</span><select className="input" value={f.category_id} onChange={(e) => set({ category_id: Number(e.target.value) })}>{cats.map((c) => <option key={c.id} value={c.id}>{pick(c)}</option>)}</select></label>
           <label className="field"><span>{tr('تليفون الطلبات', 'Orders phone')}</span><input className="input" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} /></label>
           <label className="field"><span>{tr('واتساب', 'WhatsApp')}</span><input className="input" dir="ltr" value={f.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} /></label>
+          <label className="field"><span>{tr('رقم طوارئ بديل (لفريق المتابعة بس)', 'Emergency number (staff only)')}</span><input className="input" dir="ltr" value={f.backup_phone} onChange={(e) => set({ backup_phone: e.target.value })} placeholder="01xxxxxxxxx" /></label>
+          <label className="field"><span>{tr('وقت التجهيز المعتاد (دقيقة)', 'Usual preparation time (min)')}</span><input className="input" type="number" min="5" max="240" value={f.prep_minutes} onChange={(e) => set({ prep_minutes: e.target.value })} placeholder={tr('مثلاً 20', 'e.g. 20')} /></label>
         </div>
         <label className="field"><span>{tr('الوصف', 'Description')}</span><textarea className="input" value={f.description} onChange={(e) => set({ description: e.target.value })} maxLength={1000} /></label>
         <span className="label">{tr('مكان المحل', 'Shop location')}</span>

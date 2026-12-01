@@ -23,7 +23,7 @@ export default function Overview() {
     <div>
       {live.waiting.length > 0 && (<>
         <div className="alert alert-warn"><AlertTriangle size={16} /> {tr(`عندك ${live.waiting.length} طلب مستني ردك!`, `${live.waiting.length} order(s) waiting for you!`)}</div>
-        <div className="list" style={{ marginBottom: '1rem' }}>{live.waiting.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} />)}</div>
+        <div className="list" style={{ marginBottom: '1rem' }}>{live.waiting.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} defaultPrep={shop.prep_minutes} />)}</div>
       </>)}
       {d.loading ? <Spinner /> : d.data && (<>
         <div className="stats">
