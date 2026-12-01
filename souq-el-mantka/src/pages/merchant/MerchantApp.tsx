@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { LayoutDashboard, ClipboardList, Package, Tag, Store, BarChart3, Star, CreditCard, Megaphone } from 'lucide-react';
 import { supabase, must } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
@@ -26,7 +26,7 @@ export const useMerchant = () => useContext(MCtx);
 
 export default function MerchantApp() {
   const { tr } = useLang();
-  const { session } = useAuth();
+  const { session, hasRole } = useAuth();
   const q = useQuery(async () => {
     const m = must(await supabase.from('merchants').select('id,owner_name,phone,status,backup_phone').eq('user_id', session!.user.id).maybeSingle()) as Merchant | null;
     if (!m) return null;
@@ -62,7 +62,8 @@ export default function MerchantApp() {
           <button className={`pill-switch ${shop.is_open ? 'on' : 'off'}`} onClick={toggleOpen} title={tr('حالة المحل', 'Shop status')}>
             {shop.is_open ? tr('● مفتوح', '● Open') : tr('● مقفول', '● Closed')}
           </button>)}>
-        {shop.status === 'pending' && <div className="alert alert-warn">{tr('محلك قيد المراجعة. جهّز منتجاتك دلوقتي، والمحل هيظهر للعملاء أول ما يتم التفعيل.', 'Your shop is under review. Prepare your products; it will be visible once approved.')}</div>}
+        {shop.status === 'pending' && <div className="alert alert-warn">{tr('محلك قيد المراجعة. جهّز منتجاتك دلوقتي، والمحل هيظهر للعملاء أول ما يتم التفعيل.', 'Your shop is under review. Prepare your products; it will be visible once approved.')}
+          {hasRole('super_admin') && <div style={{ marginTop: '.5rem' }}><Link to="/admin/shops" className="btn btn-orange btn-sm">✅ {tr('انت المدير: وافق على المحل دلوقتي', "You're the admin: approve it now")}</Link></div>}</div>}
         {shop.status === 'rejected' && <div className="alert alert-danger">{tr('تم رفض طلب المحل', 'Shop registration rejected')}{shop.status_reason ? `: ${shop.status_reason}` : ''}</div>}
         {shop.status === 'suspended' && <div className="alert alert-danger">{tr('المحل موقوف مؤقتاً', 'Shop suspended')}{shop.status_reason ? `: ${shop.status_reason}` : ''}</div>}
         <Routes>

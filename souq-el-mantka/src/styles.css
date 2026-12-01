@@ -699,3 +699,11 @@ a, button { -webkit-touch-callout: none; }
 .prep-chips { display: flex; gap: .35rem; flex-wrap: wrap; align-items: center; margin-top: .6rem; font-size: .85rem; }
 .prep-chips button { border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 10px; padding: .25rem .6rem; font: inherit; font-weight: 700; cursor: pointer; }
 .prep-chips button.on { border-color: var(--orange); background: var(--orange-50); }
+.app-switch { display: inline-flex; align-items: center; gap: .35rem; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: .35rem .7rem; font: inherit; font-weight: 800; font-size: .82rem; cursor: pointer; white-space: nowrap; }
+.app-switch.light { background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.25); color: #fff; padding: .35rem .55rem; }
+.app-switch span { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+.app-tiles { display: grid; gap: .6rem; }
+.app-tile { display: flex; align-items: center; gap: .8rem; padding: .8rem; border: 2px solid var(--line); border-radius: 16px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
+.app-tile.on { border-color: var(--green); background: var(--green-50); }
+.app-tile-ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #fff; flex: none; }
+.dash-top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
