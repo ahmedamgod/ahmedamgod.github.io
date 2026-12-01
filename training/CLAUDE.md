@@ -1,0 +1,71 @@
+# HSE Training Tracker — handoff notes for Claude
+
+Read this first. It is everything the previous session knew about this app.
+
+## Who and what
+- Owner: Eng. Ahmed Amgad, HSE officer (Egypt). Not a programmer; uses the app and Claude from his phone.
+- **Talk to him in Egyptian Arabic**, short and step by step. He sends screenshots; give exact taps ("دوس كذا ← كذا").
+  Never paste Arabic prose inside code he must copy (he once pasted a whole message into Firebase Rules).
+- The app tracks HSE **induction** and **daily toolbox talks** per worker, plus admin **orders** (broadcast announcements).
+- Live URL: https://ahmedamgod.github.io/training/ (GitHub Pages, repo `ahmedamgod/ahmedamgod.github.io`, folder `training/`).
+- The repo also holds other apps (`rehla/`, `souq/`, `souq-el-mantka/`) built in **other chats**. Do not touch them.
+  This folder (`training/`) and the root `.well-known/`, `.nojekyll` are ours.
+
+## Files
+| File | What |
+|---|---|
+| `index.html` | Shell, splash, header, loads scripts with `?v=N` cache-busting, auto-zoom script for Chrome "Desktop site" mode (`--z` CSS var). |
+| `app.js` | All UI (vanilla JS, `h()` helper, hash router). Sections: scanner/QR/OCR, worker panel, sessions, register, admin tabs (reports, officers, workers, import, data, project, projects), orders, tour, guest mode, router, update check. |
+| `store.js` | Data layer with the same API in three stores: `FirebaseStore`, `DemoStore` (localStorage, used when `config.firebase` is null) and guest sandbox (`DemoStore` in sessionStorage with sample data). |
+| `idocr.js` | Custom reader for the Egyptian national ID number (Arabic-Indic digits) — rule-based, tuned on a real card. Tesseract can't read those digits; Tesseract (`ara`) is used only for name/address lines. |
+| `config.js` | Firebase web config (project `hse-training-51df2`), legacy ntfy topic. |
+| `firestore.rules` | Security rules (commented). `rules.txt` = same rules **without comments/Arabic** for him to copy. Keep both in sync. |
+| `sw.js`, `version.json` | Service worker (network-first) and version for the in-app "new update" banner. |
+| `SETUP.md` | Old user setup guide (partly outdated: login no longer needs a code). |
+
+## Data model (Firestore)
+- `users/{uid}`: `username, name, role ('master'|'officer'), isOwner (project manager), projectId, active, status ('pending'|'approved'|'rejected'), jobTitle, company, phone, replacedBy`.
+- `logins/{username}` → `{email, uid}` (username → auth email; password reset creates a new auth account).
+- `codes/{CODE}` → `{pid, name, active}` (project join codes, public get).
+- `projects/{pid}`: `name, code, status ('active'|'pending'|'rejected'), notifyTopic, createdBy`.
+  - `projects/{pid}/workers/{nid}`, `faces/{nid}`, `sessions/{id}`, `attendance/{sessionId_nid}`, `announcements/{id}/acks/{uid}`.
+- Auth: Firebase email/password with fake emails `<username>@hse.example.com`. **No real emails**.
+
+## Roles
+- **App owner** = account `admin` (`admin@hse.example.com`, `superAdmin` in code). Sees all projects, approves new projects, **chooses each project's manager**, switches project (`localStorage hse_sa_project`). Rules give him everything via `match /{document=**}`.
+- **Project manager** = `isOwner: true` (UI says "مدير المشروع"): delete accounts, wipe project data, rename project.
+- **master**: register workers/induction, import Excel, orders, reports, approve officer requests.
+- **officer**: daily talks, lookup, acknowledge orders.
+- Sign-in = username + password only (project comes from the profile). The project **code** is only asked when someone requests an account (join a project) or requests a new project.
+- Guest mode: "جرّب التطبيق كضيف" — local sample data only, never touches Firebase/ntfy.
+
+## Deploying (he approved publishing to `main`)
+1. Work on branch `ccr-d97fe612-lbbylx` (or the branch your session is told to use).
+2. Bump the version on every user-visible change: `APP_VERSION` in `app.js`, `version.json`, every `?v=N` in `index.html`, `CACHE` name in `sw.js`.
+3. `git fetch origin main && git merge origin/main` (other chats push to main), then push the branch and `git push origin HEAD:main`.
+4. Tell him to tap the green "فيه تحديث جديد" banner or Admin → "↻ تحديث التطبيق".
+5. **If rules change**: update both `firestore.rules` and `rules.txt`, publish, then send him
+   https://ahmedamgod.github.io/training/rules.txt and the console link
+   https://console.firebase.google.com/project/hse-training-51df2/firestore/rules (long-press → Select all → Copy → paste → Publish).
+
+## Testing (sandbox has no camera and CDNs are blocked)
+- Copy `training/` to a scratch folder, set `firebase: null` in its `config.js` (demo mode; login `admin`/`admin`), serve with `python3 -m http.server`.
+- Playwright + npm copies of libs (qrcode-generator, jsqr, xlsx, tesseract.js + `@tesseract.js-data/ara`), routed in place of CDN URLs.
+- Fake camera: `ffmpeg` an image to `.y4m`, launch Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=...`.
+- Firebase itself can't be reached from the sandbox: say so honestly; rules/Firebase behaviour is verified by him.
+
+## Other integrations
+- **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
+- **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
+- iPhone: Safari → Add to Home Screen.
+- Firebase free (Spark) limits are shared by all projects (≈50k reads, 20k writes per day, 1 GiB).
+
+## State at handoff (2026-12-01)
+- Multi-project version is live (v35). He was asked to: paste the new rules (done), sign in as `admin` and press "انقل البيانات لمشروع" to move the old data into project `nefer` (name "Nefer – Hassan Allam", code `NEFER`). **Confirm with him whether the migration succeeded** before anything else.
+- Next idea he mentioned: a second project for Hassan Allam's Minya site (create it from "كل المشاريع", set code e.g. `MINYA`).
+- Open question: the Android TWA still showed a Chrome URL bar for him (needs reinstall of the original APK).
+
+## Style rules he cares about
+- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Eng.Ahmed Amgad" credit.
+- Don't make people configure things (e.g. auto-zoom instead of asking to turn off Desktop site).
+- No project-specific branding in the generic app; project name comes from the project.
