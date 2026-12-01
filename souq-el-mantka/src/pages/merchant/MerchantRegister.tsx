@@ -63,7 +63,8 @@ export default function MerchantRegister() {
   return (
     <div className="page page-narrow">
       <h1>{tr('سجّل محلك في سوق المنطقة', 'Register your shop')}</h1>
-      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.6rem' }} href={`${import.meta.env.BASE_URL}merchant-form.html`} target="_blank" rel="noopener">📄 {tr('استمارة التسجيل الورقية (طباعة / واتساب)', 'Printable registration form')}</a>
+      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.6rem' }} href={`${import.meta.env.BASE_URL}merchant-form.html`} target="_blank" rel="noopener">📄 {tr('استمارة التسجيل الورقية (طباعة / واتساب)', 'Printable registration form')}</a>{' '}
+      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.6rem' }} href={`${import.meta.env.BASE_URL}forms/restaurant-onboarding.pdf`} target="_blank" rel="noopener">🍽️ {tr('ملف تسجيل مطعم كامل (PDF)', 'Full restaurant onboarding file (PDF)')}</a>
       <p className="muted">{tr('بعد التسجيل فريقنا هيراجع البيانات ويفعّل المحل، وبعدها تقدر تضيف منتجاتك وتستقبل طلبات.', 'After review and approval you can add products and receive orders.')}</p>
       <form onSubmit={submit}>
         <div className="card">

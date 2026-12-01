@@ -32,7 +32,8 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
 
   return (
     <div>
-      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.8rem' }} href={`${import.meta.env.BASE_URL}merchant-form.html`} target="_blank" rel="noopener">📄 {tr('استمارة تسجيل المحلات (طباعة / واتساب)', 'Printable shop registration form')}</a>
+      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.8rem' }} href={`${import.meta.env.BASE_URL}merchant-form.html`} target="_blank" rel="noopener">📄 {tr('استمارة تسجيل المحلات (طباعة / واتساب)', 'Printable shop registration form')}</a>{' '}
+      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.8rem' }} href={`${import.meta.env.BASE_URL}forms/restaurant-onboarding.pdf`} target="_blank" rel="noopener">🍽️ {tr('ملف تسجيل مطعم كامل (PDF)', 'Restaurant onboarding file (PDF)')}</a>
       <Tabs value={tab} onChange={setTab} items={[
         { id: 'pending', label: tr('في انتظار الموافقة', 'Pending') }, { id: 'approved', label: tr('نشطة', 'Approved') },
         { id: 'suspended', label: tr('موقوفة', 'Suspended') }, { id: 'rejected', label: tr('مرفوضة', 'Rejected') }, { id: 'all', label: tr('الكل', 'All') }]} />

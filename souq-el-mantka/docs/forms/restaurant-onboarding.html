@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ملف تسجيل مطعم – سوق المنطقة</title>
+<style>
+  @font-face { font-family: Cairo; font-weight: 400; src: url(cairo-arabic-400-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+  @font-face { font-family: Cairo; font-weight: 700; src: url(cairo-arabic-700-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+  @font-face { font-family: Cairo; font-weight: 800; src: url(cairo-arabic-800-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F; }
+  @font-face { font-family: Cairo; font-weight: 400; src: url(cairo-latin-400-normal.woff2) format('woff2'); }
+  @font-face { font-family: Cairo; font-weight: 700; src: url(cairo-latin-700-normal.woff2) format('woff2'); }
+  @font-face { font-family: Cairo; font-weight: 800; src: url(cairo-latin-800-normal.woff2) format('woff2'); }
+  @page { size: A4; margin: 13mm 12mm 15mm; }
+  :root { --forest: #123C32; --green: #2E8B57; --orange: #F59E0B; --line: #c9d4cf; --soft: #f1f6f3; --muted: #5d6f69; }
+  * { box-sizing: border-box; }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { margin: 0; font-family: Cairo, sans-serif; color: #10231e; font-size: 11.6px; line-height: 1.55; }
+
+  /* cover */
+  .cover { height: 268mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always;
+    background: linear-gradient(160deg, #1b5546 0%, #123C32 55%, #0b261f 100%); color: #fff; border-radius: 14px; padding: 22mm 16mm 14mm; position: relative; overflow: hidden; }
+  .cover::before { content: ''; position: absolute; width: 140mm; height: 140mm; border-radius: 50%; left: -40mm; top: -40mm; background: radial-gradient(circle, rgba(245,158,11,.25), transparent 62%); }
+  .cover .logo { width: 34mm; height: 34mm; }
+  .cover h1 { font-size: 34px; font-weight: 800; margin: 6mm 0 1mm; }
+  .cover .tag { color: #f6c35b; font-size: 17px; font-weight: 700; margin: 0; }
+  .cover h2 { font-size: 22px; margin: 14mm 0 2mm; font-weight: 800; }
+  .cover p { font-size: 13.5px; color: #d6ebe1; margin: 0 0 3mm; max-width: 150mm; }
+  .cover .steps { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 6mm; margin-top: 8mm; }
+  .cover .step { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.15); border-radius: 10px; padding: 3mm 4mm; font-size: 12.5px; }
+  .cover .step b { color: #f6c35b; font-size: 15px; margin-inline-end: 2mm; }
+  .cover .who { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; font-size: 12.5px; }
+  .cover .who div { border-top: 1.5px solid rgba(255,255,255,.45); padding-top: 2mm; color: #d6ebe1; }
+
+  /* sections */
+  .sec { break-inside: avoid; margin-bottom: 5mm; }
+  .sec.flow { break-inside: auto; }
+  h3 { display: flex; align-items: center; gap: 3mm; background: var(--forest); color: #fff; font-size: 14px; font-weight: 800; padding: 1.8mm 4mm; border-radius: 8px; margin: 0 0 3mm; break-after: avoid; }
+  h3 .n { background: var(--orange); color: #1f1300; border-radius: 50%; width: 7mm; height: 7mm; display: inline-grid; place-items: center; font-size: 12px; }
+  h3 small { margin-inline-start: auto; font-weight: 600; color: #bfe3d0; font-size: 10.5px; }
+  .why { color: var(--muted); font-size: 10.5px; margin: -1.5mm 0 2.5mm; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2.4mm 7mm; }
+  .grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 2.4mm 6mm; }
+  .f { display: flex; gap: 2mm; align-items: flex-end; min-height: 7mm; }
+  .f b { white-space: nowrap; font-weight: 700; }
+  .f i { flex: 1; border-bottom: 1.2px dotted #7f918a; height: 5.5mm; }
+  .full { grid-column: 1 / -1; }
+  .req::after { content: ' *'; color: #c62828; }
+  .opts { display: flex; flex-wrap: wrap; gap: 1mm 5mm; }
+  .opts span::before { content: '☐'; font-size: 14px; margin-inline-end: 1.2mm; vertical-align: -1px; }
+  .box { border: 1.3px solid var(--line); border-radius: 8px; padding: 3mm 4mm; background: var(--soft); }
+  .lines i { display: block; border-bottom: 1.2px dotted #7f918a; height: 7mm; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid var(--line); padding: 1.3mm 1.6mm; text-align: center; vertical-align: middle; }
+  th { background: #e6efeb; font-weight: 700; font-size: 10.8px; }
+  td { height: 8.2mm; }
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  .note { color: var(--muted); font-size: 10.5px; }
+  .tip { border-inline-start: 4px solid var(--orange); background: #fff7e6; padding: 2mm 3.5mm; border-radius: 6px; font-size: 10.8px; margin-top: 2.5mm; }
+  ol, ul { margin: 1mm 0; padding-inline-start: 5mm; }
+  li { margin-bottom: .8mm; }
+  .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 14mm; margin-top: 4mm; }
+  .sign div { padding-top: 14mm; }
+  .sign span { display: block; border-top: 1.3px solid #333; padding-top: 1.5mm; text-align: center; font-weight: 700; }
+  .office { border: 2px dashed var(--forest); border-radius: 10px; padding: 3mm 4mm; }
+  .office h4 { margin: 0 0 2mm; color: var(--forest); }
+  .pb { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<!-- ============================== COVER -->
+<section class="cover">
+  <div>
+    <img class="logo" src="icon.svg" alt="">
+    <h1>سوق المنطقة</h1>
+    <p class="tag">كل اللي محتاجه... حواليك</p>
+    <h2>ملف تسجيل مطعم / كافيه</h2>
+    <p>أهلاً بيك في سوق المنطقة 👋 — التطبيق اللي بيوصّل أهل كوم أمبو بمحلات ومطاعم منطقتهم مباشرة.
+       الملف ده فيه كل البيانات اللي محتاجينها علشان نجهّز صفحة مطعمك على التطبيق ونبدأ نبعتلك طلبات.</p>
+    <p>املأ الخانات بخط واضح. الخانات اللي عليها <b style="color:#ff9a9a">*</b> مطلوبة، والباقي بيساعدنا نعرض مطعمك بأحسن شكل.</p>
+    <div class="steps">
+      <div class="step"><b>1</b> تملأ الملف والمنيو (الملحق) وتجهّز المرفقات (قسم 10)</div>
+      <div class="step"><b>2</b> بنراجع البيانات وننزّل المنيو والصور</div>
+      <div class="step"><b>3</b> بنفعّل المطعم ونعلّم المسؤول استقبال الطلبات</div>
+      <div class="step"><b>4</b> مطعمك يظهر لكل أهل المنطقة ويبدأ يستقبل طلبات 🎉</div>
+    </div>
+  </div>
+  <div class="who">
+    <div>اسم المطعم: ..............................</div>
+    <div>تاريخ الاستلام: ...... / ...... / ............</div>
+    <div>رقم الملف: ..............................</div>
+  </div>
+</section>
+
+<!-- ============================== 1 owner -->
+<section class="sec">
+  <h3><span class="n">1</span> بيانات صاحب المطعم</h3>
+  <div class="grid">
+    <div class="f full"><b class="req">الاسم بالكامل (زي البطاقة):</b><i></i></div>
+    <div class="f"><b class="req">رقم الموبايل:</b><i></i></div>
+    <div class="f"><b>واتساب (لو مختلف):</b><i></i></div>
+    <div class="f"><b>رقم موبايل تاني للطوارئ:</b><i></i></div>
+    <div class="f"><b>الإيميل (اختياري):</b><i></i></div>
+    <div class="f full"><b>الصفة:</b><span class="opts"><span>المالك</span><span>شريك</span><span>مدير المطعم</span><span>أخرى: .................</span></span></div>
+  </div>
+</section>
+
+<!-- ============================== 2 order receiver -->
+<section class="sec">
+  <h3><span class="n">2</span> المسؤول عن استقبال الطلبات <small>أهم شخص بالنسبالنا</small></h3>
+  <p class="why">ده الشخص اللي التطبيق هيرن عنده مع كل طلب جديد، وهو اللي فريق المتابعة هيكلمه لو الطلب اتأخر.</p>
+  <div class="grid">
+    <div class="f"><b class="req">الاسم:</b><i></i></div>
+    <div class="f"><b class="req">الموبايل:</b><i></i></div>
+    <div class="f full"><b>هو نفس صاحب المطعم؟</b><span class="opts"><span>أيوه</span><span>لأ</span></span></div>
+    <div class="f full"><b>هيستقبل الطلبات على:</b><span class="opts"><span>موبايل المطعم</span><span>موبايله الشخصي</span><span>تابلت في المطعم</span></span></div>
+    <div class="f full"><b>نوع الموبايل/التابلت:</b><span class="opts"><span>أندرويد</span><span>آيفون</span></span><b style="margin-inline-start:6mm">بيعرف يستخدم السمارت فون كويس؟</b><span class="opts"><span>أيوه</span><span>محتاج تدريب</span></span></div>
+    <div class="f full"><b>متواجد في المطعم من الساعة:</b><i></i><b>لحد الساعة:</b><i></i></div>
+    <div class="f full"><b>شخص بديل في غيابه (الاسم والموبايل):</b><i></i></div>
+  </div>
+</section>
+
+<!-- ============================== 3 restaurant -->
+<section class="sec">
+  <h3><span class="n">3</span> بيانات المطعم</h3>
+  <div class="grid">
+    <div class="f"><b class="req">اسم المطعم (عربي):</b><i></i></div>
+    <div class="f"><b>الاسم بالإنجليزي:</b><i></i></div>
+    <div class="f full"><b class="req">نوع الأكل:</b><span class="opts"><span>مشويات وكباب</span><span>فراخ</span><span>شاورما</span><span>فول وطعمية</span><span>كشري</span><span>بيتزا وفطائر</span><span>برجر ووجبات سريعة</span><span>أكل بيتي</span><span>مأكولات بحرية</span><span>حلويات</span><span>عصائر ومشروبات</span><span>كافيه</span><span>أخرى: ..............</span></span></div>
+    <div class="f"><b class="req">تليفون استقبال الطلبات:</b><i></i></div>
+    <div class="f"><b>واتساب المطعم:</b><i></i></div>
+    <div class="f full"><b class="req">العنوان بالتفصيل:</b><i></i></div>
+    <div class="f"><b class="req">الحي / المنطقة:</b><i></i></div>
+    <div class="f"><b>علامة مميزة جنبه:</b><i></i></div>
+    <div class="f full"><b>لينك اللوكيشن على جوجل مابس:</b><i></i></div>
+    <div class="f full"><b>وصف قصير (سطر أو اتنين يتكتب في صفحة المطعم):</b><i></i></div>
+    <div class="f full"><i></i></div>
+    <div class="f"><b>صفحة فيسبوك:</b><i></i></div>
+    <div class="f"><b>إنستجرام / تيك توك:</b><i></i></div>
+    <div class="f"><b>سنة الافتتاح:</b><i></i></div>
+    <div class="f"><b>عدد الفروع:</b><i></i></div>
+    <div class="f full"><b>فيه أماكن للأكل جوه المطعم؟</b><span class="opts"><span>أيوه</span><span>تيك أواي بس</span></span></div>
+  </div>
+</section>
+
+<!-- ============================== 4 legal -->
+<section class="sec">
+  <h3><span class="n">4</span> الأوراق والتراخيص</h3>
+  <p class="why">بتتحفظ في ملف عندنا بس — مش بتظهر على التطبيق.</p>
+  <table>
+    <thead><tr><th style="width:34%">الورقة</th><th>موجودة</th><th>جاري استخراجها</th><th>مش موجودة</th><th style="width:28%">الرقم (لو موجود)</th></tr></thead>
+    <tr><td style="text-align:start">بطاقة الرقم القومي لصاحب المطعم <b style="color:#c62828">*</b></td><td>☐</td><td>—</td><td>—</td><td></td></tr>
+    <tr><td style="text-align:start">السجل التجاري</td><td>☐</td><td>☐</td><td>☐</td><td></td></tr>
+    <tr><td style="text-align:start">البطاقة الضريبية</td><td>☐</td><td>☐</td><td>☐</td><td></td></tr>
+    <tr><td style="text-align:start">رخصة المحل</td><td>☐</td><td>☐</td><td>☐</td><td></td></tr>
+    <tr><td style="text-align:start">الشهادات الصحية للعاملين</td><td>☐</td><td>☐</td><td>☐</td><td></td></tr>
+  </table>
+</section>
+
+<!-- ============================== 5 delivery -->
+<section class="sec">
+  <h3><span class="n">5</span> التوصيل والاستلام</h3>
+  <div class="grid">
+    <div class="f full"><b class="req">بتوصّلوا الطلبات؟</b><span class="opts"><span>أيوه</span><span>لأ (استلام من المطعم بس)</span></span></div>
+    <div class="f full"><b class="req">العميل يقدر ييجي يستلم بنفسه؟</b><span class="opts"><span>أيوه</span><span>لأ</span></span></div>
+    <div class="f full"><b>مين بيوصّل؟</b><span class="opts"><span>عامل/طيار من المطعم</span><span>شركة/دليفري خارجي</span><span>الاتنين</span></span></div>
+    <div class="f"><b>عدد الطيارين:</b><i></i></div>
+    <div class="f"><b>وسيلة التوصيل:</b><span class="opts"><span>موتوسيكل</span><span>عجلة</span><span>مشي</span><span>عربية</span></span></div>
+    <div class="f"><b class="req">الحد الأدنى للطلب (ج.م):</b><i></i></div>
+    <div class="f"><b>أقصى مسافة للتوصيل (كم):</b><i></i></div>
+  </div>
+  <p style="margin:3mm 0 1.5mm"><b>المناطق اللي بتوصّلوها ورسوم التوصيل:</b> <span class="note">(لو الرسوم ثابتة لكل الأماكن اكتبها في أول سطر)</span></p>
+  <table>
+    <thead><tr><th style="width:44%">المنطقة / الحي</th><th>رسوم التوصيل (ج.م)</th><th>الوقت المتوقع للوصول (دقيقة)</th></tr></thead>
+    <tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td></tr>
+  </table>
+</section>
+
+<!-- ============================== 6 capacity -->
+<section class="sec">
+  <h3><span class="n">6</span> التجهيز والزحمة</h3>
+  <div class="grid">
+    <div class="f"><b class="req">وقت تجهيز الطلب العادي (دقيقة):</b><i></i></div>
+    <div class="f"><b>وقت التجهيز وقت الزحمة (دقيقة):</b><i></i></div>
+    <div class="f"><b>أقصى عدد طلبات تقدروا عليه في الساعة:</b><i></i></div>
+    <div class="f"><b>أوقات الزحمة عندكم:</b><i></i></div>
+  </div>
+</section>
+
+<!-- ============================== 7 payment -->
+<section class="sec">
+  <h3><span class="n">7</span> الدفع</h3>
+  <div class="grid">
+    <div class="f full"><b class="req">طرق الدفع اللي بتقبلوها من العميل عند الاستلام:</b><span class="opts"><span>كاش</span><span>InstaPay</span><span>فودافون كاش</span><span>ماكينة فيزا</span></span></div>
+    <div class="f"><b>رقم/حساب InstaPay:</b><i></i></div>
+    <div class="f"><b>رقم المحفظة (فودافون كاش ...):</b><i></i></div>
+  </div>
+  <div class="tip">الدفع على التطبيق حالياً <b>كاش عند الاستلام</b>. الأرقام دي بنستخدمها في تحصيل عمولة المنصة والاشتراك، ولو العميل حب يحوّل للمطعم.</div>
+</section>
+
+<!-- ============================== 8 hours -->
+<section class="sec">
+  <h3><span class="n">8</span> مواعيد العمل</h3>
+  <table>
+    <thead><tr><th style="width:13%">اليوم</th><th>السبت</th><th>الأحد</th><th>الاثنين</th><th>الثلاثاء</th><th>الأربعاء</th><th>الخميس</th><th>الجمعة</th></tr></thead>
+    <tr><th>بيفتح الساعة</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><th>بيقفل الساعة</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><th>إجازة؟</th><td>☐</td><td>☐</td><td>☐</td><td>☐</td><td>☐</td><td>☐</td><td>☐</td></tr>
+  </table>
+  <div class="grid" style="margin-top:3mm">
+    <div class="f"><b>مواعيد رمضان:</b><i></i></div>
+    <div class="f"><b>الأعياد والإجازات الرسمية:</b><span class="opts"><span>شغالين</span><span>مقفولين</span><span>مواعيد خاصة</span></span></div>
+  </div>
+</section>
+
+<!-- ============================== 10 marketing -->
+<section class="sec">
+  <h3><span class="n">9</span> الإطلاق والتسويق</h3>
+  <div class="grid">
+    <div class="f full"><b>عرض الافتتاح على التطبيق:</b><span class="opts"><span>خصم ...... %</span><span>توصيل مجاني</span><span>هدية مع الطلب: ............</span><span>مفيش</span></span></div>
+    <div class="f"><b>مدة العرض:</b><i></i></div>
+    <div class="f"><b>كود خصم مقترح (إنجليزي):</b><i></i></div>
+  </div>
+  <p style="margin:3mm 0 1mm"><b>أكتر 5 أصناف بتتباع عندكم:</b></p>
+  <div class="grid">
+    <div class="f"><b>1.</b><i></i></div><div class="f"><b>2.</b><i></i></div><div class="f"><b>3.</b><i></i></div><div class="f"><b>4.</b><i></i></div><div class="f"><b>5.</b><i></i></div>
+  </div>
+  <div class="grid" style="margin-top:2.5mm">
+    <div class="f full"><b>عندكم صور جاهزة للأكل؟</b><span class="opts"><span>أيوه وهبعتها</span><span>محتاجين حد يصوّر</span></span></div>
+    <div class="f full"><b>هتنزلوا عروض ووصفات في صفحة "اكتشف" على التطبيق؟</b><span class="opts"><span>أيوه</span><span>أحياناً</span><span>لأ</span></span><b style="margin-inline-start:4mm">مين المسؤول:</b><i></i></div>
+  </div>
+</section>
+
+<!-- ============================== 11 attachments -->
+<section class="sec">
+  <h3><span class="n">10</span> المرفقات المطلوبة</h3>
+  <div class="box">
+    <div class="grid">
+      <div class="opts" style="display:grid;gap:1.6mm">
+        <span><b>صورة البطاقة</b> لصاحب المطعم (وش وضهر) <b style="color:#c62828">*</b></span>
+        <span><b>لوجو المطعم</b> بجودة كويسة <b style="color:#c62828">*</b></span>
+        <span><b>صورة غلاف</b> (واجهة المطعم أو أشهر طبق)</span>
+        <span>صور من جوه المطعم (2–6 صور)</span>
+      </div>
+      <div class="opts" style="display:grid;gap:1.6mm">
+        <span><b>المنيو</b> (صورة أو ورقي) <b style="color:#c62828">*</b></span>
+        <span>صور الأصناف (أهمها الأكتر مبيعاً)</span>
+        <span>صورة السجل التجاري والبطاقة الضريبية (لو موجودين)</span>
+        <span>صورة رخصة المحل (لو موجودة)</span>
+      </div>
+    </div>
+    <p class="note" style="margin:2mm 0 0">الصور ممكن تتبعت على واتساب. الأفضل تتصور في نور النهار، والطبق في نص الصورة، ومن غير كتابة عليها.</p>
+  </div>
+</section>
+
+<!-- ============================== 12 agreement -->
+<section class="sec pb">
+  <h3><span class="n">11</span> الاتفاق والتعهدات</h3>
+  <div class="grid3">
+    <div class="f"><b>الباقة:</b><span class="opts"><span>مجانية</span><span>أساسي</span><span>احترافي</span></span></div>
+    <div class="f"><b>عمولة المنصة:</b><i></i><b>%</b></div>
+    <div class="f"><b>الاشتراك الشهري:</b><i></i><b>ج.م</b></div>
+    <div class="f"><b>طريقة التحصيل:</b><span class="opts"><span>كاش</span><span>InstaPay</span><span>محفظة</span></span></div>
+    <div class="f"><b>ميعاد التحصيل:</b><span class="opts"><span>أسبوعي</span><span>شهري</span></span></div>
+    <div class="f"><b>تاريخ بداية التشغيل:</b><i></i></div>
+  </div>
+  <p style="margin:3mm 0 1mm"><b>المطعم بيتعهد بـ:</b></p>
+  <ol>
+    <li>الرد على كل طلب (قبول أو رفض) خلال <b>دقيقة واحدة</b> من وصوله على التطبيق، وترك التطبيق مفتوح وصوت التنبيه شغال طول مواعيد العمل.</li>
+    <li>لو الطلب ماتردش عليه، فريق متابعة سوق المنطقة هيتصل بالمطعم — والقبول أو الرفض بيفضل قرار المطعم لوحده من التطبيق.</li>
+    <li>تحديث الأسعار وإخفاء الأصناف الخلصانة أول بأول، والالتزام بالسعر المكتوب على التطبيق.</li>
+    <li>قفل المطعم من التطبيق (زرار مفتوح/مقفول) لو المطعم وقف شغل في وقت مش معتاد.</li>
+    <li>الالتزام بوقت التجهيز المكتوب قدر الإمكان، وإبلاغ العميل لو فيه تأخير.</li>
+    <li>استخدام بيانات العملاء (الاسم – الرقم – العنوان) لتوصيل طلباتهم فقط.</li>
+    <li>العمولة بتتحسب على الطلبات <b>المكتملة بس</b>، والطلبات الملغية أو المرفوضة مالهاش عمولة.</li>
+  </ol>
+  <div class="sign">
+    <div><span>صاحب المطعم: الاسم والتوقيع</span></div>
+    <div><span>عن سوق المنطقة: الاسم والتوقيع</span></div>
+  </div>
+</section>
+
+<!-- ============================== office use -->
+<section class="sec">
+  <div class="office">
+    <h4>للاستخدام الداخلي — سوق المنطقة</h4>
+    <div class="grid3">
+      <div class="f"><b>استلم الملف:</b><i></i></div>
+      <div class="f"><b>التاريخ:</b><i></i></div>
+      <div class="f"><b>رقم حساب التاجر على التطبيق:</b><i></i></div>
+    </div>
+    <div class="opts" style="margin-top:2mm">
+      <span>الأوراق كاملة</span><span>المنيو اتنزّل</span><span>الصور اتنزّلت</span><span>الأحجام والإضافات</span>
+      <span>المسؤول اتدرّب على استقبال الطلبات</span><span>طلب تجريبي ناجح</span><span>تمت الموافقة والتفعيل</span>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 9 menu -->
+<section class="sec flow pb">
+  <h3><span class="n" style="width:auto;border-radius:6px;padding:0 2mm">ملحق</span> المنيو <small>ممكن ترفق المنيو المطبوع بدل الجدول</small></h3>
+  <p class="why">قسّم المنيو لأقسام (مثلاً: سندوتشات – مشويات – وجبات – مشروبات – حلو). لو الصنف ليه أحجام أو إضافات اكتبها بأسعارها،
+     والتطبيق هيحسب السعر النهائي للعميل لوحده.</p>
+  <div class="f" style="margin-bottom:2.5mm"><b>أقسام المنيو بالترتيب:</b><i></i></div>
+  <table>
+    <thead><tr><th style="width:12%">القسم</th><th style="width:17%">اسم الصنف</th><th style="width:22%">المكونات / الوصف</th><th style="width:9%">السعر</th>
+      <th style="width:19%">الأحجام وسعر كل حجم<br><span class="note">مثال: وسط 40 / كبير 55</span></th><th style="width:17%">الإضافات وسعرها<br><span class="note">مثال: جبنة +5</span></th><th style="width:4%">صورة؟</th></tr></thead>
+    <tbody>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+      <tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr><tr><td></td><td></td><td></td><td></td><td></td><td></td><td>☐</td></tr>
+    </tbody>
+  </table>
+  <div class="tip">الأصناف اللي بتخلص بسرعة (زي الحلو أو أصناف اليوم) اكتب جنبها "كمية محدودة"، والتطبيق يقدر يقفلها لوحده لما تخلص.</div>
+</section>
+
+
+</body>
+</html>
