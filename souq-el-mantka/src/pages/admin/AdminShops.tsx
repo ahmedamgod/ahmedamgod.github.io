@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, must, rpc } from '../../lib/supabase';
+import { Trash2 } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
 import { useCategories, useQuery } from '../../lib/data';
 import { dateTime, localPhone, telHref } from '../../lib/format';
@@ -18,6 +19,9 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
   const [reason, setReason] = useState('');
   const [money, setMoney] = useState<{ shop: Row; rate: string; featured: boolean; until: string } | null>(null);
   const { busy, run } = useAction();
+  const [del, setDel] = useState<Row | null>(null);
+  const [delName, setDelName] = useState('');
+  const [delBlocked, setDelBlocked] = useState(false);
   const list = useQuery(async () => {
     let qb = supabase.from('shops').select('*, merchants(owner_name,phone,commercial_register,tax_card)').order('created_at', { ascending: false }).limit(300);
     if (tab !== 'all') qb = qb.eq('status', tab);
@@ -55,6 +59,8 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
                 {s.status !== 'approved' && <button className="btn btn-sm" disabled={!!busy} onClick={() => setStatus(s, 'approved')}>{tr('موافقة', 'Approve')}</button>}
                 {s.status === 'pending' && <button className="btn btn-sm btn-ghost" onClick={() => setReasonFor({ shop: s, status: 'rejected' })}>{tr('رفض', 'Reject')}</button>}
                 {s.status === 'approved' && <button className="btn btn-sm btn-danger" onClick={() => setReasonFor({ shop: s, status: 'suspended' })}>{tr('إيقاف', 'Suspend')}</button>}
+                <button className="icon-btn" style={{ color: 'var(--red)' }} title={tr('حذف المحل', 'Delete shop')} aria-label={tr('حذف المحل', 'Delete shop')}
+                  onClick={() => { setDel(s); setDelName(''); setDelBlocked(false); }}><Trash2 size={17} /></button>
                 {s.status === 'approved' && <button className="btn btn-sm btn-soft" onClick={() => setMoney({ shop: s, rate: s.commission_rate != null ? String(Number(s.commission_rate) * 100) : '', featured: s.is_featured, until: s.featured_until ? s.featured_until.slice(0, 10) : '' })}>{tr('عمولة/تمييز', 'Commission/feature')}</button>}
               </div></td>
             </tr>))}</tbody>
@@ -64,6 +70,25 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
         footer={<button className="btn btn-danger" disabled={!reason.trim() || !!busy} onClick={() => setStatus(reasonFor!.shop, reasonFor!.status, reason)}>{tr('تأكيد', 'Confirm')}</button>}>
         <label className="field"><span>{tr('السبب (بيوصل للتاجر)', 'Reason (sent to merchant)')}</span><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} /></label>
       </Modal>
+      {del && <Modal open onClose={() => setDel(null)} title={`${tr('حذف المحل', 'Delete shop')} – ${del.name}`}
+        footer={delBlocked
+          ? <button className="btn btn-danger" disabled={!!busy || del.status === 'suspended'} onClick={() => { setReasonFor({ shop: del, status: 'suspended' }); setReason(tr('إيقاف نهائي', 'Permanently suspended')); setDel(null); }}>{tr('إيقاف المحل نهائياً بدل الحذف', 'Suspend instead')}</button>
+          : <button className="btn btn-danger" disabled={!!busy || delName.trim() !== del.name.trim()} onClick={async () => {
+              const ok = await run('del', async () => {
+                try { await rpc('admin_delete_shop', { p_shop: del.id, p_confirm_name: delName }); }
+                catch (e) { if (String((e as Error).message).includes('SHOP_HAS_ORDERS')) setDelBlocked(true); throw e; }
+              }, tr('تم حذف المحل', 'Shop deleted'));
+              if (ok) { setDel(null); list.reload(true); onChange(); }
+            }}><Trash2 size={16} /> {tr('حذف نهائي', 'Delete permanently')}</button>}>
+        {delBlocked ? (
+          <div className="alert alert-warn">{tr('المحل ده عليه طلبات، فمينفعش يتمسح علشان سجل المبيعات والعمولات ومتابعة الطلبات. الأنسب توقفه نهائياً: هيختفي من التطبيق والسجلات تفضل محفوظة.', 'This shop has orders; deleting would erase sales and commission history. Suspend it instead — it disappears from the app and records are kept.')}</div>
+        ) : (<>
+          <div className="alert alert-danger">{tr('الحذف نهائي ومش بيترجع: المحل ومنتجاته ومنيوه وصوره ومنشوراته وكوبوناته هيتمسحوا. ولو صاحبه مالوش محلات تانية هيرجع عميل عادي ويقدر يسجل من جديد.', 'Permanent: the shop, its products, menu, posts and coupons are removed. If the owner has no other shop they become a normal customer again.')}</div>
+          <p className="muted">{tr('الحذف متاح بس للمحلات اللي ملهاش طلبات (زي المحلات التجريبية).', 'Only shops without orders (e.g. test shops) can be deleted.')}</p>
+          <label className="field"><span>{tr(`للتأكيد اكتب اسم المحل: "${del.name}"`, `Type the shop name to confirm: "${del.name}"`)}</span>
+            <input className="input" value={delName} onChange={(e) => setDelName(e.target.value)} autoFocus /></label>
+        </>)}
+      </Modal>}
       {money && <Modal open onClose={() => setMoney(null)} title={`${tr('العمولة والتمييز', 'Commission & featuring')} – ${money.shop.name}`}
         footer={<button className="btn" disabled={!!busy} onClick={() => run('m', async () => {
           await rpc('admin_update_shop_monetization', { p_shop: money.shop.id, p_commission_rate: money.rate === '' ? null : Number(money.rate) / 100,
