@@ -54,3 +54,12 @@ driver.
 
 - Supabase Pro includes daily backups / PITR; on the free tier export regularly (`pg_dump`).
 - Watch `cron.job_run_details` for failed runs and the Admin dashboard's *delayed orders* counter.
+
+## Automatic database migrations (GitHub Actions)
+
+`.github/workflows/souq-db-migrations.yml` runs `supabase/apply-migrations.mjs` whenever a new file in
+`souq-el-mantka/supabase/migrations/` reaches `main` (and on demand from the Actions tab). It applies only
+the files not yet recorded in `souq_meta.applied_migrations`, each in its own transaction, through the
+Supabase Management API. One-time setup: create a personal access token at
+supabase.com/dashboard/account/tokens and save it as the repository secret `SUPABASE_ACCESS_TOKEN`.
+Migrations must be idempotent (`if not exists`, `create or replace`, `drop … if exists`).

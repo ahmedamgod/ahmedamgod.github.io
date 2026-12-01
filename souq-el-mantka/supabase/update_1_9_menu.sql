@@ -1,5 +1,5 @@
 -- SOUQ EL MANTKA – update 1.9: restaurant menus (sections, sizes & add-ons, prep time, emergency phone).
--- Run ONCE on a project that already has update 1.6 (social feed).
+-- Safe to run more than once.
 
 -- =====================================================================
 -- Migration 7: restaurant-ready menus
@@ -10,7 +10,7 @@
 -- =====================================================================
 
 -- ---------------------------------------------------------------- menu sections
-create table public.menu_sections (
+create table if not exists public.menu_sections (
   id          uuid primary key default gen_random_uuid(),
   shop_id     uuid not null references public.shops(id) on delete cascade,
   name        text not null check (char_length(name) between 1 and 60),
@@ -18,11 +18,11 @@ create table public.menu_sections (
   sort_order  int not null default 0,
   created_at  timestamptz not null default now()
 );
-create index menu_sections_shop_idx on public.menu_sections(shop_id, sort_order);
-alter table public.products add column section_id uuid references public.menu_sections(id) on delete set null;
+create index if not exists menu_sections_shop_idx on public.menu_sections(shop_id, sort_order);
+alter table public.products add column if not exists section_id uuid references public.menu_sections(id) on delete set null;
 
 -- ---------------------------------------------------------------- options (sizes / add-ons)
-create table public.product_option_groups (
+create table if not exists public.product_option_groups (
   id          uuid primary key default gen_random_uuid(),
   product_id  uuid not null references public.products(id) on delete cascade,
   name        text not null check (char_length(name) between 1 and 60),   -- e.g. الحجم / إضافات
@@ -33,9 +33,9 @@ create table public.product_option_groups (
   sort_order  int not null default 0,
   created_at  timestamptz not null default now()
 );
-create index option_groups_product_idx on public.product_option_groups(product_id, sort_order);
+create index if not exists option_groups_product_idx on public.product_option_groups(product_id, sort_order);
 
-create table public.product_options (
+create table if not exists public.product_options (
   id           uuid primary key default gen_random_uuid(),
   group_id     uuid not null references public.product_option_groups(id) on delete cascade,
   name         text not null check (char_length(name) between 1 and 60),  -- e.g. كبير / جبنة إضافية
@@ -44,16 +44,16 @@ create table public.product_options (
   is_available boolean not null default true,
   sort_order   int not null default 0
 );
-create index options_group_idx on public.product_options(group_id, sort_order);
+create index if not exists options_group_idx on public.product_options(group_id, sort_order);
 
-alter table public.order_items add column options jsonb not null default '[]'::jsonb;
-alter table public.order_items add column options_text text;
+alter table public.order_items add column if not exists options jsonb not null default '[]'::jsonb;
+alter table public.order_items add column if not exists options_text text;
 
 -- ---------------------------------------------------------------- prep time & emergency phone
-alter table public.shops add column prep_minutes int check (prep_minutes is null or prep_minutes between 5 and 240);
-alter table public.orders add column prep_minutes int check (prep_minutes is null or prep_minutes between 5 and 240);
-alter table public.orders add column estimated_ready_at timestamptz;
-alter table public.merchants add column backup_phone text check (backup_phone is null or backup_phone ~ '^\+?[0-9]{8,15}$');
+alter table public.shops add column if not exists prep_minutes int check (prep_minutes is null or prep_minutes between 5 and 240);
+alter table public.orders add column if not exists prep_minutes int check (prep_minutes is null or prep_minutes between 5 and 240);
+alter table public.orders add column if not exists estimated_ready_at timestamptz;
+alter table public.merchants add column if not exists backup_phone text check (backup_phone is null or backup_phone ~ '^\+?[0-9]{8,15}$');
 
 -- ---------------------------------------------------------------- order placement (now with options)
 create or replace function public.place_order(
@@ -352,17 +352,23 @@ alter table public.menu_sections enable row level security;
 alter table public.product_option_groups enable row level security;
 alter table public.product_options enable row level security;
 
+drop policy if exists menu_sections_read on public.menu_sections;
 create policy menu_sections_read on public.menu_sections for select
   using (exists (select 1 from public.shops s where s.id = shop_id and s.status = 'approved') or public.owns_shop(shop_id) or public.is_admin());
+drop policy if exists menu_sections_write on public.menu_sections;
 create policy menu_sections_write on public.menu_sections for all
   using (public.owns_shop(shop_id) or public.is_admin()) with check (public.owns_shop(shop_id) or public.is_admin());
 
+drop policy if exists option_groups_read on public.product_option_groups;
 create policy option_groups_read on public.product_option_groups for select using (true);
+drop policy if exists option_groups_write on public.product_option_groups;
 create policy option_groups_write on public.product_option_groups for all
   using (exists (select 1 from public.products p where p.id = product_id and (public.owns_shop(p.shop_id) or public.is_admin())))
   with check (exists (select 1 from public.products p where p.id = product_id and (public.owns_shop(p.shop_id) or public.is_admin())));
 
+drop policy if exists options_read on public.product_options;
 create policy options_read on public.product_options for select using (true);
+drop policy if exists options_write on public.product_options;
 create policy options_write on public.product_options for all
   using (exists (select 1 from public.product_option_groups g join public.products p on p.id = g.product_id
                   where g.id = group_id and (public.owns_shop(p.shop_id) or public.is_admin())))
@@ -378,6 +384,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists products_section_check on public.products;
 create trigger products_section_check before insert or update of section_id on public.products
   for each row execute function public.tg_product_section_check();
 
