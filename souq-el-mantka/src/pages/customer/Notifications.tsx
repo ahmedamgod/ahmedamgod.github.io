@@ -17,6 +17,7 @@ export default function Notifications() {
     markRead(n.id); stopAlarm();
     if (n.type === 'new_offer') { nav('/feed?type=offer'); return; }
     if (n.type === 'courier_assigned') { nav('/courier'); return; }
+    if (n.type === 'password_reset') { nav('/account'); return; }
     if (['prepay_waiting', 'prepay_reference'].includes(n.type)) { nav('/control?view=prepay'); return; }
     if (n.type === 'courier_on_way' && hasRole('merchant')) { nav('/merchant/orders'); return; }
     if (n.type === 'post_comment') { nav('/merchant/posts'); return; }

@@ -3,7 +3,8 @@ import { supabase, must, rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { useQuery } from '../../lib/data';
-import { dateTime, localPhone } from '../../lib/format';
+import { dateTime, localPhone, waHref } from '../../lib/format';
+import { PasswordInput } from '../../components/Password';
 import type { Role } from '../../lib/types';
 import { Badge, Empty, Modal, Spinner, useAction } from '../../components/ui';
 
@@ -21,8 +22,13 @@ export function AdminUsers() {
   const [term, setTerm] = useState('');
   const { busy, run } = useAction();
   const list = useQuery(() => rpc<U[]>('admin_find_user', { p_query: term }), [term]);
+  const [pwFor, setPwFor] = useState<U | null>(null);
+  const [pw, setPw] = useState('');
+  const [pwDone, setPwDone] = useState(false);
+  const openPw = (u: U) => { setPwFor(u); setPwDone(false); setPw(String(Math.floor(10000000 + Math.random() * 90000000))); };
   return (
     <div>
+      <div className="alert alert-info">{tr('لو حد نسي كلمة السر: دوّر عليه برقمه ودوس 🔑 واديله كلمة سر جديدة، وابعتهاله على واتساب.', 'If someone forgot their password: find them by phone, tap 🔑 and send them the new one on WhatsApp.')}</div>
       <form className="row" style={{ marginBottom: '1rem' }} onSubmit={(e) => { e.preventDefault(); setTerm(q); }}>
         <input className="input" style={{ maxWidth: 340 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('بحث بالاسم أو رقم الموبايل', 'Search name or phone')} />
         <button className="btn">{tr('بحث', 'Search')}</button>
@@ -42,12 +48,27 @@ export function AdminUsers() {
               })}</div></td>
               <td><small>{dateTime(u.created_at, lang)}</small></td>
               <td>{u.is_suspended ? <Badge tone="danger">{tr('موقوف', 'Suspended')}</Badge> : <Badge tone="ok">{tr('نشط', 'Active')}</Badge>}</td>
-              <td>{u.id !== session?.user.id && <button className={`btn btn-sm ${u.is_suspended ? 'btn-soft' : 'btn-ghost'}`} disabled={!!busy}
+              <td><div className="row" style={{ gap: '.3rem', flexWrap: 'nowrap' }}>
+                <button className="btn btn-sm btn-soft" title={tr('كلمة سر جديدة', 'New password')} onClick={() => openPw(u)}>🔑</button>
+                {u.id !== session?.user.id && <button className={`btn btn-sm ${u.is_suspended ? 'btn-soft' : 'btn-ghost'}`} disabled={!!busy}
                 onClick={() => run(u.id, async () => { await rpc('admin_set_suspended', { p_user: u.id, p_suspended: !u.is_suspended }); list.reload(true); })}>
-                {u.is_suspended ? tr('تفعيل', 'Unsuspend') : tr('إيقاف', 'Suspend')}</button>}</td>
+                {u.is_suspended ? tr('تفعيل', 'Unsuspend') : tr('إيقاف', 'Suspend')}</button>}</div></td>
             </tr>))}</tbody>
         </table></div>
       )}
+      <Modal open={!!pwFor} onClose={() => setPwFor(null)} title={`🔑 ${tr('كلمة سر جديدة لـ', 'New password for')} ${pwFor?.full_name || localPhone(pwFor?.phone)}`}>
+        {!pwDone ? (<>
+          <p className="muted">{tr('اتأكد إن اللي طالب ده هو صاحب الحساب فعلاً (يكلمك من نفس الرقم). الحساب هيتقفل على أي جهاز تاني فاتح بيه.', 'Make sure the request comes from the account owner (same number). Other devices will be signed out.')}</p>
+          <label className="field"><span>{tr('كلمة السر الجديدة (8 على الأقل)', 'New password (min 8)')}</span><PasswordInput value={pw} onChange={setPw} /></label>
+          <button className="btn btn-block" disabled={pw.length < 8 || !!busy} onClick={() => run('pw', async () => { await rpc('admin_set_user_password', { p_user: pwFor!.id, p_password: pw }); setPwDone(true); }, tr('اتغيرت كلمة السر', 'Password changed'))}>{tr('حفظ كلمة السر', 'Set password')}</button>
+        </>) : (<>
+          <div className="alert alert-ok">{tr('تم. كلمة السر الجديدة:', 'Done. New password:')} <b className="ltr" style={{ userSelect: 'all' }}>{pw}</b></div>
+          {pwFor?.phone && <a className="btn btn-block" style={{ background: '#25D366' }} target="_blank" rel="noopener"
+            href={waHref(pwFor.phone, tr(`أهلاً ${pwFor.full_name || ''}، كلمة السر الجديدة لحسابك في سوق المنطقة: ${pw}\nادخل بيها وغيّرها من "حسابي" ← تغيير كلمة السر.`, `Your new Souq El Mantka password: ${pw}\nSign in and change it from My account.`))}>
+            {tr('ابعتها له على واتساب', 'Send on WhatsApp')}</a>}
+          <button className="btn btn-ghost btn-block" style={{ marginTop: '.5rem' }} onClick={() => setPwFor(null)}>{tr('تمام', 'Close')}</button>
+        </>)}
+      </Modal>
     </div>
   );
 }

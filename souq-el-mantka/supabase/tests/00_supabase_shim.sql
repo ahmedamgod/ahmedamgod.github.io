@@ -19,6 +19,8 @@ create table if not exists auth.users (
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz default now()
 );
+alter table auth.users add column if not exists encrypted_password text;
+create table if not exists auth.sessions (id uuid primary key default gen_random_uuid(), user_id uuid);
 create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid $$;
 create or replace function auth.role() returns text language sql stable as $$
