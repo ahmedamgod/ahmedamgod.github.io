@@ -52,12 +52,15 @@ export function AlarmBar() {
   const [on, setOn] = useState(false);
   const nav = useNavigate();
   const { tr } = useLang();
+  const { hasRole } = useAuth();
+  const loc = useLocation();
+  const target = loc.pathname.startsWith('/courier') || (hasRole('courier') && !hasRole('merchant')) ? '/courier' : hasRole('merchant') ? '/merchant/orders' : '/notifications';
   useEffect(() => { const t = setInterval(() => setOn(alarmActive()), 400); return () => clearInterval(t); }, []);
   if (!on) return null;
   return (
     <div className="alarm-bar" role="alert">
       <BellRing /> {tr('طلب جديد / تنبيه عاجل!', 'New order / urgent alert!')}
-      <button className="btn btn-dark btn-sm" onClick={() => { stopAlarm(); nav('/merchant/orders'); }}>{tr('عرض الطلبات', 'View orders')}</button>
+      <button className="btn btn-dark btn-sm" onClick={() => { stopAlarm(); nav(target); }}>{tr('عرض الطلبات', 'View orders')}</button>
       <button className="btn btn-ghost btn-sm" onClick={stopAlarm}>{tr('إيقاف الصوت', 'Silence')}</button>
     </div>
   );

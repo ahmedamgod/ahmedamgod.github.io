@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LayoutGrid, ShoppingBag, Store, Headphones, ShieldCheck, Check } from 'lucide-react';
+import { LayoutGrid, ShoppingBag, Store, Headphones, ShieldCheck, Check, Bike } from 'lucide-react';
 import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
 import { Modal } from './ui';
@@ -15,12 +15,13 @@ export function AppSwitcher({ light, withLabel }: { light?: boolean; withLabel?:
   const apps = [
     { id: 'customer', to: '/', icon: <ShoppingBag size={26} />, label: tr('تطبيق العملاء', 'Customer app'), hint: tr('تسوّق واطلب من المحلات', 'Shop and order'), show: true, color: '#2E8B57' },
     { id: 'merchant', to: '/merchant', icon: <Store size={26} />, label: tr('لوحة التاجر', 'Merchant dashboard'), hint: tr('الطلبات والمنتجات والمنيو', 'Orders, products, menu'), show: hasRole('merchant'), color: '#F59E0B' },
+    { id: 'courier', to: '/courier', icon: <Bike size={26} />, label: tr('تطبيق الطيار', 'Courier app'), hint: tr('الأوردرات اللي معاك وحسابك', 'Your deliveries and cash'), show: hasRole('courier'), color: '#14B8A6' },
     { id: 'control', to: '/control', icon: <Headphones size={26} />, label: tr('مركز متابعة الطلبات', 'Order Control Center'), hint: tr('الطلبات المتأخرة والاتصال بالمحلات', 'Delayed orders & calls'), show: hasRole('support') || hasRole('super_admin'), color: '#0EA5E9' },
     { id: 'admin', to: '/admin', icon: <ShieldCheck size={26} />, label: tr('لوحة الإدارة', 'Admin dashboard'), hint: tr('الموافقات والإعدادات والتقارير', 'Approvals, settings, reports'), show: hasRole('super_admin'), color: '#8B5CF6' },
   ].filter((a) => a.show);
   if (apps.length < 2) return null;
   const current = loc.pathname.startsWith('/merchant/register') ? 'customer'
-    : loc.pathname.startsWith('/merchant') ? 'merchant' : loc.pathname.startsWith('/control') ? 'control' : loc.pathname.startsWith('/admin') ? 'admin' : 'customer';
+    : loc.pathname.startsWith('/merchant') ? 'merchant' : loc.pathname.startsWith('/courier') ? 'courier' : loc.pathname.startsWith('/control') ? 'control' : loc.pathname.startsWith('/admin') ? 'admin' : 'customer';
   const cur = apps.find((a) => a.id === current) ?? apps[0];
   return (
     <>

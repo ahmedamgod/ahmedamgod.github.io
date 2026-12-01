@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Users, Store, Clock, AlertTriangle, ClipboardList, XCircle, Wallet, CreditCard, Percent, MessageSquareWarning, Gauge, Headphones, Tags, MapPin, Package, Megaphone, Newspaper, BarChart3, Settings, ScrollText, UserCog } from 'lucide-react';
+import { Users, Store, Clock, AlertTriangle, ClipboardList, XCircle, Wallet, CreditCard, Percent, MessageSquareWarning, Gauge, Headphones, Tags, MapPin, Package, Megaphone, Newspaper, BarChart3, Settings, ScrollText, UserCog, Bike } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
 import { money, num } from '../../lib/format';
 import { Bars, Spinner, StatCard } from '../../components/ui';
@@ -11,6 +11,8 @@ export default function AdminOverview({ stats: s, loading }: { stats: any; loadi
     ['/admin/shops', tr('المحلات والموافقات', 'Shops & approvals'), tr('وافق، ارفض، أوقف، احذف، عمولة وتمييز', 'Approve, suspend, delete, commission'), <Store size={20} />, '#2E8B57', s.pending_shops],
     ['/admin/orders', tr('الطلبات', 'Orders'), tr('كل الطلبات، إلغاء إداري، التفاصيل', 'All orders, admin cancel'), <ClipboardList size={20} />, '#0EA5E9', s.orders_escalated],
     ['/control', tr('مركز متابعة الطلبات', 'Order Control Center'), tr('الطلبات المتأخرة والاتصال بالمحلات', 'Delayed orders & calls'), <Headphones size={20} />, '#EF4444'],
+    ['/admin/couriers', tr('الطيارين (الدليفري)', 'Couriers'), tr('إضافة طيارين، حساباتهم، العملاء اللي بيرفضوا', 'Couriers, cash, refusing customers'), <Bike size={20} />, '#F97316'],
+    ['/control?view=delivery', tr('توزيع التوصيل', 'Dispatch'), tr('كلّف طيار بكل أوردر', 'Assign a courier to each order'), <Bike size={20} />, '#0F766E'],
     ['/admin/users', tr('المستخدمين', 'Users'), tr('بحث، صلاحيات، إيقاف حسابات', 'Search, roles, suspend'), <Users size={20} />, '#6366F1'],
     ['/admin/employees', tr('الموظفين', 'Employees'), tr('موظفين المتابعة والمشرفين', 'Support staff & supervisors'), <UserCog size={20} />, '#14B8A6'],
     ['/admin/categories', tr('الأقسام', 'Categories'), tr('أقسام السوق وترتيبها', 'Marketplace categories'), <Tags size={20} />, '#F59E0B'],

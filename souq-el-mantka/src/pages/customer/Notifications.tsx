@@ -16,6 +16,9 @@ export default function Notifications() {
   function open(n: (typeof items)[number]) {
     markRead(n.id); stopAlarm();
     if (n.type === 'new_offer') { nav('/feed?type=offer'); return; }
+    if (n.type === 'courier_assigned') { nav('/courier'); return; }
+    if (['prepay_waiting', 'prepay_reference'].includes(n.type)) { nav('/control?view=prepay'); return; }
+    if (n.type === 'courier_on_way' && hasRole('merchant')) { nav('/merchant/orders'); return; }
     if (n.type === 'post_comment') { nav('/merchant/posts'); return; }
     if (!n.order_id) return;
     if (['new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'order_cancelled'].includes(n.type) && hasRole('merchant')) nav('/merchant/orders');

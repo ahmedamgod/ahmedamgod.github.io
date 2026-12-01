@@ -38,7 +38,7 @@ export default function Account() {
         <div className="row-between">
           <div><b>{profile?.full_name || tr('بدون اسم', 'No name')}</b><br /><small className="muted ltr">{localPhone(profile?.phone)}</small></div>
           <div className="row" style={{ gap: '.3rem' }}>{roles.map((r) => <Badge key={r} tone={r === 'customer' ? 'muted' : 'brand'}>{
-            { customer: tr('عميل', 'Customer'), merchant: tr('تاجر', 'Merchant'), support: tr('متابعة', 'Support'), super_admin: tr('مدير', 'Admin') }[r]}</Badge>)}</div>
+            { customer: tr('عميل', 'Customer'), merchant: tr('تاجر', 'Merchant'), support: tr('متابعة', 'Support'), super_admin: tr('مدير', 'Admin'), courier: tr('طيار', 'Courier') }[r]}</Badge>)}</div>
         </div>
         <div className="divider" />
         <label className="field"><span>{tr('الاسم بالكامل', 'Full name')}</span>
