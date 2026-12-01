@@ -85,6 +85,7 @@
     };
   }
   const byTsDesc = (a, b) => (b.ts || 0) - (a.ts || 0);
+  const rolePatch = (r) => r === "owner" ? { role: "master", isOwner: true } : { role: r === "master" ? "master" : "officer", isOwner: false };
   const ATT_TOPIC_IMPORT = "Induction – استيراد من إكسل";
 
   /* =========================================================
@@ -167,17 +168,27 @@
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
         return newProjectRecord(name, current.uid, "active");
       },
-      async decideProject(pid, approve) {
+      /** requesterRole: "owner" (مدير المشروع) | "master" | "officer" — the app owner decides */
+      async decideProject(pid, approve, requesterRole = "owner") {
         await tick();
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
         const p = data.projects[pid]; if (!p) return;
         p.status = approve ? "active" : "rejected";
-        vals(data.users).filter((u) => u.projectId === pid && u.isOwner).forEach((u) => Object.assign(u, approve ? { active: true, status: "approved" } : { active: false, status: "rejected" }));
+        vals(data.users).filter((u) => u.projectId === pid && u.uid === p.createdBy).forEach((u) =>
+          Object.assign(u, approve ? Object.assign({ active: true, status: "approved" }, rolePatch(requesterRole)) : { active: false, status: "rejected" }));
+        save();
+      },
+      async setProjectManager(uid) {
+        await tick();
+        if (!current.superAdmin) throw new Error("اختيار مدير المشروع لصاحب التطبيق بس");
+        const target = data.users[uid]; if (!target) return;
+        vals(data.users).filter((u) => u.projectId === target.projectId && u.isOwner && u.username !== MASTER_USERNAME).forEach((u) => { u.isOwner = false; u.role = "master"; });
+        Object.assign(target, { isOwner: true, role: "master" });
         save();
       },
       async renameProject(name) {
         await tick();
-        if (!current.owner) throw new Error("ده لصاحب المشروع بس");
+        if (!current.owner) throw new Error("ده لمدير المشروع بس");
         project.name = name; save(); return project;
       },
       async switchProject(pid) {
@@ -227,12 +238,12 @@
       async setUserActive(uid, active) {
         await tick();
         const u = data.users[uid]; if (!u) return;
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
         u.active = active; save();
       },
       async deleteUser(uid) {
         await tick();
-        if (!current.owner) throw new Error("حذف الحسابات لصاحب المشروع بس");
+        if (!current.owner) throw new Error("حذف الحسابات لمدير المشروع بس");
         const u = data.users[uid]; if (!u) return;
         if (u.username === MASTER_USERNAME || (u.isOwner && !current.superAdmin)) throw new Error("مينفعش تمسح الحساب ده");
         delete data.users[uid]; save();
@@ -241,7 +252,7 @@
         await tick();
         const u = data.users[uid];
         if (!u) throw new Error("مش موجود");
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
         if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
         u.password = password; save();
       },
@@ -363,7 +374,7 @@
       },
       async wipeAll({ accounts } = {}) {
         await tick();
-        if (!current.owner) throw new Error("مسح البيانات لصاحب المشروع بس");
+        if (!current.owner) throw new Error("مسح البيانات لمدير المشروع بس");
         data.p[current.projectId] = { workers: {}, faces: {}, sessions: {}, attendance: {}, announcements: {} };
         if (accounts) Object.keys(data.users).forEach((k) => { const u = data.users[k]; if (u.projectId === current.projectId && !u.isOwner && u.username !== MASTER_USERNAME) delete data.users[k]; });
         save(); if (this._annCb) this._annCb();
@@ -507,18 +518,31 @@
         await batch.commit();
         return p;
       },
-      async decideProject(pid, approve) {
+      /** requesterRole: "owner" (مدير المشروع) | "master" | "officer" — the app owner decides */
+      async decideProject(pid, approve, requesterRole = "owner") {
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
-        const owners = await db.collection("users").where("projectId", "==", pid).where("isOwner", "==", true).get();
+        const p = await loadProject(pid);
+        const reqs = await db.collection("users").where("projectId", "==", pid).where("isOwner", "==", true).get();
         const batch = db.batch();
         batch.update(db.collection("projects").doc(pid), { status: approve ? "active" : "rejected", decidedAt: Date.now() });
-        owners.docs.forEach((d) => batch.update(d.ref, approve ? { active: true, status: "approved" } : { active: false, status: "rejected" }));
-        const p = await loadProject(pid);
+        reqs.docs.filter((d) => !p || d.id === p.createdBy || d.data().status === "pending").forEach((d) =>
+          batch.update(d.ref, approve ? Object.assign({ active: true, status: "approved" }, rolePatch(requesterRole)) : { active: false, status: "rejected" }));
         if (p && p.code) batch.set(db.collection("codes").doc(p.code), { pid, name: p.name, createdBy: p.createdBy || current.uid, active: !!approve });
         await batch.commit();
       },
+      /** the app owner picks who manages a project; the previous manager stays a master */
+      async setProjectManager(uid) {
+        if (!current.superAdmin) throw new Error("اختيار مدير المشروع لصاحب التطبيق بس");
+        const t = await db.collection("users").doc(uid).get(); if (!t.exists) return;
+        const pid = t.data().projectId;
+        const olds = await db.collection("users").where("projectId", "==", pid).where("isOwner", "==", true).get();
+        const batch = db.batch();
+        olds.docs.forEach((d) => { if (d.id !== uid && d.data().username !== MASTER_USERNAME) batch.update(d.ref, { isOwner: false, role: "master" }); });
+        batch.update(t.ref, { isOwner: true, role: "master" });
+        await batch.commit();
+      },
       async renameProject(name) {
-        if (!current.owner) throw new Error("ده لصاحب المشروع بس");
+        if (!current.owner) throw new Error("ده لمدير المشروع بس");
         await db.collection("projects").doc(current.projectId).update({ name });
         if (project.code) await db.collection("codes").doc(project.code).set({ pid: project.id, name, createdBy: project.createdBy || current.uid }, { merge: true }).catch(() => {});
         project.name = name; return project;
@@ -659,7 +683,7 @@
         if (!snap.exists) throw new Error("مش موجود");
         const u = snap.data();
         if (u.username === MASTER_USERNAME) throw new Error("باسورد صاحب التطبيق بيتغير من Firebase");
-        if (u.isOwner && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
+        if (u.isOwner && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
         const email = u.username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
         const sec = secondary();
         let newUid;
@@ -675,12 +699,12 @@
       async setUserActive(uid, active) {
         const snap = await db.collection("users").doc(uid).get();
         const u = snap.exists ? snap.data() : {};
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب صاحب المشروع");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
         try { await db.collection("users").doc(uid).update({ active }); } catch (e) { throw authError(e); }
       },
       /* بيمسح الحساب من التطبيق: صاحبه مش هيقدر يدخل تاني، وسجل المحاضرات اللي عملها بيفضل زي ما هو */
       async deleteUser(uid) {
-        if (!current.owner) throw new Error("حذف الحسابات لصاحب المشروع بس");
+        if (!current.owner) throw new Error("حذف الحسابات لمدير المشروع بس");
         const snap = await db.collection("users").doc(uid).get();
         if (!snap.exists) return;
         const u = snap.data();
@@ -855,7 +879,7 @@
         return { workers, sessions, attendance, users, announcements };
       },
       async wipeAll({ accounts } = {}, onProgress) {
-        if (!current.owner) throw new Error("مسح البيانات لصاحب المشروع بس");
+        if (!current.owner) throw new Error("مسح البيانات لمدير المشروع بس");
         let batch = db.batch(), ops = 0, done = 0;
         const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; if (onProgress) onProgress(done); } };
         const del = async (ref) => { batch.delete(ref); ops++; done++; if (ops >= 400) await flush(); };
