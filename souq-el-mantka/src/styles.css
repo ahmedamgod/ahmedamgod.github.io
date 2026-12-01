@@ -707,3 +707,12 @@ a, button { -webkit-touch-callout: none; }
 .app-tile.on { border-color: var(--green); background: var(--green-50); }
 .app-tile-ic { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: #fff; flex: none; }
 .dash-top h1 { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.admin-cards { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); }
+.admin-card { margin: 0 !important; display: grid; gap: .6rem; }
+.admin-card-info { display: grid; gap: .15rem; font-size: .88rem; background: var(--soft); border-radius: 12px; padding: .6rem .75rem; }
+.admin-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.admin-tools { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); margin-top: 1rem; }
+.admin-tool { display: flex; gap: .7rem; align-items: center; padding: .75rem; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); color: var(--ink); }
+.admin-tool .ic { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; color: #fff; flex: none; }
+.admin-tool small { display: block; color: var(--muted); line-height: 1.35; }
+.admin-tool .side-count { background: var(--orange); color: #1f1300; border-radius: 999px; padding: 0 .55rem; font-size: .8rem; font-weight: 800; }

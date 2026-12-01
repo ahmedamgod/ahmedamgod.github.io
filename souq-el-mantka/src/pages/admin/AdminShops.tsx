@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase, must, rpc } from '../../lib/supabase';
-import { Trash2 } from 'lucide-react';
+import { Trash2, Store } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
 import { useCategories, useQuery } from '../../lib/data';
 import { dateTime, localPhone, telHref } from '../../lib/format';
 import type { Approval, Shop } from '../../lib/types';
-import { Badge, Empty, Modal, Spinner, Stars, Tabs, useAction } from '../../components/ui';
+import { Badge, Empty, Modal, Spinner, Tabs, useAction } from '../../components/ui';
 
 type Row = Shop & { merchants: { owner_name: string; phone: string; commercial_register: string | null; tax_card: string | null } };
 
@@ -43,28 +43,38 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
         { id: 'suspended', label: tr('موقوفة', 'Suspended') }, { id: 'rejected', label: tr('مرفوضة', 'Rejected') }, { id: 'all', label: tr('الكل', 'All') }]} />
       <input className="input" style={{ maxWidth: 340, marginBottom: '.8rem' }} placeholder={tr('بحث بالاسم أو الرقم', 'Search name or phone')} value={q} onChange={(e) => setQ(e.target.value)} />
       {list.loading ? <Spinner /> : !rows.length ? <Empty title={tr('مفيش محلات', 'No shops')} /> : (
-        <div className="table-wrap"><table className="table">
-          <thead><tr><th>{tr('المحل', 'Shop')}</th><th>{tr('القسم', 'Category')}</th><th>{tr('صاحب المحل', 'Owner')}</th><th>{tr('العنوان', 'Address')}</th><th>{tr('التسجيل', 'Registered')}</th><th>{tr('الحالة', 'Status')}</th><th>{tr('إجراءات', 'Actions')}</th></tr></thead>
-          <tbody>{rows.map((s) => (
-            <tr key={s.id}>
-              <td><Link to={`/shop/${s.id}`}><b>{s.name}</b></Link>{s.is_featured && <> <Badge tone="warn">★</Badge></>}<br />
-                <a href={telHref(s.phone)} className="ltr"><small>{localPhone(s.phone)}</small></a> {s.rating_count > 0 && <Stars value={s.rating_avg} count={s.rating_count} />}</td>
-              <td>{pick(cats.find((c) => c.id === s.category_id))}</td>
-              <td>{s.merchants?.owner_name}<br /><small className="ltr muted">{localPhone(s.merchants?.phone)}</small>
-                {s.merchants?.commercial_register && <><br /><small className="muted">{tr('س.ت', 'CR')}: {s.merchants.commercial_register}</small></>}</td>
-              <td><small>{s.address}</small></td>
-              <td><small>{dateTime(s.created_at, lang)}</small></td>
-              <td><Badge tone={s.status === 'approved' ? 'ok' : s.status === 'pending' ? 'warn' : 'danger'}>{s.status}</Badge>{s.status_reason && <><br /><small className="muted">{s.status_reason}</small></>}</td>
-              <td><div className="row" style={{ gap: '.3rem' }}>
-                {s.status !== 'approved' && <button className="btn btn-sm" disabled={!!busy} onClick={() => setStatus(s, 'approved')}>{tr('موافقة', 'Approve')}</button>}
-                {s.status === 'pending' && <button className="btn btn-sm btn-ghost" onClick={() => setReasonFor({ shop: s, status: 'rejected' })}>{tr('رفض', 'Reject')}</button>}
-                {s.status === 'approved' && <button className="btn btn-sm btn-danger" onClick={() => setReasonFor({ shop: s, status: 'suspended' })}>{tr('إيقاف', 'Suspend')}</button>}
-                <button className="icon-btn" style={{ color: 'var(--red)' }} title={tr('حذف المحل', 'Delete shop')} aria-label={tr('حذف المحل', 'Delete shop')}
-                  onClick={() => { setDel(s); setDelName(''); setDelBlocked(false); }}><Trash2 size={17} /></button>
-                {s.status === 'approved' && <button className="btn btn-sm btn-soft" onClick={() => setMoney({ shop: s, rate: s.commission_rate != null ? String(Number(s.commission_rate) * 100) : '', featured: s.is_featured, until: s.featured_until ? s.featured_until.slice(0, 10) : '' })}>{tr('عمولة/تمييز', 'Commission/feature')}</button>}
-              </div></td>
-            </tr>))}</tbody>
-        </table></div>
+        <div className="admin-cards">{rows.map((s) => (
+          <div key={s.id} className="card admin-card">
+            <div className="row" style={{ flexWrap: 'nowrap', alignItems: 'flex-start' }}>
+              <div className="shop-logo" style={{ width: 56, height: 56, borderRadius: 14 }}>{s.logo_url ? <img src={s.logo_url} alt="" /> : <Store size={24} />}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="row-between" style={{ flexWrap: 'nowrap' }}>
+                  <b style={{ fontSize: '1.05rem' }}>{s.name}</b>
+                  <Badge tone={s.status === 'approved' ? 'ok' : s.status === 'pending' ? 'warn' : 'danger'}>
+                    {{ approved: tr('نشط', 'Active'), pending: tr('في انتظار الموافقة', 'Pending'), suspended: tr('موقوف', 'Suspended'), rejected: tr('مرفوض', 'Rejected') }[s.status]}</Badge>
+                </div>
+                <small className="muted">{pick(cats.find((c) => c.id === s.category_id))}{s.is_featured && ' • ★ ' + tr('مميز', 'Featured')}{s.rating_count > 0 && ` • ⭐ ${s.rating_avg}`}</small>
+              </div>
+            </div>
+            <div className="admin-card-info">
+              <div>👤 {s.merchants?.owner_name} — <a href={telHref(s.merchants?.phone ?? s.phone)} className="ltr">{localPhone(s.merchants?.phone)}</a></div>
+              <div>📞 {tr('الطلبات', 'Orders')}: <a href={telHref(s.phone)} className="ltr">{localPhone(s.phone)}</a></div>
+              <div>📍 {s.address}</div>
+              {s.merchants?.commercial_register && <div>🧾 {tr('سجل تجاري', 'CR')}: {s.merchants.commercial_register}</div>}
+              <div className="muted">🗓️ {tr('اتسجل', 'Registered')} {dateTime(s.created_at, lang)}</div>
+              {s.status_reason && <div className="muted">💬 {s.status_reason}</div>}
+            </div>
+            <div className="admin-actions">
+              {s.status === 'pending' && <button className="btn btn-sm" disabled={!!busy} onClick={() => setStatus(s, 'approved')}>✅ {tr('موافقة', 'Approve')}</button>}
+              {s.status === 'pending' && <button className="btn btn-sm btn-ghost" onClick={() => setReasonFor({ shop: s, status: 'rejected' })}>{tr('رفض', 'Reject')}</button>}
+              {(s.status === 'suspended' || s.status === 'rejected') && <button className="btn btn-sm" disabled={!!busy} onClick={() => setStatus(s, 'approved')}>↩️ {tr('إعادة تفعيل', 'Reactivate')}</button>}
+              {s.status === 'approved' && <button className="btn btn-sm btn-ghost" onClick={() => setReasonFor({ shop: s, status: 'suspended' })}>⏸️ {tr('إيقاف', 'Suspend')}</button>}
+              {s.status === 'approved' && <button className="btn btn-sm btn-soft" onClick={() => setMoney({ shop: s, rate: s.commission_rate != null ? String(Number(s.commission_rate) * 100) : '', featured: s.is_featured, until: s.featured_until ? s.featured_until.slice(0, 10) : '' })}>💰 {tr('العمولة والتمييز', 'Commission & featuring')}</button>}
+              <Link to={`/shop/${s.id}`} className="btn btn-sm btn-ghost">👁️ {tr('عرض', 'View')}</Link>
+              <button className="btn btn-sm btn-ghost" style={{ color: 'var(--red)' }} onClick={() => { setDel(s); setDelName(''); setDelBlocked(false); }}><Trash2 size={15} /> {tr('حذف', 'Delete')}</button>
+            </div>
+          </div>))}
+        </div>
       )}
       <Modal open={!!reasonFor} onClose={() => setReasonFor(null)} title={reasonFor?.status === 'rejected' ? tr('رفض المحل', 'Reject shop') : tr('إيقاف المحل', 'Suspend shop')}
         footer={<button className="btn btn-danger" disabled={!reason.trim() || !!busy} onClick={() => setStatus(reasonFor!.shop, reasonFor!.status, reason)}>{tr('تأكيد', 'Confirm')}</button>}>

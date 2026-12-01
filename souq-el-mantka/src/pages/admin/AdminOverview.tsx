@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Users, Store, Clock, AlertTriangle, ClipboardList, XCircle, Wallet, CreditCard, Percent, MessageSquareWarning, Gauge, Headphones } from 'lucide-react';
+import { Users, Store, Clock, AlertTriangle, ClipboardList, XCircle, Wallet, CreditCard, Percent, MessageSquareWarning, Gauge, Headphones, Tags, MapPin, Package, Megaphone, Newspaper, BarChart3, Settings, ScrollText, UserCog } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
 import { money, num } from '../../lib/format';
 import { Bars, Spinner, StatCard } from '../../components/ui';
@@ -7,8 +7,35 @@ import { Bars, Spinner, StatCard } from '../../components/ui';
 export default function AdminOverview({ stats: s, loading }: { stats: any; loading: boolean }) {
   const { tr, lang } = useLang();
   if (loading || !s) return <Spinner />;
+  const tools: [string, string, string, JSX.Element, string, number?][] = [
+    ['/admin/shops', tr('المحلات والموافقات', 'Shops & approvals'), tr('وافق، ارفض، أوقف، احذف، عمولة وتمييز', 'Approve, suspend, delete, commission'), <Store size={20} />, '#2E8B57', s.pending_shops],
+    ['/admin/orders', tr('الطلبات', 'Orders'), tr('كل الطلبات، إلغاء إداري، التفاصيل', 'All orders, admin cancel'), <ClipboardList size={20} />, '#0EA5E9', s.orders_escalated],
+    ['/control', tr('مركز متابعة الطلبات', 'Order Control Center'), tr('الطلبات المتأخرة والاتصال بالمحلات', 'Delayed orders & calls'), <Headphones size={20} />, '#EF4444'],
+    ['/admin/users', tr('المستخدمين', 'Users'), tr('بحث، صلاحيات، إيقاف حسابات', 'Search, roles, suspend'), <Users size={20} />, '#6366F1'],
+    ['/admin/employees', tr('الموظفين', 'Employees'), tr('موظفين المتابعة والمشرفين', 'Support staff & supervisors'), <UserCog size={20} />, '#14B8A6'],
+    ['/admin/categories', tr('الأقسام', 'Categories'), tr('أقسام السوق وترتيبها', 'Marketplace categories'), <Tags size={20} />, '#F59E0B'],
+    ['/admin/locations', tr('المدن والمناطق', 'Cities & areas'), tr('المناطق اللي بنخدمها', 'Areas we serve'), <MapPin size={20} />, '#22C55E'],
+    ['/admin/products', tr('المنتجات', 'Products'), tr('مراجعة، إخفاء، منتجات ممولة', 'Moderate, sponsor'), <Package size={20} />, '#8B5CF6'],
+    ['/admin/money', tr('الاشتراكات والعمولات', 'Subscriptions & commissions'), tr('تفعيل اشتراكات، تحصيل، الباقات', 'Activate, collect, plans'), <Wallet size={20} />, '#123C32', s.pending_subscriptions],
+    ['/admin/marketing', tr('الإعلانات والعروض', 'Ads & promotions'), tr('بانرات وكوبونات للمنصة', 'Banners & coupons'), <Megaphone size={20} />, '#EC4899'],
+    ['/admin/content', tr('المحتوى والمنشورات', 'Content & posts'), tr('مراجعة منشورات وتعليقات "اكتشف"', 'Moderate posts & comments'), <Newspaper size={20} />, '#64748B'],
+    ['/admin/reports', tr('التقارير والأداء', 'Reports'), tr('سرعة رد المحلات وأداء الموظفين', 'Shop response & staff'), <BarChart3 size={20} />, '#0EA5E9'],
+    ['/admin/tickets', tr('الشكاوى', 'Complaints'), tr('شكاوى واستفسارات العملاء', 'Customer tickets'), <MessageSquareWarning size={20} />, '#EF4444', s.complaints_open],
+    ['/admin/settings', tr('الإعدادات', 'Settings'), tr('توقيتات المتابعة، العمولة، الأسعار', 'Timers, commission, prices'), <Settings size={20} />, '#475569'],
+    ['/admin/audit', tr('سجل التدقيق', 'Audit log'), tr('كل إجراء إداري اتعمل', 'Every admin action'), <ScrollText size={20} />, '#78716C'],
+  ];
   return (
     <div>
+      <h2 style={{ marginTop: 0 }}>{tr('أدوات الإدارة', 'Admin tools')}</h2>
+      <div className="admin-tools" style={{ marginTop: 0, marginBottom: '1.2rem' }}>
+        {tools.map(([to, label, hint, icon, color, count]) => (
+          <Link key={to} to={to} className="admin-tool">
+            <span className="ic" style={{ background: color }}>{icon}</span>
+            <span style={{ flex: 1, minWidth: 0 }}><b>{label}</b><small>{hint}</small></span>
+            {!!count && <span className="side-count">{count}</span>}
+          </Link>))}
+      </div>
+      <h2>{tr('الإحصائيات', 'Statistics')}</h2>
       <div className="stats">
         <StatCard label={tr('العملاء', 'Customers')} value={num(s.customers, lang)} icon={<Users />} />
         <StatCard label={tr('التجار', 'Merchants')} value={num(s.merchants, lang)} icon={<Store />} />
