@@ -53,7 +53,7 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
                   <Badge tone={s.status === 'approved' ? 'ok' : s.status === 'pending' ? 'warn' : 'danger'}>
                     {{ approved: tr('نشط', 'Active'), pending: tr('في انتظار الموافقة', 'Pending'), suspended: tr('موقوف', 'Suspended'), rejected: tr('مرفوض', 'Rejected') }[s.status]}</Badge>
                 </div>
-                <small className="muted">{pick(cats.find((c) => c.id === s.category_id))}{s.is_featured && ' • ★ ' + tr('مميز', 'Featured')}{s.rating_count > 0 && ` • ⭐ ${s.rating_avg}`}</small>
+                <small className="muted">{pick(cats.find((c) => c.id === s.category_id))}{s.is_featured && ' • ★ ' + tr('مميز', 'Featured')}{s.rating_count > 0 && ` • ⭐ ${s.rating_avg}`}{s.delivery_mode === 'platform' && ' • 🛵 ' + tr('دليفري المنصة', 'Platform delivery')}</small>
               </div>
             </div>
             <div className="admin-card-info">
@@ -70,6 +70,9 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
               {(s.status === 'suspended' || s.status === 'rejected') && <button className="btn btn-sm" disabled={!!busy} onClick={() => setStatus(s, 'approved')}>↩️ {tr('إعادة تفعيل', 'Reactivate')}</button>}
               {s.status === 'approved' && <button className="btn btn-sm btn-ghost" onClick={() => setReasonFor({ shop: s, status: 'suspended' })}>⏸️ {tr('إيقاف', 'Suspend')}</button>}
               {s.status === 'approved' && <button className="btn btn-sm btn-soft" onClick={() => setMoney({ shop: s, rate: s.commission_rate != null ? String(Number(s.commission_rate) * 100) : '', featured: s.is_featured, until: s.featured_until ? s.featured_until.slice(0, 10) : '' })}>💰 {tr('العمولة والتمييز', 'Commission & featuring')}</button>}
+              <button className={`btn btn-sm ${s.delivery_mode === 'platform' ? 'btn-orange' : 'btn-ghost'}`} disabled={!!busy}
+                onClick={() => { const to = s.delivery_mode === 'platform' ? 'self' : 'platform'; if (confirm(to === 'platform' ? tr('التوصيل لهذا المحل هيبقى عن طريق طيارين سوق المنطقة؟', 'Switch this shop to platform couriers?') : tr('المحل يرجع يوصّل بنفسه؟', 'Shop delivers by itself again?'))) run('dm' + s.id, async () => { await rpc('admin_set_delivery_mode', { p_shop: s.id, p_mode: to }); list.reload(true); }, tr('تم', 'Done')); }}>
+                🛵 {s.delivery_mode === 'platform' ? tr('دليفري المنصة ✓', 'Platform delivery ✓') : tr('خلّي التوصيل علينا', 'Use platform delivery')}</button>
               <Link to={`/shop/${s.id}`} className="btn btn-sm btn-ghost">👁️ {tr('عرض', 'View')}</Link>
               <button className="btn btn-sm btn-ghost" style={{ color: 'var(--red)' }} onClick={() => { setDel(s); setDelName(''); setDelBlocked(false); }}><Trash2 size={15} /> {tr('حذف', 'Delete')}</button>
             </div>

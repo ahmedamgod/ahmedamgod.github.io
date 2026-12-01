@@ -1,13 +1,57 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Check, MessageCircle, Phone, X, Clock, AlertTriangle } from 'lucide-react';
+import { Bike, Check, MessageCircle, Phone, X, Clock, AlertTriangle, Wallet } from 'lucide-react';
 import { supabase, must, rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useCart } from '../../lib/cart';
-import { useQuery } from '../../lib/data';
-import { dateTime, errorMessage, money, statusLabel, telHref, timeOnly, waHref, STATUS_FLOW } from '../../lib/format';
+import { getSetting, useQuery } from '../../lib/data';
+import { dateTime, errorMessage, localPhone, money, statusLabel, telHref, timeOnly, waHref, STATUS_FLOW } from '../../lib/format';
 import type { Order, OrderStatus } from '../../lib/types';
 import { Empty, Modal, Spinner, StarInput, StatusBadge, useToast } from '../../components/ui';
+
+interface DeliverySetting { prepay_instapay?: string; prepay_wallet?: string }
+
+function PrepayPanel({ o, onDone }: { o: Order; onDone: () => void }) {
+  const { tr, lang } = useLang();
+  const toast = useToast();
+  const [s, setS] = useState<DeliverySetting | null>(null);
+  const [ref, setRef] = useState(o.prepay_reference ?? '');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { getSetting<DeliverySetting>('delivery').then(setS); }, []);
+  const send = async () => {
+    setBusy(true);
+    try { await rpc('customer_prepay_reference', { p_order: o.id, p_reference: ref }); toast(tr('تمام، هنراجع التحويل ونبعت طلبك للمحل', 'Thanks — we will verify and send your order')); onDone(); }
+    catch (e) { toast(errorMessage(e, tr), 'danger'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="card" style={{ borderColor: 'var(--orange)' }}>
+      <h3 style={{ marginTop: 0 }}><Wallet size={18} /> {tr('ادفع الأول عشان طلبك يتبعت', 'Pay first to send your order')}</h3>
+      <p className="muted">{tr('علشان اترفض استلام أوردرات قبل كده، طلباتك محتاجة دفع مقدم. حوّل المبلغ واكتب رقم العملية، وأول ما فريقنا يتأكد الطلب هيروح للمحل على طول.', 'Because earlier orders were refused, your orders need prepayment. Transfer the amount and enter the reference; once verified the order goes to the shop.')}</p>
+      <div className="kv"><span>{tr('المبلغ', 'Amount')}</span><b>{money(o.total, lang)}</b></div>
+      {s?.prepay_instapay && <div className="kv"><span>InstaPay</span><b className="ltr" style={{ userSelect: 'all' }}>{s.prepay_instapay}</b></div>}
+      {s?.prepay_wallet && <div className="kv"><span>{tr('محفظة', 'Wallet')}</span><b className="ltr" style={{ userSelect: 'all' }}>{s.prepay_wallet}</b></div>}
+      {s && !s.prepay_instapay && !s.prepay_wallet && <div className="alert alert-warn">{tr('كلم خدمة العملاء علشان يقولولك تحوّل فين.', 'Contact support for payment details.')}</div>}
+      <div className="kv"><span>{tr('اكتب في ملاحظة التحويل', 'Transfer note')}</span><b>#{o.order_number}</b></div>
+      <label className="field" style={{ marginTop: '.6rem' }}><span>{tr('رقم العملية أو آخر 4 أرقام من الرقم اللي حولت منه', 'Transaction reference')}</span>
+        <input className="input" dir="ltr" value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+      <button className="btn btn-block" disabled={busy || ref.trim().length < 3} onClick={send}>{o.prepay_reference ? tr('تحديث رقم العملية', 'Update reference') : tr('حوّلت — ابعت', 'I paid — send')}</button>
+      {o.prepay_reference && <small className="muted">✓ {tr('وصلنا رقم العملية، بنراجعه دلوقتي', 'Reference received, being verified')}</small>}
+    </div>
+  );
+}
+
+function CourierCard({ o }: { o: Order }) {
+  const { tr } = useLang();
+  const [c, setC] = useState<{ name: string; phone: string } | null>(null);
+  useEffect(() => { if (o.courier_id) rpc<{ name: string; phone: string } | null>('get_order_courier', { p_order: o.id }).then(setC, () => {}); }, [o.id, o.courier_id]);
+  if (!o.courier_id || !c || !['ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY'].includes(o.status)) return null;
+  return (
+    <div className="deliv-platform" style={{ justifyContent: 'space-between' }}>
+      <span><Bike size={18} /> <b>{c.name}</b> {o.picked_up_at ? tr('استلم طلبك وجايلك 🛵', 'picked up your order and is on the way 🛵') : tr('رايح يستلم طلبك من المحل', 'is heading to the shop')}</span>
+      <a className="btn btn-soft btn-sm" href={telHref(c.phone)}><Phone size={15} /> <span className="ltr">{localPhone(c.phone)}</span></a>
+    </div>
+  );
+}
 
 interface Hist { id: number; from_status: OrderStatus | null; to_status: OrderStatus; actor_role: string; note: string | null; created_at: string }
 
@@ -43,7 +87,8 @@ export default function OrderDetail() {
   const o = q.data?.o;
   if (!o) return <div className="page"><Empty title={tr('الطلب غير موجود', 'Order not found')} /></div>;
   const hist = q.data!.h;
-  const canCancel = o.status === 'PENDING' || o.status === 'ESCALATED';
+  const canCancel = o.status === 'PENDING' || o.status === 'ESCALATED' || o.status === 'AWAITING_PAYMENT';
+  const platform = o.delivery_mode === 'platform' && o.fulfillment === 'delivery';
   const ended = ['REJECTED', 'CANCELLED'].includes(o.status);
   const flow = STATUS_FLOW.filter((s) => o.fulfillment === 'delivery' || s !== 'OUT_FOR_DELIVERY');
   const reached = (s: OrderStatus) => hist.some((h) => h.to_status === s);
@@ -73,6 +118,8 @@ export default function OrderDetail() {
       <div className="row-between"><h1>{tr('طلب', 'Order')} #{o.order_number}</h1><StatusBadge status={o.status} /></div>
       <small className="muted">{dateTime(o.created_at, lang)}</small>
 
+      {o.status === 'AWAITING_PAYMENT' && <PrepayPanel o={o} onDone={() => q.reload(true)} />}
+      {platform && <CourierCard o={o} />}
       {o.status === 'PENDING' && <div className="alert alert-info" style={{ marginTop: '.8rem' }}><Clock size={16} /> {tr('طلبك وصل للمحل وفي انتظار تأكيده. هيوصلك إشعار أول ما يرد.', 'Your order reached the shop and awaits confirmation.')}</div>}
       {o.status === 'ESCALATED' && <div className="alert alert-warn" style={{ marginTop: '.8rem' }}><AlertTriangle size={16} /> {tr('المحل اتأخر في الرد، وفريق المتابعة بيتواصل معاه دلوقتي. تقدر تستنى أو تلغي الطلب.', 'The shop is late to respond; our team is contacting them. You may wait or cancel.')}</div>}
       {o.estimated_ready_at && ['ACCEPTED', 'PREPARING'].includes(o.status) && <div className="alert alert-ok" style={{ marginTop: '.8rem' }}>⏱️ {tr(`طلبك متوقع يجهز حوالي الساعة ${new Date(o.estimated_ready_at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}`, `Expected ready around ${new Date(o.estimated_ready_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`)}</div>}
@@ -100,8 +147,8 @@ export default function OrderDetail() {
       <div className="card">
         <div className="card-title"><Link to={`/shop/${o.shop_id}`}><h3>{o.shops?.name}</h3></Link>
           <div className="row">
-            {o.shops?.phone && <a className="btn btn-soft btn-sm" href={telHref(o.shops.phone)}><Phone size={15} /> {tr('اتصال', 'Call')}</a>}
-            {o.shops?.whatsapp && <a className="btn btn-soft btn-sm" href={waHref(o.shops.whatsapp, `${tr('بخصوص طلب', 'About order')} #${o.order_number}`)} target="_blank" rel="noopener"><MessageCircle size={15} /></a>}
+            {!platform && o.shops?.phone && <a className="btn btn-soft btn-sm" href={telHref(o.shops.phone)}><Phone size={15} /> {tr('اتصال', 'Call')}</a>}
+            {!platform && o.shops?.whatsapp && <a className="btn btn-soft btn-sm" href={waHref(o.shops.whatsapp, `${tr('بخصوص طلب', 'About order')} #${o.order_number}`)} target="_blank" rel="noopener"><MessageCircle size={15} /></a>}
           </div>
         </div>
         <div className="order-items">

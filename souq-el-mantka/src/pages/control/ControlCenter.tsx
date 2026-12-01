@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Headphones, Phone, PhoneCall, Lock, Unlock, UserCheck, MessageSquare, BellRing, Ban, AlertTriangle, ListChecks, Users, CheckCircle2, MessageCircle,
+  Headphones, Phone, PhoneCall, Bike, Wallet, Lock, Unlock, UserCheck, MessageSquare, BellRing, Ban, AlertTriangle, ListChecks, Users, CheckCircle2, MessageCircle,
 } from 'lucide-react';
 import { supabase, rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
@@ -13,6 +13,7 @@ import type { OrderStatus } from '../../lib/types';
 import { DashLayout } from '../../components/Layout';
 import { Badge, Elapsed, Empty, Modal, Spinner, StatusBadge, useAction, useServerTick } from '../../components/ui';
 import EmployeePerformance from './EmployeePerformance';
+import { DispatchBoard, PrepayQueue } from './Dispatch';
 
 interface QRow {
   order_id: string; order_number: number; status: OrderStatus; fulfillment: string; total: number; created_at: string;
@@ -52,7 +53,7 @@ export default function ControlCenter() {
   useEffect(() => { rpc<boolean>('is_supervisor', { p_user: uid }).then(setIsSupervisor).catch(() => setIsSupervisor(false)); }, [uid]);
 
   const load = useCallback(async () => {
-    if (view === 'performance') return;
+    if (view === 'performance' || view === 'delivery' || view === 'prepay') return;
     try {
       const data = await rpc<QRow[]>('control_center_queue', { p_scope: view === 'mine' ? 'mine' : view === 'resolved' ? 'resolved' : 'active' });
       setRows((prev) => {
@@ -83,6 +84,8 @@ export default function ControlCenter() {
   const nav = [
     { to: '/control?view=active', label: tr('الطلبات المفتوحة', 'Open orders'), icon: <ListChecks size={18} />, count: view === 'active' ? counts.escalated : undefined },
     { to: '/control?view=mine', label: tr('طلبات معايا', 'My orders'), icon: <UserCheck size={18} /> },
+    { to: '/control?view=delivery', label: tr('التوصيل (الطيارين)', 'Delivery dispatch'), icon: <Bike size={18} /> },
+    { to: '/control?view=prepay', label: tr('الدفع المسبق', 'Prepayments'), icon: <Wallet size={18} /> },
     { to: '/control?view=resolved', label: tr('اتحلت (24 ساعة)', 'Resolved (24h)'), icon: <CheckCircle2 size={18} /> },
     ...(isSupervisor ? [{ to: '/control?view=performance', label: tr('أداء الموظفين', 'Employee performance'), icon: <Users size={18} /> }] : []),
   ];
@@ -90,7 +93,7 @@ export default function ControlCenter() {
 
   return (
     <DashLayout section={tr('مركز متابعة الطلبات', 'Order Control Center')} title={tr('مركز متابعة الطلبات – ORDER CONTROL CENTER', 'Order Control Center')} nav={nav}>
-      {view === 'performance' ? <EmployeePerformance /> : (<>
+      {view === 'performance' ? <EmployeePerformance /> : view === 'delivery' ? <DispatchBoard /> : view === 'prepay' ? <PrepayQueue /> : (<>
         {view === 'active' && <div className="stats">
           <div className="stat stat-danger"><div className="stat-icon"><AlertTriangle /></div><div><div className="stat-value">{counts.escalated}</div><div className="stat-label">{tr(`متأخر > ${timers?.escalation_seconds ?? 60} ثانية (مُصعّد)`, `Escalated (> ${timers?.escalation_seconds ?? 60}s)`)}</div></div></div>
           <div className="stat stat-warn"><div className="stat-icon"><Headphones /></div><div><div className="stat-value">{counts.pending}</div><div className="stat-label">{tr('في انتظار رد التاجر', 'Waiting for merchant')}</div></div></div>

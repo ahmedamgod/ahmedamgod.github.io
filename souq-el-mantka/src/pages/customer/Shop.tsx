@@ -5,7 +5,7 @@ import { supabase, must } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { useCart } from '../../lib/cart';
-import { useCategories, useQuery } from '../../lib/data';
+import { getSetting, useCategories, useQuery } from '../../lib/data';
 import { money, telHref, waHref, dateTime } from '../../lib/format';
 import { DAYS, fmt12 } from '../../lib/hours';
 import type { MenuSection, Product, Shop as ShopT } from '../../lib/types';
@@ -30,6 +30,7 @@ export default function Shop() {
 
   const shop = useQuery(async () => {
     const s = must(await supabase.from('shops').select('*, is_open_now').eq('id', id!).maybeSingle()) as ShopT | null;
+    if (s?.delivery_mode === 'platform') { const d = await getSetting<{ platform_fee?: number }>('delivery'); if (d?.platform_fee != null) s.delivery_fee = d.platform_fee; }
     return s;
   }, [id]);
   const products = useQuery(async () => must(await supabase.from('products')
@@ -91,11 +92,12 @@ export default function Shop() {
 
       <div className="page page-narrow">
         <div className="row" style={{ marginBottom: '1rem' }}>
-          <a className="btn btn-soft btn-sm" href={telHref(s.phone)}><Phone size={16} /> {tr('اتصل بالمحل', 'Call shop')}</a>
-          {s.whatsapp && <a className="btn btn-soft btn-sm" href={waHref(s.whatsapp)} target="_blank" rel="noopener"><MessageCircle size={16} /> {tr('واتساب', 'WhatsApp')}</a>}
+          {s.delivery_mode !== 'platform' && <a className="btn btn-soft btn-sm" href={telHref(s.phone)}><Phone size={16} /> {tr('اتصل بالمحل', 'Call shop')}</a>}
+          {s.delivery_mode !== 'platform' && s.whatsapp && <a className="btn btn-soft btn-sm" href={waHref(s.whatsapp)} target="_blank" rel="noopener"><MessageCircle size={16} /> {tr('واتساب', 'WhatsApp')}</a>}
           {s.lat && s.lng && <a className="btn btn-ghost btn-sm" href={gmapsLink(s.lat, s.lng)} target="_blank" rel="noopener"><Navigation size={16} /> {tr('الاتجاهات', 'Directions')}</a>}
         </div>
         <div className="row" style={{ gap: '.4rem', marginBottom: '1rem' }}>
+          {s.delivery_mode === 'platform' && <Badge tone="warn"><Bike size={13} /> {tr('توصيل سوق المنطقة', 'Souq El Mantka delivery')}</Badge>}
           {s.offers_delivery && <Badge tone="ok"><Bike size={13} /> {tr('توصيل', 'Delivery')} {Number(s.delivery_fee) > 0 ? money(s.delivery_fee, lang) : tr('مجاني', 'free')}</Badge>}
           {s.offers_pickup && <Badge tone="info">{tr('استلام من المحل', 'Pickup')}</Badge>}
           {Number(s.min_order) > 0 && <Badge>{tr('الحد الأدنى', 'Minimum')} {money(s.min_order, lang)}</Badge>}
@@ -140,7 +142,7 @@ export default function Shop() {
           <div className="card">
             {s.description && <p>{s.description}</p>}
             <div className="kv"><span><MapPin size={15} /> {tr('العنوان', 'Address')}</span><b>{s.address}</b></div>
-            <div className="kv"><span><Phone size={15} /> {tr('التليفون', 'Phone')}</span><b className="ltr">{s.phone}</b></div>
+            {s.delivery_mode !== 'platform' && <div className="kv"><span><Phone size={15} /> {tr('التليفون', 'Phone')}</span><b className="ltr">{s.phone}</b></div>}
             <div className="divider" />
             <h3><Clock size={16} /> {tr('مواعيد العمل', 'Working hours')}</h3>
             {Object.keys(s.working_hours || {}).length === 0 ? <p className="muted">{tr('حسب حالة المحل (مفتوح/مقفول)', 'Follows the open/closed switch')}</p> :

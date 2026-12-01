@@ -42,6 +42,20 @@ export default function AdminSettings() {
         <button className="btn" disabled={busy === 'commission'} onClick={() => save('commission')}>{tr('حفظ', 'Save')}</button>
       </div>
       <div className="card">
+        <h3>🛵 {tr('دليفري سوق المنطقة', 'Platform delivery')}</h3>
+        <p className="muted">{tr('للمحلات اللي شغالة بدليفري المنصة: العميل بيدفع رسوم التوصيل دي، والطيار بياخد أجرته من كل أوردر.', 'For shops on platform delivery: the customer pays this fee and the courier earns their pay per order.')}</p>
+        <div className="grid-3">
+          {numField('delivery', 'platform_fee', tr('رسوم التوصيل على العميل (ج.م)', 'Customer delivery fee (EGP)'))}
+          {numField('delivery', 'courier_pay', tr('أجرة الطيار لكل أوردر (ج.م)', 'Courier pay per order (EGP)'))}
+          {numField('delivery', 'refusal_limit', tr('عدد مرات الرفض قبل الدفع المسبق', 'Refusals before prepayment'))}
+        </div>
+        <div className="grid-2">
+          <label className="field"><span>{tr('رقم / عنوان InstaPay للدفع المسبق', 'InstaPay for prepayment')}</span><input className="input" dir="ltr" value={(s.delivery?.prepay_instapay as string) ?? ''} onChange={(e) => set('delivery', 'prepay_instapay', e.target.value)} /></label>
+          <label className="field"><span>{tr('رقم محفظة (فودافون كاش…)', 'Wallet number')}</span><input className="input" dir="ltr" value={(s.delivery?.prepay_wallet as string) ?? ''} onChange={(e) => set('delivery', 'prepay_wallet', e.target.value)} /></label>
+        </div>
+        <button className="btn" disabled={busy === 'delivery'} onClick={() => save('delivery')}>{tr('حفظ', 'Save')}</button>
+      </div>
+      <div className="card">
         <h3>{tr('الطلبات', 'Orders')}</h3>
         {numField('orders', 'max_open_per_customer', tr('أقصى عدد طلبات غير مؤكدة للعميل في نفس الوقت', 'Max simultaneous unconfirmed orders per customer'))}
         <button className="btn" disabled={busy === 'orders'} onClick={() => save('orders')}>{tr('حفظ', 'Save')}</button>

@@ -25,6 +25,7 @@ const MerchantRegister = lazy(() => import('./pages/merchant/MerchantRegister'))
 const MerchantApp = lazy(() => import('./pages/merchant/MerchantApp'));
 const ControlCenter = lazy(() => import('./pages/control/ControlCenter'));
 const AdminApp = lazy(() => import('./pages/admin/AdminApp'));
+const CourierApp = lazy(() => import('./pages/courier/CourierApp'));
 
 function SetupRequired() {
   const { tr } = useLang();
@@ -73,6 +74,7 @@ export default function App() {
           </Route>
           <Route path="/merchant/*" element={<RequireRole roles={['merchant']}><MerchantApp /></RequireRole>} />
           <Route path="/control" element={<RequireRole roles={['support', 'super_admin']}><ControlCenter /></RequireRole>} />
+          <Route path="/courier" element={<RequireRole roles={['courier']}><CourierApp /></RequireRole>} />
           <Route path="/admin/*" element={<RequireRole roles={['super_admin']}><AdminApp /></RequireRole>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

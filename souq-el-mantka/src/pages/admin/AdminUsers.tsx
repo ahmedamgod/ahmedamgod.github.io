@@ -11,7 +11,7 @@ interface U { id: string; full_name: string; phone: string | null; email: string
 const ROLES: Role[] = ['customer', 'merchant', 'support', 'super_admin'];
 
 export function roleName(r: Role, tr: (a: string, b: string) => string) {
-  return { customer: tr('عميل', 'Customer'), merchant: tr('تاجر', 'Merchant'), support: tr('خدمة عملاء/متابعة', 'Customer service'), super_admin: tr('مدير عام', 'Super admin') }[r];
+  return { customer: tr('عميل', 'Customer'), merchant: tr('تاجر', 'Merchant'), support: tr('خدمة عملاء/متابعة', 'Customer service'), super_admin: tr('مدير عام', 'Super admin'), courier: tr('طيار', 'Courier') }[r];
 }
 
 export function AdminUsers() {

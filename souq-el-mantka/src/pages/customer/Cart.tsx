@@ -5,7 +5,7 @@ import { supabase, rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { useCart } from '../../lib/cart';
-import { useQuery } from '../../lib/data';
+import { useQuery, getSetting } from '../../lib/data';
 import { errorMessage, money, uuid } from '../../lib/format';
 import type { Shop } from '../../lib/types';
 import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
@@ -32,8 +32,10 @@ export default function Cart() {
 
   const shop = useQuery(async () => {
     if (!cart.shopId) return null;
-    const { data } = await supabase.from('shops').select('id,name,offers_delivery,offers_pickup,delivery_fee,min_order,status,prep_minutes, is_open_now').eq('id', cart.shopId).maybeSingle();
-    return data as (Pick<Shop, 'id' | 'name' | 'offers_delivery' | 'offers_pickup' | 'delivery_fee' | 'min_order' | 'status' | 'is_open_now' | 'prep_minutes'>) | null;
+    const { data } = await supabase.from('shops').select('id,name,offers_delivery,offers_pickup,delivery_fee,min_order,status,prep_minutes,delivery_mode, is_open_now').eq('id', cart.shopId).maybeSingle();
+    const sh = data as (Pick<Shop, 'id' | 'name' | 'offers_delivery' | 'offers_pickup' | 'delivery_fee' | 'min_order' | 'status' | 'is_open_now' | 'prep_minutes' | 'delivery_mode'>) | null;
+    if (sh?.delivery_mode === 'platform') { const d = await getSetting<{ platform_fee?: number }>('delivery'); if (d?.platform_fee != null) sh.delivery_fee = d.platform_fee; }
+    return sh;
   }, [cart.shopId]);
 
   useEffect(() => {
@@ -112,6 +114,8 @@ export default function Cart() {
 
       {shop.loading ? <Spinner /> : !s || s.status !== 'approved' ? <div className="alert alert-danger">{tr('المحل غير متاح حالياً', 'Shop unavailable')}</div> : (
         <>
+          {s.delivery_mode === 'platform' && fulfillment === 'delivery' && <div className="deliv-platform">🛵 {tr('التوصيل بطيارين سوق المنطقة — هتدفع للطيار كاش عند الاستلام', 'Delivered by Souq El Mantka couriers — pay the courier cash on arrival')}</div>}
+          {profile?.requires_prepayment && <div className="alert alert-warn">{tr('علشان اترفض استلام أوردرات قبل كده، الطلب ده محتاج دفع مقدم (InstaPay / محفظة). هتلاقي التفاصيل بعد ما تبعت الطلب، والمحل مش هيستلمه غير بعد ما نأكد الدفع.', 'Because earlier orders were refused, this order needs prepayment. Details appear after you place it; the shop gets it once payment is confirmed.')}</div>}
           {!s.is_open_now && <div className="alert alert-warn">{tr('المحل مقفول دلوقتي — مش هتقدر تبعت الطلب غير لما يفتح.', 'The shop is closed now — you can order when it opens.')}</div>}
           <div className="card">
             <h3>{tr('طريقة الاستلام', 'Fulfillment')}</h3>

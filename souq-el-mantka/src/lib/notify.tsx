@@ -19,7 +19,7 @@ interface Ctx {
 const NCtx = createContext<Ctx>({ items: [], unread: 0, markAllRead: async () => {}, markRead: async () => {}, reload: async () => {}, pulse: 0 });
 
 // Types that must make an audible, repeating alarm (merchant side).
-const ALARM_TYPES = new Set(['new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant']);
+const ALARM_TYPES = new Set(['new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'courier_assigned']);
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();

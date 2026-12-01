@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Check, MapPin, Phone, X, MessageCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Bike, Check, MapPin, Phone, X, MessageCircle } from 'lucide-react';
 import { rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useTimers } from '../../lib/data';
@@ -9,7 +9,10 @@ import type { Order, OrderStatus } from '../../lib/types';
 import { Elapsed, Modal, ResponseCountdown, StatusBadge, useAction } from '../../components/ui';
 import { gmapsLink } from '../../lib/geo';
 
+export const isPlatform = (o: Pick<Order, 'delivery_mode' | 'fulfillment'>) => o.delivery_mode === 'platform' && o.fulfillment === 'delivery';
+
 export function nextStatuses(o: Order): OrderStatus[] {
+  if (isPlatform(o)) return o.status === 'ACCEPTED' ? ['PREPARING'] : o.status === 'PREPARING' ? ['READY'] : [];
   switch (o.status) {
     case 'ACCEPTED': return ['PREPARING'];
     case 'PREPARING': return ['READY'];
@@ -28,6 +31,9 @@ export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: ()
   const [reason, setReason] = useState('');
   const [prep, setPrep] = useState<number | null>(defaultPrep ?? null);
   const waiting = o.status === 'PENDING' || o.status === 'ESCALATED';
+  const platform = isPlatform(o);
+  const [courier, setCourier] = useState<{ name: string; phone: string } | null>(null);
+  useEffect(() => { if (platform && o.courier_id) rpc<{ name: string; phone: string } | null>('get_order_courier', { p_order: o.id }).then(setCourier, () => {}); else setCourier(null); }, [platform, o.courier_id, o.id]);
 
   const respond = (accept: boolean) => run(accept ? 'acc' : 'rej', async () => {
     await rpc('merchant_respond_order', { p_order: o.id, p_accept: accept, p_reason: accept ? null : reason, p_prep_minutes: accept ? prep : null });
@@ -51,13 +57,23 @@ export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: ()
         {o.order_items?.map((i) => <div key={i.id}><span><b>{i.quantity} ×</b> {i.product_name}{i.options_text && <small className="opt-text">↳ {i.options_text}</small>}</span><span>{money(i.line_total, lang)}</span></div>)}
         {Number(o.discount) > 0 && <div><span>{tr('خصم', 'Discount')}</span><span>− {money(o.discount, lang)}</span></div>}
         {o.fulfillment === 'delivery' && <div><span>{tr('توصيل', 'Delivery')}</span><span>{money(o.delivery_fee, lang)}</span></div>}
-        <div style={{ borderTop: '1px dashed var(--line)', marginTop: '.3rem', paddingTop: '.3rem' }}><b>{tr('الإجمالي (كاش)', 'Total (cash)')}</b><b>{money(o.total, lang)}</b></div>
+        {platform
+          ? <div style={{ borderTop: '1px dashed var(--line)', marginTop: '.3rem', paddingTop: '.3rem' }}><b>{tr('الطيار هيدفعلك كاش', 'Courier pays you (cash)')}</b><b>{money(Number(o.subtotal) - Number(o.discount), lang)}</b></div>
+          : <div style={{ borderTop: '1px dashed var(--line)', marginTop: '.3rem', paddingTop: '.3rem' }}><b>{tr('الإجمالي (كاش)', 'Total (cash)')}</b><b>{money(o.total, lang)}</b></div>}
       </div>
+      {platform && (
+        <div className="deliv-platform">
+          <Bike size={18} /> <b>{tr('دليفري سوق المنطقة', 'Souq El Mantka delivery')}</b>
+          {courier ? <span> — {courier.name} <a href={telHref(courier.phone)} className="ltr">{localPhone(courier.phone)}</a>{o.picked_up_at && ' ✓ ' + tr('استلم', 'picked up')}</span>
+            : <small className="muted"> — {tr('جهّز الطلب والطيار هييجي يستلمه ويدفعلك', 'Prepare it; a courier will pick up and pay you')}</small>}
+        </div>
+      )}
+      {platform ? (o.delivery_address && <div className="row" style={{ fontSize: '.9rem' }}><span><b>{o.customer_name}</b></span><span><MapPin size={14} /> {o.delivery_address}</span></div>) :
       <div className="row" style={{ fontSize: '.9rem', gap: '.4rem 1rem' }}>
         <span><b>{o.customer_name}</b> — <a href={telHref(o.customer_phone)} className="ltr">{localPhone(o.customer_phone)}</a></span>
         {o.delivery_address && <span><MapPin size={14} /> {o.delivery_address}</span>}
         {o.delivery_lat && o.delivery_lng && <a href={gmapsLink(o.delivery_lat, o.delivery_lng)} target="_blank" rel="noopener">{tr('الموقع على الخريطة', 'Map location')}</a>}
-      </div>
+      </div>}
       {o.notes && <div className="alert alert-info" style={{ margin: '.5rem 0 0' }}>📝 {o.notes}</div>}
 
       {waiting && (
@@ -73,8 +89,9 @@ export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: ()
           <button className="btn btn-lg btn-ghost" style={{ flex: 1, color: 'var(--red)' }} disabled={!!busy} onClick={() => setRejectOpen(true)}><X /> {tr('رفض', 'Reject')}</button>
         </>) : (<>
           {nextStatuses(o).map((s) => <button key={s} className="btn" disabled={!!busy} onClick={() => move(s)}>{tr('تحويل إلى:', 'Mark as:')} {statusLabel(s, tr)}</button>)}
-          <a className="btn btn-soft" href={telHref(o.customer_phone)}><Phone size={16} /> {tr('اتصل بالعميل', 'Call customer')}</a>
-          <a className="btn btn-soft" href={waHref(o.customer_phone)} target="_blank" rel="noopener"><MessageCircle size={16} /></a>
+          {!platform && <a className="btn btn-soft" href={telHref(o.customer_phone)}><Phone size={16} /> {tr('اتصل بالعميل', 'Call customer')}</a>}
+          {!platform && <a className="btn btn-soft" href={waHref(o.customer_phone)} target="_blank" rel="noopener"><MessageCircle size={16} /></a>}
+          {platform && o.status === 'READY' && <small className="muted">{tr('مستني الطيار يستلم', 'Waiting for courier pickup')}</small>}
           {(o.status === 'ACCEPTED' || o.status === 'PREPARING') && <button className="btn btn-ghost btn-sm" onClick={() => setCancelOpen(true)}>{tr('إلغاء', 'Cancel')}</button>}
         </>)}
       </div>

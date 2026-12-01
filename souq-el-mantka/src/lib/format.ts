@@ -36,6 +36,7 @@ export const STATUS_FLOW: OrderStatus[] = ['PENDING', 'ACCEPTED', 'PREPARING', '
 
 export function statusLabel(s: OrderStatus, tr: Tr) {
   const m: Record<OrderStatus, [string, string]> = {
+    AWAITING_PAYMENT: ['في انتظار الدفع', 'Awaiting payment'],
     PENDING: ['في انتظار المحل', 'Waiting for shop'],
     ESCALATED: ['قيد المتابعة', 'Escalated'],
     ACCEPTED: ['تم القبول', 'Accepted'],
@@ -49,7 +50,7 @@ export function statusLabel(s: OrderStatus, tr: Tr) {
   return tr(...m[s]);
 }
 export function statusTone(s: OrderStatus): 'warn' | 'danger' | 'ok' | 'info' | 'muted' {
-  if (s === 'PENDING') return 'warn';
+  if (s === 'PENDING' || s === 'AWAITING_PAYMENT') return 'warn';
   if (s === 'ESCALATED' || s === 'REJECTED') return 'danger';
   if (s === 'COMPLETED') return 'ok';
   if (s === 'CANCELLED') return 'muted';
@@ -124,6 +125,15 @@ const ERRORS: Record<string, [string, string]> = {
   COMMENT_RATE_LIMIT: ['تعليقات كتير في وقت قصير، استنى شوية', 'Too many comments, slow down'],
   SHOP_NOT_APPROVED: ['المحل لسه مستني موافقة الإدارة', 'Shop awaiting approval'],
   POST_NOT_FOUND: ['المنشور مش موجود', 'Post not found'],
+  PLATFORM_COURIER_HANDLES_DELIVERY: ['الطلب ده توصيل سوق المنطقة: الطيار هو اللي بيستلمه ويسلّمه', 'Platform courier handles this delivery'],
+  NOT_PLATFORM_DELIVERY: ['الطلب ده مش توصيل سوق المنطقة', 'Not a platform delivery order'],
+  ORDER_NOT_READY_FOR_COURIER: ['الطلب لازم يكون المحل قبله الأول', 'The shop must accept the order first'],
+  COURIER_NOT_ACTIVE: ['الطيار ده مش نشط', 'Courier is not active'],
+  FORBIDDEN_COURIER_ONLY: ['الصفحة دي للطيارين بس', 'Couriers only'],
+  ORDER_NOT_AWAITING_PAYMENT: ['الطلب مش مستني دفع', 'Order is not awaiting payment'],
+  REFERENCE_REQUIRED: ['اكتب رقم التحويل', 'Transfer reference required'],
+  REASON_REQUIRED: ['اكتب السبب', 'Reason required'],
+  INVALID_AMOUNT: ['المبلغ غير صحيح', 'Invalid amount'],
   SHOP_HAS_ORDERS: ['المحل ده عليه طلبات، فمينفعش يتمسح علشان سجل المبيعات والعمولات. تقدر توقفه نهائياً بدل الحذف.', 'This shop has orders and cannot be deleted (sales history). Suspend it instead.'],
   CONFIRM_NAME_MISMATCH: ['الاسم اللي كتبته مش مطابق لاسم المحل', 'The name does not match the shop name'],
 };

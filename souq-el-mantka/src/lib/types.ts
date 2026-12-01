@@ -1,6 +1,6 @@
-export type Role = 'customer' | 'merchant' | 'support' | 'super_admin';
+export type Role = 'customer' | 'merchant' | 'support' | 'super_admin' | 'courier';
 export type OrderStatus =
-  | 'PENDING' | 'ESCALATED' | 'ACCEPTED' | 'REJECTED' | 'PREPARING'
+  | 'AWAITING_PAYMENT' | 'PENDING' | 'ESCALATED' | 'ACCEPTED' | 'REJECTED' | 'PREPARING'
   | 'READY' | 'OUT_FOR_DELIVERY' | 'COMPLETED' | 'CANCELLED';
 export type Approval = 'pending' | 'approved' | 'rejected' | 'suspended';
 
@@ -8,6 +8,7 @@ export interface Profile {
   id: string; full_name: string; phone: string | null; email: string | null; avatar_url: string | null;
   city_id: number | null; neighborhood_id: number | null; address_text: string | null;
   lat: number | null; lng: number | null; locale: 'ar' | 'en'; is_suspended: boolean;
+  refusal_count?: number; requires_prepayment?: boolean;
 }
 export interface Category { id: number; slug: string; name_ar: string; name_en: string; icon: string; color: string; sort_order: number; is_active: boolean }
 export interface City { id: number; name_ar: string; name_en: string; governorate_ar: string; governorate_en: string; lat: number | null; lng: number | null; is_active: boolean }
@@ -21,7 +22,7 @@ export interface Shop {
   working_hours: WorkingHours; is_open: boolean; offers_delivery: boolean; offers_pickup: boolean;
   delivery_fee: number; min_order: number; delivery_radius_km: number; status: Approval; status_reason: string | null;
   commission_rate: number | null; is_featured: boolean; featured_until: string | null; rating_avg: number; rating_count: number;
-  created_at: string; is_open_now?: boolean; prep_minutes?: number | null;
+  created_at: string; is_open_now?: boolean; prep_minutes?: number | null; delivery_mode?: 'self' | 'platform';
 }
 export interface NearbyShop {
   id: string; name: string; name_en: string | null; description: string | null; logo_url: string | null; cover_url: string | null;
@@ -46,6 +47,9 @@ export interface Order {
   accepted_at: string | null; completed_at: string | null; cancelled_at: string | null; cancel_reason: string | null;
   reject_reason: string | null; cancelled_by_role: string | null; supervisor_notified_at: string | null; updated_at: string;
   prep_minutes?: number | null; estimated_ready_at?: string | null;
+  delivery_mode?: 'self' | 'platform'; payment_status?: string; prepay_reference?: string | null; courier_id?: string | null;
+  courier_assigned_at?: string | null; picked_up_at?: string | null; delivered_at?: string | null; courier_fee?: number | null;
+  courier_paid_shop?: number | null; courier_collected?: number | null; refused?: boolean;
   shops?: { id: string; name: string; phone: string; logo_url: string | null; whatsapp: string | null; address: string };
   order_items?: OrderItem[];
 }
