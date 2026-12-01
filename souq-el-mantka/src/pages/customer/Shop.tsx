@@ -8,7 +8,7 @@ import { useCart } from '../../lib/cart';
 import { useCategories, useQuery } from '../../lib/data';
 import { money, telHref, waHref, dateTime } from '../../lib/format';
 import { DAYS, fmt12 } from '../../lib/hours';
-import type { Product, Shop as ShopT } from '../../lib/types';
+import type { MenuSection, Product, Shop as ShopT } from '../../lib/types';
 import { Badge, Empty, Modal, Spinner, Stars, Tabs, useToast } from '../../components/ui';
 import { ProductRow } from '../../components/ProductRow';
 import Feed from './Feed';
@@ -33,8 +33,10 @@ export default function Shop() {
     return s;
   }, [id]);
   const products = useQuery(async () => must(await supabase.from('products')
-    .select('*, product_images(id,url,sort_order), inventory(quantity,low_stock_threshold)')
+    .select('*, product_images(id,url,sort_order), inventory(quantity,low_stock_threshold), product_option_groups(*, product_options(*))')
     .eq('shop_id', id!).eq('is_deleted', false).order('is_sponsored', { ascending: false }).order('sort_order').order('created_at')) as Product[], [id]);
+  const sections = useQuery(async () => must(await supabase.from('menu_sections').select('*').eq('shop_id', id!).order('sort_order')) as MenuSection[], [id]);
+  const [activeSec, setActiveSec] = useState<string | null>(null);
   const reviews = useQuery(async () => must(await supabase.from('reviews').select('id,rating,comment,customer_name,merchant_reply,created_at')
     .eq('shop_id', id!).eq('is_hidden', false).order('created_at', { ascending: false }).limit(50)) as Review[], [id]);
   const fav = useQuery(async () => {
@@ -43,6 +45,14 @@ export default function Shop() {
     return !!data;
   }, [id, session?.user.id]);
 
+  const grouped = useMemo(() => {
+    const list = (products.data ?? []).filter((p) => !q || p.name.includes(q) || (p.name_en ?? '').toLowerCase().includes(q.toLowerCase()));
+    const secs = sections.data ?? [];
+    const out: { id: string; title: string | null; items: Product[] }[] = secs.map((s) => ({ id: s.id, title: lang === 'en' && s.name_en ? s.name_en : s.name, items: list.filter((p) => p.section_id === s.id) }));
+    const rest = list.filter((p) => !p.section_id || !secs.some((s) => s.id === p.section_id));
+    if (rest.length) out.push({ id: 'other', title: secs.length ? tr('أصناف أخرى', 'Other items') : null, items: rest });
+    return out.filter((g) => g.items.length);
+  }, [products.data, sections.data, q, lang, tr]);
   const filtered = useMemo(() => (products.data ?? []).filter((p) => !q || p.name.includes(q) || (p.name_en ?? '').toLowerCase().includes(q.toLowerCase())), [products.data, q]);
 
   if (shop.loading) return <Spinner />;
@@ -89,6 +99,7 @@ export default function Shop() {
           {s.offers_delivery && <Badge tone="ok"><Bike size={13} /> {tr('توصيل', 'Delivery')} {Number(s.delivery_fee) > 0 ? money(s.delivery_fee, lang) : tr('مجاني', 'free')}</Badge>}
           {s.offers_pickup && <Badge tone="info">{tr('استلام من المحل', 'Pickup')}</Badge>}
           {Number(s.min_order) > 0 && <Badge>{tr('الحد الأدنى', 'Minimum')} {money(s.min_order, lang)}</Badge>}
+          {s.prep_minutes && <Badge tone="warn">⏱️ {tr(`التجهيز حوالي ${s.prep_minutes} د`, `~${s.prep_minutes} min prep`)}</Badge>}
         </div>
         {!openNow && <div className="alert alert-warn">{tr('المحل مقفول دلوقتي. تقدر تتصفح المنتجات وتطلب لما يفتح.', 'The shop is closed now. You can browse and order when it opens.')}</div>}
 
@@ -103,9 +114,22 @@ export default function Shop() {
           products.loading ? <Spinner /> : (products.data?.length ?? 0) === 0 ? <Empty title={tr('المحل لسه مضافش منتجات', 'No products yet')} /> : (
             <>
               {(products.data!.length > 8) && <input className="input" style={{ marginBottom: '.8rem' }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('ابحث في المحل...', 'Search in shop...')} />}
-              <div className="list">
-                {filtered.map((p) => <ProductRow key={p.id} p={p} shop={{ id: s.id, name: s.name }} canOrder={openNow} onOtherShop={(fn) => setConfirmSwitch(() => fn)} />)}
-              </div>
+              {grouped.length > 1 && (
+                <nav className="menu-nav" aria-label={tr('أقسام المنيو', 'Menu sections')}>
+                  <div className="hscroll">{grouped.map((g) => (
+                    <button key={g.id} className={`menu-chip ${activeSec === g.id ? 'active' : ''}`}
+                      onClick={() => { setActiveSec(g.id); document.getElementById(`sec-${g.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>{g.title}</button>))}</div>
+                </nav>
+              )}
+              {grouped.map((g) => (
+                <section key={g.id} id={`sec-${g.id}`}>
+                  {g.title && <h3 className="menu-section-title">{g.title} <small className="muted">({g.items.length})</small></h3>}
+                  <div className="list">
+                    {g.items.map((p) => <ProductRow key={p.id} p={p} shop={{ id: s.id, name: s.name }} canOrder={openNow} onOtherShop={(fn) => setConfirmSwitch(() => fn)} />)}
+                  </div>
+                </section>
+              ))}
+              {filtered.length === 0 && q && <Empty title={tr('مفيش نتايج', 'No results')} />}
             </>
           )
         )}

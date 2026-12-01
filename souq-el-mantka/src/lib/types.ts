@@ -21,7 +21,7 @@ export interface Shop {
   working_hours: WorkingHours; is_open: boolean; offers_delivery: boolean; offers_pickup: boolean;
   delivery_fee: number; min_order: number; delivery_radius_km: number; status: Approval; status_reason: string | null;
   commission_rate: number | null; is_featured: boolean; featured_until: string | null; rating_avg: number; rating_count: number;
-  created_at: string; is_open_now?: boolean;
+  created_at: string; is_open_now?: boolean; prep_minutes?: number | null;
 }
 export interface NearbyShop {
   id: string; name: string; name_en: string | null; description: string | null; logo_url: string | null; cover_url: string | null;
@@ -33,7 +33,9 @@ export interface Product {
   id: string; shop_id: string; name: string; name_en: string | null; description: string | null; price: number;
   compare_at_price: number | null; unit: string; is_available: boolean; is_sponsored: boolean; sponsored_until: string | null;
   sort_order: number; is_deleted: boolean; created_at: string;
+  section_id?: string | null;
   product_images?: { id: number; url: string; sort_order: number }[];
+  product_option_groups?: OptionGroup[];
   inventory?: { quantity: number | null; low_stock_threshold: number } | null;
 }
 export interface Order {
@@ -43,10 +45,14 @@ export interface Order {
   created_at: string; reminder_sent_at: string | null; escalated_at: string | null; responded_at: string | null;
   accepted_at: string | null; completed_at: string | null; cancelled_at: string | null; cancel_reason: string | null;
   reject_reason: string | null; cancelled_by_role: string | null; supervisor_notified_at: string | null; updated_at: string;
+  prep_minutes?: number | null; estimated_ready_at?: string | null;
   shops?: { id: string; name: string; phone: string; logo_url: string | null; whatsapp: string | null; address: string };
   order_items?: OrderItem[];
 }
-export interface OrderItem { id: number; product_id: string; product_name: string; unit_price: number; quantity: number; line_total: number }
+export interface OrderItem { id: number; product_id: string; product_name: string; unit_price: number; quantity: number; line_total: number; options_text?: string | null }
+export interface ProductOption { id: string; group_id: string; name: string; name_en: string | null; price_delta: number; is_available: boolean; sort_order: number }
+export interface OptionGroup { id: string; product_id: string; name: string; name_en: string | null; type: 'single' | 'multi'; required: boolean; max_select: number | null; sort_order: number; product_options?: ProductOption[] }
+export interface MenuSection { id: string; shop_id: string; name: string; name_en: string | null; sort_order: number }
 export interface Notification {
   id: number; user_id: string; type: string; title: string; body: string; order_id: string | null;
   data: Record<string, unknown>; priority: 'normal' | 'high' | 'critical'; is_read: boolean; created_at: string;

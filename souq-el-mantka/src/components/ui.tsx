@@ -1,4 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Apple, Bike, Dumbbell, Home, Pill, Shirt, ShoppingBasket, Smartphone, Sparkles, Store, Tv, Utensils, Wrench,
   Star, X, Inbox, Loader2,
@@ -45,7 +46,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
     return () => window.removeEventListener('keydown', k);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // rendered at <body> level so animated / sticky ancestors can never cover or clip it
+  return createPortal(
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
@@ -55,7 +57,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: {
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

@@ -32,10 +32,10 @@ export default function MerchantOrders() {
         { id: 'history', label: tr('السجل', 'History') },
       ]} />
       {live.loading ? <Spinner /> : tab === 'new' ? (
-        live.waiting.length ? <div className="list">{live.waiting.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} />)}</div>
+        live.waiting.length ? <div className="list">{live.waiting.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} defaultPrep={shop.prep_minutes} />)}</div>
           : <Empty title={tr('مفيش طلبات مستنية ردك', 'No orders waiting')} hint={tr('أول ما يوصل طلب هتسمع تنبيه وتشوفه هنا فوراً', 'New orders appear here instantly with an alert sound')} />
       ) : tab === 'progress' ? (
-        live.inProgress.length ? <div className="list">{live.inProgress.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} />)}</div>
+        live.inProgress.length ? <div className="list">{live.inProgress.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} defaultPrep={shop.prep_minutes} />)}</div>
           : <Empty title={tr('مفيش طلبات قيد التنفيذ', 'Nothing in progress')} />
       ) : history.loading ? <Spinner /> : (
         <div className="table-wrap"><table className="table">

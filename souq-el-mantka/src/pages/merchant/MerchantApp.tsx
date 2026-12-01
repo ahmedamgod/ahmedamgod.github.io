@@ -19,7 +19,7 @@ import Reviews from './Reviews';
 import Subscription from './Subscription';
 import Posts from './Posts';
 
-interface Merchant { id: string; owner_name: string; phone: string; status: string }
+interface Merchant { id: string; owner_name: string; phone: string; status: string; backup_phone?: string | null }
 interface Ctx { merchant: Merchant; shop: Shop; reloadShop: () => Promise<void>; live: ReturnType<typeof useLiveOrders> }
 const MCtx = createContext<Ctx>(null as unknown as Ctx);
 export const useMerchant = () => useContext(MCtx);
@@ -28,7 +28,7 @@ export default function MerchantApp() {
   const { tr } = useLang();
   const { session } = useAuth();
   const q = useQuery(async () => {
-    const m = must(await supabase.from('merchants').select('id,owner_name,phone,status').eq('user_id', session!.user.id).maybeSingle()) as Merchant | null;
+    const m = must(await supabase.from('merchants').select('id,owner_name,phone,status,backup_phone').eq('user_id', session!.user.id).maybeSingle()) as Merchant | null;
     if (!m) return null;
     const s = must(await supabase.from('shops').select('*, is_open_now').eq('merchant_id', m.id).order('created_at').limit(1).maybeSingle()) as Shop | null;
     return s ? { merchant: m, shop: s } : null;

@@ -19,17 +19,18 @@ export function nextStatuses(o: Order): OrderStatus[] {
   }
 }
 
-export function OrderCard({ o, onChange }: { o: Order; onChange: () => void }) {
+export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: () => void; defaultPrep?: number | null }) {
   const { tr, lang } = useLang();
   const timers = useTimers();
   const { busy, run } = useAction();
   const [rejectOpen, setRejectOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [reason, setReason] = useState('');
+  const [prep, setPrep] = useState<number | null>(defaultPrep ?? null);
   const waiting = o.status === 'PENDING' || o.status === 'ESCALATED';
 
   const respond = (accept: boolean) => run(accept ? 'acc' : 'rej', async () => {
-    await rpc('merchant_respond_order', { p_order: o.id, p_accept: accept, p_reason: accept ? null : reason });
+    await rpc('merchant_respond_order', { p_order: o.id, p_accept: accept, p_reason: accept ? null : reason, p_prep_minutes: accept ? prep : null });
     stopAlarm(); setRejectOpen(false); onChange();
   }, accept ? tr('تم قبول الطلب', 'Order accepted') : tr('تم رفض الطلب', 'Order rejected'));
 
@@ -47,7 +48,7 @@ export function OrderCard({ o, onChange }: { o: Order; onChange: () => void }) {
       </div>
       {waiting && timers && <ResponseCountdown createdAt={o.created_at} limit={timers.escalation_seconds} />}
       <div className="order-items">
-        {o.order_items?.map((i) => <div key={i.id}><span><b>{i.quantity} ×</b> {i.product_name}</span><span>{money(i.line_total, lang)}</span></div>)}
+        {o.order_items?.map((i) => <div key={i.id}><span><b>{i.quantity} ×</b> {i.product_name}{i.options_text && <small className="opt-text">↳ {i.options_text}</small>}</span><span>{money(i.line_total, lang)}</span></div>)}
         {Number(o.discount) > 0 && <div><span>{tr('خصم', 'Discount')}</span><span>− {money(o.discount, lang)}</span></div>}
         {o.fulfillment === 'delivery' && <div><span>{tr('توصيل', 'Delivery')}</span><span>{money(o.delivery_fee, lang)}</span></div>}
         <div style={{ borderTop: '1px dashed var(--line)', marginTop: '.3rem', paddingTop: '.3rem' }}><b>{tr('الإجمالي (كاش)', 'Total (cash)')}</b><b>{money(o.total, lang)}</b></div>
@@ -59,6 +60,13 @@ export function OrderCard({ o, onChange }: { o: Order; onChange: () => void }) {
       </div>
       {o.notes && <div className="alert alert-info" style={{ margin: '.5rem 0 0' }}>📝 {o.notes}</div>}
 
+      {waiting && (
+        <div className="prep-chips" role="group" aria-label={tr('وقت التجهيز', 'Prep time')}>
+          <span>⏱️ {tr('هيجهز خلال:', 'Ready in:')}</span>
+          {[10, 15, 20, 30, 45, 60].map((m) => <button key={m} className={prep === m ? 'on' : ''} onClick={() => setPrep(prep === m ? null : m)}>{m} {tr('د', 'm')}</button>)}
+        </div>
+      )}
+      {o.estimated_ready_at && !waiting && !['COMPLETED', 'OUT_FOR_DELIVERY'].includes(o.status) && <small className="muted">⏱️ {tr('متوقع يجهز', 'Ready by')} {timeOnly(o.estimated_ready_at, lang)}</small>}
       <div className="row" style={{ marginTop: '.8rem' }}>
         {waiting ? (<>
           <button className="btn btn-lg" style={{ flex: 2 }} disabled={!!busy} onClick={() => respond(true)}><Check /> {tr('قبول الطلب', 'Accept')}</button>

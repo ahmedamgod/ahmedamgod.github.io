@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useNavigate, Navigate } from 'react-router-dom';
-import { rpc } from '../../lib/supabase';
+import { rpc, supabase } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { useCategories } from '../../lib/data';
@@ -21,7 +21,7 @@ export default function MerchantRegister() {
     owner_name: profile?.full_name ?? '', owner_phone: localPhone(profile?.phone), commercial_register: '', tax_card: '',
     name: '', name_en: '', description: '', category_id: '', phone: localPhone(profile?.phone), whatsapp: '',
     city_id: '', neighborhood_id: '', address: '', lat: null as number | null, lng: null as number | null,
-    offers_delivery: true, offers_pickup: true, delivery_fee: '10', min_order: '0',
+    offers_delivery: true, offers_pickup: true, delivery_fee: '10', min_order: '0', prep_minutes: '', backup_phone: '',
   });
   const [hours, setHours] = useState<WorkingHours>(defaultHours());
   const [error, setError] = useState<string | null>(null);
@@ -37,10 +37,11 @@ export default function MerchantRegister() {
     if (!isValidEgMobile(f.owner_phone) || !isValidEgMobile(f.phone)) { setError(tr('رقم الموبايل غير صحيح', 'Invalid phone number')); return; }
     if (!f.city_id) { setError(tr('حدد مكان المحل على الخريطة', 'Set the shop location')); return; }
     if (!f.category_id || !f.name.trim() || !f.address.trim()) { setError(tr('كمّل البيانات المطلوبة (*)', 'Fill required fields (*)')); return; }
+    if (f.backup_phone && !isValidEgMobile(f.backup_phone)) { setError(tr('رقم الطوارئ غير صحيح', 'Invalid emergency number')); return; }
     if (!f.offers_delivery && !f.offers_pickup) { setError(tr('اختار التوصيل أو الاستلام على الأقل', 'Choose delivery or pickup')); return; }
     setBusy(true);
     try {
-      await rpc('register_merchant', {
+      const reg = await rpc<{ merchant_id: string; shop_id: string }>('register_merchant', {
         p_owner_name: f.owner_name, p_owner_phone: normalizePhone(f.owner_phone), p_commercial_register: f.commercial_register, p_tax_card: f.tax_card,
         p_shop: {
           name: f.name, name_en: f.name_en, description: f.description, category_id: Number(f.category_id),
@@ -50,6 +51,9 @@ export default function MerchantRegister() {
           delivery_fee: Number(f.delivery_fee || 0), min_order: Number(f.min_order || 0),
         },
       });
+      // extra details saved right after registration (owner can edit them later in Store settings)
+      if (f.backup_phone) await supabase.from('merchants').update({ backup_phone: normalizePhone(f.backup_phone) }).eq('id', reg.merchant_id);
+      if (f.prep_minutes) await supabase.from('shops').update({ prep_minutes: Number(f.prep_minutes) }).eq('id', reg.shop_id);
       await refresh();
       toast(tr('تم إرسال طلب التسجيل! هنراجعه ونفعّل المحل قريب.', 'Registration sent! We will review it soon.'));
       nav('/merchant', { replace: true });
@@ -59,6 +63,7 @@ export default function MerchantRegister() {
   return (
     <div className="page page-narrow">
       <h1>{tr('سجّل محلك في سوق المنطقة', 'Register your shop')}</h1>
+      <a className="btn btn-soft btn-sm" style={{ marginBottom: '.6rem' }} href={`${import.meta.env.BASE_URL}merchant-form.html`} target="_blank" rel="noopener">📄 {tr('استمارة التسجيل الورقية (طباعة / واتساب)', 'Printable registration form')}</a>
       <p className="muted">{tr('بعد التسجيل فريقنا هيراجع البيانات ويفعّل المحل، وبعدها تقدر تضيف منتجاتك وتستقبل طلبات.', 'After review and approval you can add products and receive orders.')}</p>
       <form onSubmit={submit}>
         <div className="card">
@@ -80,6 +85,7 @@ export default function MerchantRegister() {
                 <option value="">{tr('اختار', 'Choose')}</option>{cats.map((c) => <option key={c.id} value={c.id}>{pick(c)}</option>)}</select></label>
             <label className="field"><span>{tr('تليفون المحل (للطلبات)', 'Shop phone (orders)')} *</span><input className="input" dir="ltr" value={f.phone} onChange={(e) => set({ phone: e.target.value })} required /></label>
             <label className="field"><span>{tr('واتساب (اختياري)', 'WhatsApp (optional)')}</span><input className="input" dir="ltr" value={f.whatsapp} onChange={(e) => set({ whatsapp: e.target.value })} /></label>
+            <label className="field"><span>{tr('رقم طوارئ بديل (اختياري – لفريق المتابعة بس)', 'Emergency number (optional, staff only)')}</span><input className="input" dir="ltr" value={f.backup_phone} onChange={(e) => set({ backup_phone: e.target.value })} placeholder="01xxxxxxxxx" /></label>
           </div>
           <label className="field"><span>{tr('وصف المحل', 'Description')}</span><textarea className="input" value={f.description} onChange={(e) => set({ description: e.target.value })} maxLength={1000} /></label>
           <span className="label">{tr('مكان المحل', 'Shop location')} *</span>
@@ -94,6 +100,7 @@ export default function MerchantRegister() {
           <div className="grid-2">
             <label className="field"><span>{tr('رسوم التوصيل (ج.م)', 'Delivery fee (EGP)')}</span><input className="input" type="number" min="0" step="0.5" value={f.delivery_fee} onChange={(e) => set({ delivery_fee: e.target.value })} /></label>
             <label className="field"><span>{tr('الحد الأدنى للطلب (ج.م)', 'Minimum order (EGP)')}</span><input className="input" type="number" min="0" step="1" value={f.min_order} onChange={(e) => set({ min_order: e.target.value })} /></label>
+            <label className="field"><span>{tr('وقت التجهيز المعتاد (دقيقة)', 'Usual prep time (min)')}</span><input className="input" type="number" min="5" max="240" value={f.prep_minutes} onChange={(e) => set({ prep_minutes: e.target.value })} placeholder={tr('مثلاً 20', 'e.g. 20')} /></label>
           </div>
         </div>
         <div className="card">

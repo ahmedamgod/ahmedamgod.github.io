@@ -32,8 +32,8 @@ export default function Cart() {
 
   const shop = useQuery(async () => {
     if (!cart.shopId) return null;
-    const { data } = await supabase.from('shops').select('id,name,offers_delivery,offers_pickup,delivery_fee,min_order,status, is_open_now').eq('id', cart.shopId).maybeSingle();
-    return data as (Pick<Shop, 'id' | 'name' | 'offers_delivery' | 'offers_pickup' | 'delivery_fee' | 'min_order' | 'status' | 'is_open_now'>) | null;
+    const { data } = await supabase.from('shops').select('id,name,offers_delivery,offers_pickup,delivery_fee,min_order,status,prep_minutes, is_open_now').eq('id', cart.shopId).maybeSingle();
+    return data as (Pick<Shop, 'id' | 'name' | 'offers_delivery' | 'offers_pickup' | 'delivery_fee' | 'min_order' | 'status' | 'is_open_now' | 'prep_minutes'>) | null;
   }, [cart.shopId]);
 
   useEffect(() => {
@@ -71,7 +71,7 @@ export default function Cart() {
       if (!profile?.full_name) throw new Error('PROFILE_NAME_REQUIRED');
       const r = await rpc<{ id: string; order_number: number }>('place_order', {
         p_shop_id: cart.shopId,
-        p_items: cart.items.map((i) => ({ product_id: i.product_id, quantity: i.qty })),
+        p_items: cart.items.map((i) => ({ product_id: i.product_id, quantity: i.qty, options: (i.options ?? []).map((o) => o.id) })),
         p_fulfillment: fulfillment,
         p_client_request_id: requestId.current,
         p_delivery_address: fulfillment === 'delivery' ? address : null,
@@ -98,12 +98,12 @@ export default function Cart() {
         <div className="card-title"><Link to={`/shop/${cart.shopId}`} className="row" style={{ color: 'inherit' }}><Store size={18} /><h3>{cart.shopName}</h3></Link>
           <button className="btn btn-ghost btn-sm" onClick={() => cart.clear()}><Trash2 size={15} /> {tr('تفريغ', 'Clear')}</button></div>
         {cart.items.map((i) => (
-          <div key={i.product_id} className="row-between" style={{ padding: '.45rem 0', borderBottom: '1px solid var(--line)' }}>
-            <div style={{ minWidth: 0, flex: 1 }}><b>{i.name}</b><br /><small className="muted">{money(i.price, lang)}</small></div>
+          <div key={i.key} className="row-between" style={{ padding: '.45rem 0', borderBottom: '1px solid var(--line)' }}>
+            <div style={{ minWidth: 0, flex: 1 }}><b>{i.name}</b>{i.options_text && <small className="opt-text">{i.options_text}</small>}<small className="muted">{money(i.price, lang)}</small></div>
             <span className="qty">
-              <button onClick={() => (i.qty <= 1 ? cart.remove(i.product_id) : cart.setQty(i.product_id, i.qty - 1))} aria-label="-"><Minus size={16} /></button>
+              <button onClick={() => (i.qty <= 1 ? cart.remove(i.key) : cart.setQty(i.key, i.qty - 1))} aria-label="-"><Minus size={16} /></button>
               <span>{i.qty}</span>
-              <button onClick={() => cart.setQty(i.product_id, i.qty + 1)} aria-label="+"><Plus size={16} /></button>
+              <button onClick={() => cart.setQty(i.key, i.qty + 1)} aria-label="+"><Plus size={16} /></button>
             </span>
             <b style={{ minWidth: 80, textAlign: 'end' }}>{money(i.qty * i.price, lang)}</b>
           </div>
@@ -142,6 +142,7 @@ export default function Cart() {
             {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}</span><b>{fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
             <div className="divider" />
             <div className="kv total-line"><span>{tr('الإجمالي', 'Total')}</span><span>{money(total, lang)}</span></div>
+            {s.prep_minutes && <div className="kv"><span>⏱️ {tr('وقت التجهيز المتوقع', 'Estimated preparation')}</span><b>{tr(`حوالي ${s.prep_minutes} دقيقة`, `~${s.prep_minutes} min`)}</b></div>}
             <small className="muted">{tr('الدفع كاش عند الاستلام. الإجمالي النهائي بيتحسب على السيرفر بأسعار المحل الحالية.', 'Cash on delivery. Final total is calculated on the server from current shop prices.')}</small>
           </div>
 

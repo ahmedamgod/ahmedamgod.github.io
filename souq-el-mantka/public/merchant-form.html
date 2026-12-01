@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>استمارة تسجيل محل / مطعم – سوق المنطقة</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root { --forest: #123C32; --green: #2E8B57; --orange: #F59E0B; --line: #cfd8d4; --muted: #5d6f69; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Cairo', system-ui, sans-serif; color: #10231e; background: #e9eeeb; font-size: 13.5px; line-height: 1.55; }
+  .sheet { width: 210mm; min-height: 297mm; margin: 12px auto; background: #fff; padding: 14mm 14mm 12mm; box-shadow: 0 4px 24px rgba(0,0,0,.12); }
+  header { display: flex; align-items: center; gap: 12px; border-bottom: 3px solid var(--forest); padding-bottom: 10px; margin-bottom: 12px; }
+  header img { width: 54px; height: 54px; }
+  header h1 { margin: 0; font-size: 22px; color: var(--forest); }
+  header p { margin: 0; color: var(--orange); font-weight: 700; }
+  header .meta { margin-inline-start: auto; text-align: end; font-size: 12px; color: var(--muted); }
+  h2 { font-size: 15px; background: var(--forest); color: #fff; padding: 4px 10px; border-radius: 6px; margin: 14px 0 8px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; }
+  .f { display: flex; gap: 6px; align-items: flex-end; }
+  .f b { white-space: nowrap; font-weight: 700; }
+  .f i { flex: 1; border-bottom: 1.5px dotted #8a9a94; min-height: 20px; }
+  .full { grid-column: 1 / -1; }
+  .req::after { content: ' *'; color: #c62828; }
+  .box { border: 1.5px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid var(--line); padding: 5px 6px; text-align: center; }
+  th { background: #eef3f0; font-weight: 700; }
+  td { height: 24px; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; }
+  .checks span::before { content: '☐ '; font-size: 15px; }
+  .note { color: var(--muted); font-size: 12px; }
+  ol { margin: 4px 0; padding-inline-start: 18px; }
+  .sign { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 16px; }
+  .sign div { border-top: 1.5px solid #333; padding-top: 4px; text-align: center; font-weight: 700; margin-top: 34px; }
+  .toolbar { position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; justify-content: center; padding: 10px; background: var(--forest); }
+  .toolbar a, .toolbar button { font: inherit; font-weight: 700; border: none; border-radius: 10px; padding: 8px 16px; cursor: pointer; text-decoration: none; }
+  .toolbar button { background: var(--orange); color: #1f1300; } .toolbar a { background: #fff; color: var(--forest); }
+  @media print { body { background: #fff; } .sheet { margin: 0; box-shadow: none; width: auto; min-height: auto; padding: 8mm; } .toolbar { display: none; } h2 { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media screen and (max-width: 800px) {
+    .sheet { width: auto; margin: 0; padding: 14px; overflow-x: hidden; }
+    .grid, .checks { grid-template-columns: 1fr; }
+    header { flex-wrap: wrap; } header .meta { margin-inline-start: 0; text-align: start; width: 100%; }
+    .f { flex-wrap: wrap; } .f b { white-space: normal; }
+    table { font-size: 11px; table-layout: fixed; } th, td { padding: 3px 2px; word-break: break-word; }
+  }
+</style>
+</head>
+<body>
+<div class="toolbar">
+  <button onclick="window.print()">🖨️ طباعة / حفظ PDF</button>
+  <a id="wa" href="#">💬 مشاركة على واتساب</a>
+</div>
+<div class="sheet">
+  <header>
+    <img src="icon.svg" alt="">
+    <div><h1>استمارة تسجيل محل / مطعم</h1><p>سوق المنطقة – كل اللي محتاجه... حواليك</p></div>
+    <div class="meta">رقم الاستمارة: ............<br>التاريخ: ..... / ..... / ..........</div>
+  </header>
+
+  <h2>1) بيانات صاحب المحل</h2>
+  <div class="grid">
+    <div class="f full"><b class="req">الاسم بالكامل:</b><i></i></div>
+    <div class="f"><b class="req">رقم الموبايل:</b><i></i></div>
+    <div class="f"><b>رقم طوارئ بديل:</b><i></i></div>
+    <div class="f"><b>رقم السجل التجاري:</b><i></i></div>
+    <div class="f"><b>البطاقة الضريبية:</b><i></i></div>
+  </div>
+
+  <h2>2) بيانات المحل / المطعم</h2>
+  <div class="grid">
+    <div class="f"><b class="req">اسم المحل (عربي):</b><i></i></div>
+    <div class="f"><b>الاسم بالإنجليزي:</b><i></i></div>
+    <div class="f full"><b class="req">النشاط:</b>
+      <span>☐ مطعم/كافيه &nbsp; ☐ سوبر ماركت &nbsp; ☐ صيدلية &nbsp; ☐ خضار وفاكهة &nbsp; ☐ موبايلات &nbsp; ☐ ملابس &nbsp; ☐ خدمات &nbsp; ☐ أخرى: ........</span></div>
+    <div class="f"><b class="req">تليفون استقبال الطلبات:</b><i></i></div>
+    <div class="f"><b>واتساب:</b><i></i></div>
+    <div class="f full"><b class="req">العنوان بالتفصيل:</b><i></i></div>
+    <div class="f"><b>الحي / المنطقة:</b><i></i></div>
+    <div class="f"><b>علامة مميزة:</b><i></i></div>
+    <div class="f full"><b>وصف قصير للمحل:</b><i></i></div>
+  </div>
+
+  <h2>3) التوصيل والتجهيز</h2>
+  <div class="grid">
+    <div class="f"><b class="req">التوصيل:</b><span>☐ بنوصّل بنفسنا &nbsp; ☐ لا</span></div>
+    <div class="f"><b class="req">الاستلام من المحل:</b><span>☐ متاح &nbsp; ☐ لا</span></div>
+    <div class="f"><b>رسوم التوصيل (ج.م):</b><i></i></div>
+    <div class="f"><b>الحد الأدنى للطلب (ج.م):</b><i></i></div>
+    <div class="f"><b>نطاق التوصيل (كم):</b><i></i></div>
+    <div class="f"><b>وقت التجهيز المعتاد (دقيقة):</b><i></i></div>
+  </div>
+
+  <h2>4) مواعيد العمل</h2>
+  <table>
+    <tr><th>اليوم</th><th>السبت</th><th>الأحد</th><th>الاثنين</th><th>الثلاثاء</th><th>الأربعاء</th><th>الخميس</th><th>الجمعة</th></tr>
+    <tr><th>يفتح</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><th>يقفل</th><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><th>إجازة؟</th><td>☐</td><td>☐</td><td>☐</td><td>☐</td><td>☐</td><td>☐</td><td>☐</td></tr>
+  </table>
+
+  <h2>5) المنيو / المنتجات (ممكن يترفق في ورقة منفصلة)</h2>
+  <p class="note">أقسام المنيو (مثلاً: مشويات – سندوتشات – مشروبات – حلو): ...........................................................................................</p>
+  <table>
+    <tr><th style="width:22%">القسم</th><th style="width:28%">الصنف</th><th>السعر</th><th>الأحجام وأسعارها</th><th>الإضافات وأسعارها</th></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr><tr><td></td><td></td><td></td><td></td><td></td></tr>
+    <tr><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+
+  <h2>6) المرفقات</h2>
+  <div class="checks">
+    <span>صورة بطاقة صاحب المحل (وش وضهر)</span>
+    <span>لوجو المحل (صورة واضحة)</span>
+    <span>صور للمحل من بره ومن جوه</span>
+    <span>صور الأصناف / المنتجات</span>
+    <span>صورة السجل التجاري (لو موجود)</span>
+    <span>المنيو الورقي (لو موجود)</span>
+  </div>
+
+  <h2>7) الاتفاق</h2>
+  <div class="box">
+    <div class="grid">
+      <div class="f"><b>نسبة العمولة على الطلبات المكتملة:</b><i></i><b>%</b></div>
+      <div class="f"><b>الاشتراك الشهري:</b><span>☐ مجاني &nbsp; ☐ أساسي &nbsp; ☐ احترافي</span></div>
+      <div class="f"><b>طريقة التحصيل:</b><span>☐ كاش ☐ InstaPay ☐ فودافون كاش</span></div>
+      <div class="f"><b>ميعاد التحصيل:</b><span>☐ أسبوعي &nbsp; ☐ شهري</span></div>
+    </div>
+    <ol>
+      <li>المحل يلتزم بالرد على الطلب (قبول أو رفض) خلال دقيقة من وصوله على التطبيق.</li>
+      <li>لو مفيش رد، فريق المتابعة هيتصل بالمحل، والقبول أو الرفض بيفضل قرار المحل لوحده من التطبيق.</li>
+      <li>الأسعار المعروضة على التطبيق هي اللي بيدفعها العميل، والمحل مسؤول عن تحديثها وعن توفر الأصناف.</li>
+      <li>الدفع حالياً كاش عند الاستلام، والعمولة بتتحسب على الطلبات المكتملة بس.</li>
+      <li>بيانات العملاء بتستخدم لتوصيل طلباتهم فقط.</li>
+    </ol>
+  </div>
+
+  <div class="sign"><div>توقيع صاحب المحل</div><div>عن سوق المنطقة</div></div>
+</div>
+<script>
+  document.getElementById('wa').href = 'https://wa.me/?text=' + encodeURIComponent('استمارة تسجيل محل في سوق المنطقة: ' + location.href);
+</script>
+</body>
+</html>

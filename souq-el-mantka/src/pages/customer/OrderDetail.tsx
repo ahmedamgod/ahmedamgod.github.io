@@ -61,8 +61,11 @@ export default function OrderDetail() {
   }
   function reorder() {
     cart.clear();
-    o!.order_items!.forEach((i) => cart.add({ id: o!.shop_id, name: o!.shops?.name ?? '' }, { product_id: i.product_id, name: i.product_name, price: Number(i.unit_price) }, i.quantity));
-    toast(tr('اتضافت المنتجات للسلة — الأسعار هتتحدث عند الطلب', 'Added to cart — prices refresh at checkout'));
+    // items with sizes/add-ons need re-choosing (options may have changed); plain items are re-added
+    o!.order_items!.filter((i) => !i.options_text).forEach((i) => cart.add({ id: o!.shop_id, name: o!.shops?.name ?? '' }, { product_id: i.product_id, name: i.product_name, price: Number(i.unit_price) }, i.quantity));
+    const withOptions = o!.order_items!.some((i) => i.options_text);
+    toast(withOptions ? tr('اتضافت المنتجات — الأصناف اللي ليها أحجام/إضافات اختارها تاني من صفحة المحل', 'Added — re-pick items with sizes/add-ons from the shop page')
+      : tr('اتضافت المنتجات للسلة — الأسعار هتتحدث عند الطلب', 'Added to cart — prices refresh at checkout'));
   }
 
   return (
@@ -72,6 +75,7 @@ export default function OrderDetail() {
 
       {o.status === 'PENDING' && <div className="alert alert-info" style={{ marginTop: '.8rem' }}><Clock size={16} /> {tr('طلبك وصل للمحل وفي انتظار تأكيده. هيوصلك إشعار أول ما يرد.', 'Your order reached the shop and awaits confirmation.')}</div>}
       {o.status === 'ESCALATED' && <div className="alert alert-warn" style={{ marginTop: '.8rem' }}><AlertTriangle size={16} /> {tr('المحل اتأخر في الرد، وفريق المتابعة بيتواصل معاه دلوقتي. تقدر تستنى أو تلغي الطلب.', 'The shop is late to respond; our team is contacting them. You may wait or cancel.')}</div>}
+      {o.estimated_ready_at && ['ACCEPTED', 'PREPARING'].includes(o.status) && <div className="alert alert-ok" style={{ marginTop: '.8rem' }}>⏱️ {tr(`طلبك متوقع يجهز حوالي الساعة ${new Date(o.estimated_ready_at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}`, `Expected ready around ${new Date(o.estimated_ready_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`)}</div>}
       {o.status === 'REJECTED' && <div className="alert alert-danger" style={{ marginTop: '.8rem' }}>{tr('المحل اعتذر عن الطلب', 'The shop declined the order')}{o.reject_reason ? `: ${o.reject_reason}` : ''}</div>}
       {o.status === 'CANCELLED' && <div className="alert alert-danger" style={{ marginTop: '.8rem' }}>{tr('الطلب اتلغى', 'Order cancelled')}{o.cancel_reason ? `: ${o.cancel_reason}` : ''}</div>}
 
@@ -101,7 +105,7 @@ export default function OrderDetail() {
           </div>
         </div>
         <div className="order-items">
-          {o.order_items?.map((i) => <div key={i.id}><span>{i.quantity} × {i.product_name}</span><b>{money(i.line_total, lang)}</b></div>)}
+          {o.order_items?.map((i) => <div key={i.id}><span>{i.quantity} × {i.product_name}{i.options_text && <small className="opt-text">{i.options_text}</small>}</span><b>{money(i.line_total, lang)}</b></div>)}
         </div>
         <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(o.subtotal, lang)}</b></div>
         {Number(o.discount) > 0 && <div className="kv"><span>{tr('خصم', 'Discount')}</span><b>− {money(o.discount, lang)}</b></div>}
