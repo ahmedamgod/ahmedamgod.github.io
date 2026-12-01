@@ -124,6 +124,8 @@ const ERRORS: Record<string, [string, string]> = {
   COMMENT_RATE_LIMIT: ['تعليقات كتير في وقت قصير، استنى شوية', 'Too many comments, slow down'],
   SHOP_NOT_APPROVED: ['المحل لسه مستني موافقة الإدارة', 'Shop awaiting approval'],
   POST_NOT_FOUND: ['المنشور مش موجود', 'Post not found'],
+  SHOP_HAS_ORDERS: ['المحل ده عليه طلبات، فمينفعش يتمسح علشان سجل المبيعات والعمولات. تقدر توقفه نهائياً بدل الحذف.', 'This shop has orders and cannot be deleted (sales history). Suspend it instead.'],
+  CONFIRM_NAME_MISMATCH: ['الاسم اللي كتبته مش مطابق لاسم المحل', 'The name does not match the shop name'],
 };
 
 export function errorMessage(e: unknown, tr: Tr) {
