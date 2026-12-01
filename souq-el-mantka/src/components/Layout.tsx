@@ -11,6 +11,7 @@ import type { Role } from '../lib/types';
 import { Spinner } from './ui';
 import { AnimatedLogo } from './AnimatedLogo';
 import { PullToRefresh } from './PullToRefresh';
+import { AppSwitcher } from './AppSwitcher';
 import { hasSeenWelcome } from '../pages/Welcome';
 
 
@@ -86,6 +87,7 @@ export function CustomerLayout() {
         <div className="topbar-inner">
           <Link to="/"><Logo /></Link>
           <span className="spacer" />
+          <AppSwitcher light />
           <Link to="/search" className="icon-btn" aria-label={tr('بحث', 'Search')} style={{ color: '#fff' }}><Search size={20} /></Link>
           <ThemeToggle light />
           <LangToggle light />
@@ -146,6 +148,7 @@ export function DashLayout({ title, nav, children, actions, section }: {
           <button className="icon-btn dash-burger" onClick={() => setOpen(true)} aria-label="menu"><Menu /></button>
           <h1>{title}</h1>
           <span className="spacer" />
+          <AppSwitcher withLabel />
           {actions}
           <ThemeToggle />
           <LangToggle />
