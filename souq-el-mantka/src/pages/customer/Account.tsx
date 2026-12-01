@@ -12,6 +12,7 @@ import { LocationModal } from '../../components/LocationModal';
 import { InstallBanner } from '../../components/InstallBanner';
 import { applyUpdate, checkForUpdate, useUpdate } from '../../lib/update';
 import { useTheme, ThemePref } from '../../lib/theme';
+import { ChangePassword } from '../../components/Password';
 
 export default function Account() {
   const { tr, lang, setLang } = useLang();
@@ -88,6 +89,7 @@ export default function Account() {
             : <button className="btn btn-soft btn-sm" disabled={checking} onClick={async () => { setChecking(true); await checkForUpdate(); setChecking(false); }}>{checking ? '...' : tr('التحقق من التحديثات', 'Check for updates')}</button>}
         </div>
       </div>
+      {session && <div style={{ marginTop: '1rem' }}><ChangePassword /></div>}
       <button className="btn btn-ghost btn-block" style={{ marginTop: '1rem', color: 'var(--red)' }} onClick={() => signOut()}><LogOut size={18} /> {tr('تسجيل الخروج', 'Sign out')}</button>
       {locOpen && <LocationModal open onClose={() => setLocOpen(false)} value={profile ? { city_id: profile.city_id, neighborhood_id: profile.neighborhood_id, lat: profile.lat, lng: profile.lng, address: profile.address_text } : readLocalLoc()} onSaved={() => {}} />}
     </div>

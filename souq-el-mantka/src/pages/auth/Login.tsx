@@ -8,6 +8,7 @@ import { errorMessage, isValidEgMobile } from '../../lib/format';
 import { ErrorBox } from '../../components/ui';
 import { LangToggle } from '../../components/Layout';
 import { AnimatedLogo } from '../../components/AnimatedLogo';
+import { ForgotPassword } from '../../components/Password';
 
 
 export default function Login() {
@@ -26,6 +27,7 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [forgot, setForgot] = useState(false);
 
   useEffect(() => { if (auth.session) nav(next, { replace: true }); }, [auth.session, nav, next]);
 
@@ -73,6 +75,7 @@ export default function Login() {
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'register' ? 8 : undefined} />
               <button type="button" className="icon-btn" style={{ position: 'absolute', right: 4, top: 3 }} onClick={() => setShow(!show)} aria-label={show ? tr('إخفاء كلمة السر', 'Hide password') : tr('إظهار كلمة السر', 'Show password')}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
             </div>
+            {mode === 'login' && <button type="button" className="link-btn" onClick={() => setForgot(true)}>{tr('نسيت كلمة السر؟', 'Forgot password?')}</button>}
             {mode === 'register' && <small style={{ color: password.length >= 8 ? 'var(--green)' : 'var(--muted)' }}>
               {password.length >= 8 ? tr('✓ كلمة السر مناسبة', '✓ Password OK') : tr(`8 حروف/أرقام على الأقل (${password.length}/8)`, `At least 8 characters (${password.length}/8)`)}</small>}
             </label>}
@@ -89,6 +92,7 @@ export default function Login() {
         <p style={{ textAlign: 'center', marginTop: '1rem' }}><Link to="/">{tr('تصفح بدون تسجيل', 'Browse without signing in')}</Link></p>
         <p className="muted" style={{ fontSize: '.78rem', textAlign: 'center' }}>{tr('بياناتك محمية ومش بتتشارك غير مع المحل اللي بتطلب منه لتوصيل طلبك.', 'Your data is only shared with the shop you order from, to fulfill your order.')}</p>
       </div>
+      <ForgotPassword open={forgot} onClose={() => setForgot(false)} phone={phone} />
     </div>
   );
 }

@@ -94,6 +94,7 @@ const ERRORS: Record<string, [string, string]> = {
   COUPON_ALREADY_USED: ['استخدمت الكود ده قبل كده', 'Coupon already used'],
   TOO_MANY_OPEN_ORDERS: ['عندك طلبات كتير مستنية تأكيد', 'Too many unconfirmed orders'],
   PROFILE_PHONE_REQUIRED: ['أضف رقم موبايلك في حسابك', 'Add your phone number first'],
+  PASSWORD_TOO_SHORT: ['كلمة السر لازم 8 حروف/أرقام على الأقل', 'Password must be at least 8 characters'],
   PROFILE_NAME_REQUIRED: ['أضف اسمك في حسابك', 'Add your name in your profile'],
   ORDER_NOT_FOUND: ['الطلب غير موجود', 'Order not found'],
   ORDER_ALREADY_CONFIRMED_CANNOT_CANCEL: ['المحل أكد الطلب ومينفعش يتلغي', 'Order already confirmed; cannot cancel'],
