@@ -62,6 +62,9 @@ Read this first. It is everything the previous session knew about this app.
 - Writes go through `commit()` (waits ≤4 s for Firebase, otherwise stays queued). Needs internet: first login, new worker (transaction), Excel import, accounts, export, wipe.
 - `sync-bar` under the header shows offline / uploading / done. `sizeWarning()` warns managers at ≥2500 workers or ≥40k attendance in 30 days (he asked to be told when a project grows).
 
+## Live requests (v37)
+- `store.watchRequests()` (onSnapshot on pending users of the project; pending projects for the app owner) → popup with sound + quick approve, red badge on the Admin nav item, officers/projects tabs refresh themselves.
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
 - **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.

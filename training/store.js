@@ -225,11 +225,19 @@
         data.users[uid] = { uid, username, password, name, jobTitle, company, phone, role, isOwner, projectId, active: false, status: "pending", ts: Date.now() };
         save();
       },
+      watchRequests(cb) {
+        const push = () => { if (!current) return; cb({ users: vals(data.users).filter((u) => u.projectId === current.projectId && u.status === "pending"),
+          projects: current.superAdmin ? vals(data.projects).filter((p) => p.status === "pending") : [] }); };
+        this._reqCb = push; setTimeout(push, 0);
+        const onStorage = (e) => { if (e.key === KEY) { try { data = JSON.parse(e.newValue) || data; } catch (x) {} push(); } };
+        window.addEventListener("storage", onStorage);
+        return () => { this._reqCb = null; window.removeEventListener("storage", onStorage); };
+      },
       async decideRequest(uid, approve, role) {
         await tick();
         const u = data.users[uid]; if (!u) return;
         Object.assign(u, approve ? { active: true, status: "approved", role: role || "officer", approvedBy: current.name } : { active: false, status: "rejected", rejectedBy: current.name });
-        save();
+        save(); if (this._reqCb) this._reqCb();
       },
       async createUser({ username, password, name, role }) {
         await tick();
@@ -683,6 +691,21 @@
           await sdb.collection("logins").doc(username).set({ email: acc.email, uid: acc.uid });
         } catch (e) { throw authError(e); }
         finally { await sec.auth().signOut(); }
+      },
+      /** live list of pending account requests in this project (and new project requests for the app owner) */
+      watchRequests(cb) {
+        const state = { users: [], projects: [] };
+        const push = () => cb({ users: state.users.slice(), projects: state.projects.slice() });
+        const unsubs = [];
+        if (current && current.role === "master" && current.projectId) {
+          unsubs.push(db.collection("users").where("projectId", "==", current.projectId).where("status", "==", "pending")
+            .onSnapshot((s) => { state.users = s.docs.map((d) => Object.assign({ uid: d.id }, d.data())).filter((u) => !u.replacedBy); push(); }, (e) => console.warn("requests", e)));
+        }
+        if (current && current.superAdmin) {
+          unsubs.push(db.collection("projects").where("status", "==", "pending")
+            .onSnapshot((s) => { state.projects = docs(s); push(); }, (e) => console.warn("project requests", e)));
+        }
+        return () => unsubs.forEach((u) => u());
       },
       async decideRequest(uid, approve, role) {
         const patch = approve ? { active: true, status: "approved", role: role || "officer", approvedBy: current.name } : { active: false, status: "rejected", rejectedBy: current.name };

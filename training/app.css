@@ -414,3 +414,11 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .sync-bar.off { background: var(--bad-bg); color: var(--bad); }
 .sync-bar.up { background: var(--warn-bg); color: var(--warn); }
 .sync-bar.ok { background: var(--ok-bg); color: var(--ok); }
+
+/* ---------- live requests ---------- */
+.nav-item { position: relative; }
+.nav-badge { position: absolute; top: 0; inset-inline-start: calc(50% + 6px); min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
+/* account rows: details on top, buttons underneath */
+.list-item.acct-item { flex-direction: column; align-items: stretch; gap: 10px; }
+.list-item.acct-item .grow { min-width: 0; overflow-wrap: anywhere; }
+.list-item.acct-item > .row { justify-content: flex-start; }

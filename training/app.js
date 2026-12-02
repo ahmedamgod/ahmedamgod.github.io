@@ -1481,7 +1481,7 @@
         }
         reqs.hidden = !pending.length;
         list.innerHTML = ""; list.appendChild(h("h3", null, "الحسابات (" + users.length + ")"));
-        users.forEach((u) => list.appendChild(h("div", { class: "list-item" + (u.active ? "" : " off") },
+        users.forEach((u) => list.appendChild(h("div", { class: "list-item acct-item" + (u.active ? "" : " off") },
           h("div", { class: "grow" },
             h("div", { class: "strong" }, u.name,
               u.username === "admin" ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "صاحب التطبيق")
@@ -2256,6 +2256,77 @@
     draw();
   }
 
+  /* ================= طلبات الحسابات والمشاريع: بتوصل على طول ================= */
+  let reqUnsub = null, reqKey = null, reqSeen = null, reqCount = 0;
+  function startRequests() {
+    const me = S.currentUser();
+    if (!me || me.role !== "master" || !S.watchRequests) { stopRequests(); return; }
+    const key = me.uid + ":" + me.projectId;
+    if (reqKey === key) return;
+    stopRequests(); reqKey = key; reqSeen = null;
+    reqUnsub = S.watchRequests(({ users, projects }) => {
+      reqCount = users.length + projects.length;
+      updateAdminBadge();
+      const ids = new Set([...users.map((u) => "u" + u.uid), ...projects.map((p) => "p" + p.id)]);
+      if (reqSeen) {
+        const newUsers = users.filter((u) => !reqSeen.has("u" + u.uid));
+        const newProjects = projects.filter((p) => !reqSeen.has("p" + p.id));
+        if (newUsers.length) alertUserRequest(newUsers[0], newUsers.length);
+        else if (newProjects.length) alertProjectRequest(newProjects[0]);
+        const r = (location.hash || "").split("/")[2];
+        if ((newUsers.length || users.length < reqSeen.size) && r === "officers" && !document.querySelector("#modal:not([hidden])")) route();
+        if (newProjects.length && r === "projects" && !document.querySelector("#modal:not([hidden])")) route();
+      }
+      reqSeen = ids;
+    });
+  }
+  function stopRequests() { if (reqUnsub) { try { reqUnsub(); } catch (e) {} } reqUnsub = null; reqKey = null; reqCount = 0; updateAdminBadge(); }
+  function updateAdminBadge() {
+    const a = document.querySelector('.nav-item[href="#/admin"]');
+    if (!a) return;
+    let b = a.querySelector(".nav-badge");
+    if (!reqCount) { if (b) b.remove(); return; }
+    if (!b) { b = h("span", { class: "nav-badge" }); a.appendChild(b); }
+    b.textContent = reqCount > 9 ? "9+" : String(reqCount);
+  }
+  function ringRequest(title, body) {
+    playOrderSound(false);
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+      navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: "req", renotify: true, icon: "icon-192.png", data: { url: "./#/admin/officers" } })).catch(() => {});
+    }
+  }
+  function alertUserRequest(u, n) {
+    ringRequest("👤 طلب حساب جديد", u.name);
+    const role = h("select", { class: "input" }, h("option", { value: "officer" }, "أوفيسر"), h("option", { value: "master" }, "ماستر"));
+    const decide = async (ok, btn) => {
+      busy(btn, true);
+      try {
+        await S.decideRequest(u.uid, ok, role.value); closeModal(); toast(ok ? "✓ اتقبل " + u.name : "اترفض الطلب", ok ? "ok" : "");
+        if ((location.hash || "").split("/")[2] === "officers") route();
+      }
+      catch (e) { toast(errMsg(e), "err"); busy(btn, false); }
+    };
+    openModal("👤 طلب حساب جديد", h("div", { class: "stack" },
+      h("div", { class: "order-text" }, u.name),
+      h("div", { class: "muted" }, [u.jobTitle, u.company].filter(Boolean).join(" · ")),
+      h("div", { class: "muted small", dir: "ltr" }, u.username + (u.phone ? " · " + u.phone : "")),
+      n > 1 ? h("a", { class: "muted small link", href: "#/admin/officers" }, "وفيه " + (n - 1) + " طلب تاني") : null,
+      field("الصلاحية", role),
+      h("div", { class: "row wrap" },
+        h("button", { class: "btn primary big", type: "button", onclick: (e) => decide(true, e.currentTarget) }, "✓ قبول"),
+        h("button", { class: "btn danger", type: "button", onclick: (e) => decide(false, e.currentTarget) }, "✕ رفض"),
+        h("button", { class: "btn", type: "button", onclick: closeModal }, "بعدين"))));
+  }
+  function alertProjectRequest(p) {
+    ringRequest("🏗 طلب مشروع جديد", p.name);
+    openModal("🏗 طلب مشروع جديد", h("div", { class: "stack" },
+      h("div", { class: "order-text" }, p.name),
+      h("p", { class: "muted" }, "حد طلب يعمل مشروع جديد على التطبيق."),
+      h("a", { class: "btn primary big", href: "#/admin/projects", onclick: () => closeModal() }, "راجع الطلب"),
+      h("button", { class: "btn", type: "button", onclick: closeModal }, "بعدين")));
+  }
+
   /* ================= أوفلاين: شريط الحالة والمزامنة ================= */
   const syncBar = h("div", { class: "sync-bar", hidden: true });
   document.body.insertBefore(syncBar, $("#app"));
@@ -2310,6 +2381,7 @@
     [["home", "home", "الرئيسية"], ["lookup", "search", "كشف"], ["talk", "talk", "المحاضرة"]]
       .concat(me.role === "master" ? [["register", "add", "اندكشن"], ["admin", "admin", "الأدمن"]] : [])
       .forEach(([k, ic, l]) => n.appendChild(h("a", { href: "#/" + k, class: "nav-item" + (r === k ? " on" : "") }, icon(ic), h("span", null, l))));
+    updateAdminBadge();
   }
 
   function route() {
@@ -2317,11 +2389,12 @@
     closeModal();
     const me = S.currentUser();
     $("#topbar").hidden = !me; $("#bottomnav").hidden = !me;
-    if (!me) { stopOrders(); if (location.hash.startsWith("#/signup")) viewSignup(); else viewLogin(); return; }
+    if (!me) { stopOrders(); stopRequests(); if (location.hash.startsWith("#/signup")) viewSignup(); else viewLogin(); return; }
     $("#whoName").textContent = me.name;
     $("#siteName").textContent = projName() || "HSE Training Tracker";
     if (!me.projectId) { stopOrders(); viewNoProject(); return; }
     startOrders();
+    startRequests();
     if (syncedPid !== me.projectId) syncNow();
     nav();
     const parts = location.hash.replace(/^#\/?/, "").split("/");
@@ -2356,7 +2429,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 36;
+  const APP_VERSION = 37;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
