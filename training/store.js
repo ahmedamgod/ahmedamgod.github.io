@@ -196,6 +196,10 @@
         saSet(pid); setCurrent(data.users[current.uid]); emit();
       },
       async needsMigration() { return false; },
+      onSyncState(cb) { cb({ online: true, pending: 0, syncing: false, synced: true, lastSync: Date.now() }); },
+      syncInfo() { return { online: true, pending: 0, synced: true }; },
+      async sync() {},
+      async projectSize() { const P = D(); return { workers: vals(P.workers).length, attendance30: vals(P.attendance).length }; },
       async setProjectCode(pid, code) {
         await tick();
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
@@ -401,6 +405,31 @@
       return db.collection("projects").doc(current.projectId).collection(name);
     };
 
+    /* ---- offline helpers ---- */
+    let synced = false, syncRunning = null;
+    const syncListeners = [];
+    let syncState = { online: navigator.onLine, pending: 0, syncing: false, synced: false, lastSync: 0 };
+    const setSync = (patch) => { syncState = Object.assign({}, syncState, patch); syncListeners.forEach((cb) => { try { cb(syncState); } catch (e) {} }); };
+    window.addEventListener("online", () => setSync({ online: true }));
+    window.addEventListener("offline", () => setSync({ online: false }));
+    const syncCutoff = () => todayStr(new Date(Date.now() - 29 * 864e5));
+    // read from the copy on the phone once it is in sync (or when offline); otherwise ask Firebase
+    const useCache = () => synced || !navigator.onLine;
+    async function rd(q, preferServer) {
+      if (!navigator.onLine) return q.get({ source: "cache" });
+      if (synced && !preferServer) return q.get({ source: "cache" });
+      try { return await q.get(); } catch (e) { return q.get({ source: "cache" }); }
+    }
+    // writes land on the phone immediately; Firebase gets them now or when the internet is back.
+    // Wait a little for the server answer (to show real errors), then stop waiting.
+    function commit(p) {
+      setSync({ pending: syncState.pending + 1 });
+      const done = p.then((r) => { setSync({ pending: Math.max(0, syncState.pending - 1) }); return r; },
+        (e) => { setSync({ pending: Math.max(0, syncState.pending - 1) }); throw e; });
+      done.catch((e) => console.warn("write failed", e));
+      return Promise.race([done, new Promise((res) => setTimeout(res, navigator.onLine ? 4000 : 0))]);
+    }
+
     function authError(e) {
       const c = (e && e.code) || "";
       if (c.includes("invalid-credential") || c.includes("wrong-password") || c.includes("user-not-found") || c.includes("invalid-login"))
@@ -434,6 +463,7 @@
     }
     async function setCurrentFrom(uid, u) {
       profile = u;
+      synced = false;
       let pid = u.projectId || null;
       if (u.username === MASTER_USERNAME && saGet()) pid = saGet();
       current = makeCurrent(uid, u, pid);
@@ -716,68 +746,133 @@
         try { await batch.commit(); } catch (e) { throw authError(e); }
       },
 
+      /* ---- المزامنة والشغل أوفلاين ----
+         كل موبايل بيحتفظ بنسخة من بيانات مشروعه (Firestore persistence).
+         أول مرة بيجيب كل حاجة، وبعد كده بيسأل بس عن اللي اتغير (updatedAt) عشان يوفّر القراءات.
+         المسح بيبقى "علامة مسح" (deleted: true) عشان الموبايلات التانية تعرف بيه. */
+      onSyncState(cb) { syncListeners.push(cb); cb(syncState); },
+      syncInfo() { return Object.assign({}, syncState); },
+      async sync(force) {
+        if (!current || !current.projectId) return;
+        if (syncRunning) return syncRunning;
+        if (!navigator.onLine) { setSync({ online: false }); return; }
+        syncRunning = (async () => {
+          const pid = current.projectId, key = "hse_sync:" + pid;
+          let st = {}; try { st = JSON.parse(localStorage.getItem(key) || "{}"); } catch (e) {}
+          setSync({ syncing: true, online: true });
+          try {
+            const p = await loadProject(pid).catch(() => null);
+            const resetAt = p && p.resetAt && p.resetAt.toMillis ? p.resetAt.toMillis() : 0;
+            if (st.full && resetAt > st.full) {
+              // مدير المشروع مسح البيانات: نمسح النسخة اللي على الموبايل ونبدأ من جديد
+              try { localStorage.removeItem(key); } catch (e) {}
+              await db.terminate(); await db.clearPersistence().catch(() => {});
+              location.reload(); return;
+            }
+            const now = Date.now(), cutoff = todayStr(new Date(now - 30 * 864e5));
+            if (!st.full || force === "full") {
+              await Promise.all([
+                P("workers").get({ source: "server" }), P("faces").get({ source: "server" }),
+                P("sessions").where("date", ">=", cutoff).get({ source: "server" }),
+                P("attendance").where("date", ">=", cutoff).get({ source: "server" })
+              ]);
+              st = { full: now - 120e3, last: now - 120e3 };
+            } else {
+              const since = firebase.firestore.Timestamp.fromMillis(st.last - 120e3);   // 2 min overlap for clock drift
+              await Promise.all(["workers", "faces", "sessions", "attendance"].map((c) => P(c).where("updatedAt", ">", since).get({ source: "server" })));
+              st.last = now;
+            }
+            try { localStorage.setItem(key, JSON.stringify(st)); } catch (e) {}
+            synced = true;
+            setSync({ syncing: false, lastSync: now, synced: true });
+          } catch (e) {
+            console.warn("sync", e);
+            setSync({ syncing: false });
+          }
+        })().finally(() => { syncRunning = null; });
+        return syncRunning;
+      },
+      projectSize() {
+        // from the copy on this phone: no Firebase reads
+        return Promise.all([P("workers").get({ source: "cache" }), P("attendance").get({ source: "cache" })])
+          .then(([w, a]) => ({ workers: w.docs.filter((d) => !d.data().deleted).length, attendance30: a.docs.filter((d) => !d.data().deleted).length }))
+          .catch(() => ({ workers: 0, attendance30: 0 }));
+      },
+
       /* ---- العمال ---- */
-      async getWorker(nid) { const s = await P("workers").doc(nid).get(); return s.exists ? s.data() : null; },
+      async getWorker(nid) {
+        const ref = P("workers").doc(nid);
+        let s;
+        if (useCache()) { try { s = await ref.get({ source: "cache" }); } catch (e) { if (synced || !navigator.onLine) return null; } }
+        if (!s) s = await ref.get();
+        return s.exists && !s.data().deleted ? s.data() : null;
+      },
       async getWorkerByCode(code) {
-        const s = await P("workers").where("code", "==", code).limit(1).get();
-        return s.empty ? null : s.docs[0].data();
+        const s = await rd(P("workers").where("code", "==", code).limit(3));
+        const d = s.docs.map((x) => x.data()).find((w) => !w.deleted);
+        return d || null;
       },
       async createWorker(w) {
         if (current.role !== "master") throw new Error("تسجيل العمال الجداد من الأدمن بس");
+        if (!navigator.onLine) throw new Error("تسجيل عامل جديد محتاج نت");
         const ref = P("workers").doc(w.nid);
         const out = prepareWorker(Object.assign({}, w, { ts: Date.now(), createdBy: current.uid, createdByName: current.name }));
         try {
           await db.runTransaction(async (tx) => {
             const s = await tx.get(ref);
-            if (s.exists) throw new Error("العامل ده متسجل قبل كده");
-            tx.set(ref, out);
+            if (s.exists && !s.data().deleted) throw new Error("العامل ده متسجل قبل كده");
+            tx.set(ref, Object.assign({}, out, { updatedAt: FV.serverTimestamp() }));
           });
         } catch (e) { throw authError(e); }
         return out;
       },
       async updateWorker(nid, patch) {
         const ref = P("workers").doc(nid);
-        const s = await ref.get(); if (!s.exists) throw new Error("مش موجود");
+        const s = await (useCache() ? ref.get({ source: "cache" }).catch(() => ref.get()) : ref.get());
+        if (!s.exists) throw new Error("مش موجود");
         const out = prepareWorker(Object.assign({}, s.data(), patch));
-        await ref.set(out); return out;
+        await commit(ref.set(Object.assign({}, out, { updatedAt: FV.serverTimestamp() })));
+        return out;
       },
       async deleteWorkers(nids) {
         for (let i = 0; i < nids.length; i += 200) {
           const batch = db.batch();
-          nids.slice(i, i + 200).forEach((n) => { batch.delete(P("workers").doc(n)); batch.delete(P("faces").doc(n)); });
-          await batch.commit();
+          nids.slice(i, i + 200).forEach((n) => {
+            batch.set(P("workers").doc(n), { nid: n, deleted: true, updatedAt: FV.serverTimestamp() });
+            batch.set(P("faces").doc(n), { nid: n, deleted: true, updatedAt: FV.serverTimestamp() });
+          });
+          await commit(batch.commit());
         }
       },
-      async deleteWorker(nid) {
-        await P("workers").doc(nid).delete();
-        await P("faces").doc(nid).delete().catch(() => {});
-      },
+      async deleteWorker(nid) { return this.deleteWorkers([nid]); },
       async searchWorkers(q) {
         const norm = normalizeArabic(q);
         if (!norm) return [];
         const first = norm.split(" ")[0];
         const [a, b] = await Promise.all([
-          P("workers").where("nameNorm", ">=", norm).where("nameNorm", "<=", norm + "").limit(30).get(),
-          P("workers").where("tokens", "array-contains", first).limit(60).get()
+          rd(P("workers").where("nameNorm", ">=", norm).where("nameNorm", "<=", norm + "").limit(30)),
+          rd(P("workers").where("tokens", "array-contains", first).limit(60))
         ]);
         const map = new Map();
         [...a.docs, ...b.docs].forEach((d) => map.set(d.id, d.data()));
-        return Array.from(map.values()).filter((w) => matchesName(w, q)).slice(0, 30);
+        return Array.from(map.values()).filter((w) => !w.deleted && matchesName(w, q)).slice(0, 30);
       },
       async existingIds(ids) {
         const found = new Set();
         const FP = firebase.firestore.FieldPath.documentId();
         for (let i = 0; i < ids.length; i += 30) {
           const snap = await P("workers").where(FP, "in", ids.slice(i, i + 30)).get();
-          snap.docs.forEach((d) => found.add(d.id));
+          snap.docs.forEach((d) => { if (!d.data().deleted) found.add(d.id); });
         }
         return found;
       },
       async importWorkers(items, onProgress) {
         if (current.role !== "master") throw new Error("الاستيراد من الأدمن بس");
+        if (!navigator.onLine) throw new Error("الاستيراد محتاج نت");
         const existing = await this.existingIds(items.map((it) => it.worker.nid));
         const todo = items.filter((it) => !existing.has(it.worker.nid));
         const sessions = {}, counts = {};
+        const up = { updatedAt: FV.serverTimestamp() };
         let batch = db.batch(), ops = 0, done = 0;
         const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
         for (const it of todo) {
@@ -785,44 +880,52 @@
           if (!s) {
             const ref = P("sessions").doc();
             s = sessions[it.date] = { id: ref.id, type: "induction", topic: ATT_TOPIC_IMPORT, location: "", date: it.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0, imported: true };
-            batch.set(ref, s); ops++;
+            batch.set(ref, Object.assign({}, s, up)); ops++;
           }
           const w = prepareWorker(Object.assign({}, it.worker, { inductionDate: it.date, inductionBy: current.name, ts: Date.now(), createdBy: current.uid, createdByName: current.name, imported: true }));
-          batch.set(P("workers").doc(w.nid), w); ops++;
+          batch.set(P("workers").doc(w.nid), Object.assign({}, w, up)); ops++;
           const aid = s.id + "_" + w.nid;
-          batch.set(P("attendance").doc(aid), { id: aid, sessionId: s.id, nid: w.nid, workerName: w.name, company: w.company || "", type: "induction", topic: s.topic, date: s.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), imported: true }); ops++;
+          batch.set(P("attendance").doc(aid), Object.assign({ id: aid, sessionId: s.id, nid: w.nid, workerName: w.name, company: w.company || "", type: "induction", topic: s.topic, date: s.date, officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), imported: true }, up)); ops++;
           counts[s.id] = (counts[s.id] || 0) + 1;
           done++;
           if (ops >= 400) { await flush(); if (onProgress) onProgress(done); }
         }
-        for (const id in counts) { batch.update(P("sessions").doc(id), { count: counts[id] }); ops++; if (ops >= 400) await flush(); }
+        for (const id in counts) { batch.update(P("sessions").doc(id), Object.assign({ count: counts[id] }, up)); ops++; if (ops >= 400) await flush(); }
         await flush();
         return done;
       },
-      async listAllWorkers() { const s = await P("workers").get(); return s.docs.map((d) => d.data()).sort(byTsDesc); },
-      async listFaces() { const s = await P("faces").get(); return s.docs.map((d) => d.data()); },
-      async saveFace(nid, name, descriptor) { await P("faces").doc(nid).set({ nid, name, d: descriptor }); },
+      async listAllWorkers() { const s = await rd(P("workers")); return s.docs.map((d) => d.data()).filter((w) => !w.deleted).sort(byTsDesc); },
+      async listFaces() { const s = await rd(P("faces")); return s.docs.map((d) => d.data()).filter((f) => !f.deleted); },
+      async saveFace(nid, name, descriptor) { await commit(P("faces").doc(nid).set({ nid, name, d: descriptor, updatedAt: FV.serverTimestamp() })); },
 
       /* ---- المحاضرات والحضور ---- */
       async createSession(s) {
         const ref = P("sessions").doc();
         if (s.type !== "daily" && current.role !== "master") throw new Error("الاندكشن بيتسجل من الأدمن بس");
         const out = Object.assign({ id: ref.id, date: todayStr(), officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now(), count: 0 }, s);
-        await ref.set(out); return out;
+        await commit(ref.set(Object.assign({}, out, { updatedAt: FV.serverTimestamp() })));
+        return out;
       },
-      async getSession(id) { const s = await P("sessions").doc(id).get(); return s.exists ? s.data() : null; },
-      async setSessionCount(id, n) { await P("sessions").doc(id).update({ count: n }); },
-      async listSessionsByDate(date) { const s = await P("sessions").where("date", "==", date).get(); return docs(s).sort(byTsDesc); },
-      async listSessionsRange(from, to) { const s = await P("sessions").where("date", ">=", from).where("date", "<=", to).get(); return docs(s).sort(byTsDesc); },
+      async getSession(id) {
+        const ref = P("sessions").doc(id);
+        let s;
+        if (useCache()) { try { s = await ref.get({ source: "cache" }); } catch (e) {} }
+        if (!s || !s.exists) s = await ref.get();
+        return s.exists && !s.data().deleted ? s.data() : null;
+      },
+      async setSessionCount(id, n) { await commit(P("sessions").doc(id).update({ count: n, updatedAt: FV.serverTimestamp() })); },
+      async listSessionsByDate(date) { const s = await rd(P("sessions").where("date", "==", date)); return docs(s).filter((x) => !x.deleted).sort(byTsDesc); },
+      async listSessionsRange(from, to) { const s = await rd(P("sessions").where("date", ">=", from).where("date", "<=", to), from < syncCutoff()); return docs(s).filter((x) => !x.deleted).sort(byTsDesc); },
       /* بيمسح المحاضرات ومعاها تسجيلات الحضور بتاعتها */
       async deleteSessions(ids) {
         if (current.role !== "master") throw new Error("مسح المحاضرات من الأدمن بس");
+        const del = { deleted: true, updatedAt: FV.serverTimestamp() };
         let batch = db.batch(), ops = 0;
-        const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; } };
+        const flush = async () => { if (ops) { await commit(batch.commit()); batch = db.batch(); ops = 0; } };
         for (const id of ids) {
-          const att = await P("attendance").where("sessionId", "==", id).get();
-          for (const d of att.docs) { batch.delete(d.ref); if (++ops >= 400) await flush(); }
-          batch.delete(P("sessions").doc(id)); if (++ops >= 400) await flush();
+          const att = await rd(P("attendance").where("sessionId", "==", id));
+          for (const d of att.docs) { batch.set(d.ref, del, { merge: true }); if (++ops >= 400) await flush(); }
+          batch.set(P("sessions").doc(id), del, { merge: true }); if (++ops >= 400) await flush();
         }
         await flush();
       },
@@ -831,21 +934,26 @@
         const ref = P("attendance").doc(id);
         const rec = { id, sessionId: session.id, nid: worker.nid, workerName: worker.name, company: worker.company || "", type: session.type, topic: session.topic, date: session.date,
           officerUid: current.uid, officerUsername: current.username, officerName: current.name, ts: Date.now() };
-        const existing = await ref.get();
-        if (existing.exists) return { duplicate: true, rec: existing.data() };
-        await ref.set(rec);
-        P("sessions").doc(session.id).update({ count: FV.increment(1) }).catch(() => {});
+        let existing = null;
+        if (useCache()) { try { existing = await ref.get({ source: "cache" }); } catch (e) {} }
+        if (!existing && navigator.onLine) existing = await ref.get().catch(() => null);
+        if (existing && existing.exists && !existing.data().deleted) return { duplicate: true, rec: existing.data() };
+        await commit(ref.set(Object.assign({}, rec, { updatedAt: FV.serverTimestamp() })));
+        commit(P("sessions").doc(session.id).update({ count: FV.increment(1), updatedAt: FV.serverTimestamp() })).catch(() => {});
         return { duplicate: false, rec };
       },
       async removeAttendance(id) {
         const ref = P("attendance").doc(id);
-        const s = await ref.get(); if (!s.exists) return;
-        await ref.delete();
-        P("sessions").doc(s.data().sessionId).update({ count: FV.increment(-1) }).catch(() => {});
+        let s = null;
+        try { s = await ref.get(useCache() ? { source: "cache" } : undefined); } catch (e) { s = await ref.get().catch(() => null); }
+        if (!s || !s.exists || s.data().deleted) return;
+        await commit(ref.set({ deleted: true, updatedAt: FV.serverTimestamp() }, { merge: true }));
+        commit(P("sessions").doc(s.data().sessionId).update({ count: FV.increment(-1), updatedAt: FV.serverTimestamp() })).catch(() => {});
       },
-      async listAttendanceBySession(sid) { const s = await P("attendance").where("sessionId", "==", sid).get(); return docs(s).sort(byTsDesc); },
-      async listAttendanceByWorker(nid) { const s = await P("attendance").where("nid", "==", nid).get(); return docs(s).sort(byTsDesc); },
-      async listAttendanceRange(from, to) { const s = await P("attendance").where("date", ">=", from).where("date", "<=", to).get(); return docs(s).sort(byTsDesc); },
+      async listAttendanceBySession(sid) { const s = await rd(P("attendance").where("sessionId", "==", sid)); return docs(s).filter((x) => !x.deleted).sort(byTsDesc); },
+      // full history: from Firebase when online (older than the 30 days kept on the phone)
+      async listAttendanceByWorker(nid) { const s = await rd(P("attendance").where("nid", "==", nid), true); return docs(s).filter((x) => !x.deleted).sort(byTsDesc); },
+      async listAttendanceRange(from, to) { const s = await rd(P("attendance").where("date", ">=", from).where("date", "<=", to), from < syncCutoff()); return docs(s).filter((x) => !x.deleted).sort(byTsDesc); },
 
       /* ---- الأوامر الإدارية ---- */
       async fetchAnnouncements() { const snap = await P("announcements").orderBy("ts", "desc").limit(30).get({ source: "server" }); return docs(snap); },
@@ -855,7 +963,7 @@
       async addAnnouncement({ text, urgent, speak, sender }) {
         if (current.role !== "master") throw new Error("الأوامر الإدارية من الماستر بس");
         const ref = P("announcements").doc();
-        try { await ref.set({ id: ref.id, text, urgent: !!urgent, speak: !!speak, sender: sender || "", createdBy: current.uid, createdByName: current.name, ts: Date.now() }); }
+        try { await commit(ref.set({ id: ref.id, text, urgent: !!urgent, speak: !!speak, sender: sender || "", createdBy: current.uid, createdByName: current.name, ts: Date.now() })); }
         catch (e) { throw authError(e); }
       },
       async deleteAnnouncement(id) {
@@ -863,16 +971,17 @@
         const batch = db.batch();
         acks.docs.forEach((d) => batch.delete(d.ref));
         batch.delete(P("announcements").doc(id));
-        try { await batch.commit(); } catch (e) { throw authError(e); }
+        try { await commit(batch.commit()); } catch (e) { throw authError(e); }
       },
       async ackAnnouncement(id) {
-        await P("announcements").doc(id).collection("acks").doc(current.uid).set({ uid: current.uid, name: current.name, username: current.username, ts: Date.now() });
+        await commit(P("announcements").doc(id).collection("acks").doc(current.uid).set({ uid: current.uid, name: current.name, username: current.username, ts: Date.now() }));
       },
       async listAcks(id) { const s = await P("announcements").doc(id).collection("acks").get(); return s.docs.map((d) => d.data()).sort((a, b) => a.ts - b.ts); },
 
       /* ---- نسخة احتياطية ومسح المشروع ---- */
       async exportAll() {
-        const all = async (c) => (await P(c).get()).docs.map((d) => Object.assign({ _id: d.id }, d.data()));
+        if (!navigator.onLine) throw new Error("تحميل كل البيانات محتاج نت");
+        const all = async (c) => (await P(c).get()).docs.map((d) => Object.assign({ _id: d.id }, d.data())).filter((x) => !x.deleted);
         const [workers, sessions, attendance, announcements] = await Promise.all(["workers", "sessions", "attendance", "announcements"].map(all));
         for (const a of announcements) a.acks = (await P("announcements").doc(a._id).collection("acks").get()).docs.map((d) => d.data());
         const users = await this.listUsers();
@@ -880,6 +989,7 @@
       },
       async wipeAll({ accounts } = {}, onProgress) {
         if (!current.owner) throw new Error("مسح البيانات لمدير المشروع بس");
+        if (!navigator.onLine) throw new Error("المسح محتاج نت");
         let batch = db.batch(), ops = 0, done = 0;
         const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; if (onProgress) onProgress(done); } };
         const del = async (ref) => { batch.delete(ref); ops++; done++; if (ops >= 400) await flush(); };
@@ -891,7 +1001,7 @@
             await del(a.ref);
           }
           for (const c of ["attendance", "sessions", "faces", "workers"]) {
-            const snap = await P(c).get();
+            const snap = await P(c).get({ source: "server" });
             for (const d of snap.docs) await del(d.ref);
           }
           if (accounts) {
@@ -900,6 +1010,7 @@
             for (const d of us.docs) { const u = d.data(); if (u.username !== MASTER_USERNAME && !u.isOwner) { names.add(u.username); await del(d.ref); } }
             for (const un of names) if (un) await del(db.collection("logins").doc(un));
           }
+          batch.update(db.collection("projects").doc(current.projectId), { resetAt: FV.serverTimestamp() }); ops++;
           await flush();
         } catch (e) { throw authError(e); }
         return done;

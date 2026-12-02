@@ -54,6 +54,14 @@ Read this first. It is everything the previous session knew about this app.
 - Fake camera: `ffmpeg` an image to `.y4m`, launch Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=...`.
 - Firebase itself can't be reached from the sandbox: say so honestly; rules/Firebase behaviour is verified by him.
 
+## Offline (v36)
+- Service worker: own files network-first; CDN libs/fonts (gstatic firebasejs, cdnjs, jsdelivr, Google Fonts) cache-first in `hse-libs-v1`. Needs two online opens after an update before everything is cached.
+- Firestore persistence keeps a copy on the phone. `store.sync()` (on login, project switch, `online`, app resume, every 5 min): first run per device/project reads all workers+faces and the last 30 days of sessions+attendance; later runs read only docs with `updatedAt` newer than the last sync (2-min overlap). State in `localStorage hse_sync:<pid>`.
+- Every write sets `updatedAt: serverTimestamp()`. Deletes of workers/faces/sessions/attendance are **soft** (`deleted: true`) so other phones learn about them; all reads filter `deleted`. Project wipe sets `projects/{pid}.resetAt`; phones that see it clear their local copy and reload.
+- Reads use the local copy once synced (or when offline) via `rd()`/`useCache()`; worker history and date ranges older than 30 days still ask Firebase when online.
+- Writes go through `commit()` (waits ≤4 s for Firebase, otherwise stays queued). Needs internet: first login, new worker (transaction), Excel import, accounts, export, wipe.
+- `sync-bar` under the header shows offline / uploading / done. `sizeWarning()` warns managers at ≥2500 workers or ≥40k attendance in 30 days (he asked to be told when a project grows).
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
 - **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
@@ -61,6 +69,7 @@ Read this first. It is everything the previous session knew about this app.
 - Firebase free (Spark) limits are shared by all projects (≈50k reads, 20k writes per day, 1 GiB).
 
 ## State at handoff (2026-12-01)
+- Multi-project version is live (v35); offline version v36 needs the new rules (attendance update rule).
 - Multi-project version is live (v35). He was asked to: paste the new rules (done), sign in as `admin` and press "انقل البيانات لمشروع" to move the old data into project `nefer` (name "Nefer – Hassan Allam", code `NEFER`). **Confirm with him whether the migration succeeded** before anything else.
 - Next idea he mentioned: a second project for Hassan Allam's Minya site (create it from "كل المشاريع", set code e.g. `MINYA`).
 - Open question: the Android TWA still showed a Chrome URL bar for him (needs reinstall of the original APK).

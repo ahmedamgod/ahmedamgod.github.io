@@ -187,7 +187,7 @@
     const m = (e && e.message) || "";
     const c = (e && e.code) || "";
     if (/insufficient permissions|permission-denied/i.test(m + c)) return "مالكش صلاحية تعمل كده";
-    if (/network|offline|unavailable/i.test(m + c)) return "مفيش إنترنت، جرّب تاني";
+    if (/network|offline|unavailable|client is offline/i.test(m + c)) return "مفيش نت دلوقتي، العملية دي محتاجة إنترنت";
     return m || "حصل خطأ";
   };
 
@@ -308,6 +308,7 @@
   /* ================= live scanner (QR + ID card) ================= */
   const QR_PREFIX = "HSEW:";
   function qrSvg(text, cell = 5) {
+    if (typeof qrcode === "undefined") return "";   // library not loaded yet (first run offline)
     const q = qrcode(0, "M"); q.addData(text); q.make();
     return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
   }
@@ -1014,6 +1015,7 @@
       h("button", { class: "btn", type: "button", style: "width:100%", onclick: startTour }, "❓ شرح التطبيق"),
       h("div", { class: "app-footer" }, animLogo("tiny"), credit())));
     maybeTour();
+    sizeWarning(reqBox);
     if (me.superAdmin && S.listProjects) {
       S.listProjects().then((ps) => {
         const n = ps.filter((p) => p.status === "pending").length;
@@ -1302,7 +1304,9 @@
       h("div", { class: "field" }, h("span", { class: "field-label" }, "صورة الوش (عشان التعرف عليه بالكاميرا بعد كده)"), h("div", { class: "row" }, faceHolder, faceBtn)),
       h("label", { class: "check" }, doInd, "العامل أخد المحاضرة التعريفية (الاندكشن) النهارده"),
       save);
-    setView(pageTitle("تسجيل عامل جديد", "بعد التسجيل تقدر تطبع له كارت فيه QR"), h("div", { class: "card" }, form), companiesDatalist());
+    setView(pageTitle("تسجيل عامل جديد", "بعد التسجيل تقدر تطبع له كارت فيه QR"),
+      navigator.onLine ? null : h("div", { class: "badge warn", style: "margin-bottom:14px" }, h("div", { class: "badge-title" }, "📴 مفيش نت"), h("div", { class: "badge-sub" }, "تسجيل عامل جديد محتاج إنترنت عشان نتأكد إنه مش متسجل قبل كده.")),
+      h("div", { class: "card" }, form), companiesDatalist());
     if (pre.nid) updNid();
   }
 
@@ -2037,6 +2041,11 @@
 
   function adminData(body) {
     const me = S.currentUser();
+    if (S.projectSize) {
+      const sz = h("div", { class: "card muted small" }, "بيحسب حجم المشروع...");
+      body.append(sz);
+      S.projectSize().then((z) => { sz.textContent = "حجم المشروع: " + z.workers + " عامل · " + z.attendance30 + " تسجيل حضور محفوظ على الموبايل (آخر 30 يوم)"; sizeWarning(body); });
+    }
     const dl = h("button", { class: "btn primary big", type: "button", onclick: (e) => downloadEverything(e.currentTarget) }, "⬇ تحميل كل البيانات (إكسل)");
     body.append(h("div", { class: "card stack" },
       h("h3", null, "نسخة من كل البيانات"),
@@ -2247,6 +2256,51 @@
     draw();
   }
 
+  /* ================= أوفلاين: شريط الحالة والمزامنة ================= */
+  const syncBar = h("div", { class: "sync-bar", hidden: true });
+  document.body.insertBefore(syncBar, $("#app"));
+  let lastBad = false, okTimer = null;
+  function drawSync(st) {
+    clearTimeout(okTimer);
+    const me = S.currentUser();
+    if (!me || S.mode !== "firebase") { syncBar.hidden = true; return; }
+    let txt = "", cls = "";
+    if (!st.online) { txt = "📴 أوفلاين — بتشوف آخر بيانات اتحفظت على الموبايل" + (st.pending ? " · " + st.pending + " تسجيل هيترفع لما النت يرجع" : ". اللي هتسجله هيترفع لما النت يرجع"); cls = "off"; }
+    else if (st.pending) { txt = "⏫ بيرفع " + st.pending + " تسجيل..."; cls = "up"; }
+    else if (st.syncing && !st.synced) { txt = "🔄 بيجهّز البيانات على الموبايل عشان تشتغل أوفلاين..."; cls = "up"; }
+    if (txt) { syncBar.textContent = txt; syncBar.className = "sync-bar " + cls; syncBar.hidden = false; lastBad = true; return; }
+    if (lastBad) {
+      lastBad = false;
+      syncBar.textContent = "✓ كله اتحدّث"; syncBar.className = "sync-bar ok"; syncBar.hidden = false;
+      okTimer = setTimeout(() => (syncBar.hidden = true), 2500);
+    } else syncBar.hidden = true;
+  }
+  if (S.onSyncState) S.onSyncState(drawSync);
+  let syncedPid = null;
+  function syncNow(force) {
+    const me = S.currentUser();
+    if (!me || !me.projectId || !S.sync) return;
+    syncedPid = me.projectId;
+    S.sync(force);
+  }
+  window.addEventListener("online", () => syncNow());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+  setInterval(() => { if (!document.hidden) syncNow(); }, 5 * 60 * 1000);
+
+  /** warn managers before the free Firebase plan becomes tight */
+  async function sizeWarning(box) {
+    const me = S.currentUser();
+    if (!me || me.role !== "master" || !S.projectSize) return;
+    try {
+      const z = await S.projectSize();
+      if (z.workers >= 2500 || z.attendance30 >= 40000) {
+        box.appendChild(h("div", { class: "badge warn", style: "margin-bottom:14px" },
+          h("div", { class: "badge-title" }, "📈 المشروع بيكبر: " + z.workers + " عامل، و" + z.attendance30 + " تسجيل حضور في آخر 30 يوم"),
+          h("div", { class: "badge-sub" }, "قربت من حدود Firebase المجانية. كلّم Claude يظبط الاستهلاك أو تنقل لخطة Blaze (تكلفتها قليلة).")));
+      }
+    } catch (e) {}
+  }
+
   /* ================= router ================= */
   function nav() {
     const me = S.currentUser();
@@ -2268,6 +2322,7 @@
     $("#siteName").textContent = projName() || "HSE Training Tracker";
     if (!me.projectId) { stopOrders(); viewNoProject(); return; }
     startOrders();
+    if (syncedPid !== me.projectId) syncNow();
     nav();
     const parts = location.hash.replace(/^#\/?/, "").split("/");
     const r = parts[0] || "home";
@@ -2301,7 +2356,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 35;
+  const APP_VERSION = 36;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
@@ -2321,7 +2376,7 @@
   setInterval(checkUpdate, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
   }
 })();

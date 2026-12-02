@@ -91,7 +91,10 @@ service cloud.firestore {
           && (request.resource.data.type == 'daily' || master(pid));
         allow delete: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
           || resource.data.get('officerUsername', '') == profile().username));
-        allow update: if master(pid);
+        allow update: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
+          || resource.data.get('officerUsername', '') == profile().username
+          || (resource.data.get('deleted', false) == true && request.resource.data.officerUid == request.auth.uid
+            && request.resource.data.type == 'daily')));
       }
       match /announcements/{id} {
         allow read: if member(pid);
