@@ -422,3 +422,12 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .list-item.acct-item { flex-direction: column; align-items: stretch; gap: 10px; }
 .list-item.acct-item .grow { min-width: 0; overflow-wrap: anywhere; }
 .list-item.acct-item > .row { justify-content: flex-start; }
+
+/* ---------- header: never overlap ---------- */
+.topbar { gap: 8px; }
+.brand { flex: 1 1 auto; min-width: 0; }
+.brand > div { min-width: 0; }
+.brand-title, .brand-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.who { flex: 0 0 auto; gap: 6px; }
+#whoName { display: none; }
+@media (min-width: 640px) { #whoName { display: inline; max-width: 22vw; } }

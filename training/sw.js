@@ -1,6 +1,6 @@
 // The app works offline: its own files are network-first (always the newest when online),
 // and the libraries/fonts it loads from CDNs are kept after the first use.
-const CACHE = "hse-training-v37";
+const CACHE = "hse-training-v38";
 const LIBS = "hse-libs-v1";
 const SHELL = ["./", "index.html", "icon.svg", "icon-192.png"];
 const CDN = /^(https:\/\/(www\.gstatic\.com\/firebasejs|cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com))\//;
