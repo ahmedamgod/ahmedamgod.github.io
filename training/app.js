@@ -1861,7 +1861,9 @@
     } catch (e) {}
   }
 
+  let tourActive = false, heldOrder = null;
   function alertOrder(o, count) {
+    if (tourActive) { heldOrder = [o, count]; return; }
     const wait = playOrderSound(o.urgent);
     try { if (navigator.vibrate) navigator.vibrate(o.urgent ? [500, 200, 500, 200, 500] : [200, 100, 200]); } catch (e) {}
     if (o.speak) setTimeout(() => speakOrder(o.text), wait);
@@ -2098,7 +2100,15 @@
       { t: "كده خلصنا 🎉", d: "لو حبيت تشوف الشرح تاني، دوس «❓ شرح التطبيق» في الصفحة الرئيسية." }
     ].filter(Boolean);
   }
+  let tourRunning = false;
+  function releaseHeldOrder() {
+    tourActive = false;
+    if (heldOrder) { const [o, n] = heldOrder; heldOrder = null; setTimeout(() => alertOrder(o, n), 400); }
+  }
   function startTour() {
+    if (tourRunning) return;
+    tourRunning = true; tourActive = true;
+    closeModal();
     const steps = tourSteps();
     let i = 0;
     const spot = h("div", { class: "tour-spot" });
@@ -2111,7 +2121,11 @@
     const card = h("div", { class: "tour-card", role: "dialog" }, h("div", { class: "row between" }, counter, skip), title, desc, h("div", { class: "row between" }, prev, next));
     const root = h("div", { class: "tour" }, spot, card);
     document.body.appendChild(root);
-    const end = () => { root.remove(); window.removeEventListener("resize", place); try { localStorage.setItem(tourKey(), "1"); } catch (e) {} };
+    const end = () => {
+      root.remove(); window.removeEventListener("resize", place); try { localStorage.setItem(tourKey(), "1"); } catch (e) {}
+      tourRunning = false;
+      releaseHeldOrder();
+    };
     function place() {
       const st = steps[i];
       const el = st.s && document.querySelector(st.s);
@@ -2148,7 +2162,12 @@
   function maybeTour() {
     let done = false;
     try { done = localStorage.getItem(tourKey()) === "1"; } catch (e) { done = true; }
-    if (!done) setTimeout(() => { if ((location.hash || "#/home").match(/^#?\/?(home)?$/) || location.hash === "#/home" || location.hash === "") startTour(); }, 700);
+    if (done) return;
+    tourActive = true;   // hold order pop-ups until the tour is over
+    setTimeout(() => {
+      const onHome = !location.hash || location.hash === "#/home" || location.hash === "#/" || location.hash === "#";
+      if (onHome) startTour(); else releaseHeldOrder();
+    }, 700);
   }
 
   /* ================= المشاريع ================= */
@@ -2429,7 +2448,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 38;
+  const APP_VERSION = 39;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
