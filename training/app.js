@@ -1839,16 +1839,58 @@
     [784, 988, 1175, 1568].forEach((f, i) => tone(ctx, f, t + i * 0.16, 0.5, "sine", 0.3));
     return 1000;
   }
+  /* ---- voice: the phone's own Arabic voices; prefer a male one, or the one the user picked ---- */
+  const VOICE_KEY = "hse_voice", DEEP_KEY = "hse_voice_deep";
+  const MALE_HINT = /maged|majed|tarik|naayf|hamed|hamza|male|ard|arz|ar-xa-x-ard|ar-xa-x-arz/i;
+  const FEMALE_HINT = /female|laila|mariam|zariyah|salma|hoda|arc|are/i;
+  function arabicVoices() {
+    try { return speechSynthesis.getVoices().filter((v) => /^ar/i.test(v.lang)); } catch (e) { return []; }
+  }
+  function pickVoice() {
+    const all = arabicVoices();
+    let saved = ""; try { saved = localStorage.getItem(VOICE_KEY) || ""; } catch (e) {}
+    return all.find((v) => v.voiceURI === saved) || all.find((v) => MALE_HINT.test(v.name + " " + v.voiceURI) && !FEMALE_HINT.test(v.name)) || all[0] || null;
+  }
+  function speakText(text) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice();
+    try { if (v) u.voice = v; } catch (e) {}
+    u.lang = (v && v.lang) || "ar-EG";
+    let deep = false; try { deep = localStorage.getItem(DEEP_KEY) === "1"; } catch (e) {}
+    u.rate = 0.92; u.pitch = deep ? 0.7 : 1;
+    speechSynthesis.speak(u);
+  }
+  try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
   function speakOrder(text) {
-    try {
-      if (!("speechSynthesis" in window)) return;
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance("أمر إداري. " + text);
-      const v = speechSynthesis.getVoices().find((x) => /^ar/i.test(x.lang));
-      if (v) u.voice = v;
-      u.lang = (v && v.lang) || "ar-EG"; u.rate = 0.95;
-      speechSynthesis.speak(u);
-    } catch (e) {}
+    try { speakText("أمر إداري. " + text); } catch (e) {}
+  }
+  function voiceCard() {
+    if (!("speechSynthesis" in window)) return null;
+    const list = h("div", { class: "list" });
+    const deep = h("input", { type: "checkbox" });
+    try { deep.checked = localStorage.getItem(DEEP_KEY) === "1"; } catch (e) {}
+    deep.addEventListener("change", () => { try { localStorage.setItem(DEEP_KEY, deep.checked ? "1" : "0"); } catch (e) {} speakText("ده صوت الأوامر الإدارية"); });
+    function draw() {
+      const vs = arabicVoices(), cur = pickVoice();
+      list.innerHTML = "";
+      if (!vs.length) { list.appendChild(h("div", { class: "muted small" }, "مفيش أصوات عربي على الموبايل ده. نزّل «Speech Services by Google» من Google Play وفعّل اللغة العربية فيه.")); return; }
+      vs.forEach((v, i) => list.appendChild(h("div", { class: "list-item" + (cur && cur.voiceURI === v.voiceURI ? " selected" : "") },
+        h("div", { class: "grow" }, h("div", { class: "strong" }, "صوت " + (i + 1) + (MALE_HINT.test(v.name + " " + v.voiceURI) ? " · راجل" : FEMALE_HINT.test(v.name + " " + v.voiceURI) ? " · ست" : "")),
+          h("div", { class: "muted small", dir: "ltr" }, v.name)),
+        h("button", { class: "btn small", type: "button", onclick: () => {
+          try { localStorage.setItem(VOICE_KEY, v.voiceURI); } catch (e) {}
+          speakText("ده صوت الأوامر الإدارية. النهارده عايزين نشد حيلنا شوية"); draw();
+        } }, "▶ جرّب واختار"))));
+    }
+    draw();
+    try { speechSynthesis.addEventListener("voiceschanged", draw); } catch (e) {}
+    return h("details", { class: "card" }, h("summary", null, "🔊 إعدادات صوت قراية الأوامر"),
+      h("div", { class: "stack", style: "margin-top:12px" },
+        h("p", { class: "muted small" }, "الصوت جاي من الموبايل نفسه. دوس «جرّب واختار» على كل صوت واختار اللي يعجبك، والتطبيق هيفتكره."),
+        list,
+        h("label", { class: "check" }, deep, "صوت أتقل (أعمق)")));
   }
   async function systemNotify(o) {
     try {
@@ -2008,6 +2050,7 @@
         btn)));
     }
     parts.push(ntfyCard());
+    parts.push(voiceCard());
     ordersListEl = h("div", { class: "stack" });
     parts.push(ordersListEl);
     setView(...parts);
@@ -2448,7 +2491,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 39;
+  const APP_VERSION = 40;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
