@@ -165,6 +165,7 @@
       async logout() { current = null; project = null; try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} emit(); },
 
       /* ---- المشاريع ---- */
+      async listPublicProjects() { await tick(); return vals(data.projects).filter((p) => p.status === "active" && p.id !== "guest").map((p) => ({ code: p.code, pid: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, "ar")); },
       async lookupCode(code) { await tick(); const c = data.codes[cleanCode(code)]; const p = c && data.projects[c.pid]; return p && p.status === "active" ? { pid: p.id, name: p.name } : null; },
       async listProjects() { await tick(); return vals(data.projects).map((p) => Object.assign({}, p, { owner: vals(data.users).find((u) => u.projectId === p.id && u.isOwner) || null, users: vals(data.users).filter((u) => u.projectId === p.id).length })).sort(byTsDesc); },
       async createProject(name) {
@@ -566,6 +567,15 @@
       async logout() { stopSelf(); await auth.signOut(); },
 
       /* ---- المشاريع ---- */
+      /** names of active projects for the sign-up list (no project data) */
+      async listPublicProjects() {
+        const s = await db.collection("codes").get();
+        const seen = new Set();
+        return s.docs.map((d) => Object.assign({ code: d.id }, d.data()))
+          .filter((c) => c.active !== false && c.name && c.pid && !seen.has(c.pid) && seen.add(c.pid))
+          .map((c) => ({ code: c.code, pid: c.pid, name: c.name }))
+          .sort((a, b) => a.name.localeCompare(b.name, "ar"));
+      },
       async lookupCode(code) {
         code = cleanCode(code);
         if (code.length < 4) return null;

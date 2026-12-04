@@ -937,37 +937,55 @@
     const pass2 = h("input", { class: "input", type: "password", required: true, minlength: 6, dir: "ltr", autocomplete: "new-password" });
     const btn = h("button", { class: "btn primary big", type: "submit" }, "ابعت طلب الحساب");
     let mode = "join";
-    const code = h("input", { class: "input big-input", dir: "ltr", autocapitalize: "characters", placeholder: "مثال: NFR7K2", value: joinCode(), style: "text-transform:uppercase;letter-spacing:3px" });
-    const codeInfo = h("div", { class: "hint" });
+    const code = h("input", { type: "hidden", value: joinCode() });           // the chosen project's code
     const projectName = h("input", { class: "input", placeholder: "مثال: محطة طاقة شمسية – أسوان" });
-    let codeT;
-    async function checkCode() {
-      const c = U.cleanCode(code.value);
-      codeInfo.textContent = ""; codeInfo.className = "hint";
-      if (c.length < 4) return;
-      try {
-        const p = await S.lookupCode(c);
-        codeInfo.textContent = p ? "✓ المشروع: " + p.name : "الكود ده مش موجود";
-        codeInfo.className = "hint " + (p ? "ok" : "err");
-      } catch (e) {}
+    const search = h("input", { class: "input", placeholder: "🔎 دوّر على مشروعك", hidden: true });
+    const plist = h("div", { class: "proj-pick" }, h("div", { class: "muted small" }, "بيحمّل المشاريع..."));
+    let projects = [];
+    function drawPick() {
+      const q = U.normalizeArabic(search.value);
+      plist.innerHTML = "";
+      const shown = projects.filter((p) => !q || U.normalizeArabic(p.name).includes(q));
+      if (!shown.length) plist.appendChild(h("div", { class: "empty" }, projects.length ? "مفيش مشروع بالاسم ده" : "لسه مفيش مشاريع"));
+      shown.forEach((p) => {
+        const on = p.code === code.value;
+        plist.appendChild(h("button", { type: "button", class: "proj-opt" + (on ? " on" : ""), onclick: () => { code.value = p.code; drawPick(); } },
+          h("span", { class: "tick" + (on ? " on" : "") }, on ? "✓" : ""), h("span", { class: "grow" }, p.name)));
+      });
     }
-    code.addEventListener("input", () => { clearTimeout(codeT); codeT = setTimeout(checkCode, 400); });
-    const joinBox = h("div", { class: "stack" }, field("كود المشروع (خده من الأدمن بتاعك)", code, codeInfo));
-    const newBox = h("div", { class: "stack", hidden: true }, field("اسم المشروع الجديد", projectName),
-      h("p", { class: "muted small" }, "صاحب التطبيق هيراجع طلب المشروع، وهو اللي بيحدد مين مدير السيفتي وصلاحية كل واحد."));
-    const modeTabs = h("div", { class: "seg" },
-      h("button", { type: "button", class: "seg-btn on", onclick: (e) => setMode("join", e.currentTarget) }, "انضم لمشروع"),
-      h("button", { type: "button", class: "seg-btn", onclick: (e) => setMode("new", e.currentTarget) }, "مشروع جديد"));
-    function setMode(m, b) {
+    (S.listPublicProjects ? S.listPublicProjects() : Promise.resolve([])).then((ps) => {
+      projects = ps; search.hidden = ps.length < 6;
+      if (code.value && !ps.some((p) => p.code === code.value)) code.value = "";
+      if (!code.value && ps.length === 1) code.value = ps[0].code;
+      drawPick();
+    }).catch(() => { plist.innerHTML = ""; plist.appendChild(h("div", { class: "hint err" }, "مقدرتش أجيب المشاريع، اتأكد من النت")); });
+    search.addEventListener("input", drawPick);
+    // a new project is the exception: keep it behind a small link and warn about look-alike names
+    const similar = h("div");
+    projectName.addEventListener("input", () => {
+      similar.innerHTML = "";
+      const q = U.normalizeArabic(projectName.value);
+      if (q.length < 3) return;
+      const words = q.split(" ").filter((w) => w.length > 2);
+      const hits = projects.filter((p) => { const n = U.normalizeArabic(p.name); return n.includes(q) || q.includes(n) || words.some((w) => n.includes(w)); }).slice(0, 3);
+      if (!hits.length) return;
+      similar.appendChild(h("div", { class: "badge warn" }, h("div", { class: "badge-title" }, "فيه مشروع بالاسم ده، تقصده؟"),
+        h("div", { class: "row wrap", style: "margin-top:6px" }, hits.map((p) => h("button", { type: "button", class: "btn small", onclick: () => { code.value = p.code; setMode("join"); drawPick(); } }, "✓ " + p.name)))));
+    });
+    const joinBox = h("div", { class: "stack" },
+      h("div", { class: "field-label" }, "اختار المشروع اللي بتشتغل فيه"), search, plist,
+      h("a", { href: "#", class: "link small muted", onclick: (e) => { e.preventDefault(); setMode("new"); } }, "مشروعك مش في القايمة؟ اطلب إضافة مشروع جديد"));
+    const newBox = h("div", { class: "stack", hidden: true }, field("اسم المشروع الجديد", projectName), similar,
+      h("p", { class: "muted small" }, "صاحب التطبيق هيراجع طلب المشروع، وهو اللي بيحدد مين مدير السيفتي وصلاحية كل واحد."),
+      h("a", { href: "#", class: "link small", onclick: (e) => { e.preventDefault(); setMode("join"); } }, "← رجوع لاختيار مشروع موجود"));
+    function setMode(m) {
       mode = m;
-      modeTabs.querySelectorAll(".seg-btn").forEach((x) => x.classList.toggle("on", x === b));
       joinBox.hidden = m !== "join"; newBox.hidden = m !== "new";
       btn.textContent = m === "new" ? "ابعت طلب المشروع" : "ابعت طلب الحساب";
     }
-    if (code.value) setTimeout(checkCode, 50);
     const form = h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault();
-      if (mode === "join" && U.cleanCode(code.value).length < 4) { toast("اكتب كود المشروع", "err"); code.focus(); return; }
+      if (mode === "join" && !code.value) { toast("اختار مشروعك من القايمة", "err"); plist.scrollIntoView({ block: "center" }); return; }
       if (mode === "new" && projectName.value.trim().length < 3) { toast("اكتب اسم المشروع", "err"); projectName.focus(); return; }
       if (pass.value !== pass2.value) { toast("الباسورد مش زي بعضه في الخانتين", "err"); return; }
       const ph = toWesternDigits(phone.value).replace(/[^\d+]/g, "");
@@ -984,7 +1002,7 @@
           h("a", { class: "btn primary big", href: "#/" }, "رجوع لصفحة الدخول")));
       } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
     } },
-      modeTabs, joinBox, newBox,
+      joinBox, newBox, code,
       field("الاسم بالكامل", name),
       field("اسم المستخدم (بالإنجليزي، هتدخل بيه)", username),
       field("الوظيفة", job),
@@ -995,7 +1013,7 @@
       btn,
       h("a", { class: "btn", href: "#/" }, "عندي حساب، رجوع للدخول"));
     setView(h("div", { class: "login", style: "margin-top:3vh" }, h("h1", null, "طلب حساب جديد"),
-      h("p", { class: "muted small" }, "انضم لمشروع موجود بالكود بتاعه، أو اطلب مشروع جديد لموقعك."), form));
+      h("p", { class: "muted small" }, "اختار مشروعك واملا بياناتك، وطلبك هيروح للأدمن بتاع المشروع."), form));
   }
 
   async function viewHome() {
@@ -2521,7 +2539,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 42;
+  const APP_VERSION = 43;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

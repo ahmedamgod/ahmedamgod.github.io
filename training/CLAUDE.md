@@ -36,7 +36,8 @@ Read this first. It is everything the previous session knew about this app.
 - **Project manager** = `isOwner: true` (UI says "مدير السيفتي" = safety manager): delete accounts, wipe project data, rename project.
 - **master**: register workers/induction, import Excel, orders, reports, approve officer requests.
 - **officer**: daily talks, lookup, acknowledge orders.
-- Sign-in = username + password only (project comes from the profile). The project **code** is only asked when someone requests an account (join a project) or requests a new project.
+- Sign-in = username + password only (project comes from the profile).
+- Sign-up (v43): a list of active projects (`listPublicProjects()` reads `codes`, rules allow `list`), preselected from a share link `?p=CODE`; new project is a small link with a look-alike name warning.
 - Guest mode: "جرّب التطبيق كضيف" — local sample data only, never touches Firebase/ntfy.
 
 ## Deploying (he approved publishing to `main`)
