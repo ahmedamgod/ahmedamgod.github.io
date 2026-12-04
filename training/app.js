@@ -1501,7 +1501,8 @@
               h("div", { class: "muted small" }, "اتبعت " + (u.ts ? fmtDate(U.todayStr(new Date(u.ts))) + " " + fmtTime(u.ts) : "")),
               h("div", { class: "row wrap" }, role,
                 h("button", { class: "btn small primary", type: "button", onclick: (e) => decide(true, e.currentTarget) }, "✓ قبول"),
-                h("button", { class: "btn small danger", type: "button", onclick: (e) => decide(false, e.currentTarget) }, "✕ رفض"))));
+                h("button", { class: "btn small danger", type: "button", onclick: (e) => decide(false, e.currentTarget) }, "✕ رفض"),
+                me.superAdmin ? h("button", { class: "btn small", type: "button", onclick: () => moveUserDialog(u, draw) }, "↪ نقل لمشروع تاني") : null)));
           });
         }
         reqs.hidden = !pending.length;
@@ -1522,6 +1523,7 @@
                 try { await S.setProjectManager(u.uid); toast(u.name + " بقى مدير السيفتي ✓", "ok"); draw(); } catch (e) { toast(errMsg(e), "err"); }
               } }, "اجعله المدير") : null,
               h("button", { class: "btn small", type: "button", onclick: () => resetPasswordDialog(u, draw) }, "باسورد جديد"),
+              me.superAdmin ? h("button", { class: "btn small", type: "button", onclick: () => moveUserDialog(u, draw) }, "↪ نقل لمشروع") : null,
               h("button", { class: "btn small", type: "button", onclick: async () => {
                 try { await S.setUserActive(u.uid, !u.active); draw(); } catch (e) { toast(errMsg(e), "err"); }
               } }, u.active ? "إيقاف" : "تفعيل"),
@@ -1534,6 +1536,28 @@
     const reqs = h("div", { class: "card req-card", hidden: true });
     body.append(reqs, list, h("details", { class: "card" }, h("summary", null, "إضافة حساب بنفسك"), h("div", { style: "margin-top:12px" }, form)));
     draw();
+  }
+
+  /** app owner: move an account (or a wrong new-project request) to an existing project */
+  function moveUserDialog(u, done) {
+    const sel = h("select", { class: "input" }, h("option", { value: "" }, "بيحمّل المشاريع..."));
+    const role = h("select", { class: "input" }, h("option", { value: "officer" }, "أوفيسر"), h("option", { value: "master" }, "ماستر"), h("option", { value: "owner" }, "مدير السيفتي"));
+    if (u.role === "master" || u.isOwner) role.value = "master";
+    const btn = h("button", { class: "btn primary big", type: "button" }, "انقله ✓");
+    S.listPublicProjects().then((ps) => {
+      sel.innerHTML = "";
+      sel.appendChild(h("option", { value: "" }, "اختار المشروع"));
+      ps.filter((p) => p.pid !== u.projectId).forEach((p) => sel.appendChild(h("option", { value: p.pid }, p.name)));
+    }).catch((e) => toast(errMsg(e), "err"));
+    btn.addEventListener("click", async () => {
+      if (!sel.value) { toast("اختار المشروع", "err"); return; }
+      busy(btn, true, "بينقل...");
+      try { await S.moveUser(u.uid, sel.value, role.value); closeModal(); toast(u.name + " اتنقل لـ " + sel.selectedOptions[0].textContent + " ✓", "ok"); done && done(); }
+      catch (e) { toast(errMsg(e), "err"); busy(btn, false); }
+    });
+    openModal("نقل " + u.name + " لمشروع تاني", h("div", { class: "stack" },
+      field("المشروع", sel), field("صلاحيته هناك", role),
+      h("p", { class: "muted small" }, "الحساب هيتقبل في المشروع الجديد على طول. ولو كان طالب مشروع جديد بالغلط، الطلب ده بيتلغي لوحده."), btn));
   }
 
   function resetPasswordDialog(u, done) {
@@ -2251,8 +2275,27 @@
         h("p", { class: "muted" }, "مستني الموافقة. أول ما يتقبل، الصلاحيات هتفتح هنا لوحدها في نفس اللحظة، مش محتاج تخرج وتدخل تاني."),
         h("p", { class: "muted small" }, "سيب التطبيق مفتوح أو ارجعله في أي وقت.")),
       h("button", { class: "btn guest-btn", type: "button", onclick: enterGuest }, "👀 لحد ما يتقبل: جرّب النسخة التجريبية"),
+      h("button", { class: "btn", type: "button", onclick: selfMoveDialog }, "↪ اخترت مشروع غلط؟ غيّره"),
       h("button", { class: "btn", type: "button", onclick: () => S.logout() }, "خروج"),
       credit()));
+  }
+
+  function selfMoveDialog() {
+    const me = S.currentUser();
+    const list = h("div", { class: "proj-pick" }, h("div", { class: "muted small" }, "بيحمّل المشاريع..."));
+    S.listPublicProjects().then((ps) => {
+      list.innerHTML = "";
+      ps = ps.filter((p) => p.name !== me.pendingProjectName);
+      if (!ps.length) list.appendChild(h("div", { class: "empty" }, "مفيش مشاريع تانية"));
+      ps.forEach((p) => list.appendChild(h("button", { type: "button", class: "proj-opt", onclick: async (e) => {
+        if (!confirm("تنقل طلبك لمشروع «" + p.name + "»؟" + (me.isOwner ? "\nطلب المشروع الجديد هيتلغي." : ""))) return;
+        busy(e.currentTarget, true);
+        try { await S.requestMove(p.pid); closeModal(); toast("طلبك اتنقل لـ " + p.name + "، مستني موافقة الأدمن بتاعه", "ok"); route(); }
+        catch (err) { toast(errMsg(err), "err"); busy(e.currentTarget, false); }
+      } }, h("span", { class: "grow" }, p.name))));
+    }).catch((e) => { list.innerHTML = ""; list.appendChild(h("div", { class: "hint err" }, errMsg(e))); });
+    openModal("اختار مشروعك الصح", h("div", { class: "stack" },
+      h("p", { class: "muted small" }, "طلبك هيروح لأدمن المشروع اللي هتختاره، ولما يقبله التطبيق هيفتح لوحده."), list));
   }
 
   function viewNoProject() {
@@ -2337,7 +2380,8 @@
                   h("option", { value: "owner" }, "اللي طلبه = مدير السيفتي"), h("option", { value: "master" }, "اللي طلبه = ماستر"), h("option", { value: "officer" }, "اللي طلبه = أوفيسر"));
                 p._sel = sel; return sel; })(),
               h("button", { class: "btn small primary", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideProject(p.id, true, p._sel.value); toast("اتقبل المشروع ✓", "ok"); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✓ قبول"),
-              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { if (!confirm("ترفض مشروع " + p.name + "؟")) return; busy(e.currentTarget, true); try { await S.decideProject(p.id, false); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض"))))));
+              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { if (!confirm("ترفض مشروع " + p.name + "؟")) return; busy(e.currentTarget, true); try { await S.decideProject(p.id, false); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض")),
+            p.owner ? h("button", { class: "btn small", type: "button", onclick: () => moveUserDialog(p.owner, draw) }, "↪ ده مشروع موجود عندي: انقل " + String(p.owner.name || "").split(/\s+/)[0] + " ليه") : null))));
       }
       const others = ps.filter((p) => p.status !== "pending");
       box.append(h("div", { class: "card" }, h("h3", null, "المشاريع (" + others.length + ")"),
@@ -2539,7 +2583,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 43;
+  const APP_VERSION = 44;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

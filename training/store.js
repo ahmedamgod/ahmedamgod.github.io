@@ -183,6 +183,28 @@
           Object.assign(u, approve ? Object.assign({ active: true, status: "approved" }, rolePatch(requesterRole)) : { active: false, status: "rejected" }));
         save();
       },
+      /** app owner: move an account to another project (approved there with the chosen role) */
+      async moveUser(uid, pid, role = "officer") {
+        await tick();
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const u = data.users[uid], np = data.projects[pid];
+        if (!u || !np || np.status !== "active") throw new Error("المشروع ده مش موجود");
+        const old = data.projects[u.projectId];
+        if (old && old.id !== pid && old.status === "pending" && old.createdBy === uid) { old.status = "rejected"; if (data.codes[old.code]) data.codes[old.code].active = false; }
+        Object.assign(u, { projectId: pid, projectName: np.name, active: true, status: "approved", movedBy: current.name, movedAt: Date.now() }, rolePatch(role));
+        save();
+        if (role === "owner") await this.setProjectManager(uid);
+      },
+      /** a waiting account picked the wrong project: switch its request to another project */
+      async requestMove(pid) {
+        await tick();
+        const u = data.users[current.uid], np = data.projects[pid];
+        if (!u || u.status !== "pending" || !np || np.status !== "active") throw new Error("مينفعش تغيّر المشروع دلوقتي");
+        const old = data.projects[u.projectId];
+        if (old && old.status === "pending" && old.createdBy === u.uid) { old.status = "rejected"; if (data.codes[old.code]) data.codes[old.code].active = false; }
+        Object.assign(u, { projectId: pid, projectName: np.name, role: "officer", isOwner: false, movedAt: Date.now() });
+        save(); setCurrent(u); emit();
+      },
       async setProjectManager(uid) {
         await tick();
         if (!current.superAdmin) throw new Error("اختيار مدير السيفتي لصاحب التطبيق بس");
@@ -613,6 +635,39 @@
           batch.update(d.ref, approve ? Object.assign({ active: true, status: "approved" }, rolePatch(requesterRole)) : { active: false, status: "rejected" }));
         if (p && p.code) batch.set(db.collection("codes").doc(p.code), { pid, name: p.name, createdBy: p.createdBy || current.uid, active: !!approve });
         await batch.commit();
+      },
+      /** app owner: move an account to another project (approved there with the chosen role) */
+      async moveUser(uid, pid, role = "officer") {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const ref = db.collection("users").doc(uid);
+        const [snap, np] = await Promise.all([ref.get(), loadProject(pid)]);
+        if (!snap.exists || !np || np.status !== "active") throw new Error("المشروع ده مش موجود");
+        const u = snap.data();
+        const batch = db.batch();
+        batch.update(ref, Object.assign({ projectId: pid, projectName: np.name, active: true, status: "approved", movedBy: current.name, movedAt: Date.now() }, rolePatch(role)));
+        const old = u.projectId && u.projectId !== pid ? await loadProject(u.projectId).catch(() => null) : null;
+        if (old && old.status === "pending" && old.createdBy === uid) {
+          batch.update(db.collection("projects").doc(old.id), { status: "rejected", decidedAt: Date.now() });
+          if (old.code) batch.set(db.collection("codes").doc(old.code), { active: false }, { merge: true });
+        }
+        await batch.commit();
+        if (role === "owner") await this.setProjectManager(uid);
+      },
+      /** a waiting account picked the wrong project: switch its request to another project */
+      async requestMove(pid) {
+        if (!current || !current.pending) throw new Error("مينفعش تغيّر المشروع دلوقتي");
+        const ref = db.collection("users").doc(current.uid);
+        const u = (await ref.get()).data() || {};
+        const c = (await this.listPublicProjects()).find((p) => p.pid === pid);
+        if (!c) throw new Error("المشروع ده مش موجود");
+        if (u.projectId && u.projectId !== pid && u.isOwner) {
+          const old = await loadProject(u.projectId).catch(() => null);
+          if (old && old.status === "pending" && old.createdBy === current.uid)
+            await db.collection("projects").doc(old.id).update({ status: "rejected", decidedAt: Date.now() }).catch(() => {});
+        }
+        try { await ref.update({ projectId: pid, projectName: c.name, role: "officer", isOwner: false, movedAt: Date.now() }); } catch (e) { throw authError(e); }
+        Object.assign(u, { projectId: pid, projectName: c.name, role: "officer", isOwner: false });
+        profile = u; current = makeCurrent(current.uid, u, null); emit();
       },
       /** the app owner picks who manages a project; the previous manager stays a master */
       async setProjectManager(uid) {

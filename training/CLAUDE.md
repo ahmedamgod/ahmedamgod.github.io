@@ -69,6 +69,10 @@ Read this first. It is everything the previous session knew about this app.
 ## Pending accounts (v42)
 - A pending account (active false, status pending) can sign in to a waiting screen (`viewPending`) with no project data; `watchSelf()` listens to its own user doc and opens the app live on approval (toast). Stopped/rejected accounts are signed out with `takeNotice()` shown on the sign-in screen.
 
+## Moving accounts between projects (v44)
+- App owner: `moveUser(uid, pid, role)` from officers tab ("↪ نقل لمشروع") or a pending project request ("ده مشروع موجود عندي"). Account is approved in the new project; a wrong pending project it created is rejected.
+- Waiting account: `requestMove(pid)` from the waiting screen ("اخترت مشروع غلط؟"), stays pending for the new project's admins. Rules allow this self-update only while pending and only for projectId/projectName/role(officer)/isOwner(false)/movedAt, plus the creator rejecting his own pending project.
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
 - **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.

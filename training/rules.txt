@@ -43,7 +43,13 @@ service cloud.firestore {
         || (master(resource.data.get('projectId', '-')) && resource.data.get('isOwner', false) == false
           && resource.data.username != 'admin'
           && request.resource.data.projectId == resource.data.projectId
-          && request.resource.data.get('isOwner', false) == false);
+          && request.resource.data.get('isOwner', false) == false)
+        || (signedIn() && request.auth.uid == uid
+          && resource.data.status == 'pending' && resource.data.active == false
+          && request.resource.data.status == 'pending' && request.resource.data.active == false
+          && request.resource.data.role == 'officer' && request.resource.data.isOwner == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['projectId', 'projectName', 'role', 'isOwner', 'movedAt'])
+          && projectOf(request.resource.data.projectId).status == 'active');
       allow delete: if owner(resource.data.get('projectId', '-'))
         && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false;
     }
@@ -69,7 +75,10 @@ service cloud.firestore {
         && request.resource.data.status == 'pending';
       allow update: if owner(pid)
         && request.resource.data.status == resource.data.status
-        && request.resource.data.code == resource.data.code;
+        && request.resource.data.code == resource.data.code
+        || (signedIn() && resource.data.createdBy == request.auth.uid && resource.data.status == 'pending'
+          && request.resource.data.status == 'rejected'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt']));
 
       match /workers/{id} {
         allow read: if member(pid);
