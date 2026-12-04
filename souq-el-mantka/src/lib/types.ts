@@ -30,6 +30,7 @@ export interface NearbyShop {
   category_id: number; city_id: number; neighborhood_id: number | null; address: string; phone: string;
   lat: number | null; lng: number | null; rating_avg: number; rating_count: number; offers_delivery: boolean; offers_pickup: boolean;
   delivery_fee: number; min_order: number; is_featured: boolean; open_now: boolean; distance_km: number | null;
+  delivery_from?: boolean;
 }
 export interface Product {
   id: string; shop_id: string; name: string; name_en: string | null; description: string | null; price: number;

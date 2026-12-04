@@ -12,7 +12,7 @@ import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
 import { confetti, haptic } from '../../lib/fx';
 import { LocationPicker } from '../../components/LocationPicker';
 
-interface DeliveryQuote { fee: number; km: number | null; base_fee: number; base_km: number; per_km: number; distance_based: boolean }
+interface DeliveryQuote { fee: number; km: number | null; source: 'road' | 'straight' | null; base_fee: number; base_km: number; per_km: number; distance_based: boolean }
 
 export default function Cart() {
   const { tr, lang } = useLang();
@@ -158,7 +158,7 @@ export default function Cart() {
           <div className="card">
             <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(cart.subtotal, lang)}</b></div>
             {discount && <div className="kv" style={{ color: 'var(--green)' }}><span>{tr('خصم', 'Discount')} ({discount.code})</span><b>− {money(discount.amount, lang)}</b></div>}
-            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}{quote?.km != null && <small className="muted"> ({tr(`${quote.km} كم`, `${quote.km} km`)})</small>}</span>
+            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}{quote?.km != null && <small className="muted"> ({quote.source === 'road' ? tr(`${quote.km} كم بالطريق`, `${quote.km} km by road`) : tr(`${quote.km} كم خط مستقيم`, `${quote.km} km straight line`)})</small>}</span>
               <b>{needPin ? tr(`من ${money(quote!.base_fee, lang)}`, `from ${money(quote!.base_fee, lang)}`) : fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
             {fulfillment === 'delivery' && quote?.distance_based && <small className="muted" style={{ display: 'block', marginBottom: '.3rem' }}>
               {needPin ? tr('📍 حدد موقعك فوق علشان نحسب سعر التوصيل بالظبط — السعر على حسب المسافة.', '📍 Set your location above: the delivery fee depends on distance.')

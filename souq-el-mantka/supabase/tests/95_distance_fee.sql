@@ -45,11 +45,23 @@ update shops set is_open = true, working_hours = '{}'::jsonb, delivery_mode = 's
 select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'fee')::numeric = 10, 'flat fee when per km is 0');
 
 update shops set delivery_per_km = 3 where id = :'shop_id';
--- ~3 km straight north = 3.9 km by road -> 2 extra started km -> 10 + 2*3
-select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'km')::numeric between 3.8 and 4.0, 'road distance about 3.9 km');
-select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'fee')::numeric = 16, 'fee = base + per km for extra km');
-select pg_temp.check((public.delivery_quote(:'shop_id', 24.4770, 32.9466) ->> 'fee')::numeric = 10, 'near the shop pays the base fee');
-select pg_temp.check((public.delivery_quote(:'shop_id') ->> 'fee')::numeric = 10, 'no location: quote shows the base fee');
+-- a road route already known for point A: 4.6 km -> 10 + ceil(2.6) * 3 = 19
+insert into route_cache(shop_id, lat, lng, shop_lat, shop_lng, km) values (:'shop_id', 24.5036, 32.9465, 24.4766, 32.9465, 4.6)
+  on conflict (shop_id, lat, lng) do update set km = 4.6, created_at = now();
+select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'source') = 'road', 'known route is used');
+select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'km')::numeric = 4.6, 'road km from the route, no multiplier');
+select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'fee')::numeric = 19, 'fee = base + per extra km');
+select pg_temp.check((public.delivery_quote(:'shop_id') ->> 'fee')::numeric = 10, 'no location: base fee');
+
+-- unknown point B: routing service if available, else the straight line between the pins (3.0 km)
+select exists (select 1 from pg_extension where extname = 'http') as has_http \gset
+select public.delivery_quote(:'shop_id', 24.5037, 32.9466) as qb \gset
+select pg_temp.check(case when :'has_http' then (:'qb'::jsonb ->> 'source') = 'road'
+  else (:'qb'::jsonb ->> 'source') = 'straight' and (:'qb'::jsonb ->> 'km')::numeric = 3.0 end, 'unknown point: routed, or straight line without multiplier');
+
+-- shop cards never call the routing service: cached point shows the fee, unknown point shows "from"
+select pg_temp.check((select delivery_fee = 19 and not delivery_from from public.nearby_shops(24.5036, 32.9465) where id = :'shop_id'), 'card uses the known route');
+select pg_temp.check((select delivery_fee = 10 and delivery_from from public.nearby_shops(24.6, 32.9) where id = :'shop_id'), 'card shows "from" for an unknown route');
 
 select pg_temp.login(:CUST);
 select pg_temp.expect_error(format($$select public.place_order(%L, jsonb_build_array(jsonb_build_object('product_id', %L, 'quantity', 1)), 'delivery', gen_random_uuid(), 'x')$$,
@@ -57,12 +69,12 @@ select pg_temp.expect_error(format($$select public.place_order(%L, jsonb_build_a
 select (public.place_order(:'shop_id', jsonb_build_array(jsonb_build_object('product_id', :'prod', 'quantity', 1)), 'delivery', gen_random_uuid(),
   'شارع النيل', 24.5036, 32.9465) ->> 'id') as ord \gset
 select pg_temp.logout();
-select pg_temp.check((select delivery_fee from orders where id = :'ord') = 16, 'order charged the distance fee');
-select pg_temp.check((select delivery_km from orders where id = :'ord') between 3.8 and 4.0, 'order keeps the distance');
+select pg_temp.check((select delivery_fee from orders where id = :'ord') = 19, 'order charged the road-distance fee');
+select pg_temp.check((select delivery_km from orders where id = :'ord') = 4.6, 'order keeps the road distance');
 
--- platform pricing comes from settings
+-- platform pricing comes from settings: 15 + ceil(4.6 - 3) * 5 = 25
 update shops set delivery_mode = 'platform' where id = :'shop_id';
 update app_settings set value = value || '{"platform_fee": 15, "base_km": 3, "per_km": 5}' where key = 'delivery';
-select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'fee')::numeric = 20, 'platform: 15 + 1 extra km x 5');
+select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'fee')::numeric = 25, 'platform pricing by road distance');
 update app_settings set value = value || '{"per_km": 0}' where key = 'delivery';
 update shops set delivery_mode = 'self', delivery_per_km = 0 where id = :'shop_id';
