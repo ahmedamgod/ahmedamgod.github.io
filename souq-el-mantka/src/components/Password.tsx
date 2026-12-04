@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Eye, EyeOff, KeyRound, MessageCircle, Phone } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { supabase, rpc } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { getSetting } from '../lib/data';
 import { errorMessage, isValidEgMobile, localPhone, telHref, waHref } from '../lib/format';
@@ -62,6 +62,31 @@ export function ChangePassword() {
       <small style={{ color: pw.length >= 8 ? 'var(--green)' : 'var(--muted)' }}>{pw.length >= 8 ? '✓ ' + tr('مناسبة', 'OK') : tr(`8 حروف/أرقام على الأقل (${pw.length}/8)`, `At least 8 characters (${pw.length}/8)`)}</small>
       {pw2 && pw !== pw2 && <div className="alert alert-danger">{tr('الكلمتين مش زي بعض', "Passwords don't match")}</div>}
       <button className="btn btn-block" style={{ marginTop: '.6rem' }} disabled={busy || pw.length < 8 || pw !== pw2} onClick={save}>{tr('حفظ', 'Save')}</button>
+    </Modal>
+  </>);
+}
+
+/** Google Play requires in-app account deletion. */
+export function DeleteAccount({ onDeleted }: { onDeleted: () => void }) {
+  const { tr } = useLang();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [word, setWord] = useState('');
+  const [busy, setBusy] = useState(false);
+  const confirmWord = tr('حذف', 'DELETE');
+  const go = async () => {
+    setBusy(true);
+    try { await rpc('delete_my_account'); toast(tr('اتمسح حسابك. نتمنى نشوفك تاني 👋', 'Your account was deleted')); setOpen(false); onDeleted(); }
+    catch (e) { toast(errorMessage(e, tr), 'danger'); } finally { setBusy(false); }
+  };
+  return (<>
+    <button className="btn btn-ghost btn-block" style={{ color: 'var(--red)', fontSize: '.85rem' }} onClick={() => { setOpen(true); setWord(''); }}>{tr('حذف حسابي نهائياً', 'Delete my account')}</button>
+    <Modal open={open} onClose={() => setOpen(false)} title={tr('حذف الحساب', 'Delete account')}>
+      <p>{tr('هيتمسح اسمك ورقمك وعنوانك ومفضلتك وإشعاراتك وتعليقاتك، ومش هتقدر تدخل بالحساب ده تاني. الطلبات القديمة بتفضل عند المحلات من غير بياناتك الشخصية (علشان حساباتهم).',
+        'Your name, phone, address, favourites, notifications and comments are removed and you can no longer sign in. Past orders stay with the shops without your personal data.')}</p>
+      <p className="muted" style={{ fontSize: '.85rem' }}>{tr('التجار والطيارين والموظفين: كلموا الإدارة علشان نقفل المحل أو الحساب الأول.', 'Merchants, couriers and staff: contact the admin first.')}</p>
+      <label className="field"><span>{tr(`اكتب "${confirmWord}" للتأكيد`, `Type "${confirmWord}" to confirm`)}</span><input className="input" value={word} onChange={(e) => setWord(e.target.value)} /></label>
+      <button className="btn btn-danger btn-block" disabled={busy || word.trim() !== confirmWord} onClick={go}>{tr('احذف حسابي', 'Delete my account')}</button>
     </Modal>
   </>);
 }
