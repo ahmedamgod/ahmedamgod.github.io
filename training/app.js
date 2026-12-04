@@ -923,6 +923,8 @@
     ));
     setTimeout(() => user.focus(), 50);
     fillJoinHint();
+    const notice = S.takeNotice && S.takeNotice();
+    if (notice) err.textContent = notice;
   }
 
   function viewSignup() {
@@ -2219,6 +2221,22 @@
   }
 
   /* ================= المشاريع ================= */
+  function viewPending() {
+    const me = S.currentUser();
+    const first = String(me.name || "").trim().split(/\s+/).slice(0, 2).join(" ");
+    setView(h("div", { class: "login pending-view" },
+      animLogo(),
+      h("h1", null, "أهلاً " + first),
+      h("div", { class: "card stack" },
+        h("div", { class: "pending-dot" }, h("span", null), me.isOwner ? "طلب المشروع وصل لصاحب التطبيق" : "طلبك وصل للأدمن"),
+        me.pendingProjectName ? h("div", { class: "strong" }, me.pendingProjectName) : null,
+        h("p", { class: "muted" }, "مستني الموافقة. أول ما يتقبل، الصلاحيات هتفتح هنا لوحدها في نفس اللحظة، مش محتاج تخرج وتدخل تاني."),
+        h("p", { class: "muted small" }, "سيب التطبيق مفتوح أو ارجعله في أي وقت.")),
+      h("button", { class: "btn guest-btn", type: "button", onclick: enterGuest }, "👀 لحد ما يتقبل: جرّب النسخة التجريبية"),
+      h("button", { class: "btn", type: "button", onclick: () => S.logout() }, "خروج"),
+      credit()));
+  }
+
   function viewNoProject() {
     const me = S.currentUser();
     if (!me.superAdmin) {
@@ -2458,6 +2476,13 @@
     $("#topbar").hidden = !me; $("#bottomnav").hidden = !me;
     if (!me) { stopOrders(); stopRequests(); if (location.hash.startsWith("#/signup")) viewSignup(); else viewLogin(); return; }
     $("#whoName").textContent = me.name;
+    if (me.pending) {
+      stopOrders(); stopRequests();
+      $("#bottomnav").hidden = true;
+      $("#siteName").textContent = me.pendingProjectName || "HSE Training Tracker";
+      viewPending(); return;
+    }
+    if (me.justApproved) { me.justApproved = false; setTimeout(() => toast("🎉 اتقبل طلبك! الصلاحيات اتفتحت", "ok"), 300); }
     $("#siteName").textContent = projName() || "HSE Training Tracker";
     if (!me.projectId) { stopOrders(); viewNoProject(); return; }
     startOrders();
@@ -2496,7 +2521,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 41;
+  const APP_VERSION = 42;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

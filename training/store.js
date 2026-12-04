@@ -81,7 +81,10 @@
       superAdmin,
       isOwner: !!u.isOwner,
       owner: superAdmin || !!u.isOwner,                  // can delete accounts / wipe project data
-      role: superAdmin || u.isOwner ? "master" : (u.role || "officer")
+      role: superAdmin || u.isOwner ? "master" : (u.role || "officer"),
+      // signed in but still waiting for approval: sees a waiting screen, no project data
+      pending: !superAdmin && u.active !== true && u.status === "pending",
+      pendingProjectName: u.projectName || ""
     };
   }
   const byTsDesc = (a, b) => (b.ts || 0) - (a.ts || 0);
@@ -138,21 +141,22 @@
       async init() {
         try {
           const uid = opts.autoUser || sessionStorage.getItem(SESSION_KEY);
-          if (uid && data.users[uid] && data.users[uid].active) setCurrent(data.users[uid]);
+          if (uid && data.users[uid] && (data.users[uid].active || data.users[uid].status === "pending")) setCurrent(data.users[uid]);
         } catch (e) {}
         save();
         setTimeout(emit, 0);
       },
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
-      currentProject() { return project; },
+      currentProject() { return current && current.pending ? null : project; },
+      takeNotice() { return ""; },
       async login(username, password, code) {
         await tick();
         const un = cleanUsername(username);
         const p = code && un === MASTER_USERNAME ? await this.lookupCode(code) : null;
         const u = vals(data.users).find((x) => x.username === un);
         if (!u || u.password !== password) throw new Error("اسم المستخدم أو الباسورد غلط");
-        if (!u.active) throw new Error(inactiveMsg(u));
+        if (!u.active && u.status !== "pending") throw new Error(inactiveMsg(u));
         if (un === MASTER_USERNAME && p) saSet(p.pid);
         setCurrent(u);
         try { sessionStorage.setItem(SESSION_KEY, u.uid); } catch (e) {}
@@ -222,7 +226,8 @@
         let projectId, isOwner = false, role = "officer";
         if (newProjectName) { projectId = newProjectRecord(newProjectName, uid, "pending").id; isOwner = true; role = "master"; }
         else { const p = await this.lookupCode(code); if (!p) throw new Error("كود المشروع غلط"); projectId = p.pid; }
-        data.users[uid] = { uid, username, password, name, jobTitle, company, phone, role, isOwner, projectId, active: false, status: "pending", ts: Date.now() };
+        const pname = newProjectName || ((await this.lookupCode(code)) || {}).name || "";
+        data.users[uid] = { uid, username, password, name, jobTitle, company, phone, role, isOwner, projectId, projectName: pname, active: false, status: "pending", ts: Date.now() };
         save();
       },
       watchRequests(cb) {
@@ -469,6 +474,24 @@
       const s = await db.collection("projects").doc(pid).get();
       return s.exists ? Object.assign({ id: s.id }, s.data()) : null;
     }
+    let selfUnsub = null, authNotice = "";
+    function stopSelf() { if (selfUnsub) { try { selfUnsub(); } catch (e) {} } selfUnsub = null; }
+    /** watch my own account: approval opens the app live; being stopped signs out */
+    function watchSelf(uid) {
+      stopSelf();
+      selfUnsub = db.collection("users").doc(uid).onSnapshot(async (snap) => {
+        if (!snap.exists || !current || current.uid !== uid) return;
+        const u = snap.data();
+        if (current.pending && u.active) {
+          await setCurrentFrom(uid, u);
+          current.justApproved = true;
+          emit();
+        } else if (!current.superAdmin && !u.active && !(u.status === "pending")) {
+          authNotice = inactiveMsg(u);
+          await auth.signOut();
+        }
+      }, () => {});
+    }
     async function setCurrentFrom(uid, u) {
       profile = u;
       synced = false;
@@ -495,9 +518,19 @@
               await ref.set({ username, name: "مدير النظام", role: "master", active: true, ts: Date.now() });
               snap = await ref.get();
             }
-            if (!snap.exists || !snap.data().active) { await auth.signOut(); current = null; project = null; emit(); return; }
-            await setCurrentFrom(fu.uid, snap.data());
-            if (!current.superAdmin && (!project || project.status !== "active")) { await auth.signOut(); current = null; project = null; }
+            const d = snap.exists ? snap.data() : null;
+            if (d && !d.active && d.status === "pending" && username !== MASTER_USERNAME) {
+              profile = d; project = null;
+              current = makeCurrent(fu.uid, d, null);
+              watchSelf(fu.uid);
+              emit(); return;
+            }
+            if (!d || !d.active) { authNotice = inactiveMsg(d); await auth.signOut(); current = null; project = null; emit(); return; }
+            await setCurrentFrom(fu.uid, d);
+            if (!current.superAdmin && (!project || project.status !== "active")) {
+              authNotice = project && project.status === "pending" ? "المشروع لسه مستني موافقة صاحب التطبيق" : "المشروع ده متوقف، كلم الأدمن";
+              await auth.signOut(); current = null; project = null;
+            } else watchSelf(fu.uid);
           } catch (e) { console.error(e); current = null; project = null; }
           emit();
         });
@@ -505,6 +538,8 @@
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
       currentProject() { return project; },
+      /** a message to show on the sign-in screen after being signed out (stopped, rejected…) */
+      takeNotice() { const m = authNotice; authNotice = ""; return m; },
       async login(username, password, code) {
         const u = cleanUsername(username);
         let target = null;
@@ -517,7 +552,8 @@
         try { cred = await auth.signInWithEmailAndPassword(email, password); } catch (e) { throw authError(e); }
         const prof = await db.collection("users").doc(cred.user.uid).get().catch(() => null);
         const pd = prof && prof.exists ? prof.data() : null;
-        if (u !== MASTER_USERNAME && (!pd || !pd.active)) { await auth.signOut(); throw new Error(inactiveMsg(pd)); }
+        if (u !== MASTER_USERNAME && pd && !pd.active && pd.status === "pending") return;   // waiting screen
+        if (u !== MASTER_USERNAME && (!pd || !pd.active)) { authNotice = inactiveMsg(pd); await auth.signOut(); throw new Error(inactiveMsg(pd)); }
 
         if (u !== MASTER_USERNAME && pd.projectId) {
           const p = await loadProject(pd.projectId).catch(() => null);
@@ -527,7 +563,7 @@
           await auth.signOut(); throw new Error("التطبيق بيتحدّث دلوقتي، جرّب تدخل بعد شوية");
         }
       },
-      async logout() { await auth.signOut(); },
+      async logout() { stopSelf(); await auth.signOut(); },
 
       /* ---- المشاريع ---- */
       async lookupCode(code) {
@@ -669,11 +705,11 @@
         if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
         const m = await db.collection("logins").doc(username).get();
         if (m.exists) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره");
-        let joinPid = null;
+        let joinPid = null, joinName = "";
         if (!newProjectName) {
           const p = await this.lookupCode(code);
           if (!p) throw new Error("كود المشروع غلط، اتأكد منه من الأدمن بتاعك");
-          joinPid = p.pid;
+          joinPid = p.pid; joinName = p.name || "";
         }
         const sec = secondary();
         const acc = await newAuthAccount(username, password, sec);
@@ -687,7 +723,7 @@
             await sdb.collection("codes").doc(pcode).set({ pid: ref.id, name: newProjectName, createdBy: acc.uid, active: false });
             projectId = ref.id; extra = { role: "master", isOwner: true };
           }
-          await sdb.collection("users").doc(acc.uid).set(Object.assign({ username, name, jobTitle, company, phone, projectId, active: false, status: "pending", ts: Date.now() }, extra));
+          await sdb.collection("users").doc(acc.uid).set(Object.assign({ username, name, jobTitle, company, phone, projectId, projectName: newProjectName || joinName, active: false, status: "pending", ts: Date.now() }, extra));
           await sdb.collection("logins").doc(username).set({ email: acc.email, uid: acc.uid });
         } catch (e) { throw authError(e); }
         finally { await sec.auth().signOut(); }
