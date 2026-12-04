@@ -49,6 +49,8 @@ export interface Order {
   accepted_at: string | null; completed_at: string | null; cancelled_at: string | null; cancel_reason: string | null;
   reject_reason: string | null; cancelled_by_role: string | null; supervisor_notified_at: string | null; updated_at: string;
   prep_minutes?: number | null; estimated_ready_at?: string | null; delivery_km?: number | null;
+  handed_over_at?: string | null; handed_over_by?: 'merchant' | 'courier' | null; receipt_disputed_at?: string | null;
+  receipt_dispute_note?: string | null; receipt_confirmed_by?: 'customer' | 'auto' | 'admin' | null;
   delivery_mode?: 'self' | 'platform'; payment_status?: string; prepay_reference?: string | null; courier_id?: string | null;
   courier_assigned_at?: string | null; picked_up_at?: string | null; delivered_at?: string | null; courier_fee?: number | null;
   courier_paid_shop?: number | null; courier_collected?: number | null; refused?: boolean;

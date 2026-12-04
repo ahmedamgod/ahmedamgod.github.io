@@ -21,6 +21,13 @@ export default function Notifications() {
     if (['prepay_waiting', 'prepay_reference'].includes(n.type)) { nav('/control?view=prepay'); return; }
     if (n.type === 'courier_on_way' && hasRole('merchant')) { nav('/merchant/orders'); return; }
     if (n.type === 'post_comment') { nav('/merchant/posts'); return; }
+    if (n.type === 'receipt_disputed') {
+      if (hasRole('super_admin')) nav('/admin/orders?f=disputed');
+      else if (hasRole('support') && n.order_id) nav(`/control?order=${n.order_id}`);
+      else if (hasRole('merchant')) nav('/merchant/orders');
+      else if (hasRole('courier')) nav('/courier');
+      return;
+    }
     if (!n.order_id) return;
     if (['new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'order_cancelled'].includes(n.type) && hasRole('merchant')) nav('/merchant/orders');
     else if (['order_escalated', 'order_supervisor_alert', 'escalation_assigned', 'escalation_resolved'].includes(n.type)) nav(`/control?order=${n.order_id}`);

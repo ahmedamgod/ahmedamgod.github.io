@@ -44,7 +44,7 @@ export function statusLabel(s: OrderStatus, tr: Tr) {
     PREPARING: ['جاري التجهيز', 'Preparing'],
     READY: ['جاهز', 'Ready'],
     OUT_FOR_DELIVERY: ['في الطريق', 'Out for delivery'],
-    COMPLETED: ['مكتمل', 'Completed'],
+    COMPLETED: ['تم التسليم', 'Delivered'],
     CANCELLED: ['ملغي', 'Cancelled'],
   };
   return tr(...m[s]);
@@ -110,6 +110,7 @@ const ERRORS: Record<string, [string, string]> = {
   CUSTOMER_CANCEL_REQUEST_NOT_RECORDED: ['لازم تسجل مكالمة "العميل طلب الإلغاء" الأول', 'Record a "customer requested cancel" call first'],
   FORBIDDEN_CANCEL_PERMISSION: ['معندكش صلاحية الإلغاء', 'No cancel permission'],
   ALREADY_MERCHANT: ['أنت مسجل كتاجر بالفعل', 'Already registered as merchant'],
+  RECEIPT_NOT_YET: ['الطلب لسه موصلكش', 'The order has not reached you yet'],
   LOCATION_REQUIRED: ['حدد موقعك على الخريطة علشان نحسب سعر التوصيل', 'Set your location so we can price the delivery'],
   PLAN_PRODUCT_LIMIT: ['وصلت للحد الأقصى للمنتجات في باقتك', 'Plan product limit reached'],
   REVIEW_ONLY_COMPLETED_ORDERS: ['التقييم بعد استلام الطلب فقط', 'Review completed orders only'],

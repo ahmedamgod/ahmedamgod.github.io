@@ -16,11 +16,15 @@ export function nextStatuses(o: Order): OrderStatus[] {
   switch (o.status) {
     case 'ACCEPTED': return ['PREPARING'];
     case 'PREPARING': return ['READY'];
-    case 'READY': return o.fulfillment === 'delivery' ? ['OUT_FOR_DELIVERY', 'COMPLETED'] : ['COMPLETED'];
-    case 'OUT_FOR_DELIVERY': return ['COMPLETED'];
+    // the customer confirms receipt; the shop only says it handed the order over (canHandOver)
+    case 'READY': return o.fulfillment === 'delivery' ? ['OUT_FOR_DELIVERY'] : [];
     default: return [];
   }
 }
+
+/** shop delivering itself (or a pickup order): "I handed it to the customer" -> customer confirms */
+export const canHandOver = (o: Order) => !isPlatform(o) && !o.handed_over_at
+  && ((o.fulfillment === 'delivery' && o.status === 'OUT_FOR_DELIVERY') || (o.fulfillment === 'pickup' && o.status === 'READY'));
 
 export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: () => void; defaultPrep?: number | null }) {
   const { tr, lang } = useLang();
@@ -83,12 +87,15 @@ export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: ()
         </div>
       )}
       {o.estimated_ready_at && !waiting && !['COMPLETED', 'OUT_FOR_DELIVERY'].includes(o.status) && <small className="muted">⏱️ {tr('متوقع يجهز', 'Ready by')} {timeOnly(o.estimated_ready_at, lang)}</small>}
+      {o.receipt_disputed_at && o.status !== 'COMPLETED' && <div className="alert alert-danger" style={{ marginTop: '.6rem', marginBottom: 0 }}>⚠️ {tr('العميل بيقول إنه ما استلمش الطلب', 'The customer says they did not receive it')}{o.receipt_dispute_note ? `: ${o.receipt_dispute_note}` : ''} — {tr('فريق المتابعة هيتواصل معاك', 'support will contact you')}</div>}
       <div className="row" style={{ marginTop: '.8rem' }}>
         {waiting ? (<>
           <button className="btn btn-lg" style={{ flex: 2 }} disabled={!!busy} onClick={() => respond(true)}><Check /> {tr('قبول الطلب', 'Accept')}</button>
           <button className="btn btn-lg btn-ghost" style={{ flex: 1, color: 'var(--red)' }} disabled={!!busy} onClick={() => setRejectOpen(true)}><X /> {tr('رفض', 'Reject')}</button>
         </>) : (<>
           {nextStatuses(o).map((s) => <button key={s} className="btn" disabled={!!busy} onClick={() => move(s)}>{tr('تحويل إلى:', 'Mark as:')} {statusLabel(s, tr)}</button>)}
+          {canHandOver(o) && <button className="btn" disabled={!!busy} onClick={() => move('COMPLETED')}>🤝 {tr('سلّمت الطلب للعميل', 'Handed to the customer')}</button>}
+          {o.handed_over_at && o.status !== 'COMPLETED' && !o.receipt_disputed_at && <small className="muted">⏳ {tr('مستني العميل يأكد إنه استلم', 'Waiting for the customer to confirm receipt')}</small>}
           {!platform && <a className="btn btn-soft" href={telHref(o.customer_phone)}><Phone size={16} /> {tr('اتصل بالعميل', 'Call customer')}</a>}
           {!platform && <a className="btn btn-soft" href={waHref(o.customer_phone)} target="_blank" rel="noopener"><MessageCircle size={16} /></a>}
           {platform && o.status === 'READY' && <small className="muted">{tr('مستني الطيار يستلم', 'Waiting for courier pickup')}</small>}

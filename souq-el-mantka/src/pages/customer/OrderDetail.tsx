@@ -40,6 +40,51 @@ function PrepayPanel({ o, onDone }: { o: Order; onDone: () => void }) {
   );
 }
 
+/** The customer decides when the order is delivered: "received" completes it, "not received" alerts support. */
+function ReceiptBox({ o, onDone }: { o: Order; onDone: () => void }) {
+  const { tr } = useLang();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [noOpen, setNoOpen] = useState(false);
+  const [note, setNote] = useState('');
+  const [mins, setMins] = useState(120);
+  useEffect(() => { getSetting<{ auto_confirm_minutes?: number }>('orders').then((s) => { if (s?.auto_confirm_minutes) setMins(Number(s.auto_confirm_minutes)); }).catch(() => {}); }, []);
+  const show = (o.fulfillment === 'delivery' && o.status === 'OUT_FOR_DELIVERY') || (o.fulfillment === 'pickup' && o.status === 'READY');
+  if (!show) return null;
+  const send = async (received: boolean) => {
+    setBusy(true);
+    try {
+      await rpc('customer_confirm_receipt', { p_order: o.id, p_received: received, p_note: received ? null : note || null });
+      toast(received ? tr('تمام! 🎉 بالهنا والشفا', 'Enjoy! 🎉') : tr('بلّغنا فريق المتابعة وهيتواصلوا معاك', 'Support has been told and will contact you'));
+      setNoOpen(false); onDone();
+    } catch (e) { toast(errorMessage(e, tr), 'danger'); }
+    finally { setBusy(false); }
+  };
+  const who = o.handed_over_by === 'courier' ? tr('الطيار', 'The courier') : tr('المحل', 'The shop');
+  const h = Math.round(mins / 60);
+  const hours = mins >= 60 ? tr(h === 1 ? 'ساعة' : h === 2 ? 'ساعتين' : h <= 10 ? `${h} ساعات` : `${h} ساعة`, `${h} h`) : tr(`${mins} دقيقة`, `${mins} min`);
+  return (
+    <div className={`receipt-box ${o.handed_over_at && !o.receipt_disputed_at ? 'ask' : ''}`}>
+      <b className="receipt-q">{o.receipt_disputed_at ? tr('⚠️ بلّغتنا إنك ما استلمتش الطلب', '⚠️ You reported you did not receive it')
+        : o.handed_over_at ? tr(`${who} بيقول إنه سلّمك الطلب — استلمته؟`, `${who} says they handed you the order — did you get it?`)
+        : o.fulfillment === 'delivery' ? tr('🛵 طلبك في الطريق — أول ما يوصلك أكّد إنك استلمته', '🛵 On the way — confirm when you receive it')
+        : tr('🛍️ طلبك جاهز في المحل — أول ما تستلمه أكّد هنا', '🛍️ Ready at the shop — confirm when you pick it up')}</b>
+      {o.receipt_disputed_at && <small style={{ display: 'block' }}>{tr('فريق المتابعة بيتواصل مع المحل والطيار وهيكلمك. لو الطلب وصلك دوس "استلمت".', 'Support is checking with the shop and courier. If it arrives, tap "Received".')}</small>}
+      <div className="row" style={{ gap: '.5rem', marginTop: '.6rem' }}>
+        <button className="btn btn-lg" style={{ flex: 2 }} disabled={busy} onClick={() => send(true)}><Check /> {tr('استلمت الطلب', 'I received it')}</button>
+        {o.handed_over_at && !o.receipt_disputed_at && <button className="btn btn-lg btn-ghost" style={{ flex: 1, color: 'var(--red)' }} disabled={busy} onClick={() => { setNote(''); setNoOpen(true); }}><X /> {tr('ما استلمتش', 'Not received')}</button>}
+      </div>
+      {o.handed_over_at && !o.receipt_disputed_at && <small className="muted" style={{ display: 'block', marginTop: '.4rem' }}>{tr(`لو مردتش خلال ${hours} من التسليم، الطلب بيتأكد تلقائياً إنه اتسلم.`, `If you don't answer within ${hours}, it is confirmed automatically.`)}</small>}
+      <Modal open={noOpen} onClose={() => setNoOpen(false)} title={tr('ما استلمتش الطلب', 'Order not received')}
+        footer={<button className="btn btn-danger" disabled={busy} onClick={() => send(false)}>{tr('بلّغ فريق المتابعة', 'Tell support')}</button>}>
+        <p className="muted" style={{ marginTop: 0 }}>{tr('هنبلغ الإدارة والمحل والطيار فوراً ونتواصل معاك.', 'We will alert the admin, shop and courier right away.')}</p>
+        <label className="field"><span>{tr('إيه اللي حصل؟ (اختياري)', 'What happened? (optional)')}</span>
+          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={tr('مثلاً: محدش جالي / الطلب ناقص', 'e.g. nobody came / items missing')} /></label>
+      </Modal>
+    </div>
+  );
+}
+
 function CourierCard({ o }: { o: Order }) {
   const { tr } = useLang();
   const [c, setC] = useState<{ name: string; phone: string } | null>(null);
@@ -120,6 +165,7 @@ export default function OrderDetail() {
 
       {o.status === 'AWAITING_PAYMENT' && <PrepayPanel o={o} onDone={() => q.reload(true)} />}
       {platform && <CourierCard o={o} />}
+      <ReceiptBox o={o} onDone={() => q.reload(true)} />
       {o.status === 'PENDING' && <div className="alert alert-info" style={{ marginTop: '.8rem' }}><Clock size={16} /> {tr('طلبك وصل للمحل وفي انتظار تأكيده. هيوصلك إشعار أول ما يرد.', 'Your order reached the shop and awaits confirmation.')}</div>}
       {o.status === 'ESCALATED' && <div className="alert alert-warn" style={{ marginTop: '.8rem' }}><AlertTriangle size={16} /> {tr('المحل اتأخر في الرد، وفريق المتابعة بيتواصل معاه دلوقتي. تقدر تستنى أو تلغي الطلب.', 'The shop is late to respond; our team is contacting them. You may wait or cancel.')}</div>}
       {o.estimated_ready_at && ['ACCEPTED', 'PREPARING'].includes(o.status) && <div className="alert alert-ok" style={{ marginTop: '.8rem' }}>⏱️ {tr(`طلبك متوقع يجهز حوالي الساعة ${new Date(o.estimated_ready_at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}`, `Expected ready around ${new Date(o.estimated_ready_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`)}</div>}
