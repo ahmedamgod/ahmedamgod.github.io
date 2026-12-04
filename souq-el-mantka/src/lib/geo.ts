@@ -37,7 +37,11 @@ export async function reverseGeocode(lat: number, lng: number, lang: 'ar' | 'en'
     const j = await r.json();
     const a = j.address ?? {};
     const area = a.suburb || a.neighbourhood || a.quarter || a.village || a.hamlet || null;
-    const parts = [a.road, area, a.town || a.city || a.county].filter(Boolean);
+    // nearest named place (shop, mosque, school...) makes a good landmark
+    const poi = j.name && j.name !== a.road ? j.name : null;
+    const road = a.road ? (a.house_number ? `${a.road} ${a.house_number}` : a.road) : null;
+    const near = poi ? (lang === 'ar' ? `بجوار ${poi}` : `near ${poi}`) : null;
+    const parts = [road, near, area, a.town || a.city || a.village || a.county].filter((x, i, arr) => x && arr.indexOf(x) === i);
     return { address: parts.length ? parts.join('، ') : (j.display_name ?? '').split(',').slice(0, 3).join('،'), area };
   } catch { return null; }
 }
