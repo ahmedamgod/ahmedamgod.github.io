@@ -74,7 +74,7 @@
   const icon = (n) => svgIcon(ICONS[n] || "");
   const LOGO_SVG = '<svg class="logo-svg" viewBox="0 0 24 24" aria-hidden="true"><path class="lg-shield" pathLength="1" d="M12 2.5 20 6v5.5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path class="lg-check" pathLength="1" d="m8.5 12 2.3 2.3 4.8-5"/></svg>';
   const animLogo = (cls = "") => h("div", { class: "logo-anim " + cls, html: '<span class="lg-ring"></span>' + LOGO_SVG });
-  const credit = () => h("div", { class: "credit", dir: "ltr" }, "Created by Eng.Ahmed Amgad");
+  const credit = () => h("div", { class: "credit", dir: "ltr" }, "Created by Ahmed Amgad");
   const proj = () => (S.currentProject && S.currentProject()) || null;
   const projName = () => (proj() && proj().name) || CFG.siteName || "";
   // a shared link like .../training/?p=CODE fills the project code in the sign-up form
@@ -2607,7 +2607,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 45;
+  const APP_VERSION = 46;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

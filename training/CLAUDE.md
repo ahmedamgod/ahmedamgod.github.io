@@ -3,7 +3,7 @@
 Read this first. It is everything the previous session knew about this app.
 
 ## Who and what
-- Owner: Eng. Ahmed Amgad, HSE officer (Egypt). Not a programmer; uses the app and Claude from his phone.
+- Owner: Ahmed Amgad, HSE officer (not an engineer: never write "Eng.") (Egypt). Not a programmer; uses the app and Claude from his phone.
 - **Talk to him in Egyptian Arabic**, short and step by step. He sends screenshots; give exact taps ("دوس كذا ← كذا").
   Never paste Arabic prose inside code he must copy (he once pasted a whole message into Firebase Rules).
 - The app tracks HSE **induction** and **daily toolbox talks** per worker, plus admin **orders** (broadcast announcements).
@@ -89,6 +89,6 @@ Read this first. It is everything the previous session knew about this app.
 - Open question: the Android TWA still showed a Chrome URL bar for him (needs reinstall of the original APK).
 
 ## Style rules he cares about
-- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Eng.Ahmed Amgad" credit.
+- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Ahmed Amgad" credit.
 - Don't make people configure things (e.g. auto-zoom instead of asking to turn off Desktop site).
 - No project-specific branding in the generic app; project name comes from the project.
