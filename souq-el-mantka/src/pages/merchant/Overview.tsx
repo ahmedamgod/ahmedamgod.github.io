@@ -7,6 +7,7 @@ import { money } from '../../lib/format';
 import { Bars, Spinner, StatCard } from '../../components/ui';
 import { useMerchant } from './MerchantApp';
 import { OrderCard } from './OrderCard';
+import { PushCard } from '../../components/PushCard';
 
 export interface Perf { total_orders: number; responded: number; accepted: number; rejected: number; unanswered: number; late_responses: number;
   avg_response_seconds: number | null; acceptance_rate: number | null; rejection_rate: number | null; score: number | null; level: string }
@@ -21,6 +22,7 @@ export default function Overview() {
   const perf: Perf | null = d.data?.performance ?? null;
   return (
     <div>
+      <PushCard />
       {live.waiting.length > 0 && (<>
         <div className="alert alert-warn"><AlertTriangle size={16} /> {tr(`عندك ${live.waiting.length} طلب مستني ردك!`, `${live.waiting.length} order(s) waiting for you!`)}</div>
         <div className="list" style={{ marginBottom: '1rem' }}>{live.waiting.map((o) => <OrderCard key={o.id} o={o} onChange={live.reload} defaultPrep={shop.prep_minutes} />)}</div>

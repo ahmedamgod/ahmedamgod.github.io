@@ -10,6 +10,7 @@ import { gmapsLink } from '../../lib/geo';
 import { stopAlarm } from '../../lib/sound';
 import type { Order } from '../../lib/types';
 import { DashLayout } from '../../components/Layout';
+import { PushCard } from '../../components/PushCard';
 import { Badge, Empty, Modal, Spinner, StatCard, StatusBadge, Tabs, useAction } from '../../components/ui';
 
 type COrder = Order & { shops: { id: string; name: string; phone: string; address: string; lat: number | null; lng: number | null } };
@@ -50,6 +51,7 @@ export default function CourierApp() {
       {me.loading ? <Spinner /> : !me.data?.is_active ? (
         <Empty title={tr('حسابك مش مفعّل كطيار', 'Your courier account is not active')} hint={tr('كلّم الإدارة علشان تفعّله', 'Contact the admin')} />
       ) : (<>
+        <PushCard who="courier" />
         {!available && <div className="alert alert-warn">{tr('انت "مش متاح" دلوقتي. دوس الزرار فوق لما تبدأ الشغل علشان الإدارة تبعتلك أوردرات.', 'You are offline. Switch to available to receive deliveries.')}</div>}
         {ledger.data && <div className="stats">
           <StatCard label={tr('أوردرات النهارده', 'Today')} value={ledger.data.today_delivered} icon={<Check />} />

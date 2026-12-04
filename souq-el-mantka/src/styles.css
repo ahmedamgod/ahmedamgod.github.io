@@ -796,3 +796,10 @@ a, button { -webkit-touch-callout: none; }
 .receipt-box { margin-top: .8rem; padding: .85rem .95rem; border-radius: 16px; border: 1.5px solid var(--line); background: var(--card); }
 .receipt-box.ask { border-color: var(--orange); background: var(--orange-50); box-shadow: 0 0 0 4px color-mix(in srgb, var(--orange) 18%, transparent); }
 .receipt-q { display: block; font-size: 1.02rem; }
+
+/* phone notifications card */
+.push-card { border: 2px solid var(--orange); background: var(--card); border-radius: 14px; padding: .9rem 1rem; margin-bottom: 1rem; }
+.push-card .push-ic { color: var(--orange); flex: none; animation: push-ring 2.4s ease-in-out infinite; }
+.push-card.on { border: 1px solid var(--line); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; font-size: .9rem; padding: .6rem .9rem; }
+.push-tips { width: 100%; margin: .4rem 0 0; padding-inline-start: 1.2rem; font-size: .85rem; line-height: 1.7; }
+@keyframes push-ring { 0%, 70%, 100% { transform: rotate(0) } 75% { transform: rotate(14deg) } 85% { transform: rotate(-14deg) } 95% { transform: rotate(8deg) } }
