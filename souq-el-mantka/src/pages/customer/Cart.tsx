@@ -25,6 +25,7 @@ export default function Cart() {
   const [coupon, setCoupon] = useState('');
   const [discount, setDiscount] = useState<{ code: string; amount: number } | null>(null);
   const [hoodId, setHoodId] = useState<number | null>(null);
+  const [cityId, setCityId] = useState<number | null | undefined>(undefined); // undefined = not picked yet, use the profile's city
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // one idempotency key per checkout attempt: retries / double taps can't create duplicates
@@ -125,8 +126,8 @@ export default function Cart() {
             </div>
             {fulfillment === 'delivery' && (<>
               <LocationPicker addressLabel={tr('عنوان التوصيل *', 'Delivery address *')}
-                value={{ city_id: profile?.city_id ?? null, neighborhood_id: hoodId, lat: coords.lat, lng: coords.lng, address }}
-                onChange={(v) => { setAddress(v.address ?? ''); setCoords({ lat: v.lat, lng: v.lng }); setHoodId(v.neighborhood_id); }} />
+                value={{ city_id: cityId === undefined ? profile?.city_id ?? null : cityId, neighborhood_id: hoodId, lat: coords.lat, lng: coords.lng, address }}
+                onChange={(v) => { setAddress(v.address ?? ''); setCoords({ lat: v.lat, lng: v.lng }); setHoodId(v.neighborhood_id); setCityId(v.city_id); }} />
             </>)}
             <label className="field" style={{ marginTop: '.9rem' }}><span>{tr('ملاحظات للمحل', 'Notes for the shop')}</span>
               <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder={tr('مثلاً: من غير بصل، الباب الخلفي...', 'e.g. no onions, back door...')} /></label>
