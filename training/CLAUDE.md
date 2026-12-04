@@ -3,7 +3,7 @@
 Read this first. It is everything the previous session knew about this app.
 
 ## Who and what
-- Owner: Eng. Ahmed Amgad, HSE officer (Egypt). Not a programmer; uses the app and Claude from his phone.
+- Owner: Ahmed Amgad, HSE officer (not an engineer: never write "Eng.") (Egypt). Not a programmer; uses the app and Claude from his phone.
 - **Talk to him in Egyptian Arabic**, short and step by step. He sends screenshots; give exact taps ("دوس كذا ← كذا").
   Never paste Arabic prose inside code he must copy (he once pasted a whole message into Firebase Rules).
 - The app tracks HSE **induction** and **daily toolbox talks** per worker, plus admin **orders** (broadcast announcements).
@@ -33,10 +33,11 @@ Read this first. It is everything the previous session knew about this app.
 
 ## Roles
 - **App owner** = account `admin` (`admin@hse.example.com`, `superAdmin` in code). Sees all projects, approves new projects, **chooses each project's manager**, switches project (`localStorage hse_sa_project`). Rules give him everything via `match /{document=**}`.
-- **Project manager** = `isOwner: true` (UI says "مدير المشروع"): delete accounts, wipe project data, rename project.
+- **Project manager** = `isOwner: true` (UI says "مدير السيفتي" = safety manager): delete accounts, wipe project data, rename project.
 - **master**: register workers/induction, import Excel, orders, reports, approve officer requests.
 - **officer**: daily talks, lookup, acknowledge orders.
-- Sign-in = username + password only (project comes from the profile). The project **code** is only asked when someone requests an account (join a project) or requests a new project.
+- Sign-in = username + password only (project comes from the profile).
+- Sign-up (v43): a list of active projects (`listPublicProjects()` reads `codes`, rules allow `list`), preselected from a share link `?p=CODE`; new project is a small link with a look-alike name warning.
 - Guest mode: "جرّب التطبيق كضيف" — local sample data only, never touches Firebase/ntfy.
 
 ## Deploying (he approved publishing to `main`)
@@ -54,6 +55,27 @@ Read this first. It is everything the previous session knew about this app.
 - Fake camera: `ffmpeg` an image to `.y4m`, launch Chromium with `--use-fake-device-for-media-stream --use-file-for-fake-video-capture=...`.
 - Firebase itself can't be reached from the sandbox: say so honestly; rules/Firebase behaviour is verified by him.
 
+## Offline (v36)
+- Service worker: own files network-first; CDN libs/fonts (gstatic firebasejs, cdnjs, jsdelivr, Google Fonts) cache-first in `hse-libs-v1`. Needs two online opens after an update before everything is cached.
+- Firestore persistence keeps a copy on the phone. `store.sync()` (on login, project switch, `online`, app resume, every 5 min): first run per device/project reads all workers+faces and the last 30 days of sessions+attendance; later runs read only docs with `updatedAt` newer than the last sync (2-min overlap). State in `localStorage hse_sync:<pid>`.
+- Every write sets `updatedAt: serverTimestamp()`. Deletes of workers/faces/sessions/attendance are **soft** (`deleted: true`) so other phones learn about them; all reads filter `deleted`. Project wipe sets `projects/{pid}.resetAt`; phones that see it clear their local copy and reload.
+- Reads use the local copy once synced (or when offline) via `rd()`/`useCache()`; worker history and date ranges older than 30 days still ask Firebase when online.
+- Writes go through `commit()` (waits ≤4 s for Firebase, otherwise stays queued). Needs internet: first login, new worker (transaction), Excel import, accounts, export, wipe.
+- `sync-bar` under the header shows offline / uploading / done. `sizeWarning()` warns managers at ≥2500 workers or ≥40k attendance in 30 days (he asked to be told when a project grows).
+
+## Live requests (v37)
+- `store.watchRequests()` (onSnapshot on pending users of the project; pending projects for the app owner) → popup with sound + quick approve, red badge on the Admin nav item, officers/projects tabs refresh themselves.
+
+## Pending accounts (v42)
+- A pending account (active false, status pending) can sign in to a waiting screen (`viewPending`) with no project data; `watchSelf()` listens to its own user doc and opens the app live on approval (toast). Stopped/rejected accounts are signed out with `takeNotice()` shown on the sign-in screen.
+
+## Moving accounts between projects (v44)
+- App owner: `moveUser(uid, pid, role)` from officers tab ("↪ نقل لمشروع") or a pending project request ("ده مشروع موجود عندي"). Account is approved in the new project; a wrong pending project it created is rejected.
+- Waiting account: `requestMove(pid)` from the waiting screen ("اخترت مشروع غلط؟"), stays pending for the new project's admins. Rules allow this self-update only while pending and only for projectId/projectName/role(officer)/isOwner(false)/movedAt, plus the creator rejecting his own pending project.
+
+## Masters locked (v45)
+- Only the app owner (`admin`) can stop, delete or reset the password of a master or the safety manager (`lockedFor()` in store.js + rules on users/logins). Others get "اطلب إيقافه/حذفه" which writes `staffRequests` {pid, uid, action stop|delete, by, status}; the app owner sees them live (badge + toast) in كل المشاريع and approves (`decideStaff`).
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
 - **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
@@ -61,11 +83,12 @@ Read this first. It is everything the previous session knew about this app.
 - Firebase free (Spark) limits are shared by all projects (≈50k reads, 20k writes per day, 1 GiB).
 
 ## State at handoff (2026-12-01)
+- Multi-project version is live (v35); offline version v36 needs the new rules (attendance update rule).
 - Multi-project version is live (v35). He was asked to: paste the new rules (done), sign in as `admin` and press "انقل البيانات لمشروع" to move the old data into project `nefer` (name "Nefer – Hassan Allam", code `NEFER`). **Confirm with him whether the migration succeeded** before anything else.
 - Next idea he mentioned: a second project for Hassan Allam's Minya site (create it from "كل المشاريع", set code e.g. `MINYA`).
 - Open question: the Android TWA still showed a Chrome URL bar for him (needs reinstall of the original APK).
 
 ## Style rules he cares about
-- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Eng.Ahmed Amgad" credit.
+- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Ahmed Amgad" credit.
 - Don't make people configure things (e.g. auto-zoom instead of asking to turn off Desktop site).
 - No project-specific branding in the generic app; project name comes from the project.

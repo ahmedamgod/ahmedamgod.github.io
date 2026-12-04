@@ -46,27 +46,41 @@ service cloud.firestore {
           && projectOf(request.resource.data.projectId).createdBy == request.auth.uid);
       allow update: if
         (owner(resource.data.get('projectId', '-')) && resource.data.username != 'admin'
+          && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending')
           && request.resource.data.projectId == resource.data.projectId)
         || (master(resource.data.get('projectId', '-')) && resource.data.get('isOwner', false) == false
           && resource.data.username != 'admin'
+          && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending')
           && request.resource.data.projectId == resource.data.projectId
-          && request.resource.data.get('isOwner', false) == false);
+          && request.resource.data.get('isOwner', false) == false)
+        || (signedIn() && request.auth.uid == uid
+          && resource.data.status == 'pending' && resource.data.active == false
+          && request.resource.data.status == 'pending' && request.resource.data.active == false
+          && request.resource.data.role == 'officer' && request.resource.data.isOwner == false
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['projectId', 'projectName', 'role', 'isOwner', 'movedAt'])
+          && projectOf(request.resource.data.projectId).status == 'active');
       allow delete: if owner(resource.data.get('projectId', '-'))
-        && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false;
+        && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false
+        && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending');
     }
 
     match /logins/{username} {
       allow get: if true;
       allow list: if false;
       allow create: if username != 'admin' && signedIn();
-      allow update: if username != 'admin' && active() && profile().role == 'master';
-      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true;
+      allow update: if username != 'admin' && active() && profile().role == 'master' && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('role', 'officer') != 'master');
+      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('role', 'officer') != 'master');
     }
 
     // كود المشروع: أي حد يقدر يتأكد منه وهو بيطلب حساب
+    match /staffRequests/{id} {
+      allow create: if master(request.resource.data.pid) && request.resource.data.by == request.auth.uid
+        && request.resource.data.status == 'pending';
+    }
+
     match /codes/{code} {
       allow get: if true;
-      allow list: if false;
+      allow list: if true;   // project names for the sign-up list
       allow create: if signedIn() && request.resource.data.createdBy == request.auth.uid;
       allow update: if owner(resource.data.pid);
     }
@@ -77,7 +91,10 @@ service cloud.firestore {
         && request.resource.data.status == 'pending';
       allow update: if owner(pid)
         && request.resource.data.status == resource.data.status
-        && request.resource.data.code == resource.data.code;
+        && request.resource.data.code == resource.data.code
+        || (signedIn() && resource.data.createdBy == request.auth.uid && resource.data.status == 'pending'
+          && request.resource.data.status == 'rejected'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt']));
 
       match /workers/{id} {
         allow read: if member(pid);
@@ -99,7 +116,11 @@ service cloud.firestore {
           && (request.resource.data.type == 'daily' || master(pid));
         allow delete: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
           || resource.data.get('officerUsername', '') == profile().username));
-        allow update: if master(pid);
+        // officers mark their own records as removed (offline-friendly), or re-add a removed one
+        allow update: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
+          || resource.data.get('officerUsername', '') == profile().username
+          || (resource.data.get('deleted', false) == true && request.resource.data.officerUid == request.auth.uid
+            && request.resource.data.type == 'daily')));
       }
       match /announcements/{id} {
         allow read: if member(pid);

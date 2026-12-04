@@ -74,7 +74,7 @@
   const icon = (n) => svgIcon(ICONS[n] || "");
   const LOGO_SVG = '<svg class="logo-svg" viewBox="0 0 24 24" aria-hidden="true"><path class="lg-shield" pathLength="1" d="M12 2.5 20 6v5.5c0 5-3.5 8-8 10-4.5-2-8-5-8-10V6z"/><path class="lg-check" pathLength="1" d="m8.5 12 2.3 2.3 4.8-5"/></svg>';
   const animLogo = (cls = "") => h("div", { class: "logo-anim " + cls, html: '<span class="lg-ring"></span>' + LOGO_SVG });
-  const credit = () => h("div", { class: "credit", dir: "ltr" }, "Created by Eng.Ahmed Amgad");
+  const credit = () => h("div", { class: "credit", dir: "ltr" }, "Created by Ahmed Amgad");
   const proj = () => (S.currentProject && S.currentProject()) || null;
   const projName = () => (proj() && proj().name) || CFG.siteName || "";
   // a shared link like .../training/?p=CODE fills the project code in the sign-up form
@@ -187,7 +187,7 @@
     const m = (e && e.message) || "";
     const c = (e && e.code) || "";
     if (/insufficient permissions|permission-denied/i.test(m + c)) return "مالكش صلاحية تعمل كده";
-    if (/network|offline|unavailable/i.test(m + c)) return "مفيش إنترنت، جرّب تاني";
+    if (/network|offline|unavailable|client is offline/i.test(m + c)) return "مفيش نت دلوقتي، العملية دي محتاجة إنترنت";
     return m || "حصل خطأ";
   };
 
@@ -308,6 +308,7 @@
   /* ================= live scanner (QR + ID card) ================= */
   const QR_PREFIX = "HSEW:";
   function qrSvg(text, cell = 5) {
+    if (typeof qrcode === "undefined") return "";   // library not loaded yet (first run offline)
     const q = qrcode(0, "M"); q.addData(text); q.make();
     return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
   }
@@ -922,6 +923,8 @@
     ));
     setTimeout(() => user.focus(), 50);
     fillJoinHint();
+    const notice = S.takeNotice && S.takeNotice();
+    if (notice) err.textContent = notice;
   }
 
   function viewSignup() {
@@ -934,37 +937,55 @@
     const pass2 = h("input", { class: "input", type: "password", required: true, minlength: 6, dir: "ltr", autocomplete: "new-password" });
     const btn = h("button", { class: "btn primary big", type: "submit" }, "ابعت طلب الحساب");
     let mode = "join";
-    const code = h("input", { class: "input big-input", dir: "ltr", autocapitalize: "characters", placeholder: "مثال: NFR7K2", value: joinCode(), style: "text-transform:uppercase;letter-spacing:3px" });
-    const codeInfo = h("div", { class: "hint" });
+    const code = h("input", { type: "hidden", value: joinCode() });           // the chosen project's code
     const projectName = h("input", { class: "input", placeholder: "مثال: محطة طاقة شمسية – أسوان" });
-    let codeT;
-    async function checkCode() {
-      const c = U.cleanCode(code.value);
-      codeInfo.textContent = ""; codeInfo.className = "hint";
-      if (c.length < 4) return;
-      try {
-        const p = await S.lookupCode(c);
-        codeInfo.textContent = p ? "✓ المشروع: " + p.name : "الكود ده مش موجود";
-        codeInfo.className = "hint " + (p ? "ok" : "err");
-      } catch (e) {}
+    const search = h("input", { class: "input", placeholder: "🔎 دوّر على مشروعك", hidden: true });
+    const plist = h("div", { class: "proj-pick" }, h("div", { class: "muted small" }, "بيحمّل المشاريع..."));
+    let projects = [];
+    function drawPick() {
+      const q = U.normalizeArabic(search.value);
+      plist.innerHTML = "";
+      const shown = projects.filter((p) => !q || U.normalizeArabic(p.name).includes(q));
+      if (!shown.length) plist.appendChild(h("div", { class: "empty" }, projects.length ? "مفيش مشروع بالاسم ده" : "لسه مفيش مشاريع"));
+      shown.forEach((p) => {
+        const on = p.code === code.value;
+        plist.appendChild(h("button", { type: "button", class: "proj-opt" + (on ? " on" : ""), onclick: () => { code.value = p.code; drawPick(); } },
+          h("span", { class: "tick" + (on ? " on" : "") }, on ? "✓" : ""), h("span", { class: "grow" }, p.name)));
+      });
     }
-    code.addEventListener("input", () => { clearTimeout(codeT); codeT = setTimeout(checkCode, 400); });
-    const joinBox = h("div", { class: "stack" }, field("كود المشروع (خده من الأدمن بتاعك)", code, codeInfo));
-    const newBox = h("div", { class: "stack", hidden: true }, field("اسم المشروع الجديد", projectName),
-      h("p", { class: "muted small" }, "صاحب التطبيق هيراجع طلب المشروع، وهو اللي بيحدد مين مدير المشروع وصلاحية كل واحد."));
-    const modeTabs = h("div", { class: "seg" },
-      h("button", { type: "button", class: "seg-btn on", onclick: (e) => setMode("join", e.currentTarget) }, "انضم لمشروع"),
-      h("button", { type: "button", class: "seg-btn", onclick: (e) => setMode("new", e.currentTarget) }, "مشروع جديد"));
-    function setMode(m, b) {
+    (S.listPublicProjects ? S.listPublicProjects() : Promise.resolve([])).then((ps) => {
+      projects = ps; search.hidden = ps.length < 6;
+      if (code.value && !ps.some((p) => p.code === code.value)) code.value = "";
+      if (!code.value && ps.length === 1) code.value = ps[0].code;
+      drawPick();
+    }).catch(() => { plist.innerHTML = ""; plist.appendChild(h("div", { class: "hint err" }, "مقدرتش أجيب المشاريع، اتأكد من النت")); });
+    search.addEventListener("input", drawPick);
+    // a new project is the exception: keep it behind a small link and warn about look-alike names
+    const similar = h("div");
+    projectName.addEventListener("input", () => {
+      similar.innerHTML = "";
+      const q = U.normalizeArabic(projectName.value);
+      if (q.length < 3) return;
+      const words = q.split(" ").filter((w) => w.length > 2);
+      const hits = projects.filter((p) => { const n = U.normalizeArabic(p.name); return n.includes(q) || q.includes(n) || words.some((w) => n.includes(w)); }).slice(0, 3);
+      if (!hits.length) return;
+      similar.appendChild(h("div", { class: "badge warn" }, h("div", { class: "badge-title" }, "فيه مشروع بالاسم ده، تقصده؟"),
+        h("div", { class: "row wrap", style: "margin-top:6px" }, hits.map((p) => h("button", { type: "button", class: "btn small", onclick: () => { code.value = p.code; setMode("join"); drawPick(); } }, "✓ " + p.name)))));
+    });
+    const joinBox = h("div", { class: "stack" },
+      h("div", { class: "field-label" }, "اختار المشروع اللي بتشتغل فيه"), search, plist,
+      h("a", { href: "#", class: "link small muted", onclick: (e) => { e.preventDefault(); setMode("new"); } }, "مشروعك مش في القايمة؟ اطلب إضافة مشروع جديد"));
+    const newBox = h("div", { class: "stack", hidden: true }, field("اسم المشروع الجديد", projectName), similar,
+      h("p", { class: "muted small" }, "صاحب التطبيق هيراجع طلب المشروع، وهو اللي بيحدد مين مدير السيفتي وصلاحية كل واحد."),
+      h("a", { href: "#", class: "link small", onclick: (e) => { e.preventDefault(); setMode("join"); } }, "← رجوع لاختيار مشروع موجود"));
+    function setMode(m) {
       mode = m;
-      modeTabs.querySelectorAll(".seg-btn").forEach((x) => x.classList.toggle("on", x === b));
       joinBox.hidden = m !== "join"; newBox.hidden = m !== "new";
       btn.textContent = m === "new" ? "ابعت طلب المشروع" : "ابعت طلب الحساب";
     }
-    if (code.value) setTimeout(checkCode, 50);
     const form = h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault();
-      if (mode === "join" && U.cleanCode(code.value).length < 4) { toast("اكتب كود المشروع", "err"); code.focus(); return; }
+      if (mode === "join" && !code.value) { toast("اختار مشروعك من القايمة", "err"); plist.scrollIntoView({ block: "center" }); return; }
       if (mode === "new" && projectName.value.trim().length < 3) { toast("اكتب اسم المشروع", "err"); projectName.focus(); return; }
       if (pass.value !== pass2.value) { toast("الباسورد مش زي بعضه في الخانتين", "err"); return; }
       const ph = toWesternDigits(phone.value).replace(/[^\d+]/g, "");
@@ -981,7 +1002,7 @@
           h("a", { class: "btn primary big", href: "#/" }, "رجوع لصفحة الدخول")));
       } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
     } },
-      modeTabs, joinBox, newBox,
+      joinBox, newBox, code,
       field("الاسم بالكامل", name),
       field("اسم المستخدم (بالإنجليزي، هتدخل بيه)", username),
       field("الوظيفة", job),
@@ -992,7 +1013,7 @@
       btn,
       h("a", { class: "btn", href: "#/" }, "عندي حساب، رجوع للدخول"));
     setView(h("div", { class: "login", style: "margin-top:3vh" }, h("h1", null, "طلب حساب جديد"),
-      h("p", { class: "muted small" }, "انضم لمشروع موجود بالكود بتاعه، أو اطلب مشروع جديد لموقعك."), form));
+      h("p", { class: "muted small" }, "اختار مشروعك واملا بياناتك، وطلبك هيروح للأدمن بتاع المشروع."), form));
   }
 
   async function viewHome() {
@@ -1010,10 +1031,16 @@
     const sv = (n, l) => h("div", { class: "stat" }, h("div", { class: "stat-n" }, n), h("div", { class: "stat-l" }, l));
     const statsBox = h("div", { class: "stats home-stats" }, sv("…", "محاضرة النهارده"), sv("…", "حضور النهارده"), sv("…", "اندكشن النهارده"));
     setView(h("div", { class: "home" },
-      pageTitle("أهلاً " + me.name, (projName() ? projName() + " · " : "") + fmtDate(today())), reqBox, statsBox, tiles, todayBox, shareCard(),
+      pageTitle("أهلاً " + String(me.name || "").trim().split(/\s+/).slice(0, 2).join(" "), (projName() ? projName() + " · " : "") + fmtDate(today())), reqBox, statsBox, tiles, todayBox, shareCard(),
       h("button", { class: "btn", type: "button", style: "width:100%", onclick: startTour }, "❓ شرح التطبيق"),
       h("div", { class: "app-footer" }, animLogo("tiny"), credit())));
     maybeTour();
+    sizeWarning(reqBox);
+    if (S.mode === "guest") reqBox.appendChild(h("div", { class: "card guest-card stack" },
+      h("h3", null, "👀 إنت بتجرب التطبيق"),
+      h("p", { class: "small" }, "دي نسخة تجريبية: العمال والمحاضرات والأوامر اللي هتشوفها هنا أمثلة وهمية، واللي هتعمله مش بيتحفظ ولا حد بيشوفه."),
+      h("p", { class: "small" }, "عشان تستخدم التطبيق بجد في مشروعك: اطلب حساب، ولما يتقبل هتلاقي بيانات مشروعك الحقيقية."),
+      h("button", { class: "btn primary", type: "button", onclick: () => exitGuest(true) }, "اطلب حساب دلوقتي")));
     if (me.superAdmin && S.listProjects) {
       S.listProjects().then((ps) => {
         const n = ps.filter((p) => p.status === "pending").length;
@@ -1302,7 +1329,9 @@
       h("div", { class: "field" }, h("span", { class: "field-label" }, "صورة الوش (عشان التعرف عليه بالكاميرا بعد كده)"), h("div", { class: "row" }, faceHolder, faceBtn)),
       h("label", { class: "check" }, doInd, "العامل أخد المحاضرة التعريفية (الاندكشن) النهارده"),
       save);
-    setView(pageTitle("تسجيل عامل جديد", "بعد التسجيل تقدر تطبع له كارت فيه QR"), h("div", { class: "card" }, form), companiesDatalist());
+    setView(pageTitle("تسجيل عامل جديد", "بعد التسجيل تقدر تطبع له كارت فيه QR"),
+      navigator.onLine ? null : h("div", { class: "badge warn", style: "margin-bottom:14px" }, h("div", { class: "badge-title" }, "📴 مفيش نت"), h("div", { class: "badge-sub" }, "تسجيل عامل جديد محتاج إنترنت عشان نتأكد إنه مش متسجل قبل كده.")),
+      h("div", { class: "card" }, form), companiesDatalist());
     if (pre.nid) updNid();
   }
 
@@ -1472,27 +1501,33 @@
               h("div", { class: "muted small" }, "اتبعت " + (u.ts ? fmtDate(U.todayStr(new Date(u.ts))) + " " + fmtTime(u.ts) : "")),
               h("div", { class: "row wrap" }, role,
                 h("button", { class: "btn small primary", type: "button", onclick: (e) => decide(true, e.currentTarget) }, "✓ قبول"),
-                h("button", { class: "btn small danger", type: "button", onclick: (e) => decide(false, e.currentTarget) }, "✕ رفض"))));
+                h("button", { class: "btn small danger", type: "button", onclick: (e) => decide(false, e.currentTarget) }, "✕ رفض"),
+                me.superAdmin ? h("button", { class: "btn small", type: "button", onclick: () => moveUserDialog(u, draw) }, "↪ نقل لمشروع تاني") : null)));
           });
         }
         reqs.hidden = !pending.length;
         list.innerHTML = ""; list.appendChild(h("h3", null, "الحسابات (" + users.length + ")"));
-        users.forEach((u) => list.appendChild(h("div", { class: "list-item" + (u.active ? "" : " off") },
+        users.forEach((u) => list.appendChild(h("div", { class: "list-item acct-item" + (u.active ? "" : " off") },
           h("div", { class: "grow" },
             h("div", { class: "strong" }, u.name,
               u.username === "admin" ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "صاحب التطبيق")
-                : u.isOwner ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "مدير المشروع") : null),
+                : u.isOwner ? h("span", { class: "pill pill-ind", style: "margin-inline-start:6px" }, "مدير السيفتي") : null),
             h("div", { class: "muted small", dir: "ltr" }, u.username + " · " + (u.role === "master" ? "master" : "officer")),
             (u.jobTitle || u.company || u.phone) ? h("div", { class: "muted small" }, [u.jobTitle, u.company, u.phone].filter(Boolean).join(" · ")) : null,
             u.status === "rejected" ? h("div", { class: "hint err" }, "طلب مرفوض") : null),
           u.uid === me.uid ? h("span", { class: "muted small" }, "أنت")
+            : !me.superAdmin && (u.role === "master" || u.isOwner) && u.username !== "admin" ? h("div", { class: "row wrap" },
+              h("span", { class: "muted small" }, "🔒 ماستر"),
+              u.active ? h("button", { class: "btn small", type: "button", onclick: () => askStaff(u, "stop") }, "اطلب إيقافه") : null,
+              h("button", { class: "btn small danger", type: "button", onclick: () => askStaff(u, "delete") }, "اطلب حذفه"))
             : ((u.username === "admin" || u.isOwner) && !me.owner) || (u.username === "admin" && !me.superAdmin) ? h("span", { class: "muted small" }, "🔒")
             : h("div", { class: "row wrap" },
               me.superAdmin && !u.isOwner && u.active ? h("button", { class: "btn small primary", type: "button", onclick: async () => {
-                if (!confirm("تخلي " + u.name + " مدير المشروع ده؟ المدير الحالي هيرجع ماستر عادي.")) return;
-                try { await S.setProjectManager(u.uid); toast(u.name + " بقى مدير المشروع ✓", "ok"); draw(); } catch (e) { toast(errMsg(e), "err"); }
+                if (!confirm("تخلي " + u.name + " مدير السيفتي للمشروع ده؟ المدير الحالي هيرجع ماستر عادي.")) return;
+                try { await S.setProjectManager(u.uid); toast(u.name + " بقى مدير السيفتي ✓", "ok"); draw(); } catch (e) { toast(errMsg(e), "err"); }
               } }, "اجعله المدير") : null,
               h("button", { class: "btn small", type: "button", onclick: () => resetPasswordDialog(u, draw) }, "باسورد جديد"),
+              me.superAdmin ? h("button", { class: "btn small", type: "button", onclick: () => moveUserDialog(u, draw) }, "↪ نقل لمشروع") : null,
               h("button", { class: "btn small", type: "button", onclick: async () => {
                 try { await S.setUserActive(u.uid, !u.active); draw(); } catch (e) { toast(errMsg(e), "err"); }
               } }, u.active ? "إيقاف" : "تفعيل"),
@@ -1505,6 +1540,34 @@
     const reqs = h("div", { class: "card req-card", hidden: true });
     body.append(reqs, list, h("details", { class: "card" }, h("summary", null, "إضافة حساب بنفسك"), h("div", { style: "margin-top:12px" }, form)));
     draw();
+  }
+
+  async function askStaff(u, action) {
+    const what = action === "delete" ? "حذف" : "إيقاف";
+    if (!confirm("الماستر محدش يقدر يشيله غير صاحب التطبيق.\nتبعتله طلب " + what + " " + u.name + "؟")) return;
+    try { await S.requestStaffChange(u.uid, action); toast("الطلب اتبعت لصاحب التطبيق ✓", "ok"); } catch (e) { toast(errMsg(e), "err"); }
+  }
+
+  /** app owner: move an account (or a wrong new-project request) to an existing project */
+  function moveUserDialog(u, done) {
+    const sel = h("select", { class: "input" }, h("option", { value: "" }, "بيحمّل المشاريع..."));
+    const role = h("select", { class: "input" }, h("option", { value: "officer" }, "أوفيسر"), h("option", { value: "master" }, "ماستر"), h("option", { value: "owner" }, "مدير السيفتي"));
+    if (u.role === "master" || u.isOwner) role.value = "master";
+    const btn = h("button", { class: "btn primary big", type: "button" }, "انقله ✓");
+    S.listPublicProjects().then((ps) => {
+      sel.innerHTML = "";
+      sel.appendChild(h("option", { value: "" }, "اختار المشروع"));
+      ps.filter((p) => p.pid !== u.projectId).forEach((p) => sel.appendChild(h("option", { value: p.pid }, p.name)));
+    }).catch((e) => toast(errMsg(e), "err"));
+    btn.addEventListener("click", async () => {
+      if (!sel.value) { toast("اختار المشروع", "err"); return; }
+      busy(btn, true, "بينقل...");
+      try { await S.moveUser(u.uid, sel.value, role.value); closeModal(); toast(u.name + " اتنقل لـ " + sel.selectedOptions[0].textContent + " ✓", "ok"); done && done(); }
+      catch (e) { toast(errMsg(e), "err"); busy(btn, false); }
+    });
+    openModal("نقل " + u.name + " لمشروع تاني", h("div", { class: "stack" },
+      field("المشروع", sel), field("صلاحيته هناك", role),
+      h("p", { class: "muted small" }, "الحساب هيتقبل في المشروع الجديد على طول. ولو كان طالب مشروع جديد بالغلط، الطلب ده بيتلغي لوحده."), btn));
   }
 
   function resetPasswordDialog(u, done) {
@@ -1835,16 +1898,58 @@
     [784, 988, 1175, 1568].forEach((f, i) => tone(ctx, f, t + i * 0.16, 0.5, "sine", 0.3));
     return 1000;
   }
+  /* ---- voice: the phone's own Arabic voices; prefer a male one, or the one the user picked ---- */
+  const VOICE_KEY = "hse_voice", DEEP_KEY = "hse_voice_deep";
+  const MALE_HINT = /maged|majed|tarik|naayf|hamed|hamza|male|ard|arz|ar-xa-x-ard|ar-xa-x-arz/i;
+  const FEMALE_HINT = /female|laila|mariam|zariyah|salma|hoda|arc|are/i;
+  function arabicVoices() {
+    try { return speechSynthesis.getVoices().filter((v) => /^ar/i.test(v.lang)); } catch (e) { return []; }
+  }
+  function pickVoice() {
+    const all = arabicVoices();
+    let saved = ""; try { saved = localStorage.getItem(VOICE_KEY) || ""; } catch (e) {}
+    return all.find((v) => v.voiceURI === saved) || all.find((v) => MALE_HINT.test(v.name + " " + v.voiceURI) && !FEMALE_HINT.test(v.name)) || all[0] || null;
+  }
+  function speakText(text) {
+    if (!("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice();
+    try { if (v) u.voice = v; } catch (e) {}
+    u.lang = (v && v.lang) || "ar-EG";
+    let deep = false; try { deep = localStorage.getItem(DEEP_KEY) === "1"; } catch (e) {}
+    u.rate = 0.92; u.pitch = deep ? 0.7 : 1;
+    speechSynthesis.speak(u);
+  }
+  try { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = () => {}; } catch (e) {}
   function speakOrder(text) {
-    try {
-      if (!("speechSynthesis" in window)) return;
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance("أمر إداري. " + text);
-      const v = speechSynthesis.getVoices().find((x) => /^ar/i.test(x.lang));
-      if (v) u.voice = v;
-      u.lang = (v && v.lang) || "ar-EG"; u.rate = 0.95;
-      speechSynthesis.speak(u);
-    } catch (e) {}
+    try { speakText("أمر إداري. " + text); } catch (e) {}
+  }
+  function voiceCard() {
+    if (!("speechSynthesis" in window)) return null;
+    const list = h("div", { class: "list" });
+    const deep = h("input", { type: "checkbox" });
+    try { deep.checked = localStorage.getItem(DEEP_KEY) === "1"; } catch (e) {}
+    deep.addEventListener("change", () => { try { localStorage.setItem(DEEP_KEY, deep.checked ? "1" : "0"); } catch (e) {} speakText("ده صوت الأوامر الإدارية"); });
+    function draw() {
+      const vs = arabicVoices(), cur = pickVoice();
+      list.innerHTML = "";
+      if (!vs.length) { list.appendChild(h("div", { class: "muted small" }, "مفيش أصوات عربي على الموبايل ده. نزّل «Speech Services by Google» من Google Play وفعّل اللغة العربية فيه.")); return; }
+      vs.forEach((v, i) => list.appendChild(h("div", { class: "list-item" + (cur && cur.voiceURI === v.voiceURI ? " selected" : "") },
+        h("div", { class: "grow" }, h("div", { class: "strong" }, "صوت " + (i + 1) + (MALE_HINT.test(v.name + " " + v.voiceURI) ? " · راجل" : FEMALE_HINT.test(v.name + " " + v.voiceURI) ? " · ست" : "")),
+          h("div", { class: "muted small", dir: "ltr" }, v.name)),
+        h("button", { class: "btn small", type: "button", onclick: () => {
+          try { localStorage.setItem(VOICE_KEY, v.voiceURI); } catch (e) {}
+          speakText("ده صوت الأوامر الإدارية. النهارده عايزين نشد حيلنا شوية"); draw();
+        } }, "▶ جرّب واختار"))));
+    }
+    draw();
+    try { speechSynthesis.addEventListener("voiceschanged", draw); } catch (e) {}
+    return h("details", { class: "card" }, h("summary", null, "🔊 إعدادات صوت قراية الأوامر"),
+      h("div", { class: "stack", style: "margin-top:12px" },
+        h("p", { class: "muted small" }, "الصوت جاي من الموبايل نفسه. دوس «جرّب واختار» على كل صوت واختار اللي يعجبك، والتطبيق هيفتكره."),
+        list,
+        h("label", { class: "check" }, deep, "صوت أتقل (أعمق)")));
   }
   async function systemNotify(o) {
     try {
@@ -1857,7 +1962,9 @@
     } catch (e) {}
   }
 
+  let tourActive = false, heldOrder = null;
   function alertOrder(o, count) {
+    if (tourActive) { heldOrder = [o, count]; return; }
     const wait = playOrderSound(o.urgent);
     try { if (navigator.vibrate) navigator.vibrate(o.urgent ? [500, 200, 500, 200, 500] : [200, 100, 200]); } catch (e) {}
     if (o.speak) setTimeout(() => speakOrder(o.text), wait);
@@ -2002,6 +2109,7 @@
         btn)));
     }
     parts.push(ntfyCard());
+    parts.push(voiceCard());
     ordersListEl = h("div", { class: "stack" });
     parts.push(ordersListEl);
     setView(...parts);
@@ -2037,13 +2145,18 @@
 
   function adminData(body) {
     const me = S.currentUser();
+    if (S.projectSize) {
+      const sz = h("div", { class: "card muted small" }, "بيحسب حجم المشروع...");
+      body.append(sz);
+      S.projectSize().then((z) => { sz.textContent = "حجم المشروع: " + z.workers + " عامل · " + z.attendance30 + " تسجيل حضور محفوظ على الموبايل (آخر 30 يوم)"; sizeWarning(body); });
+    }
     const dl = h("button", { class: "btn primary big", type: "button", onclick: (e) => downloadEverything(e.currentTarget) }, "⬇ تحميل كل البيانات (إكسل)");
     body.append(h("div", { class: "card stack" },
       h("h3", null, "نسخة من كل البيانات"),
       h("p", { class: "muted small" }, "ملف إكسل واحد فيه: العمال، المحاضرات، الحضور، الحسابات، والأوامر الإدارية ومين استلمها. احتفظ بيه كنسخة احتياطية."),
       dl));
     if (!me.owner) {
-      body.append(h("div", { class: "card muted small" }, "🔒 مسح بيانات المشروع متاح لمدير المشروع بس."));
+      body.append(h("div", { class: "card muted small" }, "🔒 مسح بيانات المشروع متاح لمدير السيفتي بس."));
       return;
     }
     const accounts = h("input", { type: "checkbox" });
@@ -2089,7 +2202,15 @@
       { t: "كده خلصنا 🎉", d: "لو حبيت تشوف الشرح تاني، دوس «❓ شرح التطبيق» في الصفحة الرئيسية." }
     ].filter(Boolean);
   }
+  let tourRunning = false;
+  function releaseHeldOrder() {
+    tourActive = false;
+    if (heldOrder) { const [o, n] = heldOrder; heldOrder = null; setTimeout(() => alertOrder(o, n), 400); }
+  }
   function startTour() {
+    if (tourRunning) return;
+    tourRunning = true; tourActive = true;
+    closeModal();
     const steps = tourSteps();
     let i = 0;
     const spot = h("div", { class: "tour-spot" });
@@ -2102,7 +2223,11 @@
     const card = h("div", { class: "tour-card", role: "dialog" }, h("div", { class: "row between" }, counter, skip), title, desc, h("div", { class: "row between" }, prev, next));
     const root = h("div", { class: "tour" }, spot, card);
     document.body.appendChild(root);
-    const end = () => { root.remove(); window.removeEventListener("resize", place); try { localStorage.setItem(tourKey(), "1"); } catch (e) {} };
+    const end = () => {
+      root.remove(); window.removeEventListener("resize", place); try { localStorage.setItem(tourKey(), "1"); } catch (e) {}
+      tourRunning = false;
+      releaseHeldOrder();
+    };
     function place() {
       const st = steps[i];
       const el = st.s && document.querySelector(st.s);
@@ -2139,10 +2264,50 @@
   function maybeTour() {
     let done = false;
     try { done = localStorage.getItem(tourKey()) === "1"; } catch (e) { done = true; }
-    if (!done) setTimeout(() => { if ((location.hash || "#/home").match(/^#?\/?(home)?$/) || location.hash === "#/home" || location.hash === "") startTour(); }, 700);
+    if (done) return;
+    tourActive = true;   // hold order pop-ups until the tour is over
+    setTimeout(() => {
+      const onHome = !location.hash || location.hash === "#/home" || location.hash === "#/" || location.hash === "#";
+      if (onHome) startTour(); else releaseHeldOrder();
+    }, 700);
   }
 
   /* ================= المشاريع ================= */
+  function viewPending() {
+    const me = S.currentUser();
+    const first = String(me.name || "").trim().split(/\s+/).slice(0, 2).join(" ");
+    setView(h("div", { class: "login pending-view" },
+      animLogo(),
+      h("h1", null, "أهلاً " + first),
+      h("div", { class: "card stack" },
+        h("div", { class: "pending-dot" }, h("span", null), me.isOwner ? "طلب المشروع وصل لصاحب التطبيق" : "طلبك وصل للأدمن"),
+        me.pendingProjectName ? h("div", { class: "strong" }, me.pendingProjectName) : null,
+        h("p", { class: "muted" }, "مستني الموافقة. أول ما يتقبل، الصلاحيات هتفتح هنا لوحدها في نفس اللحظة، مش محتاج تخرج وتدخل تاني."),
+        h("p", { class: "muted small" }, "سيب التطبيق مفتوح أو ارجعله في أي وقت.")),
+      h("button", { class: "btn guest-btn", type: "button", onclick: enterGuest }, "👀 لحد ما يتقبل: جرّب النسخة التجريبية"),
+      h("button", { class: "btn", type: "button", onclick: selfMoveDialog }, "↪ اخترت مشروع غلط؟ غيّره"),
+      h("button", { class: "btn", type: "button", onclick: () => S.logout() }, "خروج"),
+      credit()));
+  }
+
+  function selfMoveDialog() {
+    const me = S.currentUser();
+    const list = h("div", { class: "proj-pick" }, h("div", { class: "muted small" }, "بيحمّل المشاريع..."));
+    S.listPublicProjects().then((ps) => {
+      list.innerHTML = "";
+      ps = ps.filter((p) => p.name !== me.pendingProjectName);
+      if (!ps.length) list.appendChild(h("div", { class: "empty" }, "مفيش مشاريع تانية"));
+      ps.forEach((p) => list.appendChild(h("button", { type: "button", class: "proj-opt", onclick: async (e) => {
+        if (!confirm("تنقل طلبك لمشروع «" + p.name + "»؟" + (me.isOwner ? "\nطلب المشروع الجديد هيتلغي." : ""))) return;
+        busy(e.currentTarget, true);
+        try { await S.requestMove(p.pid); closeModal(); toast("طلبك اتنقل لـ " + p.name + "، مستني موافقة الأدمن بتاعه", "ok"); route(); }
+        catch (err) { toast(errMsg(err), "err"); busy(e.currentTarget, false); }
+      } }, h("span", { class: "grow" }, p.name))));
+    }).catch((e) => { list.innerHTML = ""; list.appendChild(h("div", { class: "hint err" }, errMsg(e))); });
+    openModal("اختار مشروعك الصح", h("div", { class: "stack" },
+      h("p", { class: "muted small" }, "طلبك هيروح لأدمن المشروع اللي هتختاره، ولما يقبله التطبيق هيفتح لوحده."), list));
+  }
+
   function viewNoProject() {
     const me = S.currentUser();
     if (!me.superAdmin) {
@@ -2208,11 +2373,20 @@
     });
     body.append(box, h("details", { class: "card" }, h("summary", null, "اعمل مشروع جديد بنفسك"),
       h("div", { class: "stack", style: "margin-top:12px" }, newName,
-        h("p", { class: "muted small" }, "بعدها ادخله من هنا وضيف أول ماستر فيه من تاب الأوفيسرز، أو ابعت الكود لمدير المشروع يطلب حساب."), addBtn)));
+        h("p", { class: "muted small" }, "بعدها ادخله من هنا وضيف أول ماستر فيه من تاب الأوفيسرز، أو ابعت الكود لمدير السيفتي يطلب حساب."), addBtn)));
     async function draw() {
       let ps;
       try { ps = await S.listProjects(); } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "hint err" }, errMsg(e))); return; }
       box.innerHTML = "";
+      if (lastStaff.length) {
+        box.append(h("div", { class: "card req-card stack" }, h("h3", null, "طلبات على الماسترز (" + lastStaff.length + ")"),
+          lastStaff.map((r) => h("div", { class: "req-item" },
+            h("div", { class: "strong" }, (r.action === "delete" ? "🗑 حذف " : "⏸ إيقاف ") + r.name),
+            h("div", { class: "muted small" }, "طلبه: " + r.byName + " · " + (r.projectName || "")),
+            h("div", { class: "row wrap" },
+              h("button", { class: "btn small primary", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideStaff(r.id, true); toast("اتنفذ ✓", "ok"); } catch (err) { toast(errMsg(err), "err"); } } }, "✓ موافق"),
+              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideStaff(r.id, false); toast("اترفض الطلب"); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض"))))));
+      }
       const pending = ps.filter((p) => p.status === "pending");
       if (pending.length) {
         box.append(h("div", { class: "card req-card stack" }, h("h3", null, "طلبات مشاريع جديدة (" + pending.length + ")"),
@@ -2222,10 +2396,11 @@
             p.owner ? h("div", { class: "muted small", dir: "ltr" }, p.owner.username + (p.owner.phone ? " · " + p.owner.phone : "")) : null,
             h("div", { class: "row wrap" },
               (() => { const sel = h("select", { class: "input", style: "max-width:210px" },
-                  h("option", { value: "owner" }, "اللي طلبه = مدير المشروع"), h("option", { value: "master" }, "اللي طلبه = ماستر"), h("option", { value: "officer" }, "اللي طلبه = أوفيسر"));
+                  h("option", { value: "owner" }, "اللي طلبه = مدير السيفتي"), h("option", { value: "master" }, "اللي طلبه = ماستر"), h("option", { value: "officer" }, "اللي طلبه = أوفيسر"));
                 p._sel = sel; return sel; })(),
               h("button", { class: "btn small primary", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideProject(p.id, true, p._sel.value); toast("اتقبل المشروع ✓", "ok"); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✓ قبول"),
-              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { if (!confirm("ترفض مشروع " + p.name + "؟")) return; busy(e.currentTarget, true); try { await S.decideProject(p.id, false); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض"))))));
+              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { if (!confirm("ترفض مشروع " + p.name + "؟")) return; busy(e.currentTarget, true); try { await S.decideProject(p.id, false); draw(); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض")),
+            p.owner ? h("button", { class: "btn small", type: "button", onclick: () => moveUserDialog(p.owner, draw) }, "↪ ده مشروع موجود عندي: انقل " + String(p.owner.name || "").split(/\s+/)[0] + " ليه") : null))));
       }
       const others = ps.filter((p) => p.status !== "pending");
       box.append(h("div", { class: "card" }, h("h3", null, "المشاريع (" + others.length + ")"),
@@ -2233,7 +2408,7 @@
           h("div", { class: "grow" },
             h("div", { class: "strong" }, p.name, p.id === me.projectId ? h("span", { class: "pill pill-daily", style: "margin-inline-start:6px" }, "انت فيه دلوقتي") : null),
             h("div", { class: "muted small", dir: "ltr" }, "كود: " + p.code + " · " + p.users + " حساب"),
-            p.owner ? h("div", { class: "muted small" }, "مدير المشروع: " + p.owner.name) : h("div", { class: "muted small" }, "لسه مفيش مدير — ادخل المشروع واختار مدير من تاب الأوفيسرز"),
+            p.owner ? h("div", { class: "muted small" }, "مدير السيفتي: " + p.owner.name) : h("div", { class: "muted small" }, "لسه مفيش مدير — ادخل المشروع واختار مدير من تاب الأوفيسرز"),
             p.status === "rejected" ? h("div", { class: "hint err" }, "مرفوض") : null),
           h("button", { class: "btn small", type: "button", onclick: async () => {
             const c = prompt("الكود الجديد لمشروع " + p.name + " (حروف إنجليزي وأرقام، 4 لـ 12):", p.code);
@@ -2247,6 +2422,127 @@
     draw();
   }
 
+  /* ================= طلبات الحسابات والمشاريع: بتوصل على طول ================= */
+  let reqUnsub = null, reqKey = null, reqSeen = null, reqCount = 0;
+  function startRequests() {
+    const me = S.currentUser();
+    if (!me || me.role !== "master" || !S.watchRequests) { stopRequests(); return; }
+    const key = me.uid + ":" + me.projectId;
+    if (reqKey === key) return;
+    stopRequests(); reqKey = key; reqSeen = null;
+    reqUnsub = S.watchRequests(({ users, projects, staff = [] }) => {
+      const staffNew = reqSeen ? staff.filter((r) => !reqSeen.has("s" + r.id)) : [];
+      const staffGone = lastStaff.length !== staff.length || staffNew.length;
+      lastStaff = staff;
+      reqCount = users.length + projects.length + staff.length;
+      updateAdminBadge();
+      const ids = new Set([...users.map((u) => "u" + u.uid), ...projects.map((p) => "p" + p.id), ...staff.map((r) => "s" + r.id)]);
+      if (reqSeen) {
+        const newUsers = users.filter((u) => !reqSeen.has("u" + u.uid));
+        const newProjects = projects.filter((p) => !reqSeen.has("p" + p.id));
+        if (newUsers.length) alertUserRequest(newUsers[0], newUsers.length);
+        else if (newProjects.length) alertProjectRequest(newProjects[0]);
+        const r = (location.hash || "").split("/")[2];
+        if ((newUsers.length || users.length < reqSeen.size) && r === "officers" && !document.querySelector("#modal:not([hidden])")) route();
+        if (!newUsers.length && !newProjects.length && staffNew.length) { ringRequest("🔒 طلب على ماستر", staffNew[0].name); toast("🔒 " + staffNew[0].byName + " طالب " + (staffNew[0].action === "delete" ? "حذف " : "إيقاف ") + staffNew[0].name + " — شوف كل المشاريع"); }
+        if ((newProjects.length || staffGone) && r === "projects" && !document.querySelector("#modal:not([hidden])")) route();
+      }
+      reqSeen = ids;
+    });
+  }
+  let lastStaff = [];
+  function stopRequests() { if (reqUnsub) { try { reqUnsub(); } catch (e) {} } reqUnsub = null; reqKey = null; reqCount = 0; updateAdminBadge(); }
+  function updateAdminBadge() {
+    const a = document.querySelector('.nav-item[href="#/admin"]');
+    if (!a) return;
+    let b = a.querySelector(".nav-badge");
+    if (!reqCount) { if (b) b.remove(); return; }
+    if (!b) { b = h("span", { class: "nav-badge" }); a.appendChild(b); }
+    b.textContent = reqCount > 9 ? "9+" : String(reqCount);
+  }
+  function ringRequest(title, body) {
+    playOrderSound(false);
+    try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) {}
+    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+      navigator.serviceWorker.ready.then((r) => r.showNotification(title, { body, tag: "req", renotify: true, icon: "icon-192.png", data: { url: "./#/admin/officers" } })).catch(() => {});
+    }
+  }
+  function alertUserRequest(u, n) {
+    ringRequest("👤 طلب حساب جديد", u.name);
+    const role = h("select", { class: "input" }, h("option", { value: "officer" }, "أوفيسر"), h("option", { value: "master" }, "ماستر"));
+    const decide = async (ok, btn) => {
+      busy(btn, true);
+      try {
+        await S.decideRequest(u.uid, ok, role.value); closeModal(); toast(ok ? "✓ اتقبل " + u.name : "اترفض الطلب", ok ? "ok" : "");
+        if ((location.hash || "").split("/")[2] === "officers") route();
+      }
+      catch (e) { toast(errMsg(e), "err"); busy(btn, false); }
+    };
+    openModal("👤 طلب حساب جديد", h("div", { class: "stack" },
+      h("div", { class: "order-text" }, u.name),
+      h("div", { class: "muted" }, [u.jobTitle, u.company].filter(Boolean).join(" · ")),
+      h("div", { class: "muted small", dir: "ltr" }, u.username + (u.phone ? " · " + u.phone : "")),
+      n > 1 ? h("a", { class: "muted small link", href: "#/admin/officers" }, "وفيه " + (n - 1) + " طلب تاني") : null,
+      field("الصلاحية", role),
+      h("div", { class: "row wrap" },
+        h("button", { class: "btn primary big", type: "button", onclick: (e) => decide(true, e.currentTarget) }, "✓ قبول"),
+        h("button", { class: "btn danger", type: "button", onclick: (e) => decide(false, e.currentTarget) }, "✕ رفض"),
+        h("button", { class: "btn", type: "button", onclick: closeModal }, "بعدين"))));
+  }
+  function alertProjectRequest(p) {
+    ringRequest("🏗 طلب مشروع جديد", p.name);
+    openModal("🏗 طلب مشروع جديد", h("div", { class: "stack" },
+      h("div", { class: "order-text" }, p.name),
+      h("p", { class: "muted" }, "حد طلب يعمل مشروع جديد على التطبيق."),
+      h("a", { class: "btn primary big", href: "#/admin/projects", onclick: () => closeModal() }, "راجع الطلب"),
+      h("button", { class: "btn", type: "button", onclick: closeModal }, "بعدين")));
+  }
+
+  /* ================= أوفلاين: شريط الحالة والمزامنة ================= */
+  const syncBar = h("div", { class: "sync-bar", hidden: true });
+  document.body.insertBefore(syncBar, $("#app"));
+  let lastBad = false, okTimer = null;
+  function drawSync(st) {
+    clearTimeout(okTimer);
+    const me = S.currentUser();
+    if (!me || S.mode !== "firebase") { syncBar.hidden = true; return; }
+    let txt = "", cls = "";
+    if (!st.online) { txt = "📴 أوفلاين — بتشوف آخر بيانات اتحفظت على الموبايل" + (st.pending ? " · " + st.pending + " تسجيل هيترفع لما النت يرجع" : ". اللي هتسجله هيترفع لما النت يرجع"); cls = "off"; }
+    else if (st.pending) { txt = "⏫ بيرفع " + st.pending + " تسجيل..."; cls = "up"; }
+    else if (st.syncing && !st.synced) { txt = "🔄 بيجهّز البيانات على الموبايل عشان تشتغل أوفلاين..."; cls = "up"; }
+    if (txt) { syncBar.textContent = txt; syncBar.className = "sync-bar " + cls; syncBar.hidden = false; lastBad = true; return; }
+    if (lastBad) {
+      lastBad = false;
+      syncBar.textContent = "✓ كله اتحدّث"; syncBar.className = "sync-bar ok"; syncBar.hidden = false;
+      okTimer = setTimeout(() => (syncBar.hidden = true), 2500);
+    } else syncBar.hidden = true;
+  }
+  if (S.onSyncState) S.onSyncState(drawSync);
+  let syncedPid = null;
+  function syncNow(force) {
+    const me = S.currentUser();
+    if (!me || !me.projectId || !S.sync) return;
+    syncedPid = me.projectId;
+    S.sync(force);
+  }
+  window.addEventListener("online", () => syncNow());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+  setInterval(() => { if (!document.hidden) syncNow(); }, 5 * 60 * 1000);
+
+  /** warn managers before the free Firebase plan becomes tight */
+  async function sizeWarning(box) {
+    const me = S.currentUser();
+    if (!me || me.role !== "master" || !S.projectSize) return;
+    try {
+      const z = await S.projectSize();
+      if (z.workers >= 2500 || z.attendance30 >= 40000) {
+        box.appendChild(h("div", { class: "badge warn", style: "margin-bottom:14px" },
+          h("div", { class: "badge-title" }, "📈 المشروع بيكبر: " + z.workers + " عامل، و" + z.attendance30 + " تسجيل حضور في آخر 30 يوم"),
+          h("div", { class: "badge-sub" }, "قربت من حدود Firebase المجانية. كلّم Claude يظبط الاستهلاك أو تنقل لخطة Blaze (تكلفتها قليلة).")));
+      }
+    } catch (e) {}
+  }
+
   /* ================= router ================= */
   function nav() {
     const me = S.currentUser();
@@ -2256,6 +2552,7 @@
     [["home", "home", "الرئيسية"], ["lookup", "search", "كشف"], ["talk", "talk", "المحاضرة"]]
       .concat(me.role === "master" ? [["register", "add", "اندكشن"], ["admin", "admin", "الأدمن"]] : [])
       .forEach(([k, ic, l]) => n.appendChild(h("a", { href: "#/" + k, class: "nav-item" + (r === k ? " on" : "") }, icon(ic), h("span", null, l))));
+    updateAdminBadge();
   }
 
   function route() {
@@ -2263,11 +2560,20 @@
     closeModal();
     const me = S.currentUser();
     $("#topbar").hidden = !me; $("#bottomnav").hidden = !me;
-    if (!me) { stopOrders(); if (location.hash.startsWith("#/signup")) viewSignup(); else viewLogin(); return; }
+    if (!me) { stopOrders(); stopRequests(); if (location.hash.startsWith("#/signup")) viewSignup(); else viewLogin(); return; }
     $("#whoName").textContent = me.name;
+    if (me.pending) {
+      stopOrders(); stopRequests();
+      $("#bottomnav").hidden = true;
+      $("#siteName").textContent = me.pendingProjectName || "HSE Training Tracker";
+      viewPending(); return;
+    }
+    if (me.justApproved) { me.justApproved = false; setTimeout(() => toast("🎉 اتقبل طلبك! الصلاحيات اتفتحت", "ok"), 300); }
     $("#siteName").textContent = projName() || "HSE Training Tracker";
     if (!me.projectId) { stopOrders(); viewNoProject(); return; }
     startOrders();
+    startRequests();
+    if (syncedPid !== me.projectId) syncNow();
     nav();
     const parts = location.hash.replace(/^#\/?/, "").split("/");
     const r = parts[0] || "home";
@@ -2286,7 +2592,7 @@
   $("#demoBanner").hidden = S.mode !== "demo";
   if (S.mode === "guest") {
     const gb = h("div", { class: "guest-banner" },
-      h("div", { class: "grow" }, h("b", null, "👀 وضع الضيف"), " — البيانات تجريبية ومش حقيقية"),
+      h("div", { class: "grow" }, h("b", null, "👀 نسخة تجريبية"), " — كل البيانات هنا وهمية للتجربة بس. التطبيق الحقيقي بيشتغل بعد ما تسجل حساب"),
       h("button", { type: "button", class: "btn small primary", onclick: () => exitGuest(true) }, "اطلب حساب"),
       h("button", { type: "button", class: "btn small", onclick: () => exitGuest(false) }, "خروج"));
     document.body.insertBefore(gb, $("#app"));
@@ -2301,7 +2607,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 35;
+  const APP_VERSION = 46;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
@@ -2321,7 +2627,7 @@
   setInterval(checkUpdate, 5 * 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) checkUpdate(); });
 
-  if ("serviceWorker" in navigator && location.protocol === "https:") {
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then((r) => r.update()).catch(() => {});
   }
 })();

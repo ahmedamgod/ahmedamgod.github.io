@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">قفل اللمس</string>
+    <string name="service_name">قفل اللمس</string>
+    <string name="service_desc">بيقفل اللمس والشاشة شغالة. محتاج الإذن ده عشان يرسم طبقة فوق الشاشة تمنع اللمس، وعشان يحس بزراير الصوت (العالي والواطي مع بعض) لقفل وفتح اللمس. التطبيق مش بيقرا أي محتوى من الشاشة.</string>
+</resources>

@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+// Version lives in touchlock/version.json: the app compares it with the live copy to offer updates.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.touchlock'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.touchlock'
+        minSdk 24
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('touchlock.jks')
+            storePassword 'touchlock'
+            keyAlias 'touchlock'
+            keyPassword 'touchlock'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
