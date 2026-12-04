@@ -73,6 +73,9 @@ Read this first. It is everything the previous session knew about this app.
 - App owner: `moveUser(uid, pid, role)` from officers tab ("↪ نقل لمشروع") or a pending project request ("ده مشروع موجود عندي"). Account is approved in the new project; a wrong pending project it created is rejected.
 - Waiting account: `requestMove(pid)` from the waiting screen ("اخترت مشروع غلط؟"), stays pending for the new project's admins. Rules allow this self-update only while pending and only for projectId/projectName/role(officer)/isOwner(false)/movedAt, plus the creator rejecting his own pending project.
 
+## Masters locked (v45)
+- Only the app owner (`admin`) can stop, delete or reset the password of a master or the safety manager (`lockedFor()` in store.js + rules on users/logins). Others get "اطلب إيقافه/حذفه" which writes `staffRequests` {pid, uid, action stop|delete, by, status}; the app owner sees them live (badge + toast) in كل المشاريع and approves (`decideStaff`).
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
 - **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.

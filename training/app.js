@@ -1516,6 +1516,10 @@
             (u.jobTitle || u.company || u.phone) ? h("div", { class: "muted small" }, [u.jobTitle, u.company, u.phone].filter(Boolean).join(" · ")) : null,
             u.status === "rejected" ? h("div", { class: "hint err" }, "طلب مرفوض") : null),
           u.uid === me.uid ? h("span", { class: "muted small" }, "أنت")
+            : !me.superAdmin && (u.role === "master" || u.isOwner) && u.username !== "admin" ? h("div", { class: "row wrap" },
+              h("span", { class: "muted small" }, "🔒 ماستر"),
+              u.active ? h("button", { class: "btn small", type: "button", onclick: () => askStaff(u, "stop") }, "اطلب إيقافه") : null,
+              h("button", { class: "btn small danger", type: "button", onclick: () => askStaff(u, "delete") }, "اطلب حذفه"))
             : ((u.username === "admin" || u.isOwner) && !me.owner) || (u.username === "admin" && !me.superAdmin) ? h("span", { class: "muted small" }, "🔒")
             : h("div", { class: "row wrap" },
               me.superAdmin && !u.isOwner && u.active ? h("button", { class: "btn small primary", type: "button", onclick: async () => {
@@ -1536,6 +1540,12 @@
     const reqs = h("div", { class: "card req-card", hidden: true });
     body.append(reqs, list, h("details", { class: "card" }, h("summary", null, "إضافة حساب بنفسك"), h("div", { style: "margin-top:12px" }, form)));
     draw();
+  }
+
+  async function askStaff(u, action) {
+    const what = action === "delete" ? "حذف" : "إيقاف";
+    if (!confirm("الماستر محدش يقدر يشيله غير صاحب التطبيق.\nتبعتله طلب " + what + " " + u.name + "؟")) return;
+    try { await S.requestStaffChange(u.uid, action); toast("الطلب اتبعت لصاحب التطبيق ✓", "ok"); } catch (e) { toast(errMsg(e), "err"); }
   }
 
   /** app owner: move an account (or a wrong new-project request) to an existing project */
@@ -2368,6 +2378,15 @@
       let ps;
       try { ps = await S.listProjects(); } catch (e) { box.innerHTML = ""; box.append(h("div", { class: "hint err" }, errMsg(e))); return; }
       box.innerHTML = "";
+      if (lastStaff.length) {
+        box.append(h("div", { class: "card req-card stack" }, h("h3", null, "طلبات على الماسترز (" + lastStaff.length + ")"),
+          lastStaff.map((r) => h("div", { class: "req-item" },
+            h("div", { class: "strong" }, (r.action === "delete" ? "🗑 حذف " : "⏸ إيقاف ") + r.name),
+            h("div", { class: "muted small" }, "طلبه: " + r.byName + " · " + (r.projectName || "")),
+            h("div", { class: "row wrap" },
+              h("button", { class: "btn small primary", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideStaff(r.id, true); toast("اتنفذ ✓", "ok"); } catch (err) { toast(errMsg(err), "err"); } } }, "✓ موافق"),
+              h("button", { class: "btn small danger", type: "button", onclick: async (e) => { busy(e.currentTarget, true); try { await S.decideStaff(r.id, false); toast("اترفض الطلب"); } catch (err) { toast(errMsg(err), "err"); } } }, "✕ رفض"))))));
+      }
       const pending = ps.filter((p) => p.status === "pending");
       if (pending.length) {
         box.append(h("div", { class: "card req-card stack" }, h("h3", null, "طلبات مشاريع جديدة (" + pending.length + ")"),
@@ -2411,10 +2430,13 @@
     const key = me.uid + ":" + me.projectId;
     if (reqKey === key) return;
     stopRequests(); reqKey = key; reqSeen = null;
-    reqUnsub = S.watchRequests(({ users, projects }) => {
-      reqCount = users.length + projects.length;
+    reqUnsub = S.watchRequests(({ users, projects, staff = [] }) => {
+      const staffNew = reqSeen ? staff.filter((r) => !reqSeen.has("s" + r.id)) : [];
+      const staffGone = lastStaff.length !== staff.length || staffNew.length;
+      lastStaff = staff;
+      reqCount = users.length + projects.length + staff.length;
       updateAdminBadge();
-      const ids = new Set([...users.map((u) => "u" + u.uid), ...projects.map((p) => "p" + p.id)]);
+      const ids = new Set([...users.map((u) => "u" + u.uid), ...projects.map((p) => "p" + p.id), ...staff.map((r) => "s" + r.id)]);
       if (reqSeen) {
         const newUsers = users.filter((u) => !reqSeen.has("u" + u.uid));
         const newProjects = projects.filter((p) => !reqSeen.has("p" + p.id));
@@ -2422,11 +2444,13 @@
         else if (newProjects.length) alertProjectRequest(newProjects[0]);
         const r = (location.hash || "").split("/")[2];
         if ((newUsers.length || users.length < reqSeen.size) && r === "officers" && !document.querySelector("#modal:not([hidden])")) route();
-        if (newProjects.length && r === "projects" && !document.querySelector("#modal:not([hidden])")) route();
+        if (!newUsers.length && !newProjects.length && staffNew.length) { ringRequest("🔒 طلب على ماستر", staffNew[0].name); toast("🔒 " + staffNew[0].byName + " طالب " + (staffNew[0].action === "delete" ? "حذف " : "إيقاف ") + staffNew[0].name + " — شوف كل المشاريع"); }
+        if ((newProjects.length || staffGone) && r === "projects" && !document.querySelector("#modal:not([hidden])")) route();
       }
       reqSeen = ids;
     });
   }
+  let lastStaff = [];
   function stopRequests() { if (reqUnsub) { try { reqUnsub(); } catch (e) {} } reqUnsub = null; reqKey = null; reqCount = 0; updateAdminBadge(); }
   function updateAdminBadge() {
     const a = document.querySelector('.nav-item[href="#/admin"]');
@@ -2583,7 +2607,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 44;
+  const APP_VERSION = 45;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

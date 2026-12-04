@@ -88,6 +88,9 @@
     };
   }
   const byTsDesc = (a, b) => (b.ts || 0) - (a.ts || 0);
+  /** masters (and the safety manager) can only be stopped/removed by the app owner */
+  const LOCKED_MSG = "الماستر محدش يقدر يوقفه أو يمسحه غير صاحب التطبيق. ابعتله طلب.";
+  const lockedFor = (cur, u) => !!u && !cur.superAdmin && (u.role === "master" || u.isOwner) && u.status !== "pending";
   const rolePatch = (r) => r === "owner" ? { role: "master", isOwner: true } : { role: r === "master" ? "master" : "officer", isOwner: false };
   const ATT_TOPIC_IMPORT = "Induction – استيراد من إكسل";
 
@@ -255,7 +258,8 @@
       },
       watchRequests(cb) {
         const push = () => { if (!current) return; cb({ users: vals(data.users).filter((u) => u.projectId === current.projectId && u.status === "pending"),
-          projects: current.superAdmin ? vals(data.projects).filter((p) => p.status === "pending") : [] }); };
+          projects: current.superAdmin ? vals(data.projects).filter((p) => p.status === "pending") : [],
+          staff: current.superAdmin ? vals(data.staffRequests || {}).filter((r) => r.status === "pending") : [] }); };
         this._reqCb = push; setTimeout(push, 0);
         const onStorage = (e) => { if (e.key === KEY) { try { data = JSON.parse(e.newValue) || data; } catch (x) {} push(); } };
         window.addEventListener("storage", onStorage);
@@ -278,21 +282,35 @@
       async setUserActive(uid, active) {
         await tick();
         const u = data.users[uid]; if (!u) return;
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
+        if (lockedFor(current, u)) throw new Error(LOCKED_MSG);
         u.active = active; save();
       },
       async deleteUser(uid) {
         await tick();
         if (!current.owner) throw new Error("حذف الحسابات لمدير السيفتي بس");
         const u = data.users[uid]; if (!u) return;
-        if (u.username === MASTER_USERNAME || (u.isOwner && !current.superAdmin)) throw new Error("مينفعش تمسح الحساب ده");
+        if (u.username === MASTER_USERNAME || lockedFor(current, u)) throw new Error(LOCKED_MSG);
         delete data.users[uid]; save();
+      },
+      async requestStaffChange(uid, action) {
+        await tick();
+        const u = data.users[uid]; if (!u) return;
+        data.staffRequests = data.staffRequests || {};
+        const id = "r_" + randomCode();
+        data.staffRequests[id] = { id, pid: current.projectId, projectName: project ? project.name : "", uid, name: u.name, username: u.username, action, by: current.uid, byName: current.name, status: "pending", ts: Date.now() };
+        save();
+      },
+      async decideStaff(id, approve) {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const r = (data.staffRequests || {})[id]; if (!r) return;
+        if (approve) { if (r.action === "delete") await this.deleteUser(r.uid); else await this.setUserActive(r.uid, false); }
+        r.status = approve ? "approved" : "rejected"; save(); if (this._reqCb) this._reqCb();
       },
       async resetPassword(uid, password) {
         await tick();
         const u = data.users[uid];
         if (!u) throw new Error("مش موجود");
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
+        if (u.username === MASTER_USERNAME || lockedFor(current, u)) throw new Error("باسورد الماستر بيغيّره صاحب التطبيق بس");
         if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
         u.password = password; save();
       },
@@ -795,8 +813,8 @@
       },
       /** live list of pending account requests in this project (and new project requests for the app owner) */
       watchRequests(cb) {
-        const state = { users: [], projects: [] };
-        const push = () => cb({ users: state.users.slice(), projects: state.projects.slice() });
+        const state = { users: [], projects: [], staff: [] };
+        const push = () => cb({ users: state.users.slice(), projects: state.projects.slice(), staff: state.staff.slice() });
         const unsubs = [];
         if (current && current.role === "master" && current.projectId) {
           unsubs.push(db.collection("users").where("projectId", "==", current.projectId).where("status", "==", "pending")
@@ -805,6 +823,8 @@
         if (current && current.superAdmin) {
           unsubs.push(db.collection("projects").where("status", "==", "pending")
             .onSnapshot((s) => { state.projects = docs(s); push(); }, (e) => console.warn("project requests", e)));
+          unsubs.push(db.collection("staffRequests").where("status", "==", "pending")
+            .onSnapshot((s) => { state.staff = docs(s); push(); }, (e) => console.warn("staff requests", e)));
         }
         return () => unsubs.forEach((u) => u());
       },
@@ -837,7 +857,7 @@
         if (!snap.exists) throw new Error("مش موجود");
         const u = snap.data();
         if (u.username === MASTER_USERNAME) throw new Error("باسورد صاحب التطبيق بيتغير من Firebase");
-        if (u.isOwner && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
+        if (lockedFor(current, u)) throw new Error("باسورد الماستر بيغيّره صاحب التطبيق بس");
         const email = u.username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
         const sec = secondary();
         let newUid;
@@ -853,8 +873,23 @@
       async setUserActive(uid, active) {
         const snap = await db.collection("users").doc(uid).get();
         const u = snap.exists ? snap.data() : {};
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
+        if (lockedFor(current, u)) throw new Error(LOCKED_MSG);
         try { await db.collection("users").doc(uid).update({ active }); } catch (e) { throw authError(e); }
+      },
+      /** ask the app owner to stop/delete a master */
+      async requestStaffChange(uid, action) {
+        const snap = await db.collection("users").doc(uid).get(); if (!snap.exists) return;
+        const u = snap.data();
+        try {
+          await db.collection("staffRequests").add({ pid: current.projectId, projectName: project ? project.name : "", uid, name: u.name || "", username: u.username || "", action, by: current.uid, byName: current.name || "", status: "pending", ts: Date.now() });
+        } catch (e) { throw authError(e); }
+      },
+      async decideStaff(id, approve) {
+        if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
+        const ref = db.collection("staffRequests").doc(id);
+        const r = (await ref.get()).data(); if (!r) return;
+        if (approve) { if (r.action === "delete") await this.deleteUser(r.uid); else await db.collection("users").doc(r.uid).update({ active: false }); }
+        await ref.update({ status: approve ? "approved" : "rejected", decidedAt: Date.now() });
       },
       /* بيمسح الحساب من التطبيق: صاحبه مش هيقدر يدخل تاني، وسجل المحاضرات اللي عملها بيفضل زي ما هو */
       async deleteUser(uid) {
@@ -862,7 +897,7 @@
         const snap = await db.collection("users").doc(uid).get();
         if (!snap.exists) return;
         const u = snap.data();
-        if (u.username === MASTER_USERNAME || (u.isOwner && !current.superAdmin)) throw new Error("مينفعش تمسح الحساب ده");
+        if (u.username === MASTER_USERNAME || lockedFor(current, u)) throw new Error(LOCKED_MSG);
         const all = await db.collection("users").where("projectId", "==", u.projectId).where("username", "==", u.username).get();
         const batch = db.batch();
         all.docs.forEach((d) => batch.delete(d.ref));

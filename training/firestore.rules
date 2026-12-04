@@ -46,9 +46,11 @@ service cloud.firestore {
           && projectOf(request.resource.data.projectId).createdBy == request.auth.uid);
       allow update: if
         (owner(resource.data.get('projectId', '-')) && resource.data.username != 'admin'
+          && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending')
           && request.resource.data.projectId == resource.data.projectId)
         || (master(resource.data.get('projectId', '-')) && resource.data.get('isOwner', false) == false
           && resource.data.username != 'admin'
+          && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending')
           && request.resource.data.projectId == resource.data.projectId
           && request.resource.data.get('isOwner', false) == false)
         || (signedIn() && request.auth.uid == uid
@@ -58,18 +60,24 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['projectId', 'projectName', 'role', 'isOwner', 'movedAt'])
           && projectOf(request.resource.data.projectId).status == 'active');
       allow delete: if owner(resource.data.get('projectId', '-'))
-        && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false;
+        && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false
+        && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending');
     }
 
     match /logins/{username} {
       allow get: if true;
       allow list: if false;
       allow create: if username != 'admin' && signedIn();
-      allow update: if username != 'admin' && active() && profile().role == 'master';
-      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true;
+      allow update: if username != 'admin' && active() && profile().role == 'master' && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('role', 'officer') != 'master');
+      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('role', 'officer') != 'master');
     }
 
     // كود المشروع: أي حد يقدر يتأكد منه وهو بيطلب حساب
+    match /staffRequests/{id} {
+      allow create: if master(request.resource.data.pid) && request.resource.data.by == request.auth.uid
+        && request.resource.data.status == 'pending';
+    }
+
     match /codes/{code} {
       allow get: if true;
       allow list: if true;   // project names for the sign-up list
