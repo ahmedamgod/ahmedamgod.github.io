@@ -126,8 +126,8 @@ export default function Shop() {
               {grouped.map((g) => (
                 <section key={g.id} id={`sec-${g.id}`}>
                   {g.title && <h3 className="menu-section-title">{g.title} <small className="muted">({g.items.length})</small></h3>}
-                  <div className="list">
-                    {g.items.map((p) => <ProductRow key={p.id} p={p} shop={{ id: s.id, name: s.name }} canOrder={openNow} onOtherShop={(fn) => setConfirmSwitch(() => fn)} />)}
+                  <div className={s.product_layout === 'list' ? 'list' : 'pgrid'}>
+                    {g.items.map((p) => <ProductRow key={p.id} p={p} shop={{ id: s.id, name: s.name }} canOrder={openNow} card={s.product_layout !== 'list'} onOtherShop={(fn) => setConfirmSwitch(() => fn)} />)}
                   </div>
                 </section>
               ))}

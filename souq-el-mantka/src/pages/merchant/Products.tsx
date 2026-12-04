@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, Package, X, ListPlus } from 'lucide-react';
+import { Plus, Pencil, Trash2, Package, X, ListPlus, LayoutGrid, List, Camera, EyeOff, Eye } from 'lucide-react';
 import { supabase, must } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useQuery } from '../../lib/data';
@@ -21,7 +21,10 @@ const EXTRAS_TEMPLATE = (tr: (a: string, b: string) => string): GroupDraft => ({
 
 export default function Products() {
   const { tr, lang } = useLang();
-  const { shop } = useMerchant();
+  const { shop, reloadShop } = useMerchant();
+  const [view, setView] = useState<'grid' | 'table'>(() => { try { return (localStorage.getItem('souq.m.view') as 'grid' | 'table') || 'grid'; } catch { return 'grid'; } });
+  const [only, setOnly] = useState<'' | 'noimg' | 'nosec' | 'off'>('');
+  const setViewSaved = (v: 'grid' | 'table') => { setView(v); try { localStorage.setItem('souq.m.view', v); } catch { /* ignore */ } };
   const [edit, setEdit] = useState<typeof blank | null>(null);
   const [q, setQ] = useState('');
   const [secEdit, setSecEdit] = useState<{ id?: string; name: string; name_en: string } | null>(null);
@@ -31,7 +34,7 @@ export default function Products() {
     .eq('shop_id', shop.id).eq('is_deleted', false).order('sort_order').order('created_at', { ascending: false })) as Product[], [shop.id]);
   const sections = useQuery(async () => must(await supabase.from('menu_sections').select('*').eq('shop_id', shop.id).order('sort_order')) as MenuSection[], [shop.id]);
 
-  function open(p?: Product) {
+  function open(p?: Product, sectionId?: string) {
     setEdit(p ? {
       id: p.id, name: p.name, name_en: p.name_en ?? '', description: p.description ?? '', price: String(p.price),
       compare_at_price: p.compare_at_price ? String(p.compare_at_price) : '', unit: p.unit, is_available: p.is_available,
@@ -42,7 +45,7 @@ export default function Products() {
         options: [...(g.product_options ?? [])].sort((a, b) => a.sort_order - b.sort_order)
           .map((o) => ({ id: o.id, name: o.name, price_delta: String(o.price_delta), is_available: o.is_available })),
       })),
-    } : { ...blank, section_id: sections.data?.[0]?.id ?? '' });
+    } : { ...blank, section_id: sectionId ?? sections.data?.[0]?.id ?? '' });
   }
 
   /** Upsert option groups/options, keeping ids stable so customers' carts stay valid. */
@@ -110,7 +113,44 @@ export default function Products() {
 
   const toggle = (p: Product) => run(p.id, async () => { must(await supabase.from('products').update({ is_available: !p.is_available }).eq('id', p.id)); list.reload(true); });
   const remove = (p: Product) => { if (confirm(tr(`حذف "${p.name}"؟`, `Delete "${p.name}"?`))) run(p.id, async () => { must(await supabase.from('products').update({ is_deleted: true }).eq('id', p.id)); list.reload(true); }, tr('تم الحذف', 'Deleted')); };
-  const rows = (list.data ?? []).filter((p) => !q || p.name.includes(q));
+  const all = list.data ?? [];
+  const hasImg = (p: Product) => (p.product_images ?? []).length > 0;
+  const validSec = (p: Product) => !!p.section_id && !!sections.data?.some((s) => s.id === p.section_id);
+  const missing = { noimg: all.filter((p) => !hasImg(p)).length, nosec: (sections.data?.length ?? 0) ? all.filter((p) => !validSec(p)).length : 0,
+    off: all.filter((p) => !p.is_available || p.inventory?.quantity === 0).length };
+  const rows = all.filter((p) => (!q || p.name.includes(q)) && (only !== 'noimg' || !hasImg(p)) && (only !== 'nosec' || !validSec(p))
+    && (only !== 'off' || !p.is_available || p.inventory?.quantity === 0));
+  const groups = [...(sections.data ?? []).map((s) => ({ id: s.id as string | null, sec: s as MenuSection | null, title: s.name, items: rows.filter((p) => p.section_id === s.id) })),
+    { id: null, sec: null, title: (sections.data?.length ?? 0) ? tr('من غير قسم', 'No section') : '', items: rows.filter((p) => !validSec(p)) }]
+    .filter((g) => g.items.length || (g.sec && !q && !only));
+  const setLayout = (l: 'grid' | 'list') => run('layout', async () => { must(await supabase.from('shops').update({ product_layout: l }).eq('id', shop.id)); await reloadShop(); }, tr('اتغير شكل المحل عند العملاء', 'Updated for customers'));
+
+  const productCard = (p: Product) => {
+    const img = [...(p.product_images ?? [])].sort((a, b) => a.sort_order - b.sort_order)[0]?.url;
+    const stock = p.inventory?.quantity;
+    const off = !p.is_available || stock === 0;
+    return (
+      <div key={p.id} className={`pcard m ${off ? 'unavailable' : ''}`} onClick={() => open(p)}>
+        {img ? <div className="pcard-img"><img src={img} alt="" loading="lazy" /></div>
+          : <div className="pcard-img missing"><Camera size={26} />{tr('ضيف صورة', 'Add photo')}</div>}
+        <div className="pcard-flags">
+          {!p.is_available && <Badge tone="muted">{tr('مخفي', 'Hidden')}</Badge>}
+          {stock === 0 && <Badge tone="danger">{tr('خلص', 'Sold out')}</Badge>}
+          {(p.product_option_groups ?? []).length > 0 && <Badge tone="info">{tr('أحجام/إضافات', 'Options')}</Badge>}
+        </div>
+        <div className="pcard-body">
+          <h4>{p.name}</h4>
+          <div className="row-between" style={{ flexWrap: 'nowrap' }}>
+            <span className="price">{money(p.price, lang)}{p.compare_at_price && Number(p.compare_at_price) > Number(p.price) && <del>{money(p.compare_at_price, lang)}</del>}</span>
+            <span className="row" style={{ gap: 0, flexWrap: 'nowrap' }} onClick={(e) => e.stopPropagation()}>
+              <button className="icon-btn" style={{ width: 34, height: 34 }} disabled={busy === p.id} onClick={() => toggle(p)} aria-label={p.is_available ? tr('إخفاء', 'Hide') : tr('إظهار', 'Show')} title={p.is_available ? tr('إخفاء من المنيو', 'Hide') : tr('إظهار في المنيو', 'Show')}>{p.is_available ? <Eye size={16} /> : <EyeOff size={16} />}</button>
+              <button className="icon-btn" style={{ width: 34, height: 34, color: 'var(--red)' }} onClick={() => remove(p)} aria-label={tr('حذف', 'Delete')}><Trash2 size={16} /></button>
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+  };
   const secName = (id: string | null | undefined) => sections.data?.find((s) => s.id === id)?.name;
 
   // ---------------- options editor helpers
@@ -134,11 +174,51 @@ export default function Products() {
         )}
       </div>
 
-      <div className="row-between" style={{ margin: '1rem 0' }}>
-        <input className="input" style={{ maxWidth: 320 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('بحث في منتجاتك', 'Search products')} />
-        <button className="btn" onClick={() => open()}><Plus size={18} /> {tr('منتج جديد', 'New product')}</button>
+      <div className="card">
+        <div className="row-between">
+          <b>{tr('العملاء بيشوفوا منتجاتك:', 'Customers see your products as:')}</b>
+          <div className="seg" style={{ minWidth: 200 }}>
+            <button className={shop.product_layout !== 'list' ? 'active' : ''} disabled={busy === 'layout'} onClick={() => shop.product_layout === 'list' && setLayout('grid')}><LayoutGrid size={15} /> {tr('أيقونات', 'Cards')}</button>
+            <button className={shop.product_layout === 'list' ? 'active' : ''} disabled={busy === 'layout'} onClick={() => shop.product_layout !== 'list' && setLayout('list')}><List size={15} /> {tr('قايمة', 'List')}</button>
+          </div>
+        </div>
+        <small className="muted">{tr('الأيقونات أحلى لو منتجاتك ليها صور.', 'Cards look best when your products have photos.')}</small>
       </div>
-      {list.loading ? <Spinner /> : !rows.length ? <Empty icon={<Package size={32} />} title={tr('مفيش منتجات', 'No products')} action={<button className="btn" onClick={() => open()}>{tr('أضف أول منتج', 'Add first product')}</button>} /> : (
+
+      {all.length > 0 && (missing.noimg + missing.nosec + missing.off) > 0 && (
+        <div className="row" style={{ gap: '.4rem', marginTop: '.8rem' }}>
+          <small className="muted">{tr('ناقص:', 'Missing:')}</small>
+          {missing.noimg > 0 && <button className={`menu-chip ${only === 'noimg' ? 'active' : ''}`} onClick={() => setOnly(only === 'noimg' ? '' : 'noimg')}>📷 {tr(`${missing.noimg} من غير صورة`, `${missing.noimg} without photo`)}</button>}
+          {missing.nosec > 0 && <button className={`menu-chip ${only === 'nosec' ? 'active' : ''}`} onClick={() => setOnly(only === 'nosec' ? '' : 'nosec')}>🗂️ {tr(`${missing.nosec} من غير قسم`, `${missing.nosec} without section`)}</button>}
+          {missing.off > 0 && <button className={`menu-chip ${only === 'off' ? 'active' : ''}`} onClick={() => setOnly(only === 'off' ? '' : 'off')}>🚫 {tr(`${missing.off} مخفي أو خلص`, `${missing.off} hidden/sold out`)}</button>}
+        </div>
+      )}
+
+      <div className="row-between" style={{ margin: '1rem 0' }}>
+        <input className="input" style={{ maxWidth: 320, flex: 1 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={tr('بحث في منتجاتك', 'Search products')} />
+        <div className="row" style={{ gap: '.3rem', flexWrap: 'nowrap' }}>
+          <button className={`icon-btn ${view === 'grid' ? 'active' : ''}`} onClick={() => setViewSaved('grid')} aria-label={tr('أيقونات', 'Cards')} title={tr('أيقونات', 'Cards')} style={view === 'grid' ? { background: 'var(--green-50)', color: 'var(--green)' } : undefined}><LayoutGrid size={18} /></button>
+          <button className={`icon-btn ${view === 'table' ? 'active' : ''}`} onClick={() => setViewSaved('table')} aria-label={tr('جدول', 'Table')} title={tr('جدول', 'Table')} style={view === 'table' ? { background: 'var(--green-50)', color: 'var(--green)' } : undefined}><List size={18} /></button>
+          <button className="btn" onClick={() => open()}><Plus size={18} /> {tr('منتج جديد', 'New product')}</button>
+        </div>
+      </div>
+      {list.loading ? <Spinner /> : !all.length ? <Empty icon={<Package size={32} />} title={tr('مفيش منتجات', 'No products')} action={<button className="btn" onClick={() => open()}>{tr('أضف أول منتج', 'Add first product')}</button>} />
+      : view === 'grid' ? (
+        <div>
+          {groups.map((g) => (
+            <section key={g.id ?? 'none'}>
+              {g.title && <div className="msec-head"><h3>{g.title} <small className="muted">({g.items.length})</small></h3>
+                {g.sec && <button className="btn btn-ghost btn-sm" onClick={() => setSecEdit({ id: g.sec!.id, name: g.sec!.name, name_en: g.sec!.name_en ?? '' })}><Pencil size={14} /> {tr('اسم القسم', 'Rename')}</button>}</div>}
+              <div className="pgrid">
+                {g.items.map((p) => productCard(p))}
+                {!only && <button className="pcard-new" onClick={() => open(undefined, g.id ?? '')}><Plus size={26} />{g.sec ? tr(`منتج في "${g.title}"`, `Add to "${g.title}"`) : tr('منتج جديد', 'New product')}</button>}
+              </div>
+            </section>
+          ))}
+          {!only && !q && <button className="btn btn-soft btn-block" style={{ marginTop: '1.2rem' }} onClick={() => setSecEdit({ name: '', name_en: '' })}><ListPlus size={18} /> {tr('قسم جديد', 'New section')}</button>}
+          {!rows.length && <Empty title={tr('مفيش نتايج', 'No results')} />}
+        </div>
+      ) : !rows.length ? <Empty title={tr('مفيش نتايج', 'No results')} /> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th></th><th>{tr('المنتج', 'Product')}</th><th>{tr('القسم', 'Section')}</th><th>{tr('السعر', 'Price')}</th><th>{tr('المخزون', 'Stock')}</th><th>{tr('متاح', 'Available')}</th><th></th></tr></thead>
           <tbody>{rows.map((p) => {
