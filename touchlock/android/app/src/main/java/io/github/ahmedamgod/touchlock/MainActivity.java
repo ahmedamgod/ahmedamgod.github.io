@@ -6,6 +6,8 @@ import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -15,11 +17,21 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Scanner;
+
 /** Settings screen: turn the service on, choose bubble / volume-key triggers, read how-to. */
 public class MainActivity extends Activity {
 
+    static final String SITE = "https://ahmedamgod.github.io/touchlock/";
+    static final String APK = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/touchlock-latest/TouchLock.apk";
+
     private TextView status;
-    private Button enableBtn;
+    private Button enableBtn, updateBtn;
     private SharedPreferences prefs;
 
     @Override
@@ -40,6 +52,13 @@ public class MainActivity extends Activity {
         status = text("", 17);
         status.setPadding(0, dp(12), 0, dp(8));
         col.addView(status);
+
+        updateBtn = new Button(this);
+        updateBtn.setVisibility(View.GONE);
+        updateBtn.setBackgroundColor(0xFF2E7D32);
+        updateBtn.setTextColor(0xFFFFFFFF);
+        updateBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK))));
+        col.addView(updateBtn);
 
         enableBtn = new Button(this);
         enableBtn.setText("تشغيل الخدمة من إعدادات إمكانية الوصول");
@@ -68,6 +87,11 @@ public class MainActivity extends Activity {
         how.setLineSpacing(0, 1.25f);
         col.addView(how);
 
+        TextView ver = text("الإصدار " + versionName(), 13);
+        ver.setTextColor(0xFF757575);
+        ver.setPadding(0, 0, 0, dp(8));
+        col.addView(ver);
+
         Button info = new Button(this);
         info.setText("معلومات التطبيق");
         info.setOnClickListener(v -> startActivity(new Intent(
@@ -86,6 +110,46 @@ public class MainActivity extends Activity {
         status.setText(on ? "✅ الخدمة شغالة — جاهز تقفل اللمس" : "⚠️ الخدمة مش شغالة. دوس الزرار اللي تحت وشغّل «قفل اللمس».");
         status.setTextColor(on ? 0xFF2E7D32 : 0xFFC62828);
         enableBtn.setVisibility(on ? View.GONE : View.VISIBLE);
+
+        // First open: go straight to the one switch that must be turned on.
+        if (!on && !prefs.getBoolean("askedOnce", false)) {
+            prefs.edit().putBoolean("askedOnce", true).apply();
+            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        }
+        checkForUpdate();
+    }
+
+    /** Reads version.json from the site; if it is newer than this build, shows the green update button. */
+    private void checkForUpdate() {
+        Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(SITE + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setUseCaches(false);
+                try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+                    JSONObject j = new JSONObject(sc.hasNext() ? sc.next() : "{}");
+                    int latest = j.optInt("versionCode", 0);
+                    String name = j.optString("versionName", "");
+                    if (latest > versionCode()) main.post(() -> {
+                        updateBtn.setText("⬆️ فيه تحديث جديد (" + name + ") — دوس هنا تحمّله وتثبّته");
+                        updateBtn.setVisibility(View.VISIBLE);
+                    });
+                }
+            } catch (Exception ignored) { /* offline: try again next time */ }
+        }).start();
+    }
+
+    @SuppressWarnings("deprecation")
+    private int versionCode() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+        catch (Exception e) { return 0; }
+    }
+
+    private String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Exception e) { return "?"; }
     }
 
     private Switch toggle(String label, String key) {
