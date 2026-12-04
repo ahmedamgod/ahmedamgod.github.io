@@ -5,6 +5,7 @@ import { useLang } from './lib/i18n';
 import { CustomerLayout, RequireRole, useUnlockAudioOnce, Logo } from './components/Layout';
 import { Spinner } from './components/ui';
 import { UpdateBar } from './components/UpdateBar';
+import { useRememberWorkspace } from './lib/workspace';
 import Home from './pages/customer/Home';
 import Login from './pages/auth/Login';
 import Welcome from './pages/Welcome';
@@ -47,12 +48,15 @@ function SetupRequired() {
   );
 }
 
+function RememberWorkspace() { useRememberWorkspace(); return null; }
+
 export default function App() {
   useUnlockAudioOnce();
   if (!isConfigured) return <SetupRequired />;
   return (
     <HashRouter>
       <UpdateBar />
+      <RememberWorkspace />
       <Suspense fallback={<Spinner />}>
         <Routes>
           <Route path="/login" element={<Login />} />
