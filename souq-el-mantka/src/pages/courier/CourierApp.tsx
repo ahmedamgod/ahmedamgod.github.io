@@ -122,7 +122,7 @@ function DeliveryCard({ o, onChange }: { o: COrder; onChange: () => void }) {
         <div className="deliv-ic" style={{ background: 'var(--orange)' }}><User size={18} /></div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b>{tr('سلّم لـ', 'Deliver to')}: {o.customer_name}</b>
-          <div className="muted" style={{ fontSize: '.85rem' }}>{o.delivery_address}</div>
+          <div className="muted" style={{ fontSize: '.85rem' }}>{o.delivery_address}{o.delivery_km != null && <b> • 📏 {o.delivery_km} {tr('كم', 'km')}</b>}</div>
           {o.notes && <small>📝 {o.notes}</small>}
           <div className="row" style={{ gap: '.35rem', marginTop: '.35rem' }}>
             <a className="btn btn-soft btn-sm" href={telHref(o.customer_phone)}><Phone size={14} /> {localPhone(o.customer_phone)}</a>

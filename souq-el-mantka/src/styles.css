@@ -782,3 +782,7 @@ a, button { -webkit-touch-callout: none; }
   border-radius: 14px; background: #7c3aed; color: #fff; font-weight: 700; position: sticky; top: .4rem; z-index: 5; box-shadow: 0 6px 18px rgba(124, 58, 237, .3); }
 .act-as-bar .btn { background: #fff; color: #5b21b6; flex: none; }
 .act-as-bar small { color: #ede9fe; }
+
+/* delivery fee by distance (store settings) */
+.dist-fee { margin-top: .8rem; padding: .7rem .8rem; border: 1px dashed var(--line); border-radius: 14px; background: var(--soft); }
+.dist-fee > b { display: block; margin-bottom: .4rem; }

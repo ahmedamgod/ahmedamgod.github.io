@@ -18,7 +18,7 @@ export default function StoreSettings() {
     name: shop.name, name_en: shop.name_en ?? '', description: shop.description ?? '', category_id: shop.category_id,
     phone: localPhone(shop.phone), whatsapp: localPhone(shop.whatsapp), city_id: shop.city_id, neighborhood_id: shop.neighborhood_id as number | null, address: shop.address,
     lat: shop.lat, lng: shop.lng, offers_delivery: shop.offers_delivery, offers_pickup: shop.offers_pickup,
-    delivery_fee: String(shop.delivery_fee), min_order: String(shop.min_order), delivery_radius_km: String(shop.delivery_radius_km),
+    delivery_fee: String(shop.delivery_fee), base_km: String(shop.delivery_base_km ?? 2), per_km: shop.delivery_per_km ? String(shop.delivery_per_km) : '', min_order: String(shop.min_order), delivery_radius_km: String(shop.delivery_radius_km),
     logo: shop.logo_url ? [shop.logo_url] : [], cover: shop.cover_url ? [shop.cover_url] : [], gallery: shop.gallery ?? [],
     working_hours: shop.working_hours ?? {},
     prep_minutes: shop.prep_minutes ? String(shop.prep_minutes) : '', backup_phone: localPhone((merchant as { backup_phone?: string | null }).backup_phone ?? ''),
@@ -34,7 +34,7 @@ export default function StoreSettings() {
       name: f.name.trim(), name_en: f.name_en.trim() || null, description: f.description.trim() || null, category_id: Number(f.category_id),
       phone: normalizePhone(f.phone), whatsapp: f.whatsapp ? normalizePhone(f.whatsapp) : null,
       city_id: f.city_id, neighborhood_id: f.neighborhood_id, address: f.address.trim(), lat: f.lat, lng: f.lng,
-      offers_delivery: f.offers_delivery, offers_pickup: f.offers_pickup, delivery_fee: Number(f.delivery_fee || 0), min_order: Number(f.min_order || 0),
+      offers_delivery: f.offers_delivery, offers_pickup: f.offers_pickup, delivery_fee: Number(f.delivery_fee || 0), delivery_base_km: Math.max(0, Number(f.base_km || 0)), delivery_per_km: Math.max(0, Number(f.per_km || 0)), min_order: Number(f.min_order || 0),
       delivery_radius_km: Number(f.delivery_radius_km || 5), logo_url: f.logo[0] ?? null, cover_url: f.cover[0] ?? null, gallery: f.gallery,
       working_hours: f.working_hours, prep_minutes: f.prep_minutes ? Number(f.prep_minutes) : null,
     }).eq('id', shop.id));
@@ -75,9 +75,21 @@ export default function StoreSettings() {
         <label className="check"><input type="checkbox" checked={f.offers_delivery} onChange={(e) => set({ offers_delivery: e.target.checked })} />{tr('بوصّل', 'I deliver')}</label>
         <label className="check"><input type="checkbox" checked={f.offers_pickup} onChange={(e) => set({ offers_pickup: e.target.checked })} />{tr('استلام من المحل', 'Pickup')}</label>
         <div className="grid-3">
-          <label className="field"><span>{tr('رسوم التوصيل', 'Delivery fee')}</span><input className="input" type="number" min="0" value={f.delivery_fee} onChange={(e) => set({ delivery_fee: e.target.value })} /></label>
+          <label className="field"><span>{f.per_km ? tr(`رسوم التوصيل لأول ${f.base_km || 0} كم`, `Fee for the first ${f.base_km || 0} km`) : tr('رسوم التوصيل', 'Delivery fee')}</span><input className="input" type="number" min="0" value={f.delivery_fee} onChange={(e) => set({ delivery_fee: e.target.value })} /></label>
           <label className="field"><span>{tr('الحد الأدنى', 'Minimum order')}</span><input className="input" type="number" min="0" value={f.min_order} onChange={(e) => set({ min_order: e.target.value })} /></label>
           <label className="field"><span>{tr('نطاق التوصيل (كم)', 'Radius (km)')}</span><input className="input" type="number" min="0.5" step="0.5" value={f.delivery_radius_km} onChange={(e) => set({ delivery_radius_km: e.target.value })} /></label>
+        </div>
+        <div className="dist-fee">
+          <b>📏 {tr('سعر التوصيل على حسب المسافة', 'Delivery fee by distance')}</b>
+          <div className="grid-2">
+            <label className="field"><span>{tr('السعر الأساسي بيغطي أول (كم)', 'Base fee covers the first (km)')}</span><input className="input" type="number" min="0" step="0.5" value={f.base_km} onChange={(e) => set({ base_km: e.target.value })} /></label>
+            <label className="field"><span>{tr('كل كيلو زيادة (ج.م)', 'Each extra km (EGP)')}</span><input className="input" type="number" min="0" step="0.5" value={f.per_km} onChange={(e) => set({ per_km: e.target.value })} placeholder={tr('0 = سعر ثابت', '0 = flat fee')} /></label>
+          </div>
+          {Number(f.per_km) > 0 ? (
+            <small className="muted">{tr('أمثلة:', 'Examples:')} {[1, 3, 5, 8].map((km) => `${km} ${tr('كم', 'km')} = ${Number(f.delivery_fee || 0) + Number(f.per_km) * Math.ceil(Math.max(0, km - Number(f.base_km || 0)))} ${tr('ج', 'EGP')}`).join(' • ')}
+              <br />{tr('المسافة بتتحسب من مكان المحل على الخريطة لمكان العميل. لازم تكون محدد مكان المحل.', 'Distance is from your shop pin to the customer pin, so set your shop location.')}</small>
+          ) : <small className="muted">{tr('سايبها فاضية = كل العملاء بيدفعوا نفس رسوم التوصيل. اكتب سعر الكيلو لو عايز البعيد يدفع أكتر.', 'Empty = everyone pays the same fee. Set a price per km to charge more for far orders.')}</small>}
+          {shop.delivery_mode === 'platform' && <div className="alert alert-info" style={{ marginTop: '.5rem', marginBottom: 0 }}>{tr('التوصيل عندك عن طريق طيارين سوق المنطقة، فالسعر بيتحدد من الإدارة.', 'Your deliveries are by platform couriers; the admin sets this price.')}</div>}
         </div>
       </div>
       <div className="card">

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Clock, Heart, MapPin, MessageCircle, Phone, Store, Bike, Navigation } from 'lucide-react';
-import { supabase, must } from '../../lib/supabase';
+import { supabase, must, rpc } from '../../lib/supabase';
 import { useLang } from '../../lib/i18n';
 import { useAuth } from '../../lib/auth';
 import { useCart } from '../../lib/cart';
-import { getSetting, useCategories, useQuery } from '../../lib/data';
+import { getSetting, readLocalLoc, useCategories, useQuery } from '../../lib/data';
 import { money, telHref, waHref, dateTime } from '../../lib/format';
 import { DAYS, fmt12 } from '../../lib/hours';
 import type { MenuSection, Product, Shop as ShopT } from '../../lib/types';
@@ -34,6 +34,12 @@ export default function Shop() {
     const s = must(await supabase.from('shops').select('*, is_open_now').eq('id', id!).maybeSingle()) as ShopT | null;
     if (s?.delivery_mode === 'platform') { const d = await getSetting<{ platform_fee?: number }>('delivery'); if (d?.platform_fee != null) s.delivery_fee = d.platform_fee; }
     return s;
+  }, [id]);
+  // delivery price for the customer's saved location (by distance when the shop prices that way)
+  const quote = useQuery(async () => {
+    const l = readLocalLoc();
+    try { return await rpc<{ fee: number; km: number | null; base_fee: number; distance_based: boolean }>('delivery_quote', { p_shop: id, p_lat: l.lat, p_lng: l.lng }); }
+    catch { return null; }
   }, [id]);
   const products = useQuery(async () => must(await supabase.from('products')
     .select('*, product_images(id,url,sort_order), inventory(quantity,low_stock_threshold), product_option_groups(*, product_options(*))')
@@ -107,7 +113,12 @@ export default function Shop() {
         )}
         <div className="row" style={{ gap: '.4rem', marginBottom: '1rem' }}>
           {s.delivery_mode === 'platform' && <Badge tone="warn"><Bike size={13} /> {tr('توصيل سوق المنطقة', 'Souq El Mantka delivery')}</Badge>}
-          {s.offers_delivery && <Badge tone="ok"><Bike size={13} /> {tr('توصيل', 'Delivery')} {Number(s.delivery_fee) > 0 ? money(s.delivery_fee, lang) : tr('مجاني', 'free')}</Badge>}
+          {s.offers_delivery && (() => {
+            const qd = quote.data; const fee = Number(qd?.fee ?? s.delivery_fee);
+            const label = qd?.distance_based && qd.km == null ? tr(`من ${money(qd.base_fee, lang)}`, `from ${money(qd.base_fee, lang)}`)
+              : fee > 0 ? money(fee, lang) + (qd?.distance_based && qd.km != null ? tr(` (${qd.km} كم)`, ` (${qd.km} km)`) : '') : tr('مجاني', 'free');
+            return <Badge tone="ok"><Bike size={13} /> {tr('توصيل', 'Delivery')} {label}</Badge>;
+          })()}
           {s.offers_pickup && <Badge tone="info">{tr('استلام من المحل', 'Pickup')}</Badge>}
           {Number(s.min_order) > 0 && <Badge>{tr('الحد الأدنى', 'Minimum')} {money(s.min_order, lang)}</Badge>}
           {s.prep_minutes && <Badge tone="warn">⏱️ {tr(`التجهيز حوالي ${s.prep_minutes} د`, `~${s.prep_minutes} min prep`)}</Badge>}

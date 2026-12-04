@@ -12,6 +12,8 @@ import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
 import { confetti, haptic } from '../../lib/fx';
 import { LocationPicker } from '../../components/LocationPicker';
 
+interface DeliveryQuote { fee: number; km: number | null; base_fee: number; base_km: number; per_km: number; distance_based: boolean }
+
 export default function Cart() {
   const { tr, lang } = useLang();
   const { session, profile } = useAuth();
@@ -47,6 +49,17 @@ export default function Cart() {
   }, [profile]);
   useEffect(() => { if (shop.data && !shop.data.offers_delivery) setFulfillment('pickup'); }, [shop.data]);
   useEffect(() => { setDiscount(null); }, [cart.subtotal]);
+  // delivery fee by distance, priced by the server for this exact pin
+  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  useEffect(() => {
+    if (!cart.shopId) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      rpc<DeliveryQuote>('delivery_quote', { p_shop: cart.shopId, p_lat: coords.lat, p_lng: coords.lng })
+        .then((q) => { if (alive) setQuote(q); }).catch(() => { /* fall back to the shop's base fee */ });
+    }, 300);
+    return () => { alive = false; clearTimeout(t); };
+  }, [cart.shopId, coords.lat, coords.lng]);
 
   if (!cart.count) return (
     <div className="page page-narrow"><Empty icon={<ShoppingCart size={34} />} title={tr('السلة فاضية', 'Your cart is empty')}
@@ -54,7 +67,8 @@ export default function Cart() {
   );
 
   const s = shop.data;
-  const fee = fulfillment === 'delivery' ? Number(s?.delivery_fee ?? 0) : 0;
+  const needPin = fulfillment === 'delivery' && !!quote?.distance_based && (coords.lat == null || coords.lng == null);
+  const fee = fulfillment === 'delivery' ? Number(quote?.fee ?? s?.delivery_fee ?? 0) : 0;
   const below = s && cart.subtotal < Number(s.min_order);
   const total = cart.subtotal - (discount?.amount ?? 0) + fee;
 
@@ -144,7 +158,11 @@ export default function Cart() {
           <div className="card">
             <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(cart.subtotal, lang)}</b></div>
             {discount && <div className="kv" style={{ color: 'var(--green)' }}><span>{tr('خصم', 'Discount')} ({discount.code})</span><b>− {money(discount.amount, lang)}</b></div>}
-            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}</span><b>{fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
+            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}{quote?.km != null && <small className="muted"> ({tr(`${quote.km} كم`, `${quote.km} km`)})</small>}</span>
+              <b>{needPin ? tr(`من ${money(quote!.base_fee, lang)}`, `from ${money(quote!.base_fee, lang)}`) : fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
+            {fulfillment === 'delivery' && quote?.distance_based && <small className="muted" style={{ display: 'block', marginBottom: '.3rem' }}>
+              {needPin ? tr('📍 حدد موقعك فوق علشان نحسب سعر التوصيل بالظبط — السعر على حسب المسافة.', '📍 Set your location above: the delivery fee depends on distance.')
+                : Number(quote.per_km) > 0 && tr(`🛵 ${money(quote.base_fee, lang)} لأول ${Number(quote.base_km)} كم + ${money(quote.per_km, lang)} لكل كيلو زيادة`, `🛵 ${money(quote.base_fee, lang)} for the first ${Number(quote.base_km)} km + ${money(quote.per_km, lang)} per extra km`)}</small>}
             <div className="divider" />
             <div className="kv total-line"><span>{tr('الإجمالي', 'Total')}</span><span>{money(total, lang)}</span></div>
             {s.prep_minutes && <div className="kv"><span>⏱️ {tr('وقت التجهيز المتوقع', 'Estimated preparation')}</span><b>{tr(`حوالي ${s.prep_minutes} دقيقة`, `~${s.prep_minutes} min`)}</b></div>}
@@ -156,7 +174,7 @@ export default function Cart() {
           {!session ? (
             <Link to="/login?next=/cart" className="btn btn-lg btn-block btn-orange">{tr('سجل دخول لإرسال الطلب', 'Sign in to place order')}</Link>
           ) : (
-            <button className="btn btn-lg btn-block btn-orange" onClick={submit} disabled={busy || !!below || !s.is_open_now || (fulfillment === 'delivery' && !address.trim())}>
+            <button className="btn btn-lg btn-block btn-orange" onClick={submit} disabled={busy || !!below || !s.is_open_now || needPin || (fulfillment === 'delivery' && !address.trim())}>
               {busy ? tr('جاري الإرسال...', 'Sending...') : tr(`ابعت الطلب للمحل • ${money(total, lang)}`, `Send order • ${money(total, lang)}`)}
             </button>
           )}

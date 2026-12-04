@@ -49,6 +49,14 @@ export default function AdminSettings() {
           {numField('delivery', 'courier_pay', tr('أجرة الطيار لكل أوردر (ج.م)', 'Courier pay per order (EGP)'))}
           {numField('delivery', 'refusal_limit', tr('عدد مرات الرفض قبل الدفع المسبق', 'Refusals before prepayment'))}
         </div>
+        <b style={{ display: 'block', margin: '.4rem 0' }}>📏 {tr('على حسب المسافة', 'By distance')}</b>
+        <div className="grid-3">
+          {numField('delivery', 'base_km', tr('الرسوم الأساسية بتغطي أول (كم)', 'Base fee covers the first (km)'))}
+          {numField('delivery', 'per_km', tr('العميل: كل كيلو زيادة (ج.م)', 'Customer: each extra km (EGP)'))}
+          {numField('delivery', 'courier_per_km', tr('الطيار: كل كيلو زيادة (ج.م)', 'Courier: each extra km (EGP)'))}
+        </div>
+        <small className="muted" style={{ display: 'block', marginBottom: '.6rem' }}>{tr('0 = سعر ثابت. المسافة = من المحل للعميل على الخريطة × 1.3 (لأن الشوارع مش خط مستقيم). أمثلة للعميل:', '0 = flat. Distance = shop to customer pin × 1.3. Customer examples:')}{' '}
+          {[1, 3, 5, 8].map((km) => `${km} ${tr('كم', 'km')} = ${Number(s.delivery?.platform_fee ?? 0) + Number(s.delivery?.per_km ?? 0) * Math.ceil(Math.max(0, km - Number(s.delivery?.base_km ?? 2)))}`).join(' • ')}</small>
         <div className="grid-2">
           <label className="field"><span>{tr('رقم / عنوان InstaPay للدفع المسبق', 'InstaPay for prepayment')}</span><input className="input" dir="ltr" value={(s.delivery?.prepay_instapay as string) ?? ''} onChange={(e) => set('delivery', 'prepay_instapay', e.target.value)} /></label>
           <label className="field"><span>{tr('رقم محفظة (فودافون كاش…)', 'Wallet number')}</span><input className="input" dir="ltr" value={(s.delivery?.prepay_wallet as string) ?? ''} onChange={(e) => set('delivery', 'prepay_wallet', e.target.value)} /></label>
