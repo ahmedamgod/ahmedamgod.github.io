@@ -7,7 +7,7 @@ import { Spinner, useAction } from '../../components/ui';
 type S = Record<string, any>;
 
 export default function AdminSettings() {
-  const { tr } = useLang();
+  const { tr, lang } = useLang();
   const { busy, run } = useAction();
   const q = useQuery(async () => Object.fromEntries((must(await supabase.from('app_settings').select('key,value')) as { key: string; value: S }[]).map((r) => [r.key, r.value])) as Record<string, S>, []);
   const [s, setS] = useState<Record<string, S> | null>(null);
@@ -55,12 +55,27 @@ export default function AdminSettings() {
           {numField('delivery', 'per_km', tr('العميل: كل كيلو زيادة (ج.م)', 'Customer: each extra km (EGP)'))}
           {numField('delivery', 'courier_per_km', tr('الطيار: كل كيلو زيادة (ج.م)', 'Courier: each extra km (EGP)'))}
         </div>
-        <small className="muted" style={{ display: 'block', marginBottom: '.6rem' }}>{tr('0 = سعر ثابت. المسافة = من المحل للعميل على الخريطة × 1.3 (لأن الشوارع مش خط مستقيم). أمثلة للعميل:', '0 = flat. Distance = shop to customer pin × 1.3. Customer examples:')}{' '}
+        <small className="muted" style={{ display: 'block', marginBottom: '.6rem' }}>{tr('0 = سعر ثابت. المسافة = الطريق الفعلي على الخريطة من المحل للعميل. أمثلة للعميل:', '0 = flat. Distance = actual road route from shop to customer. Customer examples:')}{' '}
           {[1, 3, 5, 8].map((km) => `${km} ${tr('كم', 'km')} = ${Number(s.delivery?.platform_fee ?? 0) + Number(s.delivery?.per_km ?? 0) * Math.ceil(Math.max(0, km - Number(s.delivery?.base_km ?? 2)))}`).join(' • ')}</small>
         <div className="grid-2">
           <label className="field"><span>{tr('رقم / عنوان InstaPay للدفع المسبق', 'InstaPay for prepayment')}</span><input className="input" dir="ltr" value={(s.delivery?.prepay_instapay as string) ?? ''} onChange={(e) => set('delivery', 'prepay_instapay', e.target.value)} /></label>
           <label className="field"><span>{tr('رقم محفظة (فودافون كاش…)', 'Wallet number')}</span><input className="input" dir="ltr" value={(s.delivery?.prepay_wallet as string) ?? ''} onChange={(e) => set('delivery', 'prepay_wallet', e.target.value)} /></label>
         </div>
+        {(() => {
+          const r = s.routing as { ok?: boolean; sample_km?: number | null; straight_km?: number; checked_at?: string } | undefined;
+          return (
+            <div className={`alert ${r?.ok ? 'alert-ok' : 'alert-warn'}`} style={{ marginBottom: '.6rem', display: 'flex', gap: '.6rem', alignItems: 'center', flexWrap: 'wrap' }}>
+              <div style={{ flex: 1 }}>
+                <b>{r?.ok ? tr('✓ حساب المسافة بالطريق شغال', '✓ Road distance service is working') : tr('⚠️ خدمة حساب المسافة بالطريق مش شغالة دلوقتي', '⚠️ Road distance service is not working right now')}</b>
+                <div style={{ fontSize: '.85rem' }}>
+                  {r?.ok ? tr(`تجربة: ${r.sample_km} كم بالطريق (خط مستقيم ${r.straight_km} كم).`, `Test: ${r.sample_km} km by road (${r.straight_km} km straight).`)
+                    : tr('لحد ما ترجع، المسافة بتتحسب خط مستقيم بين المحل والعميل والعميل بيشوف ده مكتوب.', 'Until it is back, the straight line between the pins is used and shown as such.')}
+                  {r?.checked_at && <> {tr('آخر اختبار:', 'Last check:')} {new Date(r.checked_at).toLocaleString(lang === 'ar' ? 'ar-EG' : 'en-GB')}</>}
+                </div>
+              </div>
+              <button className="btn btn-sm btn-ghost" disabled={busy === 'routing'} onClick={() => run('routing', async () => { await rpc('admin_check_routing'); q.reload(true); })}>{tr('اختبر دلوقتي', 'Test now')}</button>
+            </div>);
+        })()}
         <button className="btn" disabled={busy === 'delivery'} onClick={() => save('delivery')}>{tr('حفظ', 'Save')}</button>
       </div>
       <div className="card">

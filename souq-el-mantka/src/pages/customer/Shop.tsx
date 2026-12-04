@@ -38,7 +38,7 @@ export default function Shop() {
   // delivery price for the customer's saved location (by distance when the shop prices that way)
   const quote = useQuery(async () => {
     const l = readLocalLoc();
-    try { return await rpc<{ fee: number; km: number | null; base_fee: number; distance_based: boolean }>('delivery_quote', { p_shop: id, p_lat: l.lat, p_lng: l.lng }); }
+    try { return await rpc<{ fee: number; km: number | null; source: 'road' | 'straight' | null; base_fee: number; distance_based: boolean }>('delivery_quote', { p_shop: id, p_lat: l.lat, p_lng: l.lng }); }
     catch { return null; }
   }, [id]);
   const products = useQuery(async () => must(await supabase.from('products')
@@ -116,7 +116,7 @@ export default function Shop() {
           {s.offers_delivery && (() => {
             const qd = quote.data; const fee = Number(qd?.fee ?? s.delivery_fee);
             const label = qd?.distance_based && qd.km == null ? tr(`من ${money(qd.base_fee, lang)}`, `from ${money(qd.base_fee, lang)}`)
-              : fee > 0 ? money(fee, lang) + (qd?.distance_based && qd.km != null ? tr(` (${qd.km} كم)`, ` (${qd.km} km)`) : '') : tr('مجاني', 'free');
+              : fee > 0 ? money(fee, lang) + (qd?.distance_based && qd.km != null ? (qd.source === 'road' ? tr(` (${qd.km} كم بالطريق)`, ` (${qd.km} km by road)`) : tr(` (${qd.km} كم)`, ` (${qd.km} km)`)) : '') : tr('مجاني', 'free');
             return <Badge tone="ok"><Bike size={13} /> {tr('توصيل', 'Delivery')} {label}</Badge>;
           })()}
           {s.offers_pickup && <Badge tone="info">{tr('استلام من المحل', 'Pickup')}</Badge>}

@@ -87,7 +87,7 @@ export default function StoreSettings() {
           </div>
           {Number(f.per_km) > 0 ? (
             <small className="muted">{tr('أمثلة:', 'Examples:')} {[1, 3, 5, 8].map((km) => `${km} ${tr('كم', 'km')} = ${Number(f.delivery_fee || 0) + Number(f.per_km) * Math.ceil(Math.max(0, km - Number(f.base_km || 0)))} ${tr('ج', 'EGP')}`).join(' • ')}
-              <br />{tr('المسافة بتتحسب من مكان المحل على الخريطة لمكان العميل. لازم تكون محدد مكان المحل.', 'Distance is from your shop pin to the customer pin, so set your shop location.')}</small>
+              <br />{tr('المسافة بتتحسب بالطريق الفعلي على الخريطة من مكان المحل لمكان العميل. لازم تكون محدد مكان المحل.', 'Distance is the actual road route from your shop pin to the customer pin, so set your shop location.')}</small>
           ) : <small className="muted">{tr('سايبها فاضية = كل العملاء بيدفعوا نفس رسوم التوصيل. اكتب سعر الكيلو لو عايز البعيد يدفع أكتر.', 'Empty = everyone pays the same fee. Set a price per km to charge more for far orders.')}</small>}
           {shop.delivery_mode === 'platform' && <div className="alert alert-info" style={{ marginTop: '.5rem', marginBottom: 0 }}>{tr('التوصيل عندك عن طريق طيارين سوق المنطقة، فالسعر بيتحدد من الإدارة.', 'Your deliveries are by platform couriers; the admin sets this price.')}</div>}
         </div>
