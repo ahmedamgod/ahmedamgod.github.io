@@ -773,3 +773,9 @@ a, button { -webkit-touch-callout: none; }
 .xl-row.bad .xl-ic { color: var(--red); background: transparent; }
 .xl-ic img { width: 100%; height: 100%; object-fit: cover; }
 .xl-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* admin managing a shop as its owner */
+.act-as-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap; padding: .7rem .9rem; margin-bottom: .8rem;
+  border-radius: 14px; background: #7c3aed; color: #fff; font-weight: 700; position: sticky; top: .4rem; z-index: 5; box-shadow: 0 6px 18px rgba(124, 58, 237, .3); }
+.act-as-bar .btn { background: #fff; color: #5b21b6; flex: none; }
+.act-as-bar small { color: #ede9fe; }

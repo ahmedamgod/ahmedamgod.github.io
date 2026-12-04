@@ -5,6 +5,7 @@ import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
 import { Modal } from './ui';
 import { saveWorkspace } from '../lib/workspace';
+import { getActAs } from '../lib/actAs';
 
 /** One obvious button to move between the customer app and the work dashboards. */
 export function AppSwitcher({ light, withLabel }: { light?: boolean; withLabel?: boolean }) {
@@ -15,7 +16,7 @@ export function AppSwitcher({ light, withLabel }: { light?: boolean; withLabel?:
   const [open, setOpen] = useState(false);
   const apps = [
     { id: 'customer', to: '/', icon: <ShoppingBag size={26} />, label: tr('تطبيق العملاء', 'Customer app'), hint: tr('تسوّق واطلب من المحلات', 'Shop and order'), show: true, color: '#2E8B57' },
-    { id: 'merchant', to: '/merchant', icon: <Store size={26} />, label: tr('لوحة التاجر', 'Merchant dashboard'), hint: tr('الطلبات والمنتجات والمنيو', 'Orders, products, menu'), show: hasRole('merchant'), color: '#F59E0B' },
+    { id: 'merchant', to: '/merchant', icon: <Store size={26} />, label: tr('لوحة التاجر', 'Merchant dashboard'), hint: tr('الطلبات والمنتجات والمنيو', 'Orders, products, menu'), show: hasRole('merchant') || (hasRole('super_admin') && !!getActAs()), color: '#F59E0B' },
     { id: 'courier', to: '/courier', icon: <Bike size={26} />, label: tr('تطبيق الطيار', 'Courier app'), hint: tr('الأوردرات اللي معاك وحسابك', 'Your deliveries and cash'), show: hasRole('courier'), color: '#14B8A6' },
     { id: 'control', to: '/control', icon: <Headphones size={26} />, label: tr('مركز متابعة الطلبات', 'Order Control Center'), hint: tr('الطلبات المتأخرة والاتصال بالمحلات', 'Delayed orders & calls'), show: hasRole('support') || hasRole('super_admin'), color: '#0EA5E9' },
     { id: 'admin', to: '/admin', icon: <ShieldCheck size={26} />, label: tr('لوحة الإدارة', 'Admin dashboard'), hint: tr('الموافقات والإعدادات والتقارير', 'Approvals, settings, reports'), show: hasRole('super_admin'), color: '#8B5CF6' },

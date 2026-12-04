@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { setActAs } from '../../lib/actAs';
 import { supabase, must, rpc } from '../../lib/supabase';
 import { Trash2, Store } from 'lucide-react';
 import { useLang } from '../../lib/i18n';
@@ -12,6 +13,7 @@ type Row = Shop & { merchants: { owner_name: string; phone: string; commercial_r
 
 export default function AdminShops({ onChange }: { onChange: () => void }) {
   const { tr, lang, pick } = useLang();
+  const nav = useNavigate();
   const cats = useCategories() ?? [];
   const [tab, setTab] = useState<Approval | 'all'>('pending');
   const [q, setQ] = useState('');
@@ -73,6 +75,7 @@ export default function AdminShops({ onChange }: { onChange: () => void }) {
               <button className={`btn btn-sm ${s.delivery_mode === 'platform' ? 'btn-orange' : 'btn-ghost'}`} disabled={!!busy}
                 onClick={() => { const to = s.delivery_mode === 'platform' ? 'self' : 'platform'; if (confirm(to === 'platform' ? tr('التوصيل لهذا المحل هيبقى عن طريق طيارين سوق المنطقة؟', 'Switch this shop to platform couriers?') : tr('المحل يرجع يوصّل بنفسه؟', 'Shop delivers by itself again?'))) run('dm' + s.id, async () => { await rpc('admin_set_delivery_mode', { p_shop: s.id, p_mode: to }); list.reload(true); }, tr('تم', 'Done')); }}>
                 🛵 {s.delivery_mode === 'platform' ? tr('دليفري المنصة ✓', 'Platform delivery ✓') : tr('خلّي التوصيل علينا', 'Use platform delivery')}</button>
+              <button className="btn btn-sm" onClick={() => { setActAs({ id: s.id, name: s.name }); nav('/merchant'); }}>🛠️ {tr('ادخل كصاحب المحل', 'Manage as owner')}</button>
               <Link to={`/shop/${s.id}`} className="btn btn-sm btn-ghost">👁️ {tr('عرض', 'View')}</Link>
               <button className="btn btn-sm btn-ghost" style={{ color: 'var(--red)' }} onClick={() => { setDel(s); setDelName(''); setDelBlocked(false); }}><Trash2 size={15} /> {tr('حذف', 'Delete')}</button>
             </div>
