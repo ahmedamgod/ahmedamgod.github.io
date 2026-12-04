@@ -8,6 +8,7 @@ import type { MenuSection, OptionGroup, Product } from '../../lib/types';
 import { Badge, Empty, Modal, Spinner, useAction } from '../../components/ui';
 import { ImageUpload } from '../../components/ImageUpload';
 import { useMerchant } from './MerchantApp';
+import { ProductSheet } from './ProductSheet';
 
 interface OptDraft { id?: string; name: string; price_delta: string; is_available: boolean }
 interface GroupDraft { id?: string; name: string; type: 'single' | 'multi'; required: boolean; max_select: string; options: OptDraft[] }
@@ -199,10 +200,11 @@ export default function Products() {
         <div className="row" style={{ gap: '.3rem', flexWrap: 'nowrap' }}>
           <button className={`icon-btn ${view === 'grid' ? 'active' : ''}`} onClick={() => setViewSaved('grid')} aria-label={tr('أيقونات', 'Cards')} title={tr('أيقونات', 'Cards')} style={view === 'grid' ? { background: 'var(--green-50)', color: 'var(--green)' } : undefined}><LayoutGrid size={18} /></button>
           <button className={`icon-btn ${view === 'table' ? 'active' : ''}`} onClick={() => setViewSaved('table')} aria-label={tr('جدول', 'Table')} title={tr('جدول', 'Table')} style={view === 'table' ? { background: 'var(--green-50)', color: 'var(--green)' } : undefined}><List size={18} /></button>
+          <ProductSheet shopId={shop.id} products={all} sections={sections.data ?? []} onDone={() => { list.reload(true); sections.reload(true); }} />
           <button className="btn" onClick={() => open()}><Plus size={18} /> {tr('منتج جديد', 'New product')}</button>
         </div>
       </div>
-      {list.loading ? <Spinner /> : !all.length ? <Empty icon={<Package size={32} />} title={tr('مفيش منتجات', 'No products')} action={<button className="btn" onClick={() => open()}>{tr('أضف أول منتج', 'Add first product')}</button>} />
+      {list.loading ? <Spinner /> : !all.length ? <Empty icon={<Package size={32} />} title={tr('مفيش منتجات', 'No products')} hint={tr('أضف منتج منتج، أو دوس "إكسيل" ونزّل كل منتجاتك من شيت واحد.', 'Add products one by one, or tap "Excel" to upload them all from one sheet.')} action={<button className="btn" onClick={() => open()}>{tr('أضف أول منتج', 'Add first product')}</button>} />
       : view === 'grid' ? (
         <div>
           {groups.map((g) => (
