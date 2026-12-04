@@ -43,6 +43,9 @@ update shops set is_open = true, working_hours = '{}'::jsonb, delivery_mode = 's
 
 -- flat fee while price per km is 0
 select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'fee')::numeric = 10, 'flat fee when per km is 0');
+insert into route_cache(shop_id, lat, lng, shop_lat, shop_lng, km) values (:'shop_id', 24.5036, 32.9465, 24.4766, 32.9465, 4.6)
+  on conflict (shop_id, lat, lng) do update set km = 4.6, created_at = now();
+select pg_temp.check((public.delivery_quote(:'shop_id', 24.5036, 32.9465) ->> 'km')::numeric = 4.6, 'flat-fee shop still tells the customer the distance');
 
 update shops set delivery_per_km = 3 where id = :'shop_id';
 -- a road route already known for point A: 4.6 km -> 10 + ceil(2.6) * 3 = 19
