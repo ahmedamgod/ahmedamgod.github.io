@@ -226,6 +226,11 @@ select public.merchant_update_order_status(:'order1', 'READY');
 select public.merchant_update_order_status(:'order1', 'OUT_FOR_DELIVERY');
 select public.merchant_update_order_status(:'order1', 'COMPLETED');
 select pg_temp.logout();
+select pg_temp.check((select status = 'OUT_FOR_DELIVERY' and handed_over_by = 'merchant' from orders where id = :'order1'), 'shop can only say it handed the order over');
+select pg_temp.login(:CUST);
+select public.customer_confirm_receipt(:'order1', true);
+select pg_temp.logout();
+select pg_temp.check((select status = 'COMPLETED' and receipt_confirmed_by = 'customer' from orders where id = :'order1'), 'customer confirmed receipt → completed');
 select pg_temp.check((select count(*) from order_status_history where order_id = :'order1') = 7, 'full status history kept');
 select pg_temp.check((select amount from commissions where order_id = :'order1') = 6.78, 'commission 5% of 135.50 recorded on completion');
 
