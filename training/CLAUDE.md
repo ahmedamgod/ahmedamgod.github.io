@@ -33,7 +33,7 @@ Read this first. It is everything the previous session knew about this app.
 
 ## Roles
 - **App owner** = account `admin` (`admin@hse.example.com`, `superAdmin` in code). Sees all projects, approves new projects, **chooses each project's manager**, switches project (`localStorage hse_sa_project`). Rules give him everything via `match /{document=**}`.
-- **Project manager** = `isOwner: true` (UI says "مدير المشروع"): delete accounts, wipe project data, rename project.
+- **Project manager** = `isOwner: true` (UI says "مدير السيفتي" = safety manager): delete accounts, wipe project data, rename project.
 - **master**: register workers/induction, import Excel, orders, reports, approve officer requests.
 - **officer**: daily talks, lookup, acknowledge orders.
 - Sign-in = username + password only (project comes from the profile). The project **code** is only asked when someone requests an account (join a project) or requests a new project.

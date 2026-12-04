@@ -168,7 +168,7 @@
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
         return newProjectRecord(name, current.uid, "active");
       },
-      /** requesterRole: "owner" (مدير المشروع) | "master" | "officer" — the app owner decides */
+      /** requesterRole: "owner" (مدير السيفتي) | "master" | "officer" — the app owner decides */
       async decideProject(pid, approve, requesterRole = "owner") {
         await tick();
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
@@ -180,7 +180,7 @@
       },
       async setProjectManager(uid) {
         await tick();
-        if (!current.superAdmin) throw new Error("اختيار مدير المشروع لصاحب التطبيق بس");
+        if (!current.superAdmin) throw new Error("اختيار مدير السيفتي لصاحب التطبيق بس");
         const target = data.users[uid]; if (!target) return;
         vals(data.users).filter((u) => u.projectId === target.projectId && u.isOwner && u.username !== MASTER_USERNAME).forEach((u) => { u.isOwner = false; u.role = "master"; });
         Object.assign(target, { isOwner: true, role: "master" });
@@ -188,7 +188,7 @@
       },
       async renameProject(name) {
         await tick();
-        if (!current.owner) throw new Error("ده لمدير المشروع بس");
+        if (!current.owner) throw new Error("ده لمدير السيفتي بس");
         project.name = name; save(); return project;
       },
       async switchProject(pid) {
@@ -250,12 +250,12 @@
       async setUserActive(uid, active) {
         await tick();
         const u = data.users[uid]; if (!u) return;
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
         u.active = active; save();
       },
       async deleteUser(uid) {
         await tick();
-        if (!current.owner) throw new Error("حذف الحسابات لمدير المشروع بس");
+        if (!current.owner) throw new Error("حذف الحسابات لمدير السيفتي بس");
         const u = data.users[uid]; if (!u) return;
         if (u.username === MASTER_USERNAME || (u.isOwner && !current.superAdmin)) throw new Error("مينفعش تمسح الحساب ده");
         delete data.users[uid]; save();
@@ -264,7 +264,7 @@
         await tick();
         const u = data.users[uid];
         if (!u) throw new Error("مش موجود");
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
         if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
         u.password = password; save();
       },
@@ -386,7 +386,7 @@
       },
       async wipeAll({ accounts } = {}) {
         await tick();
-        if (!current.owner) throw new Error("مسح البيانات لمدير المشروع بس");
+        if (!current.owner) throw new Error("مسح البيانات لمدير السيفتي بس");
         data.p[current.projectId] = { workers: {}, faces: {}, sessions: {}, attendance: {}, announcements: {} };
         if (accounts) Object.keys(data.users).forEach((k) => { const u = data.users[k]; if (u.projectId === current.projectId && !u.isOwner && u.username !== MASTER_USERNAME) delete data.users[k]; });
         save(); if (this._annCb) this._annCb();
@@ -556,7 +556,7 @@
         await batch.commit();
         return p;
       },
-      /** requesterRole: "owner" (مدير المشروع) | "master" | "officer" — the app owner decides */
+      /** requesterRole: "owner" (مدير السيفتي) | "master" | "officer" — the app owner decides */
       async decideProject(pid, approve, requesterRole = "owner") {
         if (!current.superAdmin) throw new Error("ده لصاحب التطبيق بس");
         const p = await loadProject(pid);
@@ -570,7 +570,7 @@
       },
       /** the app owner picks who manages a project; the previous manager stays a master */
       async setProjectManager(uid) {
-        if (!current.superAdmin) throw new Error("اختيار مدير المشروع لصاحب التطبيق بس");
+        if (!current.superAdmin) throw new Error("اختيار مدير السيفتي لصاحب التطبيق بس");
         const t = await db.collection("users").doc(uid).get(); if (!t.exists) return;
         const pid = t.data().projectId;
         const olds = await db.collection("users").where("projectId", "==", pid).where("isOwner", "==", true).get();
@@ -580,7 +580,7 @@
         await batch.commit();
       },
       async renameProject(name) {
-        if (!current.owner) throw new Error("ده لمدير المشروع بس");
+        if (!current.owner) throw new Error("ده لمدير السيفتي بس");
         await db.collection("projects").doc(current.projectId).update({ name });
         if (project.code) await db.collection("codes").doc(project.code).set({ pid: project.id, name, createdBy: project.createdBy || current.uid }, { merge: true }).catch(() => {});
         project.name = name; return project;
@@ -736,7 +736,7 @@
         if (!snap.exists) throw new Error("مش موجود");
         const u = snap.data();
         if (u.username === MASTER_USERNAME) throw new Error("باسورد صاحب التطبيق بيتغير من Firebase");
-        if (u.isOwner && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
+        if (u.isOwner && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
         const email = u.username + "." + Date.now().toString(36) + "@" + EMAIL_DOMAIN;
         const sec = secondary();
         let newUid;
@@ -752,12 +752,12 @@
       async setUserActive(uid, active) {
         const snap = await db.collection("users").doc(uid).get();
         const u = snap.exists ? snap.data() : {};
-        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير المشروع");
+        if ((u.username === MASTER_USERNAME || u.isOwner) && !current.owner) throw new Error("محدش يقدر يغيّر حساب مدير السيفتي");
         try { await db.collection("users").doc(uid).update({ active }); } catch (e) { throw authError(e); }
       },
       /* بيمسح الحساب من التطبيق: صاحبه مش هيقدر يدخل تاني، وسجل المحاضرات اللي عملها بيفضل زي ما هو */
       async deleteUser(uid) {
-        if (!current.owner) throw new Error("حذف الحسابات لمدير المشروع بس");
+        if (!current.owner) throw new Error("حذف الحسابات لمدير السيفتي بس");
         const snap = await db.collection("users").doc(uid).get();
         if (!snap.exists) return;
         const u = snap.data();
@@ -787,7 +787,7 @@
             const p = await loadProject(pid).catch(() => null);
             const resetAt = p && p.resetAt && p.resetAt.toMillis ? p.resetAt.toMillis() : 0;
             if (st.full && resetAt > st.full) {
-              // مدير المشروع مسح البيانات: نمسح النسخة اللي على الموبايل ونبدأ من جديد
+              // مدير السيفتي مسح البيانات: نمسح النسخة اللي على الموبايل ونبدأ من جديد
               try { localStorage.removeItem(key); } catch (e) {}
               await db.terminate(); await db.clearPersistence().catch(() => {});
               location.reload(); return;
@@ -1011,7 +1011,7 @@
         return { workers, sessions, attendance, users, announcements };
       },
       async wipeAll({ accounts } = {}, onProgress) {
-        if (!current.owner) throw new Error("مسح البيانات لمدير المشروع بس");
+        if (!current.owner) throw new Error("مسح البيانات لمدير السيفتي بس");
         if (!navigator.onLine) throw new Error("المسح محتاج نت");
         let batch = db.batch(), ops = 0, done = 0;
         const flush = async () => { if (ops) { await batch.commit(); batch = db.batch(); ops = 0; if (onProgress) onProgress(done); } };
@@ -1064,7 +1064,7 @@
       projects: { guest: { id: "guest", name: "مشروع تجريبي (وضع الضيف)", code: "GUEST", status: "active", notifyTopic: "", createdBy: "u_guest", ts: now } },
       codes: {},
       p: { guest: { workers, faces: {}, sessions, attendance, announcements: {
-        a1: { id: "a1", text: "النهارده عايزين نشد حيلنا شوية:\n1) تفتيش السقالات قبل الساعة 9\n2) مراجعة تصاريح العمل\n3) Toolbox Talk عن الإجهاد الحراري", urgent: false, speak: true, sender: "", createdBy: "u_other", createdByName: "مدير المشروع", ts: now - 7200e3, acks: {} } } } }
+        a1: { id: "a1", text: "النهارده عايزين نشد حيلنا شوية:\n1) تفتيش السقالات قبل الساعة 9\n2) مراجعة تصاريح العمل\n3) Toolbox Talk عن الإجهاد الحراري", urgent: false, speak: true, sender: "", createdBy: "u_other", createdByName: "مدير السيفتي", ts: now - 7200e3, acks: {} } } } }
     };
   }
   let isGuest = false;

@@ -431,3 +431,5 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .who { flex: 0 0 auto; gap: 6px; }
 #whoName { display: none; }
 @media (min-width: 640px) { #whoName { display: inline; max-width: 22vw; } }
+.guest-card { border: 2px dashed var(--orange); }
+.guest-card h3 { color: var(--orange); margin: 0; }
