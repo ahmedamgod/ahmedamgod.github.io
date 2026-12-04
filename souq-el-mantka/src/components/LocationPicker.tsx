@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Crosshair, MapPin, Map as MapIcon, Pencil, AlertTriangle } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 import { useCities, useNeighborhoods } from '../lib/data';
@@ -12,8 +12,9 @@ export interface PlaceValue { city_id: number | null; neighborhood_id: number | 
  * neighbourhood are detected automatically from that point, and the street
  * address is suggested from OpenStreetMap. Manual override stays available.
  */
-export function LocationPicker({ value, onChange, showMap = false, dark = false, addressLabel }: {
+export function LocationPicker({ value, onChange, showMap = false, dark = false, addressLabel, below }: {
   value: PlaceValue; onChange: (v: PlaceValue) => void; showMap?: boolean; dark?: boolean; addressLabel?: string;
+  /** shown right under the detected place (e.g. the distance from the shop) */ below?: ReactNode;
 }) {
   const { tr, lang, pick } = useLang();
   const cities = useCities() ?? [];
@@ -89,6 +90,8 @@ export function LocationPicker({ value, onChange, showMap = false, dark = false,
         </div>
         <button type="button" className="icon-btn" style={dark ? { color: '#fff' } : undefined} onClick={() => setManual(!manual)} aria-label={tr('تغيير يدوي', 'Change manually')} title={tr('تغيير يدوي', 'Change manually')}><Pencil size={16} /></button>
       </div>
+
+      {below}
 
       {outside !== null && <div className="alert alert-warn" style={{ marginTop: '.5rem', marginBottom: 0 }}>
         <AlertTriangle size={15} /> {tr(`الموقع ده بعيد عن المناطق اللي بنخدمها (${Math.round(outside)} كم). حالياً بنغطي ${cities.map((c) => pick(c)).join('، ')} — وهنوصل لمنطقتك قريب.`,

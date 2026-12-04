@@ -786,3 +786,8 @@ a, button { -webkit-touch-callout: none; }
 /* delivery fee by distance (store settings) */
 .dist-fee { margin-top: .8rem; padding: .7rem .8rem; border: 1px dashed var(--line); border-radius: 14px; background: var(--soft); }
 .dist-fee > b { display: block; margin-bottom: .4rem; }
+
+/* distance from the shop, under the location picker in the cart */
+.dist-strip { display: flex; gap: .55rem; align-items: center; margin-top: .6rem; padding: .6rem .75rem; border-radius: 12px; border: 1.5px dashed var(--green); background: var(--soft); }
+.dist-strip .dist-ic { font-size: 1.3rem; }
+.dist-km { font-size: 1.15rem; color: var(--forest-ink); }
