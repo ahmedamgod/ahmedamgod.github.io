@@ -76,7 +76,7 @@ export default function App() {
             <Route path="/support" element={<RequireRole><Support /></RequireRole>} />
             <Route path="/merchant/register" element={<RequireRole><MerchantRegister /></RequireRole>} />
           </Route>
-          <Route path="/merchant/*" element={<RequireRole roles={['merchant']}><MerchantApp /></RequireRole>} />
+          <Route path="/merchant/*" element={<RequireRole roles={['merchant', 'super_admin']}><MerchantApp /></RequireRole>} />
           <Route path="/control" element={<RequireRole roles={['support', 'super_admin']}><ControlCenter /></RequireRole>} />
           <Route path="/courier" element={<RequireRole roles={['courier']}><CourierApp /></RequireRole>} />
           <Route path="/admin/*" element={<RequireRole roles={['super_admin']}><AdminApp /></RequireRole>} />

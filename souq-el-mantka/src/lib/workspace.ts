@@ -6,7 +6,7 @@ import type { Role } from './types';
 /** Keeps the user in the workspace they chose (merchant, courier, ...) until they switch it themselves. */
 const KEY = 'souq.workspace';
 const WS: Record<string, { to: string; roles: Role[] }> = {
-  merchant: { to: '/merchant', roles: ['merchant'] },
+  merchant: { to: '/merchant', roles: ['merchant', 'super_admin'] },
   courier: { to: '/courier', roles: ['courier'] },
   control: { to: '/control', roles: ['support', 'super_admin'] },
   admin: { to: '/admin', roles: ['super_admin'] },
