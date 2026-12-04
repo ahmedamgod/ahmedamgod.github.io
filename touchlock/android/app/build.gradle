@@ -1,0 +1,32 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'io.github.ahmedamgod.touchlock'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.touchlock'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('touchlock.jks')
+            storePassword 'touchlock'
+            keyAlias 'touchlock'
+            keyPassword 'touchlock'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

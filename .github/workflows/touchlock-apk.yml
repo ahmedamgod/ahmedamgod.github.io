@@ -1,0 +1,45 @@
+# Touch Lock (Android): builds the APK and publishes it to the
+# "touchlock-latest" release, so the download link always has the newest build.
+name: Touch Lock APK
+
+on:
+  push:
+    paths: ['touchlock/android/**', '.github/workflows/touchlock-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: touchlock-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: touchlock/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp touchlock/android/app/build/outputs/apk/release/app-release.apk TouchLock.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TouchLock
+          path: TouchLock.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: touchlock-latest
+          name: Touch Lock (قفل اللمس)
+          body: "حمّل TouchLock.apk من تحت وثبّته على الموبايل."
+          files: TouchLock.apk
+          make_latest: false
