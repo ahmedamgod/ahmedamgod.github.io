@@ -77,7 +77,7 @@ do $$
 declare n0 bigint; n1 bigint; b jsonb;
 begin
   if not exists (select 1 from pg_extension where extname = 'pg_net') then raise notice 'skip relay (no pg_net)'; return; end if;
-  update souq_meta.push_config set hook_secret = 'testsecret';
+  update souq_meta.push_config set vapid_public = 'PUBK', vapid_private = 'PRIVK';
   execute 'select count(*) from net.http_request_queue' into n0;
   perform _notify('aaaaaaaa-0000-0000-0000-000000000002', 'new_order', 'طلب جديد #1', 'body', null, 'critical');
   perform _notify('aaaaaaaa-0000-0000-0000-000000000001', 'new_order', 'no device', 'body', null, 'critical');
@@ -86,12 +86,11 @@ begin
   execute 'select body from net.http_request_queue order by id desc limit 1' into b;
   perform pg_temp.check(b -> 'msg' ->> 'url' = '#/merchant/orders' and (b -> 'msg' ->> 'urgent')::boolean and jsonb_array_length(b -> 'subs') = 1
     and b -> 'subs' -> 0 ->> 'p256dh' = 'BKEY', 'payload has message, urgency and the device keys');
-  execute 'select to_jsonb(headers ->> ''x-souq-secret'') from net.http_request_queue order by id desc limit 1' into b;
-  perform pg_temp.check(b #>> '{}' = 'testsecret', 'shared secret sent in the header');
+  perform pg_temp.check(b -> 'vapid' ->> 'public' = 'PUBK' and b -> 'vapid' ->> 'private' = 'PRIVK', 'key pair sent to the function');
   -- the function answered "gone" for this phone -> subscription removed
   execute format('insert into net._http_response(id, status_code, content) values (1, 200, %L)',
     '{"souq_push":1,"sent":0,"gone":[' || (select id from push_tokens where token = 'https://fcm.googleapis.com/fcm/send/abc') || ']}');
   perform pg_temp.check(process_push_cleanup() = 1, 'cleanup found the expired phone');
   perform pg_temp.check(not exists (select 1 from push_tokens where token = 'https://fcm.googleapis.com/fcm/send/abc'), 'expired phone removed');
-  update souq_meta.push_config set hook_secret = null;
+  update souq_meta.push_config set vapid_public = null, vapid_private = null;
 end $$;
