@@ -156,7 +156,7 @@ export default function OrderDetail() {
         </div>
         <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(o.subtotal, lang)}</b></div>
         {Number(o.discount) > 0 && <div className="kv"><span>{tr('خصم', 'Discount')}</span><b>− {money(o.discount, lang)}</b></div>}
-        {o.fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}</span><b>{money(o.delivery_fee, lang)}</b></div>}
+        {o.fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}{o.delivery_km != null && <small className="muted"> ({o.delivery_km} {tr('كم', 'km')})</small>}</span><b>{money(o.delivery_fee, lang)}</b></div>}
         <div className="kv total-line"><span>{tr('الإجمالي (كاش)', 'Total (cash)')}</span><span>{money(o.total, lang)}</span></div>
         <div className="divider" />
         <div className="kv"><span>{tr('الاستلام', 'Fulfillment')}</span><b>{o.fulfillment === 'delivery' ? tr('توصيل', 'Delivery') : tr('استلام من المحل', 'Pickup')}</b></div>

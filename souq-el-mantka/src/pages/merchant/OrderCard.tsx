@@ -56,7 +56,7 @@ export function OrderCard({ o, onChange, defaultPrep }: { o: Order; onChange: ()
       <div className="order-items">
         {o.order_items?.map((i) => <div key={i.id}><span><b>{i.quantity} ×</b> {i.product_name}{i.options_text && <small className="opt-text">↳ {i.options_text}</small>}</span><span>{money(i.line_total, lang)}</span></div>)}
         {Number(o.discount) > 0 && <div><span>{tr('خصم', 'Discount')}</span><span>− {money(o.discount, lang)}</span></div>}
-        {o.fulfillment === 'delivery' && <div><span>{tr('توصيل', 'Delivery')}</span><span>{money(o.delivery_fee, lang)}</span></div>}
+        {o.fulfillment === 'delivery' && <div><span>{tr('توصيل', 'Delivery')}{o.delivery_km != null && ` (${o.delivery_km} ${tr('كم', 'km')})`}</span><span>{money(o.delivery_fee, lang)}</span></div>}
         {platform
           ? <div style={{ borderTop: '1px dashed var(--line)', marginTop: '.3rem', paddingTop: '.3rem' }}><b>{tr('الطيار هيدفعلك كاش', 'Courier pays you (cash)')}</b><b>{money(Number(o.subtotal) - Number(o.discount), lang)}</b></div>
           : <div style={{ borderTop: '1px dashed var(--line)', marginTop: '.3rem', paddingTop: '.3rem' }}><b>{tr('الإجمالي (كاش)', 'Total (cash)')}</b><b>{money(o.total, lang)}</b></div>}
