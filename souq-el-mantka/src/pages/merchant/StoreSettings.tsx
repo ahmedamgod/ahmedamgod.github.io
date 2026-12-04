@@ -47,10 +47,11 @@ export default function StoreSettings() {
         <h3>{tr('الهوية والصور', 'Branding & images')}</h3>
         <div className="grid-3">
           <div><span className="label">{tr('اللوجو', 'Logo')}</span><ImageUpload value={f.logo} onChange={(logo) => set({ logo })} folder="shop" /></div>
-          <div><span className="label">{tr('صورة الغلاف', 'Cover')}</span><ImageUpload value={f.cover} onChange={(cover) => set({ cover })} folder="shop" /></div>
+          <div><span className="label">{tr('صورة الغلاف', 'Cover')}</span><ImageUpload value={f.cover} onChange={(cover) => set({ cover })} folder="shop" wide /></div>
         </div>
         <span className="label">{tr('صور المحل (حتى 6)', 'Gallery (up to 6)')}</span>
         <ImageUpload value={f.gallery} onChange={(gallery) => set({ gallery })} max={6} folder="shop" />
+        <small className="muted">{tr('دوس على أي صورة علشان تفتحها كبيرة. متنساش تدوس "حفظ" تحت بعد ما ترفع.', 'Tap a photo to open it. Remember to press Save below after uploading.')}</small>
       </div>
       <div className="card">
         <h3>{tr('البيانات الأساسية', 'Basic info')}</h3>

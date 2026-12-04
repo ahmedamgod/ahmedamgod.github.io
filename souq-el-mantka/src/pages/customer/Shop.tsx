@@ -11,6 +11,7 @@ import { DAYS, fmt12 } from '../../lib/hours';
 import type { MenuSection, Product, Shop as ShopT } from '../../lib/types';
 import { Badge, Empty, Modal, Spinner, Stars, Tabs, useToast } from '../../components/ui';
 import { ProductRow } from '../../components/ProductRow';
+import { Lightbox, SafeImg } from '../../components/Lightbox';
 import Feed from './Feed';
 import { gmapsLink } from '../../lib/geo';
 import { LazyMapView as MapView } from '../../components/LazyMap';
@@ -27,6 +28,7 @@ export default function Shop() {
   const [tab, setTab] = useState<'products' | 'posts' | 'info' | 'reviews'>('products');
   const [confirmSwitch, setConfirmSwitch] = useState<null | (() => void)>(null);
   const [q, setQ] = useState('');
+  const [photo, setPhoto] = useState<number | null>(null);
 
   const shop = useQuery(async () => {
     const s = must(await supabase.from('shops').select('*, is_open_now').eq('id', id!).maybeSingle()) as ShopT | null;
@@ -70,12 +72,14 @@ export default function Shop() {
     toast(fav.data ? tr('اتشال من المفضلة', 'Removed from favorites') : tr('اتضاف للمفضلة', 'Added to favorites'));
   }
 
+  const photos = [s.cover_url, s.logo_url, ...(s.gallery ?? [])].filter((x): x is string => !!x);
   return (
     <div style={{ paddingBottom: cart.count && cart.shopId === s.id ? 90 : 0 }}>
+      <Lightbox images={photos} index={photo} onClose={() => setPhoto(null)} />
       <div className="shop-hero">
-        {s.cover_url ? <img className="cover" src={s.cover_url} alt="" /> : <div style={{ height: 190 }} />}
+        {s.cover_url ? <img className="cover" src={s.cover_url} alt="" style={{ cursor: 'zoom-in' }} onClick={() => setPhoto(0)} /> : <div style={{ height: 190 }} />}
         <div className="shop-head">
-          <div className="shop-logo">{s.logo_url ? <img src={s.logo_url} alt="" /> : <Store size={30} />}</div>
+          <div className="shop-logo" onClick={() => s.logo_url && setPhoto(s.cover_url ? 1 : 0)} style={s.logo_url ? { cursor: 'zoom-in' } : undefined}>{s.logo_url ? <img src={s.logo_url} alt="" /> : <Store size={30} />}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h1>{lang === 'en' && s.name_en ? s.name_en : s.name}</h1>
             <div className="shop-meta" style={{ color: '#d5ebe1' }}>
@@ -96,6 +100,11 @@ export default function Shop() {
           {s.delivery_mode !== 'platform' && s.whatsapp && <a className="btn btn-soft btn-sm" href={waHref(s.whatsapp)} target="_blank" rel="noopener"><MessageCircle size={16} /> {tr('واتساب', 'WhatsApp')}</a>}
           {s.lat && s.lng && <a className="btn btn-ghost btn-sm" href={gmapsLink(s.lat, s.lng)} target="_blank" rel="noopener"><Navigation size={16} /> {tr('الاتجاهات', 'Directions')}</a>}
         </div>
+        {(s.gallery?.length ?? 0) > 0 && (
+          <div className="shop-photos hscroll" aria-label={tr('صور المحل', 'Shop photos')}>
+            {s.gallery.map((g, i) => <SafeImg key={g} src={g} className="shop-photo" onClick={() => setPhoto(photos.indexOf(g) >= 0 ? photos.indexOf(g) : i)} />)}
+          </div>
+        )}
         <div className="row" style={{ gap: '.4rem', marginBottom: '1rem' }}>
           {s.delivery_mode === 'platform' && <Badge tone="warn"><Bike size={13} /> {tr('توصيل سوق المنطقة', 'Souq El Mantka delivery')}</Badge>}
           {s.offers_delivery && <Badge tone="ok"><Bike size={13} /> {tr('توصيل', 'Delivery')} {Number(s.delivery_fee) > 0 ? money(s.delivery_fee, lang) : tr('مجاني', 'free')}</Badge>}
@@ -152,7 +161,7 @@ export default function Shop() {
                   <b>{!h || h.closed ? tr('مقفول', 'Closed') : `${fmt12(h.open, lang)} – ${fmt12(h.close, lang)}`}</b></div>;
               })}
             {s.lat && s.lng && <><div className="divider" /><MapView lat={s.lat} lng={s.lng} /></>}
-            {(s.gallery?.length ?? 0) > 0 && <><div className="divider" /><div className="img-grid">{s.gallery.map((g) => <img key={g} src={g} className="img-thumb" style={{ width: 120, height: 120 }} alt="" />)}</div></>}
+            {(s.gallery?.length ?? 0) > 0 && <><div className="divider" /><div className="img-grid">{s.gallery.map((g) => <SafeImg key={g} src={g} className="img-thumb" style={{ width: 120, height: 120, cursor: 'zoom-in' }} onClick={() => setPhoto(photos.indexOf(g))} />)}</div></>}
           </div>
         )}
 
