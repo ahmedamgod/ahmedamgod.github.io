@@ -4,6 +4,7 @@ import { LayoutGrid, ShoppingBag, Store, Headphones, ShieldCheck, Check, Bike } 
 import { useAuth } from '../lib/auth';
 import { useLang } from '../lib/i18n';
 import { Modal } from './ui';
+import { saveWorkspace } from '../lib/workspace';
 
 /** One obvious button to move between the customer app and the work dashboards. */
 export function AppSwitcher({ light, withLabel }: { light?: boolean; withLabel?: boolean }) {
@@ -31,7 +32,7 @@ export function AppSwitcher({ light, withLabel }: { light?: boolean; withLabel?:
       {open && <Modal open onClose={() => setOpen(false)} title={tr('تنقّل بين الواجهات', 'Switch app')}>
         <div className="app-tiles">
           {apps.map((a) => (
-            <button key={a.id} className={`app-tile ${a.id === current ? 'on' : ''}`} onClick={() => { setOpen(false); nav(a.to); }}>
+            <button key={a.id} className={`app-tile ${a.id === current ? 'on' : ''}`} onClick={() => { setOpen(false); saveWorkspace(a.id); nav(a.to); }}>
               <span className="app-tile-ic" style={{ background: a.color }}>{a.icon}</span>
               <span style={{ flex: 1, textAlign: 'start' }}><b>{a.label}</b><small className="muted" style={{ display: 'block' }}>{a.hint}</small></span>
               {a.id === current && <Check size={20} color="var(--green)" />}

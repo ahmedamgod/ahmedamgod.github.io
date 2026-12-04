@@ -64,7 +64,18 @@ export const getSetting = <T,>(key: string) => cached(`setting:${key}`, async ()
 
 export function useLoad<T>(fn: () => Promise<T>) {
   const [v, setV] = useState<T | null>(null);
-  useEffect(() => { fn().then(setV).catch(() => setV(null)); }, [fn]);
+  useEffect(() => {
+    // retry on failure (weak signal, phone waking up) instead of spinning forever
+    let alive = true; let tries = 0; let timer: ReturnType<typeof setTimeout> | undefined;
+    const go = () => fn().then((x) => { if (alive) setV(x); }).catch(() => {
+      if (!alive) return;
+      tries += 1; timer = setTimeout(go, Math.min(15000, 1500 * 2 ** (tries - 1)));
+    });
+    const online = () => { clearTimeout(timer); go(); };
+    go();
+    window.addEventListener('online', online);
+    return () => { alive = false; clearTimeout(timer); window.removeEventListener('online', online); };
+  }, [fn]);
   return v;
 }
 export const useCategories = () => useLoad(getCategories);
