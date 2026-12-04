@@ -22,7 +22,7 @@ export interface Shop {
   working_hours: WorkingHours; is_open: boolean; offers_delivery: boolean; offers_pickup: boolean;
   delivery_fee: number; min_order: number; delivery_radius_km: number; status: Approval; status_reason: string | null;
   commission_rate: number | null; is_featured: boolean; featured_until: string | null; rating_avg: number; rating_count: number;
-  created_at: string; is_open_now?: boolean; prep_minutes?: number | null; delivery_mode?: 'self' | 'platform';
+  created_at: string; is_open_now?: boolean; prep_minutes?: number | null; delivery_mode?: 'self' | 'platform'; product_layout?: 'grid' | 'list';
 }
 export interface NearbyShop {
   id: string; name: string; name_en: string | null; description: string | null; logo_url: string | null; cover_url: string | null;
