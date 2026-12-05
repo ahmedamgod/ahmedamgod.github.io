@@ -38,7 +38,7 @@ public class PowerLockService extends AccessibilityService {
     static final String PREFS = "powerlock";
     static final String KEY_PIN = "pinHash";
     static final String KEY_ON = "on";
-    private static final long GRACE_MS = 60_000;     // after the right PIN, menu is allowed for 1 minute
+    private static final long GRACE_MS = 30_000;     // right PIN: menu allowed ONCE (until it closes), at most 30 s
     private static final long PIN_TIMEOUT_MS = 45_000;
 
     // Compared after norm(): lower case, Arabic alef/taa-marbuta/yaa forms unified, marks removed.
@@ -88,6 +88,7 @@ public class PowerLockService extends AccessibilityService {
     private WindowManager wm;
     private SharedPreferences prefs;
     private long allowUntil;
+    private boolean graceMenuSeen;   // the allowed menu has opened; when it closes, protection is back
     private View pinView;
     private TextView pinDots, pinMsg;
     private final StringBuilder entered = new StringBuilder();
@@ -176,6 +177,7 @@ public class PowerLockService extends AccessibilityService {
         if (pkg != null && getPackageName().contentEquals(pkg)) return;
         int type = e.getEventType();
         boolean sys = systemPackage(pkg);
+        endGraceWhenMenuCloses(type);
 
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && sys) {
             StringBuilder sb = new StringBuilder();
@@ -215,6 +217,19 @@ public class PowerLockService extends AccessibilityService {
         } catch (Exception ex) { return; }
         String now = sb.toString();
         if (!now.equals(lastWindows)) { lastWindows = now; log("[نوافذ]" + now); }
+    }
+
+    /** After the right PIN only one power menu is allowed: once it has opened and closed, ask again. */
+    private void endGraceWhenMenuCloses(int type) {
+        if (SystemClock.elapsedRealtime() > allowUntil) { graceMenuSeen = false; return; }
+        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        boolean open = powerMenuOnScreen();
+        if (open) graceMenuSeen = true;
+        else if (graceMenuSeen) {
+            graceMenuSeen = false;
+            allowUntil = 0;
+            log("🔒 القايمة اتقفلت — الحماية رجعت");
+        }
     }
 
     private final java.util.HashMap<String, Boolean> sysCache = new java.util.HashMap<>();
@@ -334,6 +349,7 @@ public class PowerLockService extends AccessibilityService {
 
     private void showPin() {
         if (pinView != null) { resetPinTimeout(); return; }
+        log("🔢 شاشة الرقم السري ظهرت");
         entered.setLength(0);
 
         LinearLayout col = new LinearLayout(this);
@@ -371,7 +387,7 @@ public class PowerLockService extends AccessibilityService {
         cancel.setTextSize(17);
         cancel.setTextColor(0xFFB0BEC5);
         cancel.setBackgroundColor(0x00000000);
-        cancel.setOnClickListener(v -> hidePin());
+        cancel.setOnClickListener(v -> { log("↩️ إلغاء من شاشة الرقم السري"); hidePin(); });
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         clp.topMargin = dp(16);
@@ -451,10 +467,13 @@ public class PowerLockService extends AccessibilityService {
         if (saved != null && saved.equals(hash(entered.toString()))) {
             wrong = 0;
             hidePin();
+            log("✅ رقم سري صح — القايمة مسموحة مرة واحدة");
+            graceMenuSeen = false;
             allowUntil = SystemClock.elapsedRealtime() + GRACE_MS;
             handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG), 250);
         } else {
             wrong++;
+            log("❌ رقم سري غلط (" + wrong + ")");
             entered.setLength(0);
             updateDots();
             vibrate();

@@ -12,7 +12,7 @@
     globalaction/powermenu/shutdown..., or whose text has both a "power off" word and a "restart" word (EN + AR).
   - Then `GLOBAL_ACTION_BACK` (re-checked 4× every 200 ms) closes it, and a full-screen PIN pad
     (`TYPE_ACCESSIBILITY_OVERLAY`, not focusable so BACK can't close it) is shown. Works over the lock screen.
-  - Right PIN → `GLOBAL_ACTION_POWER_DIALOG` and 60 s grace. 5 wrong → 30 s lockout. Pad auto-hides after 45 s.
+  - Right PIN → `GLOBAL_ACTION_POWER_DIALOG`, allowed ONCE: grace ends as soon as that menu closes (`endGraceWhenMenuCloses`), max 30 s (v1.3, his request: PIN every time). 5 wrong → 30 s lockout. Pad auto-hides after 45 s.
 - v1.1: user reported v1.0 did NOT block (his phone: Xiaomi REDMI Note 15 Pro 5G, HyperOS 3, Android 16 — see root CLAUDE.md). Added: content-changed events, Arabic
   normalisation, any system app without launcher icon counts as system, view ids in text, a "🧪 test" button
   (opens power menu via the service) and a "📋 diagnostics log" (last 60 window events, share button).
@@ -26,7 +26,7 @@
   class `android.app.Dialog`, text "Slide up to power off or slide down to reboot ... Power off Reboot".
   Blocked repeatedly 10:56:09–10:56:20, then menu allowed 10:56:30–46 (= 60 s grace after right PIN).
   No `[زرار]` lines → volume keys not delivered yet (service probably not re-enabled after update). PIN pad
-  events are not logged yet (add if needed).
+  events are logged since v1.3 (shown / right / wrong / cancel / protection back).
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
