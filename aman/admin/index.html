@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>أمان — لوحة التحكم</title>
+<style>
+  :root { --blue:#0D47A1; --blue2:#1E88E5; --green:#2E7D32; --red:#C62828; --orange:#E65100; --ink:#1B1F24; --muted:#66707D; --bg:#F2F5FA; --line:#E3E8F0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(135deg,var(--blue),var(--blue2)); color:#fff; padding:18px 20px; display:flex; align-items:center; gap:12px; }
+  header h1 { margin:0; font-size:20px; flex:1; }
+  header button { background:rgba(255,255,255,.18); color:#fff; border:0; border-radius:10px; padding:8px 12px; cursor:pointer; font:inherit; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(0,0,0,.08); padding:16px; margin-bottom:14px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:14px; }
+  .tile { background:#fff; border-radius:14px; padding:12px 14px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .tile b { display:block; font-size:26px; }
+  .tile span { color:var(--muted); font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .bar input { flex:1; min-width:180px; }
+  input, select, textarea { font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { width:100%; min-height:80px; }
+  .tab { border:1px solid var(--line); background:#fff; border-radius:999px; padding:7px 13px; cursor:pointer; font:inherit; font-size:14px; }
+  .tab.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .btn { background:var(--blue); color:#fff; border:0; border-radius:10px; padding:8px 12px; cursor:pointer; font:inherit; font-size:14px; white-space:nowrap; }
+  .btn.green { background:var(--green); } .btn.ghost { background:#E8EEF8; color:var(--blue); } .btn.red { background:var(--red); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:right; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:12.5px; }
+  .tablewrap { overflow-x:auto; }
+  .badge { display:inline-block; border-radius:999px; padding:3px 9px; font-size:12.5px; font-weight:600; white-space:nowrap; }
+  .b-trial { background:#E3F2FD; color:var(--blue); } .b-paid { background:#E8F5E9; color:var(--green); }
+  .b-soon { background:#FFF3E0; color:var(--orange); } .b-exp { background:#FDECEA; color:var(--red); }
+  .muted { color:var(--muted); font-size:12.5px; }
+  .login { max-width:380px; margin:60px auto; }
+  .login input { width:100%; margin-bottom:10px; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  .row label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  .row input { width:100%; }
+  dialog { border:0; border-radius:16px; padding:18px; width:min(520px,94vw); box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  .err { color:var(--red); margin-top:8px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  a { color:var(--blue); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// config.js sets window.AMAN = { url } (public). Fallback: ?url=…&key=… once, kept in this browser.
+const qs = new URLSearchParams(location.search);
+if (qs.get('url') && qs.get('key')) localStorage.aman = JSON.stringify({ url: qs.get('url'), key: qs.get('key') });
+const CFG = window.AMAN?.url ? { ...window.AMAN } : JSON.parse(localStorage.aman || '{}');
+// Only the URL is needed here: the public key is read from config.json, which CI uploads next to the APK.
+if (CFG.url && !CFG.key) {
+  try { CFG.key = (await (await fetch(CFG.url + '/storage/v1/object/public/app/config.json?t=' + Date.now())).json()).key; } catch (e) { }
+}
+const app = document.getElementById('app'), dlg = document.getElementById('dlg');
+if (!CFG.url) { app.innerHTML = '<div class="card login">⚠️ لسه السيرفر مش متظبط (config.js).</div>'; throw 0; }
+const sb = createClient(CFG.url, CFG.key);
+
+const DAY = 86400000;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const date = (t) => t ? new Date(t).toLocaleDateString('ar-EG', { day:'numeric', month:'short', year:'numeric' }) : '—';
+const ago = (t) => {
+  const m = Math.round((Date.now() - new Date(t)) / 60000);
+  if (m < 2) return 'دلوقتي'; if (m < 60) return `من ${m} دقيقة`;
+  const h = Math.round(m / 60); if (h < 24) return `من ${h} ساعة`;
+  return `من ${Math.round(h / 24)} يوم`;
+};
+const wa = (p) => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '2' + n; return n; };
+
+let devices = [], payments = [], settings = {}, filter = 'all', search = '';
+
+function state(d) {
+  const now = Date.now(), trial = +new Date(d.trial_until), paid = d.paid_until ? +new Date(d.paid_until) : 0;
+  const until = Math.max(trial, paid);
+  if (until <= now) return { k: 'exp', label: paid ? 'منتهي (كان مشترك)' : 'التجربة خلصت', until };
+  const soon = until - now < 3 * DAY;
+  if (paid > now) return { k: soon ? 'soon' : 'paid', label: soon ? 'مشترك — قرب يخلص' : 'مشترك', until, paid: true };
+  return { k: soon ? 'soon' : 'trial', label: soon ? 'تجربة — قربت تخلص' : 'تجربة', until };
+}
+
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return login();
+  await load();
+}
+
+function login(msg = '') {
+  app.innerHTML = `
+    <header><h1>🛡️ أمان — لوحة التحكم</h1></header>
+    <div class="card login">
+      <h2>تسجيل الدخول</h2>
+      <input id="em" type="email" placeholder="الإيميل" autocomplete="username">
+      <input id="pw" type="password" placeholder="الباسورد" autocomplete="current-password">
+      <button class="btn" id="go" style="width:100%">دخول</button>
+      <div class="err">${esc(msg)}</div>
+    </div>`;
+  const go = async () => {
+    const { error } = await sb.auth.signInWithPassword({ email: em.value.trim(), password: pw.value });
+    if (error) return login('الإيميل أو الباسورد غلط');
+    load();
+  };
+  document.getElementById('go').onclick = go;
+  document.getElementById('pw').onkeydown = (e) => e.key === 'Enter' && go();
+}
+
+async function load() {
+  const [d, p, s] = await Promise.all([
+    sb.from('devices').select('*').order('created_at', { ascending: false }).limit(10000),
+    sb.from('payments').select('*').order('created_at', { ascending: false }).limit(10000),
+    sb.from('settings').select('*'),
+  ]);
+  if (d.error) {
+    if (/JWT|auth/i.test(d.error.message)) return login();
+    app.innerHTML = `<div class="card">⚠️ ${esc(d.error.message)}</div>`; return;
+  }
+  devices = d.data; payments = p.data || [];
+  settings = Object.fromEntries((s.data || []).map((r) => [r.key, r.value]));
+  if (!devices.length && !(s.data || []).length) {
+    app.innerHTML = `<header><h1>🛡️ أمان</h1><button id="out">خروج</button></header>
+      <div class="card login">⚠️ الحساب ده مش أدمن.</div>`;
+    document.getElementById('out').onclick = async () => { await sb.auth.signOut(); login(); };
+    return;
+  }
+  render();
+}
+
+function render() {
+  const now = Date.now();
+  const st = devices.map((d) => [d, state(d)]);
+  const count = (f) => st.filter(([d, s]) => f(d, s)).length;
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+  const income = payments.filter((p) => new Date(p.created_at) >= monthStart).reduce((a, p) => a + Number(p.amount || 0), 0);
+  const cur = settings.currency || 'جنيه';
+  const tiles = [
+    [devices.length, 'كل اللي نزّلوه'],
+    [count((d) => now - new Date(d.last_seen) < DAY), 'فتحوا آخر ٢٤ ساعة'],
+    [count((d, s) => s.k === 'trial' || (s.k === 'soon' && !s.paid)), 'في التجربة'],
+    [count((d, s) => s.paid), 'مشتركين دلوقتي'],
+    [count((d, s) => s.k === 'exp'), 'مدفعوش / خلص'],
+    [count((d, s) => s.k === 'soon'), 'هيخلص خلال ٣ أيام'],
+    [count((d) => d.tg_chat), 'ربطوا تيليجرام'],
+    [income.toLocaleString('ar-EG') + ' ' + cur, 'دخل الشهر ده'],
+  ];
+
+  const q = search.trim().toLowerCase();
+  const rows = st.filter(([d, s]) => {
+    if (filter === 'trial' && !(s.k === 'trial' || (s.k === 'soon' && !s.paid))) return false;
+    if (filter === 'paid' && !s.paid) return false;
+    if (filter === 'exp' && s.k !== 'exp') return false;
+    if (filter === 'soon' && s.k !== 'soon') return false;
+    if (q && ![d.name, d.phone, d.code, d.model, d.note].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+
+  app.innerHTML = `
+  <header><h1>🛡️ أمان — لوحة التحكم</h1><button id="reload">🔄 تحديث</button><button id="out">خروج</button></header>
+  <main>
+    <div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    <div class="card">
+      <div class="bar">
+        ${[['all','الكل'],['trial','تجربة'],['paid','مشتركين'],['soon','قرب يخلص'],['exp','مدفعوش / خلص']]
+          .map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
+        <input id="q" placeholder="🔍 دوّر برقم الجهاز أو الموديل أو الملاحظة" value="${esc(search)}">
+      </div>
+      <div class="tablewrap"><table>
+        <tr><th>الجهاز</th><th>الموبايل</th><th>رقم الجهاز</th><th>الحالة</th><th>لحد</th><th>آخر ظهور</th><th>التليفون</th><th>تيليجرام</th><th></th></tr>
+        ${rows.map(([d, s]) => `
+          <tr>
+            <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">نزّل ${date(d.created_at)}</div></td>
+            <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> · <a target="_blank" href="https://wa.me/${wa(d.phone)}">واتساب</a>` : '—'}</td>
+            <td><b>${esc(d.code)}</b></td>
+            <td><span class="badge b-${s.k}">${s.label}</span></td>
+            <td>${date(s.until)}</td>
+            <td>${ago(d.last_seen)}<div class="muted">v${esc(d.app_version)} · ${d.channel === 'play' ? 'Google Play' : 'مباشر'}</div></td>
+            <td class="muted">${esc(d.model)}<br>Android ${esc(d.android)}</td>
+            <td>${d.tg_chat ? '✅' : '—'}${d.alerts ? `<div class="muted">${d.alerts} تنبيه</div>` : ''}</td>
+            <td><button class="btn green" data-pay="${d.id}">+ شهر</button> <button class="btn ghost" data-more="${d.id}">تفاصيل</button></td>
+          </tr>`).join('') || '<tr><td colspan="9" class="muted">مفيش حد هنا.</td></tr>'}
+      </table></div>
+    </div>
+    <div class="card">
+      <h2>⚙️ الإعدادات (بتظهر في التطبيق)</h2>
+      <div class="row">
+        <div><label>السعر في الشهر</label><input id="s_price" value="${esc(settings.price)}"></div>
+        <div><label>العملة</label><input id="s_currency" value="${esc(settings.currency)}"></div>
+        <div><label>أيام التجربة (للي هينزّل جديد)</label><input id="s_trial_days" value="${esc(settings.trial_days)}"></div>
+        <div><label>رقم واتساب للتواصل (زرار «ابعت على واتساب»)</label><input id="s_contact" value="${esc(settings.contact)}"></div>
+      </div>
+      <label class="muted" style="display:block;margin:10px 0 4px">طريقة الدفع (اكتب رقم InstaPay / Vodafone Cash)</label>
+      <textarea id="s_pay_text">${esc(settings.pay_text)}</textarea>
+      <div style="margin-top:10px"><button class="btn" id="save">حفظ الإعدادات</button> <span id="saved" class="muted"></span></div>
+      <p class="muted">بوت التنبيهات: @${esc(settings.bot_username)}</p>
+    </div>
+  </main>`;
+
+  document.getElementById('out').onclick = async () => { await sb.auth.signOut(); login(); };
+  document.getElementById('reload').onclick = load;
+  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });
+  const qi = document.getElementById('q');
+  qi.oninput = () => { search = qi.value; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  document.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => pay(devices.find((d) => d.id === b.dataset.pay)));
+  document.querySelectorAll('[data-more]').forEach((b) => b.onclick = () => more(devices.find((d) => d.id === b.dataset.more)));
+  document.getElementById('save').onclick = saveSettings;
+}
+
+async function saveSettings() {
+  const keys = ['price', 'currency', 'trial_days', 'contact', 'pay_text'];
+  const rows = keys.map((k) => ({ key: k, value: document.getElementById('s_' + k).value.trim() }));
+  const { error } = await sb.from('settings').upsert(rows);
+  document.getElementById('saved').textContent = error ? '⚠️ ' + error.message : '✅ اتحفظ';
+  if (!error) rows.forEach((r) => settings[r.key] = r.value);
+}
+
+function pay(d) {
+  dlg.innerHTML = `
+    <h2>💳 تسجيل دفع — ${esc(d.name)} (${esc(d.code)})</h2>
+    <div class="row">
+      <div><label>عدد الشهور</label><input id="p_m" type="number" min="1" value="1"></div>
+      <div><label>المبلغ</label><input id="p_a" type="number" value="${esc(settings.price || 150)}"></div>
+      <div><label>طريقة الدفع</label><select id="p_w"><option>InstaPay</option><option>Vodafone Cash</option><option>كاش</option><option>Google Play</option><option>تاني</option></select></div>
+    </div>
+    <label class="muted" style="display:block;margin:10px 0 4px">ملاحظة</label><input id="p_n" style="width:100%">
+    <div style="margin-top:14px;display:flex;gap:8px"><button class="btn green" id="p_ok">تأكيد</button><button class="btn ghost" id="p_x">إلغاء</button></div>
+    <div class="err" id="p_e"></div>`;
+  dlg.showModal();
+  p_x.onclick = () => dlg.close();
+  p_m.oninput = () => p_a.value = (Number(settings.price || 150) * Number(p_m.value || 1));
+  p_ok.onclick = async () => {
+    p_ok.disabled = true;
+    const { error } = await sb.rpc('add_payment', { p_device: d.id, p_months: Number(p_m.value), p_amount: Number(p_a.value), p_method: p_w.value, p_note: p_n.value });
+    if (error) { p_e.textContent = error.message; p_ok.disabled = false; return; }
+    dlg.close(); load();
+  };
+}
+
+function more(d) {
+  const ps = payments.filter((p) => p.device === d.id);
+  dlg.innerHTML = `
+    <h2>${esc(d.name)} — ${esc(d.code)}</h2>
+    <p class="muted">${esc(d.phone)} · ${esc(d.model)} · Android ${esc(d.android)}<br>
+      التجربة لحد ${date(d.trial_until)} · الاشتراك لحد ${date(d.paid_until)}<br>
+      تيليجرام: ${d.tg_chat ? '✅ ' + esc(d.tg_name) : 'مش مربوط'} · ${d.alerts} تنبيه</p>
+    <label class="muted">ملاحظة</label><input id="m_n" style="width:100%" value="${esc(d.note)}">
+    <h2 style="margin-top:14px">المدفوعات</h2>
+    ${ps.length ? `<table>${ps.map((p) => `<tr><td>${date(p.created_at)}</td><td>${p.months} شهر</td><td>${esc(p.amount)}</td><td>${esc(p.method)}</td><td><button class="btn red" data-undo="${p.id}">إلغاء</button></td></tr>`).join('')}</table>` : '<p class="muted">مفيش مدفوعات.</p>'}
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="m_save">حفظ الملاحظة</button>
+      <button class="btn ghost" id="m_trial">+٧ أيام تجربة</button>
+      <button class="btn red" id="m_del">مسح الجهاز</button>
+      <button class="btn ghost" id="m_x">قفل</button>
+    </div>
+    <div class="err" id="m_e"></div>`;
+  dlg.showModal();
+  const done = (r) => { if (r.error) { m_e.textContent = r.error.message; return; } dlg.close(); load(); };
+  m_x.onclick = () => dlg.close();
+  m_save.onclick = async () => done(await sb.from('devices').update({ note: m_n.value }).eq('id', d.id));
+  m_trial.onclick = async () => {
+    const base = Math.max(Date.now(), +new Date(d.trial_until));
+    done(await sb.from('devices').update({ trial_until: new Date(base + 7 * DAY).toISOString() }).eq('id', d.id));
+  };
+  m_del.onclick = async () => { if (confirm('متأكد؟ هيتمسح الجهاز ومدفوعاته.')) done(await sb.from('devices').delete().eq('id', d.id)); };
+  dlg.querySelectorAll('[data-undo]').forEach((b) => b.onclick = async () => {
+    if (confirm('تلغي الدفعة دي؟')) done(await sb.rpc('undo_payment', { p_id: Number(b.dataset.undo) }));
+  });
+}
+
+boot();
+</script>
+</body>
+</html>
