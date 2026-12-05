@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
     private Button enableBtn, pinBtn, updateBtn;
     private Switch onSwitch, photoSwitch;
     private Button tgBtn;
+    private Switch locSwitch;
     private SharedPreferences prefs;
     private boolean ignoreSwitch;
 
@@ -111,6 +112,24 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean(PowerLockService.KEY_PHOTO, checked).apply();
         });
         col.addView(photoSwitch);
+
+        locSwitch = new Switch(this);
+        locSwitch.setText("📍 ابعت مكان التليفون على تيليجرام لما حد يحاول يقفله");
+        locSwitch.setTextSize(16);
+        locSwitch.setPadding(0, dp(14), 0, dp(14));
+        locSwitch.setChecked(prefs.getBoolean(PowerLockService.KEY_LOC, false));
+        locSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (ignoreSwitch) return;
+            if (checked && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        android.Manifest.permission.ACCESS_COARSE_LOCATION}, 3);
+                return;   // saved when the permission answer comes back
+            }
+            prefs.edit().putBoolean(PowerLockService.KEY_LOC, checked).apply();
+            if (checked) askBackgroundLocation();
+        });
+        col.addView(locSwitch);
 
         tgBtn = new Button(this);
         tgBtn.setOnClickListener(v -> {
@@ -229,6 +248,16 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
+        if (code == 3) {
+            boolean ok = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            prefs.edit().putBoolean(PowerLockService.KEY_LOC, ok).apply();
+            ignoreSwitch = true;
+            locSwitch.setChecked(ok);
+            ignoreSwitch = false;
+            if (ok) askBackgroundLocation();
+            else Toast.makeText(this, "لازم توافق على اللوكيشن عشان الميزة تشتغل", Toast.LENGTH_LONG).show();
+            return;
+        }
         if (code != 2) return;
         boolean ok = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
         prefs.edit().putBoolean(PowerLockService.KEY_PHOTO, ok).apply();
@@ -236,6 +265,20 @@ public class MainActivity extends Activity {
         photoSwitch.setChecked(ok);
         ignoreSwitch = false;
         Toast.makeText(this, ok ? "✅ التصوير شغال" : "لازم توافق على الكاميرا عشان التصوير يشتغل", Toast.LENGTH_LONG).show();
+    }
+
+    /** The phone is usually locked when it matters, so location must be allowed "all the time". */
+    private void askBackgroundLocation() {
+        if (android.os.Build.VERSION.SDK_INT < 29 || checkSelfPermission("android.permission.ACCESS_BACKGROUND_LOCATION")
+                == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        new AlertDialog.Builder(this)
+                .setTitle("📍 آخر خطوة للوكيشن")
+                .setMessage("عشان المكان يتبعت والتليفون مقفول، لازم تختار «Allow all the time».\n\n"
+                        + "دوس «تمام» ← هيفتحلك صفحة Location ← اختار Allow all the time ← وارجع.")
+                .setPositiveButton("تمام", (d, w) -> requestPermissions(
+                        new String[]{"android.permission.ACCESS_BACKGROUND_LOCATION"}, 4))
+                .setNegativeButton("بعدين", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ Telegram

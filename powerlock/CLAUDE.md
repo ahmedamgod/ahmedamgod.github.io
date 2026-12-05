@@ -64,6 +64,11 @@
   Sends a text alert when the PIN pad appears, each wrong PIN, and every photo (caption with time + camera).
   Queue = files in filesDir/tg, worker thread retries with backoff (no internet / restarts). Right PIN → queued
   items of that session dropped and already-sent messages deleted (deleteMessage).
+- v1.14: location to Telegram (switch `location`, FINE+COARSE, then "Allow all the time" via
+  ACCESS_BACKGROUND_LOCATION). On PIN pad: last known fix at once, then LocationManager NETWORK+GPS updates:
+  first fix sent as "approximate", a ≤30 m fix sent as "accurate" and stops; after 2 min the best fix is sent.
+  Telegram gets sendLocation (map pin) + a text with a Google Maps link, accuracy and fix time. Location off →
+  text warning. Stops / deletes if the owner types the right PIN. No Play Services (zero deps).
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.

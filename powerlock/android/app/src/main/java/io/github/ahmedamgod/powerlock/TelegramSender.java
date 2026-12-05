@@ -71,6 +71,17 @@ final class TelegramSender {
         kick(c);
     }
 
+    /** A location fix: saved as "lat,lon,accuracy,fixTimeMillis,label". */
+    static void enqueueLocation(Context c, long session, android.location.Location l, String label) {
+        if (!linked(c)) return;
+        String line = l.getLatitude() + "," + l.getLongitude() + "," + Math.round(l.getAccuracy()) + ","
+                + l.getTime() + "," + label.replace(',', ' ');
+        try {
+            write(new File(dir(c), session + "_" + System.currentTimeMillis() + "_loc.txt"), line.getBytes("UTF-8"));
+        } catch (Exception ignored) { }
+        kick(c);
+    }
+
     private static void write(File f, byte[] data) {
         try (FileOutputStream out = new FileOutputStream(f)) { out.write(data); } catch (Exception ignored) { }
     }
@@ -92,11 +103,14 @@ final class TelegramSender {
             File f = files[0];
             try {
                 long session = Long.parseLong(f.getName().substring(0, f.getName().indexOf('_')));
-                long msgId = f.getName().endsWith(".txt") ? sendText(c, read(f)) : sendPhoto(c, f);
+                List<Long> msgIds = new ArrayList<>();
+                if (f.getName().endsWith("_loc.txt")) sendLocation(c, read(f), msgIds);
+                else if (f.getName().endsWith(".txt")) msgIds.add(sendText(c, read(f)));
+                else msgIds.add(sendPhoto(c, f));
                 synchronized (TelegramSender.class) {
                     List<Long> ids = sent.get(session);
                     if (ids == null) { ids = new ArrayList<>(); sent.put(session, ids); }
-                    ids.add(msgId);
+                    ids.addAll(msgIds);
                 }
                 f.delete();
                 failures = 0;
@@ -132,6 +146,19 @@ final class TelegramSender {
     static String caption(String which) {
         String t = new SimpleDateFormat("dd/MM/yyyy hh:mm:ss a", Locale.US).format(new Date());
         return "🚨 حد بيحاول يقفل التليفون\n🕒 " + t + "\n📸 " + (which.equals("front") ? "الكاميرا الأمامية" : "الكاميرا الخلفية");
+    }
+
+    /** A map pin plus a message with a Google Maps link, the accuracy and when the fix was taken. */
+    private static void sendLocation(Context c, String line, List<Long> ids) throws Exception {
+        String[] p = line.split(",", 5);
+        String lat = p[0], lon = p[1];
+        String when = new SimpleDateFormat("dd/MM/yyyy hh:mm:ss a", Locale.US).format(new Date(Long.parseLong(p[3])));
+        String label = p.length > 4 ? p[4] : "";
+        JSONObject r = call(c, "sendLocation", "latitude=" + lat + "&longitude=" + lon
+                + "&horizontal_accuracy=" + Math.min(1500, Math.max(0, Integer.parseInt(p[2]))));
+        ids.add(r.getJSONObject("result").getLong("message_id"));
+        ids.add(sendText(c, "📍 " + label + "\nhttps://maps.google.com/?q=" + lat + "," + lon
+                + "\n🎯 الدقة: حوالي " + p[2] + " متر\n🕒 " + when));
     }
 
     private static long sendText(Context c, String text) throws Exception {

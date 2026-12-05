@@ -8,6 +8,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -38,7 +39,8 @@ public class PowerLockService extends AccessibilityService {
     static final String PREFS = "powerlock";
     static final String KEY_PIN = "pinHash";
     static final String KEY_ON = "on";
-    static final String KEY_PHOTO = "photo";   // take intruder photos when the PIN pad appears
+    static final String KEY_PHOTO = "photo";
+    static final String KEY_LOC = "location";   // send the phone's location to Telegram   // take intruder photos when the PIN pad appears
     private static final long GRACE_MS = 30_000;     // right PIN: menu allowed ONCE (until it closes), at most 30 s
     private static final long PIN_TIMEOUT_MS = 45_000;
 
@@ -160,6 +162,79 @@ public class PowerLockService extends AccessibilityService {
             handler.postDelayed(this, 3_000);
         }
     };
+
+    // ---- location: last known one at once, then a fresh fix (quick one first, then an accurate GPS one)
+
+    private android.location.LocationListener locListener;
+
+    private boolean hasLocPermission() {
+        return checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    @SuppressWarnings("MissingPermission")
+    private void sendLocation(long session) {
+        if (!prefs.getBoolean(KEY_LOC, false) || !TelegramSender.linked(this)) return;
+        if (!hasLocPermission()) { log("📍 مفيش إذن لوكيشن"); return; }
+        android.location.LocationManager lm = getSystemService(android.location.LocationManager.class);
+        if (lm == null) return;
+        boolean on = Build.VERSION.SDK_INT < 28 || lm.isLocationEnabled();
+        if (!on) {
+            log("📍 اللوكيشن مقفول في التليفون");
+            TelegramSender.enqueueText(this, session, "📍 اللوكيشن (GPS) مقفول في التليفون — هبعت آخر مكان معروف لو موجود");
+        }
+        try {
+            android.location.Location best = null;
+            for (String p : lm.getAllProviders()) {
+                android.location.Location l = lm.getLastKnownLocation(p);
+                if (l != null && (best == null || l.getTime() > best.getTime())) best = l;
+            }
+            if (best != null) TelegramSender.enqueueLocation(this, session, best, "آخر مكان معروف للتليفون");
+        } catch (Exception e) { log("📍 " + e.getClass().getSimpleName()); }
+        if (!on) return;
+
+        if (locListener != null) try { lm.removeUpdates(locListener); } catch (Exception ignored) { }
+        final boolean[] sentQuick = {false};
+        final android.location.Location[] bestFix = {null};
+        android.location.LocationListener ll = new android.location.LocationListener() {
+            @Override public void onLocationChanged(android.location.Location l) {
+                if (isOwnerSession(session)) { stopLocation(lm, this); return; }   // it was the owner
+                if (bestFix[0] == null || l.getAccuracy() < bestFix[0].getAccuracy()) bestFix[0] = l;
+                if (l.getAccuracy() <= 30) {                     // accurate enough: send and stop
+                    TelegramSender.enqueueLocation(PowerLockService.this, session, l, "مكان التليفون دلوقتي (دقيق)");
+                    log("📍 اتبعت مكان دقيق (±" + Math.round(l.getAccuracy()) + " م)");
+                    stopLocation(lm, this);
+                } else if (!sentQuick[0]) {
+                    sentQuick[0] = true;
+                    TelegramSender.enqueueLocation(PowerLockService.this, session, l, "مكان التليفون دلوقتي (تقريبي)");
+                    log("📍 اتبعت مكان تقريبي (±" + Math.round(l.getAccuracy()) + " م)");
+                }
+            }
+            @Override public void onProviderEnabled(String p) { }
+            @Override public void onProviderDisabled(String p) { }
+            @Override public void onStatusChanged(String p, int status, Bundle extras) { }
+        };
+        locListener = ll;
+        try {
+            for (String p : new String[]{android.location.LocationManager.NETWORK_PROVIDER, android.location.LocationManager.GPS_PROVIDER}) {
+                if (lm.isProviderEnabled(p)) lm.requestLocationUpdates(p, 1000, 0, ll, Looper.getMainLooper());
+            }
+        } catch (Exception e) { log("📍 " + e.getClass().getSimpleName()); }
+        // Give GPS up to 2 minutes; then send the best fix we got (if better than the quick one) and stop.
+        handler.postDelayed(() -> {
+            if (locListener != ll) return;
+            if (isOwnerSession(session)) { stopLocation(lm, ll); return; }
+            android.location.Location b = bestFix[0];
+            if (b != null && b.getAccuracy() > 30)
+                TelegramSender.enqueueLocation(this, session, b, "أحسن مكان قدرت أحدده");
+            stopLocation(lm, ll);
+        }, 120_000);
+    }
+
+    private void stopLocation(android.location.LocationManager lm, android.location.LocationListener ll) {
+        try { lm.removeUpdates(ll); } catch (Exception ignored) { }
+        if (locListener == ll) locListener = null;
+    }
 
     private static PowerLockService instance;
 
@@ -471,6 +546,7 @@ public class PowerLockService extends AccessibilityService {
         entered.setLength(0);
         pinSession = SystemClock.elapsedRealtime();
         currentSession = pinSession;
+        sendLocation(pinSession);
         TelegramSender.enqueueText(this, pinSession, "🚨 حد فتح قايمة الإطفاء وبيحاول يقفل التليفون أو يعيد تشغيله\n🕒 "
                 + new java.text.SimpleDateFormat("dd/MM/yyyy hh:mm:ss a", Locale.US).format(new java.util.Date()));
         pinShowing = true;
