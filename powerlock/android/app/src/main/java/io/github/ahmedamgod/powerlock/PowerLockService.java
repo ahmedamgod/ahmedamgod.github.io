@@ -70,15 +70,26 @@ public class PowerLockService extends AccessibilityService {
             String l;
             while ((l = r.readLine()) != null) { LOG.addLast(l); while (LOG.size() > 120) LOG.removeFirst(); }
         } catch (Exception ignored) { }
+        if (logFile.length() > 64 * 1024) {      // keep the file small: rewrite it with the last lines only
+            try (java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(logFile), "UTF-8")) {
+                for (String l : LOG) w.write(l + "\n");
+            } catch (Exception ignored) { }
+        }
     }
 
+    private static String lastLine = "";
+
     private static synchronized void log(String line) {
+        line = line.replace('\n', ' ');
+        if (line.equals(lastLine)) return;      // same thing again: no need to write it twice
+        lastLine = line;
         String t = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new java.util.Date());
-        LOG.addLast(t + " " + line.replace('\n', ' '));
+        String full = t + " " + line;
+        LOG.addLast(full);
         while (LOG.size() > 120) LOG.removeFirst();
         if (logFile == null) return;
-        try (java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(logFile), "UTF-8")) {
-            for (String l : LOG) w.write(l + "\n");
+        try (java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(logFile, true), "UTF-8")) {
+            w.write(full + "\n");
         } catch (Exception ignored) { }
     }
 
@@ -129,7 +140,7 @@ public class PowerLockService extends AccessibilityService {
         if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN
                 && code != KeyEvent.KEYCODE_POWER) return false;
         log("[زرار] " + KeyEvent.keyCodeToString(code));
-        for (long d : new long[]{150, 350, 600, 900, 1300, 1800, 2500}) {
+        for (long d : new long[]{200, 600, 1200, 2000}) {
             handler.postDelayed(() -> { if (armed() && powerMenuOnScreen()) block("بعد زرار"); }, d);
         }
         handler.postDelayed(this::dumpWindows, 1000);
@@ -142,7 +153,7 @@ public class PowerLockService extends AccessibilityService {
             for (AccessibilityWindowInfo w : getWindows()) {
                 AccessibilityNodeInfo r = w.getRoot();
                 StringBuilder sb = new StringBuilder();
-                if (r != null) collect(r, sb, 0, new int[]{0});
+                if (r != null && !bigSystemUi(r.getPackageName(), w.getTitle())) collect(r, sb, 0, new int[]{0});
                 String txt = sb.toString().trim();
                 if (txt.length() > 140) txt = txt.substring(0, 140);
                 log("   [نافذة] type=" + w.getType() + " layer=" + w.getLayer() + " "
@@ -169,60 +180,46 @@ public class PowerLockService extends AccessibilityService {
 
     // ---------------------------------------------------------------- detection
 
-    private long lastScan;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
         CharSequence pkg = e.getPackageName();
         if (pkg != null && getPackageName().contentEquals(pkg)) return;
         int type = e.getEventType();
-        boolean sys = systemPackage(pkg);
-        endGraceWhenMenuCloses(type);
 
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && sys) {
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && systemPackage(pkg)) {
+            // Cheap first: class name and the event's own text (HyperOS puts the whole menu text here).
             StringBuilder sb = new StringBuilder();
             for (CharSequence t : e.getText()) sb.append(' ').append(t);
-            AccessibilityNodeInfo src = e.getSource();
-            if (src != null) collect(src, sb, 0, new int[]{0});
-            String txt = sb.toString().trim().replace('\n', ' ');
-            log("[شاشة] " + pkg + " | " + e.getClassName() + " | " + (txt.length() > 90 ? txt.substring(0, 90) : txt));
-            if (!armed()) return;
-            if (classLooksLikePowerMenu(e.getClassName()) || hasPowerWords(sb) || powerMenuOnScreen()) block("حدث شاشة");
-            return;
-        }
-        if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) logWindows();
-        if (!armed()) return;
-        if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
-                || (sys && type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
-            long now = SystemClock.elapsedRealtime();
-            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < 150) return;
-            lastScan = now;
-            if (powerMenuOnScreen()) block(type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ? "تغيير نوافذ" : "تغيير محتوى");
+            boolean hit = classLooksLikePowerMenu(e.getClassName()) || hasPowerWords(sb);
+            if (!hit && !bigSystemUi(pkg, null)) {
+                AccessibilityNodeInfo src = e.getSource();      // small system window: look inside it
+                if (src != null) { collect(src, sb, 0, new int[]{0}); hit = hasPowerWords(sb); }
+            }
+            String txt = sb.toString().trim();
+            log("[شاشة] " + pkg + " | " + e.getClassName() + " | " + (txt.length() > 80 ? txt.substring(0, 80) : txt));
+            if (hit && armed()) block("حدث شاشة");
+            scheduleCheck();
+        } else if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            scheduleCheck();
         }
     }
 
-    private String lastWindows = "";
+    /** Window changes come in bursts: look once, shortly after the burst. */
+    private final Runnable windowCheck = () -> {
+        if (SystemClock.elapsedRealtime() <= allowUntil) { endGraceWhenMenuCloses(); return; }
+        if (armed() && powerMenuOnScreen()) block("تغيير نوافذ");
+    };
 
-    /** Diagnostics: which windows are on screen (only logged when the list changes). */
-    private void logWindows() {
-        StringBuilder sb = new StringBuilder();
-        try {
-            for (AccessibilityWindowInfo w : getWindows()) {
-                if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
-                AccessibilityNodeInfo r = w.getRoot();
-                sb.append(" [").append(r == null ? "?" : r.getPackageName());
-                if (w.getTitle() != null) sb.append(" «").append(w.getTitle()).append('»');
-                sb.append(']');
-            }
-        } catch (Exception ex) { return; }
-        String now = sb.toString();
-        if (!now.equals(lastWindows)) { lastWindows = now; log("[نوافذ]" + now); }
+    private void scheduleCheck() {
+        if (!armed() && SystemClock.elapsedRealtime() > allowUntil) return;
+        handler.removeCallbacks(windowCheck);
+        handler.postDelayed(windowCheck, 120);
     }
 
     /** After the right PIN only one power menu is allowed: once it has opened and closed, ask again. */
-    private void endGraceWhenMenuCloses(int type) {
+    private void endGraceWhenMenuCloses() {
         if (SystemClock.elapsedRealtime() > allowUntil) { graceMenuSeen = false; return; }
-        if (type != AccessibilityEvent.TYPE_WINDOWS_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         boolean open = powerMenuOnScreen();
         if (open) graceMenuSeen = true;
         else if (graceMenuSeen) {
@@ -285,6 +282,15 @@ public class PowerLockService extends AccessibilityService {
         return off && re;
     }
 
+    /** Status bar, notification shade, lock screen...: big and always there, never the power menu itself. */
+    private static boolean bigSystemUi(CharSequence pkg, CharSequence title) {
+        if (pkg == null || !"com.android.systemui".contentEquals(pkg)) return false;
+        if (title == null) return true;
+        String t = title.toString().toLowerCase(Locale.US).replace(" ", "");
+        return t.contains("notificationshade") || t.contains("statusbar") || t.contains("navigationbar")
+                || t.contains("keyguard") || t.contains("screendecor") || t.contains("lockscreen") || t.isEmpty();
+    }
+
     private boolean powerMenuOnScreen() {
         List<AccessibilityWindowInfo> windows;
         try { windows = getWindows(); } catch (Exception ex) { return false; }
@@ -296,7 +302,8 @@ public class PowerLockService extends AccessibilityService {
             if (root == null) continue;
             CharSequence pkg = root.getPackageName();
             if (!systemPackage(pkg)) continue;
-            if (classLooksLikePowerMenu(root.getClassName())) return true;
+            if (classLooksLikePowerMenu(root.getClassName()) || classLooksLikePowerMenu(w.getTitle())) return true;
+            if (bigSystemUi(pkg, w.getTitle())) continue;
             StringBuilder sb = new StringBuilder();
             if (w.getTitle() != null) sb.append(' ').append(w.getTitle());
             collect(root, sb, 0, new int[]{0});
@@ -306,10 +313,9 @@ public class PowerLockService extends AccessibilityService {
     }
 
     private static void collect(AccessibilityNodeInfo n, StringBuilder sb, int depth, int[] count) {
-        if (n == null || depth > 30 || count[0]++ > 600) return;
+        if (n == null || depth > 15 || count[0]++ > 150) return;
         if (n.getText() != null) sb.append(' ').append(n.getText());
         if (n.getContentDescription() != null) sb.append(' ').append(n.getContentDescription());
-        if (n.getViewIdResourceName() != null) sb.append(' ').append(n.getViewIdResourceName().replace('_', ' '));
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo c = n.getChild(i);
             if (c != null) collect(c, sb, depth + 1, count);
@@ -360,7 +366,7 @@ public class PowerLockService extends AccessibilityService {
         int p = dp(24);
         col.setPadding(p, p, p, p);
 
-        TextView icon = label("⏻", 54, 0xFFEF5350);
+        TextView icon = label("🔐", 54, 0xFFEF5350);
         col.addView(icon);
         TextView title = label("التليفون محمي\nاكتب الرقم السري عشان تقفله أو تعيد تشغيله", 18, 0xFFFFFFFF);
         title.setPadding(0, dp(8), 0, dp(16));

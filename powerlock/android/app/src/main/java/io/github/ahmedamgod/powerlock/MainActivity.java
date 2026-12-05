@@ -51,7 +51,7 @@ public class MainActivity extends Activity {
         int p = dp(20);
         col.setPadding(p, dp(32), p, p);
 
-        TextView title = text("⏻ قفل الإطفاء", 26);
+        TextView title = text("🔐 قفل الإطفاء", 26);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         col.addView(title);
 
@@ -217,7 +217,7 @@ public class MainActivity extends Activity {
         String s;
         int color = 0xFFC62828;
         if (!pin) s = "⚠️ لسه معملتش رقم سري. دوس «اعمل رقم سري».";
-        else if (!running) s = "⚠️ الخدمة مش شغالة. دوس الزرار اللي تحت وشغّل «قفل الإطفاء».";
+        else if (!running) s = "⚠️ الخدمة مش شغالة. دوس الزرار اللي تحت ← «قفل الإطفاء» ← اقفل «Use» وافتحه تاني.";
         else if (!on) s = "⏸️ الحماية مقفولة — التليفون يتقفل عادي.";
         else { s = "✅ التليفون محمي — مش هيتقفل ولا هيعيد تشغيل غير بالرقم السري."; color = 0xFF2E7D32; }
         status.setText(s);

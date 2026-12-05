@@ -31,6 +31,11 @@
   package → accessibility service unbound/disabled). Fix: MainActivity `excludeFromRecents` + `finishAndRemoveTask()`
   in onStop (unless we opened another screen ourselves, `openedOther`), so there is no card to swipe.
   If it still dies: next ideas = Recents lock / Autostart / No restrictions, or a foreground notification.
+- v1.5: Battery details showed **CPU total 7m38s** → the service was heavy (content-changed events + full
+  window-tree walks of systemui on every event + rewriting the log file per line), so HyperOS killed it and
+  Accessibility showed "Not working / This service is malfunctioning". Now: no content-changed events, no view
+  ids, window checks debounced (120 ms after a burst), big systemui windows (shade/lock screen/status bar) never
+  walked, tree walk ≤150 nodes, log appended + deduped. Keep it this light.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
