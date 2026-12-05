@@ -13,7 +13,7 @@
   - Then `GLOBAL_ACTION_BACK` (re-checked 4× every 200 ms) closes it, and a full-screen PIN pad
     (`TYPE_ACCESSIBILITY_OVERLAY`, not focusable so BACK can't close it) is shown. Works over the lock screen.
   - Right PIN → `GLOBAL_ACTION_POWER_DIALOG` and 60 s grace. 5 wrong → 30 s lockout. Pad auto-hides after 45 s.
-- v1.1: user reported v1.0 did NOT block (phone model unknown yet). Added: content-changed events, Arabic
+- v1.1: user reported v1.0 did NOT block (his phone: Xiaomi REDMI Note 15 Pro 5G, HyperOS 3, Android 16 — see root CLAUDE.md). Added: content-changed events, Arabic
   normalisation, any system app without launcher icon counts as system, view ids in text, a "🧪 test" button
   (opens power menu via the service) and a "📋 diagnostics log" (last 60 window events, share button).
   Ask him to share that log if it still fails.

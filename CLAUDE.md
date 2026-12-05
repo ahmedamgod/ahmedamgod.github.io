@@ -7,4 +7,9 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `powerlock/` — **Power Lock** Android app (power menu needs PIN; APK built by CI). Read `powerlock/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
+## Ahmed's phone (use this for every Android app / phone question, in any chat)
+- **Xiaomi REDMI Note 15 Pro 5G**, Xiaomi **HyperOS 3.0.305.0** (WPPMIXM), **Android 16**, security patch 2026-05-01, 256 GB.
+- Xiaomi-specific: sideloaded apps need "Autostart" on + battery "No restrictions"; accessibility services of
+  sideloaded apps need "Allow restricted settings" first; HyperOS UI lives partly in `miui.systemui.plugin`.
+
 Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git merge origin/main` before pushing, because other chats push there too.
