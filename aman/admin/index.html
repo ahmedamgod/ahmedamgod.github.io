@@ -62,7 +62,7 @@ if (CFG.url && !CFG.key) {
   try { CFG.key = (await (await fetch(CFG.url + '/storage/v1/object/public/app/config.json?t=' + Date.now())).json()).key; } catch (e) { }
 }
 const app = document.getElementById('app'), dlg = document.getElementById('dlg');
-if (!CFG.url) { app.innerHTML = '<div class="card login">⚠️ لسه السيرفر مش متظبط (config.js).</div>'; throw 0; }
+if (!CFG.url) { app.innerHTML = '<div class="card login">⚠️ لم يُضبط الخادم بعد (config.js).</div>'; throw 0; }
 const sb = createClient(CFG.url, CFG.key);
 
 const DAY = 86400000;
@@ -70,9 +70,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<
 const date = (t) => t ? new Date(t).toLocaleDateString('ar-EG', { day:'numeric', month:'short', year:'numeric' }) : '—';
 const ago = (t) => {
   const m = Math.round((Date.now() - new Date(t)) / 60000);
-  if (m < 2) return 'دلوقتي'; if (m < 60) return `من ${m} دقيقة`;
-  const h = Math.round(m / 60); if (h < 24) return `من ${h} ساعة`;
-  return `من ${Math.round(h / 24)} يوم`;
+  if (m < 2) return 'الآن'; if (m < 60) return `منذ ${m} دقيقة`;
+  const h = Math.round(m / 60); if (h < 24) return `منذ ${h} ساعة`;
+  return `منذ ${Math.round(h / 24)} يوم`;
 };
 const wa = (p) => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '2' + n; return n; };
 
@@ -81,10 +81,10 @@ let devices = [], payments = [], settings = {}, filter = 'all', search = '';
 function state(d) {
   const now = Date.now(), trial = +new Date(d.trial_until), paid = d.paid_until ? +new Date(d.paid_until) : 0;
   const until = Math.max(trial, paid);
-  if (until <= now) return { k: 'exp', label: paid ? 'منتهي (كان مشترك)' : 'التجربة خلصت', until };
+  if (until <= now) return { k: 'exp', label: paid ? 'اشتراك منتهٍ' : 'انتهت الفترة التجريبية', until };
   const soon = until - now < 3 * DAY;
-  if (paid > now) return { k: soon ? 'soon' : 'paid', label: soon ? 'مشترك — قرب يخلص' : 'مشترك', until, paid: true };
-  return { k: soon ? 'soon' : 'trial', label: soon ? 'تجربة — قربت تخلص' : 'تجربة', until };
+  if (paid > now) return { k: soon ? 'soon' : 'paid', label: soon ? 'مشترك — يقترب من الانتهاء' : 'مشترك', until, paid: true };
+  return { k: soon ? 'soon' : 'trial', label: soon ? 'تجريبي — يقترب من الانتهاء' : 'تجريبي', until };
 }
 
 async function boot() {
@@ -98,14 +98,14 @@ function login(msg = '') {
     <header><h1>🛡️ أمان — لوحة التحكم</h1></header>
     <div class="card login">
       <h2>تسجيل الدخول</h2>
-      <input id="em" type="email" placeholder="الإيميل" autocomplete="username">
-      <input id="pw" type="password" placeholder="الباسورد" autocomplete="current-password">
+      <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+      <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
       <button class="btn" id="go" style="width:100%">دخول</button>
       <div class="err">${esc(msg)}</div>
     </div>`;
   const go = async () => {
     const { error } = await sb.auth.signInWithPassword({ email: em.value.trim(), password: pw.value });
-    if (error) return login('الإيميل أو الباسورد غلط');
+    if (error) return login('البريد الإلكتروني أو كلمة المرور غير صحيحة');
     load();
   };
   document.getElementById('go').onclick = go;
@@ -126,7 +126,7 @@ async function load() {
   settings = Object.fromEntries((s.data || []).map((r) => [r.key, r.value]));
   if (!devices.length && !(s.data || []).length) {
     app.innerHTML = `<header><h1>🛡️ أمان</h1><button id="out">خروج</button></header>
-      <div class="card login">⚠️ الحساب ده مش أدمن.</div>`;
+      <div class="card login">⚠️ هذا الحساب لا يملك صلاحية الإدارة.</div>`;
     document.getElementById('out').onclick = async () => { await sb.auth.signOut(); login(); };
     return;
   }
@@ -141,14 +141,14 @@ function render() {
   const income = payments.filter((p) => new Date(p.created_at) >= monthStart).reduce((a, p) => a + Number(p.amount || 0), 0);
   const cur = settings.currency || 'جنيه';
   const tiles = [
-    [devices.length, 'كل اللي نزّلوه'],
-    [count((d) => now - new Date(d.last_seen) < DAY), 'فتحوا آخر ٢٤ ساعة'],
-    [count((d, s) => s.k === 'trial' || (s.k === 'soon' && !s.paid)), 'في التجربة'],
-    [count((d, s) => s.paid), 'مشتركين دلوقتي'],
-    [count((d, s) => s.k === 'exp'), 'مدفعوش / خلص'],
-    [count((d, s) => s.k === 'soon'), 'هيخلص خلال ٣ أيام'],
+    [devices.length, 'إجمالي التثبيتات'],
+    [count((d) => now - new Date(d.last_seen) < DAY), 'نشطون خلال ٢٤ ساعة'],
+    [count((d, s) => s.k === 'trial' || (s.k === 'soon' && !s.paid)), 'في الفترة التجريبية'],
+    [count((d, s) => s.paid), 'مشتركون حاليًا'],
+    [count((d, s) => s.k === 'exp'), 'غير مشتركين'],
+    [count((d, s) => s.k === 'soon'), 'ينتهي خلال ٣ أيام'],
     [count((d) => d.tg_chat), 'ربطوا تيليجرام'],
-    [income.toLocaleString('ar-EG') + ' ' + cur, 'دخل الشهر ده'],
+    [income.toLocaleString('ar-EG') + ' ' + cur, 'إيرادات الشهر'],
   ];
 
   const q = search.trim().toLowerCase();
@@ -167,15 +167,15 @@ function render() {
     <div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
     <div class="card">
       <div class="bar">
-        ${[['all','الكل'],['trial','تجربة'],['paid','مشتركين'],['soon','قرب يخلص'],['exp','مدفعوش / خلص']]
+        ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين']]
           .map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
-        <input id="q" placeholder="🔍 دوّر برقم الجهاز أو الموديل أو الملاحظة" value="${esc(search)}">
+        <input id="q" placeholder="🔍 بحث برقم الجهاز أو الطراز أو الملاحظة" value="${esc(search)}">
       </div>
       <div class="tablewrap"><table>
-        <tr><th>الجهاز</th><th>الموبايل</th><th>رقم الجهاز</th><th>الحالة</th><th>لحد</th><th>آخر ظهور</th><th>التليفون</th><th>تيليجرام</th><th></th></tr>
+        <tr><th>الجهاز</th><th>الهاتف</th><th>رقم الجهاز</th><th>الحالة</th><th>حتى</th><th>آخر ظهور</th><th>الطراز</th><th>تيليجرام</th><th></th></tr>
         ${rows.map(([d, s]) => `
           <tr>
-            <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">نزّل ${date(d.created_at)}</div></td>
+            <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">ثُبّت في ${date(d.created_at)}</div></td>
             <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> · <a target="_blank" href="https://wa.me/${wa(d.phone)}">واتساب</a>` : '—'}</td>
             <td><b>${esc(d.code)}</b></td>
             <td><span class="badge b-${s.k}">${s.label}</span></td>
@@ -184,18 +184,18 @@ function render() {
             <td class="muted">${esc(d.model)}<br>Android ${esc(d.android)}</td>
             <td>${d.tg_chat ? '✅' : '—'}${d.alerts ? `<div class="muted">${d.alerts} تنبيه</div>` : ''}</td>
             <td><button class="btn green" data-pay="${d.id}">+ شهر</button> <button class="btn ghost" data-more="${d.id}">تفاصيل</button></td>
-          </tr>`).join('') || '<tr><td colspan="9" class="muted">مفيش حد هنا.</td></tr>'}
+          </tr>`).join('') || '<tr><td colspan="9" class="muted">لا توجد نتائج.</td></tr>'}
       </table></div>
     </div>
     <div class="card">
-      <h2>⚙️ الإعدادات (بتظهر في التطبيق)</h2>
+      <h2>⚙️ الإعدادات (تظهر للمستخدمين في التطبيق)</h2>
       <div class="row">
-        <div><label>السعر في الشهر</label><input id="s_price" value="${esc(settings.price)}"></div>
+        <div><label>السعر الشهري</label><input id="s_price" value="${esc(settings.price)}"></div>
         <div><label>العملة</label><input id="s_currency" value="${esc(settings.currency)}"></div>
-        <div><label>أيام التجربة (للي هينزّل جديد)</label><input id="s_trial_days" value="${esc(settings.trial_days)}"></div>
-        <div><label>رقم واتساب للتواصل (زرار «ابعت على واتساب»)</label><input id="s_contact" value="${esc(settings.contact)}"></div>
+        <div><label>مدة الفترة التجريبية بالأيام (للمستخدمين الجدد)</label><input id="s_trial_days" value="${esc(settings.trial_days)}"></div>
+        <div><label>رقم واتساب للتواصل</label><input id="s_contact" value="${esc(settings.contact)}"></div>
       </div>
-      <label class="muted" style="display:block;margin:10px 0 4px">طريقة الدفع (اكتب رقم InstaPay / Vodafone Cash)</label>
+      <label class="muted" style="display:block;margin:10px 0 4px">تعليمات الدفع (أرقام InstaPay / Vodafone Cash)</label>
       <textarea id="s_pay_text">${esc(settings.pay_text)}</textarea>
       <div style="margin-top:10px"><button class="btn" id="save">حفظ الإعدادات</button> <span id="saved" class="muted"></span></div>
       <p class="muted">بوت التنبيهات: @${esc(settings.bot_username)}</p>
@@ -216,7 +216,7 @@ async function saveSettings() {
   const keys = ['price', 'currency', 'trial_days', 'contact', 'pay_text'];
   const rows = keys.map((k) => ({ key: k, value: document.getElementById('s_' + k).value.trim() }));
   const { error } = await sb.from('settings').upsert(rows);
-  document.getElementById('saved').textContent = error ? '⚠️ ' + error.message : '✅ اتحفظ';
+  document.getElementById('saved').textContent = error ? '⚠️ ' + error.message : '✅ تم الحفظ';
   if (!error) rows.forEach((r) => settings[r.key] = r.value);
 }
 
@@ -226,7 +226,7 @@ function pay(d) {
     <div class="row">
       <div><label>عدد الشهور</label><input id="p_m" type="number" min="1" value="1"></div>
       <div><label>المبلغ</label><input id="p_a" type="number" value="${esc(settings.price || 150)}"></div>
-      <div><label>طريقة الدفع</label><select id="p_w"><option>InstaPay</option><option>Vodafone Cash</option><option>كاش</option><option>Google Play</option><option>تاني</option></select></div>
+      <div><label>طريقة الدفع</label><select id="p_w"><option>InstaPay</option><option>Vodafone Cash</option><option>نقدًا</option><option>Google Play</option><option>أخرى</option></select></div>
     </div>
     <label class="muted" style="display:block;margin:10px 0 4px">ملاحظة</label><input id="p_n" style="width:100%">
     <div style="margin-top:14px;display:flex;gap:8px"><button class="btn green" id="p_ok">تأكيد</button><button class="btn ghost" id="p_x">إلغاء</button></div>
@@ -247,16 +247,16 @@ function more(d) {
   dlg.innerHTML = `
     <h2>${esc(d.name)} — ${esc(d.code)}</h2>
     <p class="muted">${esc(d.phone)} · ${esc(d.model)} · Android ${esc(d.android)}<br>
-      التجربة لحد ${date(d.trial_until)} · الاشتراك لحد ${date(d.paid_until)}<br>
-      تيليجرام: ${d.tg_chat ? '✅ ' + esc(d.tg_name) : 'مش مربوط'} · ${d.alerts} تنبيه</p>
+      الفترة التجريبية حتى ${date(d.trial_until)} · الاشتراك حتى ${date(d.paid_until)}<br>
+      تيليجرام: ${d.tg_chat ? '✅ ' + esc(d.tg_name) : 'غير مربوط'} · ${d.alerts} تنبيه</p>
     <label class="muted">ملاحظة</label><input id="m_n" style="width:100%" value="${esc(d.note)}">
     <h2 style="margin-top:14px">المدفوعات</h2>
     ${ps.length ? `<table>${ps.map((p) => `<tr><td>${date(p.created_at)}</td><td>${p.months} شهر</td><td>${esc(p.amount)}</td><td>${esc(p.method)}</td><td><button class="btn red" data-undo="${p.id}">إلغاء</button></td></tr>`).join('')}</table>` : '<p class="muted">مفيش مدفوعات.</p>'}
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn" id="m_save">حفظ الملاحظة</button>
-      <button class="btn ghost" id="m_trial">+٧ أيام تجربة</button>
-      <button class="btn red" id="m_del">مسح الجهاز</button>
-      <button class="btn ghost" id="m_x">قفل</button>
+      <button class="btn ghost" id="m_trial">+٧ أيام تجريبية</button>
+      <button class="btn red" id="m_del">حذف الجهاز</button>
+      <button class="btn ghost" id="m_x">إغلاق</button>
     </div>
     <div class="err" id="m_e"></div>`;
   dlg.showModal();
@@ -267,9 +267,9 @@ function more(d) {
     const base = Math.max(Date.now(), +new Date(d.trial_until));
     done(await sb.from('devices').update({ trial_until: new Date(base + 7 * DAY).toISOString() }).eq('id', d.id));
   };
-  m_del.onclick = async () => { if (confirm('متأكد؟ هيتمسح الجهاز ومدفوعاته.')) done(await sb.from('devices').delete().eq('id', d.id)); };
+  m_del.onclick = async () => { if (confirm('هل أنت متأكد؟ سيُحذف الجهاز وجميع مدفوعاته.')) done(await sb.from('devices').delete().eq('id', d.id)); };
   dlg.querySelectorAll('[data-undo]').forEach((b) => b.onclick = async () => {
-    if (confirm('تلغي الدفعة دي؟')) done(await sb.rpc('undo_payment', { p_id: Number(b.dataset.undo) }));
+    if (confirm('هل تريد إلغاء هذه الدفعة؟')) done(await sb.rpc('undo_payment', { p_id: Number(b.dataset.undo) }));
   });
 }
 

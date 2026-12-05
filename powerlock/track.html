@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="robots" content="noindex">
-<title>أمان — تتبع التليفون</title>
+<title>أمان — تتبع الهاتف</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <style>
   :root { --blue:#0D47A1; --red:#D32F2F; --green:#2E7D32; --ink:#1B1F24; --muted:#5F6B7A; }
@@ -42,8 +42,8 @@
   <div class="head">
     <div class="logo">🛡️</div>
     <div>
-      <h1>تتبع التليفون — أمان</h1>
-      <div class="sub" id="sub">خط سير التليفون بعد ما حد حاول يقفله</div>
+      <h1>تتبع الهاتف — أمان</h1>
+      <div class="sub" id="sub">مسار الهاتف بعد محاولة إيقافه</div>
     </div>
   </div>
   <div id="body"></div>
@@ -106,7 +106,7 @@ if (hasMap) L.control.zoom({ position: 'bottomleft' }).addTo(map);
 
 if (!pts.length) {
   if (hasMap) map.setView([26.8, 30.8], 5);
-  body.innerHTML = '<div class="err">⚠️ الرابط ده مفيهوش نقط. افتح آخر رسالة تتبع في تيليجرام.</div>';
+  body.innerHTML = '<div class="err">⚠️ لا يحتوي هذا الرابط على بيانات موقع. افتح أحدث رسالة تتبع في تيليجرام.</div>';
 } else {
   const first = pts[0], last = pts[pts.length - 1];
   const line = pts.map(p => [p.lat, p.lon]);
@@ -115,7 +115,7 @@ if (!pts.length) {
   L.marker([first.lat, first.lon], { icon: L.divIcon({ className: '', html: '<div class="start"></div>', iconSize: [16,16], iconAnchor: [8,8] }) })
     .addTo(map).bindPopup('🟢 البداية<br>' + fmt(first.t));
   L.marker([last.lat, last.lon], { icon: L.divIcon({ className: '', html: '<div class="here"></div>', iconSize: [22,22], iconAnchor: [11,11] }) })
-    .addTo(map).bindPopup('🔴 آخر مكان<br>' + fmt(last.t)).openPopup();
+    .addTo(map).bindPopup('🔴 آخر موقع<br>' + fmt(last.t)).openPopup();
   if (pts.length > 1) map.fitBounds(L.latLngBounds(line).pad(0.25)); else map.setView([last.lat, last.lon], 17);
   }
 
@@ -128,13 +128,13 @@ if (!pts.length) {
     </div>
     <div class="times">
       <div><span class="dot" style="background:var(--green)"></span>البداية: ${fmt(first.t)}</div>
-      <div><span class="dot" style="background:var(--red)"></span>آخر مكان: ${fmt(last.t)}</div>
+      <div><span class="dot" style="background:var(--red)"></span>آخر موقع: ${fmt(last.t)}</div>
     </div>
     <div class="btns">
-      <a href="https://www.google.com/maps/search/?api=1&query=${g}">📍 افتح في Google Maps</a>
-      <a class="alt" href="https://www.google.com/maps/dir/?api=1&destination=${g}">🧭 اتجاهات للمكان</a>
+      <a href="https://www.google.com/maps/search/?api=1&query=${g}">📍 فتح في Google Maps</a>
+      <a class="alt" href="https://www.google.com/maps/dir/?api=1&destination=${g}">🧭 الاتجاهات إلى الموقع</a>
     </div>
-    <div class="note">الرسالة في تيليجرام بتتحدّث كل ٣٠ ثانية — افتح الرابط منها تاني عشان تشوف آخر مكان.</div>`;
+    <div class="note">تُحدَّث رسالة التتبع في تيليجرام كل ٣٠ ثانية — افتح الرابط منها مجددًا لعرض أحدث موقع.</div>`;
 }
 </script>
 </body>
