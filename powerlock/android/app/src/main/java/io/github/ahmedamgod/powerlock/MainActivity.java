@@ -118,8 +118,9 @@ public class MainActivity extends Activity {
                 + "جرّب بالزرار «🧪 جرّب الحماية دلوقتي»: لازم تطلع شاشة الرقم السري.\n"
                 + "٤. لو كتبت الرقم الصح، قايمة الإطفاء ترجع تفتح وتقدر تقفل التليفون عادي — مرة واحدة بس، وأول ما القايمة تتقفل الرقم السري يتطلب تاني.\n\n"
                 + "مهم تعرفه:\n"
-                + "• التطبيق مش بيظهر في «التطبيقات الأخيرة» عشان محدش يقفله بالغلط — الحماية شغالة في الخلفية. "
-                + "لو قفلت التطبيق بالإجبار (Force stop) أو مسحته، الحماية بتقف ولازم تشغّل الخدمة تاني.\n"
+                + "• مهم جداً في شاومي: افتح «Recents» (التطبيقات الأخيرة)، دوس مطوّلاً على كارت «قفل الإطفاء» "
+                + "واختار القفل 🔒. كده «امسح الكل» مش هيقفل الحماية. "
+                + "لو قفلت التطبيق بالإجبار (Force stop)، الحماية بتقف ولازم تشغّل الخدمة تاني.\n"
                 + "• بيشتغل كمان والتليفون مقفول (شاشة القفل).\n"
                 + "• لو حد داس على زرار الباور (أو الباور + الصوت الواطي) ١٠ ثواني متواصلة، أغلب التليفونات بتعمل "
                 + "إعادة تشغيل إجبارية من الهاردوير نفسه، ودي مفيش أي تطبيق يقدر يمنعها.\n"
@@ -149,29 +150,9 @@ public class MainActivity extends Activity {
         setContentView(scroll);
     }
 
-    /** True while we opened another screen (settings, share...): leaving for it must not close our task. */
-    private boolean openedOther;
-
-    @Override
-    public void startActivity(Intent intent) {
-        openedOther = true;
-        super.startActivity(intent);
-    }
-
-    /**
-     * HyperOS kills the protection when the app is swiped away in Recents. So the app never stays in
-     * Recents: leaving it removes its card, and only the background protection keeps running.
-     */
-    @Override
-    protected void onStop() {
-        super.onStop();
-        if (!openedOther && !isChangingConfigurations()) finishAndRemoveTask();
-    }
-
     @Override
     protected void onResume() {
         super.onResume();
-        openedOther = false;
         refresh();
         if (!hasPin() && !prefs.getBoolean("askedPin", false)) {
             prefs.edit().putBoolean("askedPin", true).apply();

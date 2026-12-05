@@ -36,6 +36,9 @@
   Accessibility showed "Not working / This service is malfunctioning". Now: no content-changed events, no view
   ids, window checks debounced (120 ms after a burst), big systemui windows (shade/lock screen/status bar) never
   walked, tree walk ≤150 nodes, log appended + deduped. Keep it this light.
+- v1.6: hiding from Recents did NOT help: HyperOS "Clear all" also kills background apps that aren't in
+  Recents. Reverted v1.4 (no excludeFromRecents / finishAndRemoveTask). Fix = he **locks the card in Recents**
+  (long-press card → 🔒), which HyperOS spares from Clear all. App text tells him so.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
