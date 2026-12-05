@@ -1,0 +1,25 @@
+# Power Lock (قفل الإطفاء) — handoff notes for Claude
+
+## What
+- Android app. Stops the phone being powered off / restarted from the power menu unless the PIN is entered.
+  Owner: Ahmed Amgad (Egypt), not a programmer. **Talk to him in Egyptian Arabic**, short, exact taps.
+- Download page: https://ahmedamgod.github.io/powerlock/
+- APK (always newest): https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/powerlock-latest/PowerLock.apk
+
+## How it works
+- `PowerLockService` is an **AccessibilityService** (window state + windows-changed events, reads window text):
+  - Power menu detected = system package (`android`, `*systemui*`, ...) window whose class name has
+    globalaction/powermenu/shutdown..., or whose text has both a "power off" word and a "restart" word (EN + AR).
+  - Then `GLOBAL_ACTION_BACK` (re-checked 4× every 200 ms) closes it, and a full-screen PIN pad
+    (`TYPE_ACCESSIBILITY_OVERLAY`, not focusable so BACK can't close it) is shown. Works over the lock screen.
+  - Right PIN → `GLOBAL_ACTION_POWER_DIALOG` and 60 s grace. 5 wrong → 30 s lockout. Pad auto-hides after 45 s.
+- PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
+  the PIN in `MainActivity` needs the old PIN.
+- Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
+- Zero dependencies, Java, programmatic UI, minSdk 24, targetSdk 34. Same layout as `touchlock/`.
+
+## Updating
+Same as Touch Lock: bump `powerlock/version.json`, merge origin/main, push branch then `git push origin HEAD:main`.
+Workflow `.github/workflows/powerlock-apk.yml` publishes release `powerlock-latest`.
+Signing key `android/app/powerlock.jks` (password `powerlock`) is committed on purpose; never replace it.
+No Android SDK in sandbox: CI is the only build.

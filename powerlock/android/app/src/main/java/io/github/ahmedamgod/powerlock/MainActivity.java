@@ -1,0 +1,280 @@
+package io.github.ahmedamgod.powerlock;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Typeface;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.Scanner;
+
+/** Settings screen: turn the service on, set the PIN, switch protection on/off (PIN needed). */
+public class MainActivity extends Activity {
+
+    static final String SITE = "https://ahmedamgod.github.io/powerlock/";
+    static final String APK = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/powerlock-latest/PowerLock.apk";
+
+    private TextView status;
+    private Button enableBtn, pinBtn, updateBtn;
+    private Switch onSwitch;
+    private SharedPreferences prefs;
+    private boolean ignoreSwitch;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        prefs = getSharedPreferences(PowerLockService.PREFS, MODE_PRIVATE);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int p = dp(20);
+        col.setPadding(p, dp(32), p, p);
+
+        TextView title = text("⏻ قفل الإطفاء", 26);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        col.addView(title);
+
+        status = text("", 17);
+        status.setPadding(0, dp(12), 0, dp(8));
+        col.addView(status);
+
+        updateBtn = new Button(this);
+        updateBtn.setVisibility(View.GONE);
+        updateBtn.setBackgroundColor(0xFF2E7D32);
+        updateBtn.setTextColor(0xFFFFFFFF);
+        updateBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK))));
+        col.addView(updateBtn);
+
+        pinBtn = new Button(this);
+        pinBtn.setOnClickListener(v -> changePin());
+        col.addView(pinBtn);
+
+        enableBtn = new Button(this);
+        enableBtn.setText("تشغيل الخدمة من إعدادات إمكانية الوصول");
+        enableBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        col.addView(enableBtn);
+
+        onSwitch = new Switch(this);
+        onSwitch.setText("الحماية شغالة (الإطفاء وإعادة التشغيل بالرقم السري)");
+        onSwitch.setTextSize(16);
+        onSwitch.setPadding(0, dp(14), 0, dp(14));
+        onSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (ignoreSwitch) return;
+            if (checked) {
+                prefs.edit().putBoolean(PowerLockService.KEY_ON, true).apply();
+                refresh();
+            } else {
+                // Turning protection off needs the PIN.
+                setSwitch(true);
+                askPin("اكتب الرقم السري عشان تقفل الحماية", () -> {
+                    prefs.edit().putBoolean(PowerLockService.KEY_ON, false).apply();
+                    refresh();
+                });
+            }
+        });
+        col.addView(onSwitch);
+
+        TextView how = text(
+                "طريقة الاستخدام:\n"
+                + "١. اعمل رقم سري من الزرار اللي فوق.\n"
+                + "٢. شغّل الخدمة «قفل الإطفاء» من إعدادات إمكانية الوصول.\n"
+                + "٣. خلاص! أي حد يدوس مطولاً على زرار الباور ويختار «إيقاف التشغيل» أو «إعادة التشغيل» "
+                + "القايمة هتتقفل فوراً ويطلع له شاشة الرقم السري.\n"
+                + "٤. لو كتبت الرقم الصح، قايمة الإطفاء ترجع تفتح وتقدر تقفل التليفون عادي (لمدة دقيقة).\n\n"
+                + "مهم تعرفه:\n"
+                + "• بيشتغل كمان والتليفون مقفول (شاشة القفل).\n"
+                + "• لو حد داس على زرار الباور (أو الباور + الصوت الواطي) ١٠ ثواني متواصلة، أغلب التليفونات بتعمل "
+                + "إعادة تشغيل إجبارية من الهاردوير نفسه، ودي مفيش أي تطبيق يقدر يمنعها.\n"
+                + "• عشان محدش يقفل الخدمة من الإعدادات، خلي على التليفون قفل شاشة (رقم أو بصمة).\n"
+                + "• شاومي/ريدمي/أوبو/ريلمي: فعّل «التشغيل التلقائي» للتطبيق وخلي البطارية «بلا قيود» "
+                + "عشان النظام ميوقفش الخدمة.\n\n"
+                + "لو أندرويد 13 أو أحدث وقالك «إعداد مقيد / Restricted setting» وانت بتشغّل الخدمة:\n"
+                + "ادخل «معلومات التطبيق» من الزرار اللي تحت ← النقط التلاتة فوق ← «السماح بالإعدادات المقيدة»، وبعدين شغّل الخدمة تاني.",
+                15);
+        how.setPadding(0, dp(20), 0, dp(12));
+        how.setLineSpacing(0, 1.25f);
+        col.addView(how);
+
+        TextView ver = text("الإصدار " + versionName(), 13);
+        ver.setTextColor(0xFF757575);
+        ver.setPadding(0, 0, 0, dp(8));
+        col.addView(ver);
+
+        Button info = new Button(this);
+        info.setText("معلومات التطبيق");
+        info.setOnClickListener(v -> startActivity(new Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+        col.addView(info);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(col);
+        setContentView(scroll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        refresh();
+        if (!hasPin() && !prefs.getBoolean("askedPin", false)) {
+            prefs.edit().putBoolean("askedPin", true).apply();
+            changePin();
+        }
+        checkForUpdate();
+    }
+
+    private boolean hasPin() { return prefs.getString(PowerLockService.KEY_PIN, null) != null; }
+
+    private void refresh() {
+        boolean running = PowerLockService.isRunning();
+        boolean pin = hasPin();
+        boolean on = prefs.getBoolean(PowerLockService.KEY_ON, true);
+        String s;
+        int color = 0xFFC62828;
+        if (!pin) s = "⚠️ لسه معملتش رقم سري. دوس «اعمل رقم سري».";
+        else if (!running) s = "⚠️ الخدمة مش شغالة. دوس الزرار اللي تحت وشغّل «قفل الإطفاء».";
+        else if (!on) s = "⏸️ الحماية مقفولة — التليفون يتقفل عادي.";
+        else { s = "✅ التليفون محمي — مش هيتقفل ولا هيعيد تشغيل غير بالرقم السري."; color = 0xFF2E7D32; }
+        status.setText(s);
+        status.setTextColor(color);
+        enableBtn.setVisibility(running ? View.GONE : View.VISIBLE);
+        pinBtn.setText(pin ? "🔑 تغيير الرقم السري" : "🔑 اعمل رقم سري");
+        onSwitch.setVisibility(pin ? View.VISIBLE : View.GONE);
+        setSwitch(on);
+    }
+
+    private void setSwitch(boolean v) {
+        ignoreSwitch = true;
+        onSwitch.setChecked(v);
+        ignoreSwitch = false;
+    }
+
+    /** New PIN (old one first, if there is one). */
+    private void changePin() {
+        if (hasPin()) askPin("اكتب الرقم السري القديم", this::newPin);
+        else newPin();
+    }
+
+    private void newPin() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        EditText a = pinField("الرقم السري الجديد (٤ أرقام أو أكتر)");
+        EditText c = pinField("اكتبه تاني للتأكيد");
+        box.addView(a);
+        box.addView(c);
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("رقم سري جديد")
+                .setView(box)
+                .setPositiveButton("حفظ", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String p1 = a.getText().toString(), p2 = c.getText().toString();
+            if (p1.length() < 4) { a.setError("لازم ٤ أرقام على الأقل"); return; }
+            if (!p1.equals(p2)) { c.setError("الرقمين مش زي بعض"); return; }
+            prefs.edit().putString(PowerLockService.KEY_PIN, PowerLockService.hash(p1)).apply();
+            Toast.makeText(this, "✅ اتحفظ الرقم السري — متنساهوش!", Toast.LENGTH_LONG).show();
+            d.dismiss();
+            refresh();
+            if (!PowerLockService.isRunning()) startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        }));
+        d.show();
+    }
+
+    private void askPin(String title, Runnable ok) {
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        EditText f = pinField("الرقم السري");
+        box.addView(f, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle(title)
+                .setView(box)
+                .setPositiveButton("تمام", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+        d.setOnShowListener(x -> d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String saved = prefs.getString(PowerLockService.KEY_PIN, "");
+            if (!saved.equals(PowerLockService.hash(f.getText().toString()))) {
+                f.setText("");
+                f.setError("الرقم السري غلط");
+                return;
+            }
+            d.dismiss();
+            ok.run();
+        }));
+        d.show();
+    }
+
+    private EditText pinField(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+        e.setGravity(Gravity.CENTER);
+        return e;
+    }
+
+    /** Reads version.json from the site; if it is newer than this build, shows the green update button. */
+    private void checkForUpdate() {
+        Handler main = new Handler(Looper.getMainLooper());
+        new Thread(() -> {
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(SITE + "version.json?t=" + System.currentTimeMillis()).openConnection();
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setUseCaches(false);
+                try (InputStream in = c.getInputStream(); Scanner sc = new Scanner(in, "UTF-8").useDelimiter("\\A")) {
+                    JSONObject j = new JSONObject(sc.hasNext() ? sc.next() : "{}");
+                    int latest = j.optInt("versionCode", 0);
+                    String name = j.optString("versionName", "");
+                    if (latest > versionCode()) main.post(() -> {
+                        updateBtn.setText("⬆️ فيه تحديث جديد (" + name + ") — دوس هنا تحمّله وتثبّته");
+                        updateBtn.setVisibility(View.VISIBLE);
+                    });
+                }
+            } catch (Exception ignored) { /* offline: try again next time */ }
+        }).start();
+    }
+
+    @SuppressWarnings("deprecation")
+    private int versionCode() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+        catch (Exception e) { return 0; }
+    }
+
+    private String versionName() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; }
+        catch (Exception e) { return "?"; }
+    }
+
+    private TextView text(String s, int sp) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(0xFF212121);
+        t.setGravity(Gravity.START);
+        return t;
+    }
+
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+}
