@@ -22,6 +22,11 @@
   (120 lines, logs service start/stop), onKeyEvent on volume/power keys → rescans windows for 2.5 s and dumps
   every window (type, layer, package/class, text) to the log. Next step: read that dump to see what the
   HyperOS power menu window looks like.
+- v1.2 log (05/12) CONFIRMED detection works on his HyperOS 3: power menu = package `miui.systemui.plugin`,
+  class `android.app.Dialog`, text "Slide up to power off or slide down to reboot ... Power off Reboot".
+  Blocked repeatedly 10:56:09–10:56:20, then menu allowed 10:56:30–46 (= 60 s grace after right PIN).
+  No `[زرار]` lines → volume keys not delivered yet (service probably not re-enabled after update). PIN pad
+  events are not logged yet (add if needed).
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
