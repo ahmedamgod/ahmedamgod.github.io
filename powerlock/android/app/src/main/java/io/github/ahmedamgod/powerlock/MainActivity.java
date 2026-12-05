@@ -36,7 +36,7 @@ public class MainActivity extends Activity {
 
     private TextView status;
     private Button enableBtn, pinBtn, updateBtn;
-    private Switch onSwitch;
+    private Switch onSwitch, photoSwitch;
     private SharedPreferences prefs;
     private boolean ignoreSwitch;
 
@@ -95,6 +95,22 @@ public class MainActivity extends Activity {
         });
         col.addView(onSwitch);
 
+        photoSwitch = new Switch(this);
+        photoSwitch.setText("📸 صوّر اللي بيحاول يقفل التليفون (أمامي + خلفي) وتتحفظ في صور جوجل");
+        photoSwitch.setTextSize(16);
+        photoSwitch.setPadding(0, dp(14), 0, dp(14));
+        photoSwitch.setChecked(prefs.getBoolean(PowerLockService.KEY_PHOTO, false));
+        photoSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (ignoreSwitch) return;
+            if (checked && checkSelfPermission(android.Manifest.permission.CAMERA)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{android.Manifest.permission.CAMERA}, 2);
+                return;   // saved when the permission answer comes back
+            }
+            prefs.edit().putBoolean(PowerLockService.KEY_PHOTO, checked).apply();
+        });
+        col.addView(photoSwitch);
+
         Button test = new Button(this);
         test.setText("🧪 جرّب الحماية دلوقتي");
         test.setOnClickListener(v -> {
@@ -118,6 +134,10 @@ public class MainActivity extends Activity {
                 + "جرّب بالزرار «🧪 جرّب الحماية دلوقتي»: لازم تطلع شاشة الرقم السري.\n"
                 + "٤. لو كتبت الرقم الصح، قايمة الإطفاء ترجع تفتح وتقدر تقفل التليفون عادي — مرة واحدة بس، وأول ما القايمة تتقفل الرقم السري يتطلب تاني.\n\n"
                 + "مهم تعرفه:\n"
+                + "• 📸 التصوير: أول ما شاشة الرقم السري تظهر، بيتاخد صورتين (أمامية وخلفية) من غير صوت ويتحفظوا "
+                + "في فولدر الكاميرا، وصور جوجل بترفعهم لوحدها لو النسخ الاحتياطي (Backup) شغال. "
+                + "لو انت كتبت الرقم الصح، الصور بتتمسح. في شاومي لازم تسمح للتطبيق: Settings ← Apps ← Manage apps ← "
+                + "قفل الإطفاء ← Other permissions ← فعّل «Show on Lock screen» و«Display pop-up windows while running in the background».\n"
                 + "• مهم جداً في شاومي: افتح «Recents» (التطبيقات الأخيرة)، دوس مطوّلاً على كارت «قفل الإطفاء» "
                 + "واختار القفل 🔒. كده «امسح الكل» مش هيقفل الحماية. "
                 + "لو قفلت التطبيق بالإجبار (Force stop)، الحماية بتقف ولازم تشغّل الخدمة تاني.\n"
@@ -195,6 +215,18 @@ public class MainActivity extends Activity {
                 })
                 .setNegativeButton("قفل", null)
                 .show();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(code, perms, results);
+        if (code != 2) return;
+        boolean ok = results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        prefs.edit().putBoolean(PowerLockService.KEY_PHOTO, ok).apply();
+        ignoreSwitch = true;
+        photoSwitch.setChecked(ok);
+        ignoreSwitch = false;
+        Toast.makeText(this, ok ? "✅ التصوير شغال" : "لازم توافق على الكاميرا عشان التصوير يشتغل", Toast.LENGTH_LONG).show();
     }
 
     private boolean hasPin() { return prefs.getString(PowerLockService.KEY_PIN, null) != null; }

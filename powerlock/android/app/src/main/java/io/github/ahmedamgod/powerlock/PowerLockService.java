@@ -38,6 +38,7 @@ public class PowerLockService extends AccessibilityService {
     static final String PREFS = "powerlock";
     static final String KEY_PIN = "pinHash";
     static final String KEY_ON = "on";
+    static final String KEY_PHOTO = "photo";   // take intruder photos when the PIN pad appears
     private static final long GRACE_MS = 30_000;     // right PIN: menu allowed ONCE (until it closes), at most 30 s
     private static final long PIN_TIMEOUT_MS = 45_000;
 
@@ -91,6 +92,57 @@ public class PowerLockService extends AccessibilityService {
         try (java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(logFile, true), "UTF-8")) {
             w.write(full + "\n");
         } catch (Exception ignored) { }
+    }
+
+    static void logStatic(String line) { log(line); }
+
+    // ---- intruder photos of one PIN-pad session; deleted if the owner types the right PIN
+    private static long ownerSession = -1;
+    private static final java.util.ArrayList<android.net.Uri> shots = new java.util.ArrayList<>();
+    private static long shotsSession;
+
+    static synchronized boolean isOwnerSession(long session) { return session == ownerSession; }
+
+    static synchronized void addShot(long session, android.net.Uri uri, Context c) {
+        if (session == ownerSession) {          // owner already confirmed: drop it straight away
+            try { c.getContentResolver().delete(uri, null, null); } catch (Exception ignored) { }
+            return;
+        }
+        if (session != shotsSession) { shots.clear(); shotsSession = session; }
+        shots.add(uri);
+    }
+
+    private static synchronized void ownerConfirmed(long session, Context c) {
+        ownerSession = session;
+        if (session != shotsSession) return;
+        int n = 0;
+        for (android.net.Uri u : shots) {
+            try { n += c.getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
+        }
+        shots.clear();
+        if (n > 0) log("🗑️ اتمسحت " + n + " صورة (انت صاحب التليفون)");
+    }
+
+    private long pinSession;
+    private long lastCapture;
+
+    private void startCapture() {
+        if (!prefs.getBoolean(KEY_PHOTO, false)) return;
+        if (checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            log("📸 التصوير مفعّل بس مفيش إذن كاميرا");
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastCapture < 20_000) return;   // at most one pair of photos every 20 s
+        lastCapture = now;
+        try {
+            startActivity(new Intent(this, CaptureActivity.class)
+                    .putExtra(CaptureActivity.EXTRA_SESSION, pinSession)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION
+                            | Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS));
+        } catch (Exception e) {
+            log("📸 مقدرتش أفتح الكاميرا: " + e.getClass().getSimpleName());
+        }
     }
 
     private static PowerLockService instance;
@@ -400,6 +452,8 @@ public class PowerLockService extends AccessibilityService {
         if (pinView != null) { resetPinTimeout(); return; }
         log("🔢 شاشة الرقم السري ظهرت");
         entered.setLength(0);
+        pinSession = SystemClock.elapsedRealtime();
+        startCapture();
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -517,6 +571,8 @@ public class PowerLockService extends AccessibilityService {
             wrong = 0;
             hidePin();
             log("✅ رقم سري صح — القايمة مسموحة مرة واحدة");
+            long sess = pinSession;
+            new Thread(() -> ownerConfirmed(sess, getApplicationContext())).start();
             graceMenuSeen = false;
             allowUntil = SystemClock.elapsedRealtime() + GRACE_MS;
             handler.postDelayed(() -> performGlobalAction(GLOBAL_ACTION_POWER_DIALOG), 250);
