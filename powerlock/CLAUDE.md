@@ -44,7 +44,7 @@
   MainActivity.onResume (allowed while app is visible). Asks POST_NOTIFICATIONS once. Told him honestly:
   no normal app can be "part of the system" without root; hardware force-restart can't be blocked; real
   anti-theft = screen lock + Xiaomi Find device + Google Theft protection.
-- v1.8: intruder photos (switch `photo`, needs CAMERA). When the PIN pad appears (max once / 20 s) the service
+- v1.8: intruder photos (switch `photo`, needs CAMERA). While the PIN pad is shown, every 5 s (v1.9, his request; skipped while the previous pair is still running) the service
   starts invisible `CaptureActivity` (translucent, showWhenLocked, own task) — a visible activity because Android
   blocks the camera in background; accessibility services are exempt from background-activity-start limits, but
   HyperOS also needs Other permissions → "Show on Lock screen" + "Display pop-up windows while running in the

@@ -133,7 +133,8 @@ public class PowerLockService extends AccessibilityService {
             return;
         }
         long now = SystemClock.elapsedRealtime();
-        if (now - lastCapture < 20_000) return;   // at most one pair of photos every 20 s
+        if (CaptureActivity.running && now - CaptureActivity.startedAt < 15_000) return;   // still busy
+        if (now - lastCapture < 4_000) return;
         lastCapture = now;
         try {
             startActivity(new Intent(this, CaptureActivity.class)
@@ -144,6 +145,15 @@ public class PowerLockService extends AccessibilityService {
             log("📸 مقدرتش أفتح الكاميرا: " + e.getClass().getSimpleName());
         }
     }
+
+    /** While the PIN pad is on screen: a new pair of photos every 5 seconds. */
+    private final Runnable captureLoop = new Runnable() {
+        @Override public void run() {
+            if (pinView == null) return;
+            startCapture();
+            handler.postDelayed(this, 5_000);
+        }
+    };
 
     private static PowerLockService instance;
 
@@ -453,7 +463,8 @@ public class PowerLockService extends AccessibilityService {
         log("🔢 شاشة الرقم السري ظهرت");
         entered.setLength(0);
         pinSession = SystemClock.elapsedRealtime();
-        startCapture();
+        handler.removeCallbacks(captureLoop);
+        handler.post(captureLoop);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -521,6 +532,7 @@ public class PowerLockService extends AccessibilityService {
 
     private void hidePin() {
         handler.removeCallbacks(pinTimeout);
+        handler.removeCallbacks(captureLoop);
         if (pinView != null) {
             try { wm.removeView(pinView); } catch (Exception ignored) { }
             pinView = null;

@@ -40,6 +40,8 @@ import java.util.Locale;
 public class CaptureActivity extends Activity {
 
     static final String EXTRA_SESSION = "session";
+    static volatile boolean running;
+    static volatile long startedAt;
 
     private HandlerThread thread;
     private Handler bg;
@@ -55,9 +57,12 @@ public class CaptureActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         session = getIntent().getLongExtra(EXTRA_SESSION, 0);
+        running = true;
+        startedAt = android.os.SystemClock.elapsedRealtime();
 
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             PowerLockService.logStatic("📸 مفيش إذن كاميرا");
+            running = false;
             finish();
             return;
         }
@@ -81,7 +86,7 @@ public class CaptureActivity extends Activity {
             PowerLockService.logStatic("📸 خطأ في الكاميرا: " + e.getClass().getSimpleName());
         }
         bg.post(this::next);
-        bg.postDelayed(this::done, 20_000);   // never stay open for long, whatever happens
+        bg.postDelayed(this::done, 12_000);   // never stay open for long, whatever happens
     }
 
     private void next() {
@@ -216,11 +221,13 @@ public class CaptureActivity extends Activity {
         if (finished) return;
         finished = true;
         closeCamera();
+        running = false;
         runOnUiThread(this::finish);
     }
 
     @Override
     protected void onDestroy() {
+        running = false;
         if (bg != null) bg.post(() -> { closeCamera(); thread.quitSafely(); });
         super.onDestroy();
     }
