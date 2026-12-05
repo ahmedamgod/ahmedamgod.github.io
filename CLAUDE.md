@@ -9,6 +9,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
 - **Xiaomi REDMI Note 15 Pro 5G**, Xiaomi **HyperOS 3.0.305.0** (WPPMIXM), **Android 16**, security patch 2026-05-01, 256 GB.
+- Phone language is **English**: when giving him steps, write the menu/setting names in English exactly as on screen (rest of the message in Egyptian Arabic).
 - Xiaomi-specific: sideloaded apps need "Autostart" on + battery "No restrictions"; accessibility services of
   sideloaded apps need "Allow restricted settings" first; HyperOS UI lives partly in `miui.systemui.plugin`.
 
