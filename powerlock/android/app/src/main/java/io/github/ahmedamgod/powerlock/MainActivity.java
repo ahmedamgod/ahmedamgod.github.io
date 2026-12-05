@@ -95,12 +95,27 @@ public class MainActivity extends Activity {
         });
         col.addView(onSwitch);
 
+        Button test = new Button(this);
+        test.setText("🧪 جرّب الحماية دلوقتي");
+        test.setOnClickListener(v -> {
+            if (!PowerLockService.isRunning()) { Toast.makeText(this, "شغّل الخدمة الأول", Toast.LENGTH_LONG).show(); return; }
+            if (!hasPin() || !prefs.getBoolean(PowerLockService.KEY_ON, true)) { Toast.makeText(this, "اعمل رقم سري وشغّل الحماية الأول", Toast.LENGTH_LONG).show(); return; }
+            PowerLockService.test();
+        });
+        col.addView(test);
+
+        Button diag = new Button(this);
+        diag.setText("📋 سجل التشخيص (لو الحماية مش شغالة)");
+        diag.setOnClickListener(v -> showLog());
+        col.addView(diag);
+
         TextView how = text(
                 "طريقة الاستخدام:\n"
                 + "١. اعمل رقم سري من الزرار اللي فوق.\n"
                 + "٢. شغّل الخدمة «قفل الإطفاء» من إعدادات إمكانية الوصول.\n"
                 + "٣. خلاص! أي حد يدوس مطولاً على زرار الباور ويختار «إيقاف التشغيل» أو «إعادة التشغيل» "
                 + "القايمة هتتقفل فوراً ويطلع له شاشة الرقم السري.\n"
+                + "جرّب بالزرار «🧪 جرّب الحماية دلوقتي»: لازم تطلع شاشة الرقم السري.\n"
                 + "٤. لو كتبت الرقم الصح، قايمة الإطفاء ترجع تفتح وتقدر تقفل التليفون عادي (لمدة دقيقة).\n\n"
                 + "مهم تعرفه:\n"
                 + "• بيشتغل كمان والتليفون مقفول (شاشة القفل).\n"
@@ -141,6 +156,34 @@ public class MainActivity extends Activity {
             changePin();
         }
         checkForUpdate();
+    }
+
+    /** Shows what the service saw lately, with a share button so it can be sent for a fix. */
+    private void showLog() {
+        String log = PowerLockService.logText();
+        if (log.isEmpty()) log = "السجل فاضي. افتح قايمة الإطفاء (زرار الباور مطوّلاً) وارجع هنا تاني.";
+        String info = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " — Android "
+                + android.os.Build.VERSION.RELEASE + " — v" + versionName()
+                + " — service " + (PowerLockService.isRunning() ? "ON" : "OFF") + "\n\n";
+        String all = info + log;
+        TextView t = new TextView(this);
+        t.setText(all);
+        t.setTextSize(12);
+        t.setTextIsSelectable(true);
+        t.setPadding(dp(16), dp(8), dp(16), dp(8));
+        ScrollView sv = new ScrollView(this);
+        sv.addView(t);
+        new AlertDialog.Builder(this)
+                .setTitle("سجل التشخيص")
+                .setView(sv)
+                .setPositiveButton("مشاركة", (d, w) -> {
+                    Intent i = new Intent(Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(Intent.EXTRA_TEXT, all);
+                    startActivity(Intent.createChooser(i, "ابعت السجل"));
+                })
+                .setNegativeButton("قفل", null)
+                .show();
     }
 
     private boolean hasPin() { return prefs.getString(PowerLockService.KEY_PIN, null) != null; }

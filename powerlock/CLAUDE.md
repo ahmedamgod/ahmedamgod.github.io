@@ -13,6 +13,10 @@
   - Then `GLOBAL_ACTION_BACK` (re-checked 4× every 200 ms) closes it, and a full-screen PIN pad
     (`TYPE_ACCESSIBILITY_OVERLAY`, not focusable so BACK can't close it) is shown. Works over the lock screen.
   - Right PIN → `GLOBAL_ACTION_POWER_DIALOG` and 60 s grace. 5 wrong → 30 s lockout. Pad auto-hides after 45 s.
+- v1.1: user reported v1.0 did NOT block (phone model unknown yet). Added: content-changed events, Arabic
+  normalisation, any system app without launcher icon counts as system, view ids in text, a "🧪 test" button
+  (opens power menu via the service) and a "📋 diagnostics log" (last 60 window events, share button).
+  Ask him to share that log if it still fails.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.

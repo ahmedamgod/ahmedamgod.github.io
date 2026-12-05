@@ -40,12 +40,28 @@ public class PowerLockService extends AccessibilityService {
     private static final long GRACE_MS = 60_000;     // after the right PIN, menu is allowed for 1 minute
     private static final long PIN_TIMEOUT_MS = 45_000;
 
+    // Compared after norm(): lower case, Arabic alef/taa-marbuta/yaa forms unified, marks removed.
     private static final String[] OFF_WORDS = {
-            "power off", "turn off", "shut down", "shutdown", "switch off",
-            "إيقاف التشغيل", "ايقاف التشغيل", "إيقاف تشغيل", "ايقاف تشغيل", "إطفاء", "اطفاء", "قفل الجهاز"};
+            "power off", "poweroff", "turn off", "shut down", "shutdown", "switch off", "power down",
+            "ايقاف", "اطفاء", "غلق الجهاز", "قفل الجهاز"};
     private static final String[] RESTART_WORDS = {
-            "restart", "reboot", "إعادة التشغيل", "اعادة التشغيل", "إعادة تشغيل", "اعادة تشغيل"};
-    private static final String[] CLASS_WORDS = {"globalaction", "powermenu", "poweroff", "shutdown", "powerdialog"};
+            "restart", "reboot", "اعاده التشغيل", "اعاده تشغيل", "اعاده البدء", "اعاده بدء"};
+    private static final String[] CLASS_WORDS = {"globalaction", "powermenu", "poweroff", "shutdown", "powerdialog", "powerkey"};
+
+    /** Last events seen from system apps, shown in the app's diagnostics screen. */
+    private static final java.util.ArrayDeque<String> LOG = new java.util.ArrayDeque<>();
+
+    static synchronized String logText() {
+        StringBuilder sb = new StringBuilder();
+        for (String l : LOG) sb.append(l).append('\n');
+        return sb.toString();
+    }
+
+    private static synchronized void log(String line) {
+        String t = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
+        LOG.addLast(t + " " + line);
+        while (LOG.size() > 60) LOG.removeFirst();
+    }
 
     private static PowerLockService instance;
 
@@ -96,33 +112,76 @@ public class PowerLockService extends AccessibilityService {
 
     // ---------------------------------------------------------------- detection
 
+    private long lastScan;
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent e) {
-        if (!armed()) return;
         CharSequence pkg = e.getPackageName();
         if (pkg != null && getPackageName().contentEquals(pkg)) return;
+        int type = e.getEventType();
+        boolean sys = systemPackage(pkg);
 
-        boolean hit = false;
-        if (e.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            if (classLooksLikePowerMenu(e.getClassName()) && systemPackage(pkg)) hit = true;
-            else if (systemPackage(pkg)) {
-                StringBuilder sb = new StringBuilder();
-                for (CharSequence t : e.getText()) sb.append(' ').append(t);
-                AccessibilityNodeInfo src = e.getSource();
-                if (src != null) collect(src, sb, 0, new int[]{0});
-                hit = hasPowerWords(sb) || powerMenuOnScreen();
-            }
-        } else if (e.getEventType() == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            hit = powerMenuOnScreen();
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && sys) {
+            StringBuilder sb = new StringBuilder();
+            for (CharSequence t : e.getText()) sb.append(' ').append(t);
+            AccessibilityNodeInfo src = e.getSource();
+            if (src != null) collect(src, sb, 0, new int[]{0});
+            String txt = sb.toString().trim().replace('\n', ' ');
+            log("[شاشة] " + pkg + " | " + e.getClassName() + " | " + (txt.length() > 90 ? txt.substring(0, 90) : txt));
+            if (!armed()) return;
+            if (classLooksLikePowerMenu(e.getClassName()) || hasPowerWords(sb) || powerMenuOnScreen()) block("حدث شاشة");
+            return;
         }
-        if (hit) block();
+        if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) logWindows();
+        if (!armed()) return;
+        if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                || (sys && type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
+            long now = SystemClock.elapsedRealtime();
+            if (type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - lastScan < 150) return;
+            lastScan = now;
+            if (powerMenuOnScreen()) block(type == AccessibilityEvent.TYPE_WINDOWS_CHANGED ? "تغيير نوافذ" : "تغيير محتوى");
+        }
     }
 
-    private static boolean systemPackage(CharSequence pkg) {
+    private String lastWindows = "";
+
+    /** Diagnostics: which windows are on screen (only logged when the list changes). */
+    private void logWindows() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                AccessibilityNodeInfo r = w.getRoot();
+                sb.append(" [").append(r == null ? "?" : r.getPackageName());
+                if (w.getTitle() != null) sb.append(" «").append(w.getTitle()).append('»');
+                sb.append(']');
+            }
+        } catch (Exception ex) { return; }
+        String now = sb.toString();
+        if (!now.equals(lastWindows)) { lastWindows = now; log("[نوافذ]" + now); }
+    }
+
+    private final java.util.HashMap<String, Boolean> sysCache = new java.util.HashMap<>();
+
+    /** System-owned windows only (the power menu is always one): never ordinary apps or Settings. */
+    private boolean systemPackage(CharSequence pkg) {
         if (pkg == null) return true;
         String p = pkg.toString().toLowerCase(Locale.US);
-        return p.equals("android") || p.contains("systemui") || p.contains("globalaction")
-                || p.contains("powermenu") || p.contains("shutdown") || p.startsWith("com.android.internal");
+        if (p.equals("android") || p.contains("systemui") || p.contains("globalaction")
+                || p.contains("powermenu") || p.contains("shutdown") || p.startsWith("com.android.internal")) return true;
+        if (p.contains("settings") || p.contains("launcher") || p.contains("keyboard") || p.contains("inputmethod")
+                || p.contains("honeyboard") || p.contains("home")) return false;
+        Boolean c = sysCache.get(p);
+        if (c == null) {
+            try {
+                int flags = getPackageManager().getApplicationInfo(pkg.toString(), 0).flags;
+                // System apps without a home-screen icon (services like the power menu).
+                c = (flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0
+                        && getPackageManager().getLaunchIntentForPackage(pkg.toString()) == null;
+            } catch (Exception ex) { c = false; }
+            sysCache.put(p, c);
+        }
+        return c;
     }
 
     private static boolean classLooksLikePowerMenu(CharSequence cls) {
@@ -132,9 +191,23 @@ public class PowerLockService extends AccessibilityService {
         return false;
     }
 
+    static String norm(CharSequence in) {
+        String s = in.toString().toLowerCase(Locale.ROOT)
+                .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
+                .replace('ة', 'ه').replace('ى', 'ي').replace('\u00A0', ' ').replace('\n', ' ');
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if ((ch >= '\u064B' && ch <= '\u065F') || ch == '\u0640' || ch == '\u0670'
+                    || ch == '\u200F' || ch == '\u200E') continue;   // tashkeel, tatweel, direction marks
+            sb.append(ch);
+        }
+        return sb.toString().replaceAll("\\s+", " ");
+    }
+
     /** The power menu always offers both "power off" and "restart". */
     private static boolean hasPowerWords(CharSequence all) {
-        String s = all.toString().toLowerCase(Locale.ROOT);
+        String s = norm(all);
         boolean off = false, re = false;
         for (String w : OFF_WORDS) if (s.contains(w)) { off = true; break; }
         for (String w : RESTART_WORDS) if (s.contains(w)) { re = true; break; }
@@ -154,6 +227,7 @@ public class PowerLockService extends AccessibilityService {
             if (!systemPackage(pkg)) continue;
             if (classLooksLikePowerMenu(root.getClassName())) return true;
             StringBuilder sb = new StringBuilder();
+            if (w.getTitle() != null) sb.append(' ').append(w.getTitle());
             collect(root, sb, 0, new int[]{0});
             if (hasPowerWords(sb)) return true;
         }
@@ -161,19 +235,29 @@ public class PowerLockService extends AccessibilityService {
     }
 
     private static void collect(AccessibilityNodeInfo n, StringBuilder sb, int depth, int[] count) {
-        if (n == null || depth > 25 || count[0]++ > 400) return;
+        if (n == null || depth > 30 || count[0]++ > 600) return;
         if (n.getText() != null) sb.append(' ').append(n.getText());
         if (n.getContentDescription() != null) sb.append(' ').append(n.getContentDescription());
+        if (n.getViewIdResourceName() != null) sb.append(' ').append(n.getViewIdResourceName().replace('_', ' '));
         for (int i = 0; i < n.getChildCount(); i++) {
             AccessibilityNodeInfo c = n.getChild(i);
             if (c != null) collect(c, sb, depth + 1, count);
         }
     }
 
+    /** Settings screen "test" button: opens the real power menu so the owner sees it get blocked. */
+    static boolean test() {
+        if (instance == null) return false;
+        instance.allowUntil = 0;
+        log("— تجربة: فتح قايمة الإطفاء —");
+        return instance.performGlobalAction(GLOBAL_ACTION_POWER_DIALOG);
+    }
+
     // ---------------------------------------------------------------- blocking
 
     @SuppressWarnings("deprecation")
-    private void block() {
+    private void block(String why) {
+        log("🛑 اتقفلت قايمة الإطفاء (" + why + ")");
         closeMenu();
         // Check again a few times: some phones need more than one "back" to close it.
         for (int i = 1; i <= 4; i++) {
