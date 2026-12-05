@@ -27,6 +27,10 @@
   Blocked repeatedly 10:56:09–10:56:20, then menu allowed 10:56:30–46 (= 60 s grace after right PIN).
   No `[زرار]` lines → volume keys not delivered yet (service probably not re-enabled after update). PIN pad
   events are logged since v1.3 (shown / right / wrong / cancel / protection back).
+- v1.4: he reported protection disappears when he swipes the app away in Recents (HyperOS force-stops the
+  package → accessibility service unbound/disabled). Fix: MainActivity `excludeFromRecents` + `finishAndRemoveTask()`
+  in onStop (unless we opened another screen ourselves, `openedOther`), so there is no card to swipe.
+  If it still dies: next ideas = Recents lock / Autostart / No restrictions, or a foreground notification.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
