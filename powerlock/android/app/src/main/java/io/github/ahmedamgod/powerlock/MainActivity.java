@@ -154,6 +154,14 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        // The app is on screen now, so the protection is allowed to turn itself into a foreground service.
+        PowerLockService.keepAliveNow();
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED
+                && !prefs.getBoolean("askedNotif", false)) {
+            prefs.edit().putBoolean("askedNotif", true).apply();
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
+        }
         if (!hasPin() && !prefs.getBoolean("askedPin", false)) {
             prefs.edit().putBoolean("askedPin", true).apply();
             changePin();

@@ -127,6 +127,49 @@ public class PowerLockService extends AccessibilityService {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         loadLog(this);
         log("▶️ الخدمة اشتغلت");
+        keepAlive();
+    }
+
+    /**
+     * A permanent notification makes the protection a "foreground" service: HyperOS's cleaners and
+     * "Clear all" leave such apps alone far more often than plain background ones.
+     */
+    static void keepAliveNow() { if (instance != null) instance.keepAlive(); }
+
+    private boolean foreground;
+
+    private void keepAlive() {
+        if (foreground) return;
+        try {
+            android.app.NotificationManager nm = getSystemService(android.app.NotificationManager.class);
+            android.app.Notification.Builder b;
+            if (Build.VERSION.SDK_INT >= 26) {
+                android.app.NotificationChannel ch = new android.app.NotificationChannel(
+                        "guard", "الحماية شغالة", android.app.NotificationManager.IMPORTANCE_LOW);
+                ch.setShowBadge(false);
+                nm.createNotificationChannel(ch);
+                b = new android.app.Notification.Builder(this, "guard");
+            } else {
+                b = new android.app.Notification.Builder(this);
+            }
+            android.app.PendingIntent open = android.app.PendingIntent.getActivity(this, 0,
+                    new Intent(this, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE);
+            android.app.Notification n = b.setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("🔐 قفل الإطفاء شغال")
+                    .setContentText("التليفون مش هيتقفل ولا يعيد تشغيل غير بالرقم السري")
+                    .setOngoing(true)
+                    .setContentIntent(open)
+                    .build();
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(1, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(1, n);
+            }
+            foreground = true;
+            log("📌 إشعار الحماية الدائم شغال");
+        } catch (Throwable t) {
+            log("⚠️ مقدرتش أشغّل الإشعار الدائم: " + t.getClass().getSimpleName());
+        }
     }
 
     /**
