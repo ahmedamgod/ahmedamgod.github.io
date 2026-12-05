@@ -39,7 +39,7 @@ import java.util.Locale;
  * Invisible screen opened by the protection while the PIN pad is shown (a visible activity is needed:
  * Android blocks the camera for background apps). Order: a front photo the moment the camera is ready,
  * a second one once exposure settles, one back photo, then the front camera stays open and takes a photo every 2 seconds until the PIN pad goes away.
- * Photos go to DCIM/Camera, which Google Photos backs up.
+ * Photos go to Pictures/PowerLock (own folder, so Google Photos can back up just this one).
  */
 public class CaptureActivity extends Activity {
 
@@ -263,7 +263,7 @@ public class CaptureActivity extends Activity {
                 ContentValues v = new ContentValues();
                 v.put(MediaStore.Images.Media.DISPLAY_NAME, name);
                 v.put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg");
-                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_DCIM + "/Camera");
+                v.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/PowerLock");
                 v.put(MediaStore.Images.Media.IS_PENDING, 1);
                 Uri uri = getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
                 if (uri == null) throw new IllegalStateException("no uri");

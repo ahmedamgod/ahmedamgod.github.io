@@ -48,7 +48,7 @@
   starts invisible `CaptureActivity` (translucent, showWhenLocked, own task) — a visible activity because Android
   blocks the camera in background; accessibility services are exempt from background-activity-start limits, but
   HyperOS also needs Other permissions → "Show on Lock screen" + "Display pop-up windows while running in the
-  background". Camera2: 1.2 s YUV preview for exposure, then JPEG, front then back, saved to DCIM/Camera
+  background". Camera2: 1.2 s YUV preview for exposure, then JPEG, front then back, saved to DCIM/Camera (v1.12: moved to **Pictures/PowerLock** — he has Google Photos backup OFF and wants only this folder backed up)
   (`PowerLock_<time>_front|back.jpg`) so Google Photos backs them up. Right PIN → that session's photos deleted
   (`ownerConfirmed`). Log lines start with 📸.
 - v1.10 (his request: photo immediately, then every 2 s, clarity > space): CaptureActivity now lives for the
