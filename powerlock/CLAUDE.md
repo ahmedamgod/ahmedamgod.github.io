@@ -51,6 +51,10 @@
   background". Camera2: 1.2 s YUV preview for exposure, then JPEG, front then back, saved to DCIM/Camera
   (`PowerLock_<time>_front|back.jpg`) so Google Photos backs them up. Right PIN → that session's photos deleted
   (`ownerConfirmed`). Log lines start with 📸.
+- v1.10 (his request: photo immediately, then every 2 s, clarity > space): CaptureActivity now lives for the
+  whole PIN pad (`PowerLockService.pinShowing` / `currentSession`, max 70 s): front photo as soon as exposure
+  settles (≤0.9 s), one back photo, then front camera stays open and shoots every 2 s. JPEG ≤4000 px, q92,
+  continuous AF if available. Service watchdog (every 3 s) restarts it if `CaptureActivity.alive` is stale.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.

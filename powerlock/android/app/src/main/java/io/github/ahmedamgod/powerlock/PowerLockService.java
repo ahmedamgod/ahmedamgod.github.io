@@ -133,8 +133,9 @@ public class PowerLockService extends AccessibilityService {
             return;
         }
         long now = SystemClock.elapsedRealtime();
-        if (CaptureActivity.running && now - CaptureActivity.startedAt < 15_000) return;   // still busy
-        if (now - lastCapture < 4_000) return;
+        // The camera screen stays open for the whole PIN pad; only (re)start it if it isn't running.
+        if (CaptureActivity.running && now - CaptureActivity.alive < 5_000) return;
+        if (now - lastCapture < 2_500) return;
         lastCapture = now;
         try {
             startActivity(new Intent(this, CaptureActivity.class)
@@ -146,12 +147,16 @@ public class PowerLockService extends AccessibilityService {
         }
     }
 
-    /** While the PIN pad is on screen: a new pair of photos every 5 seconds. */
+    /** True while the PIN pad is on screen: the camera screen keeps shooting until it goes. */
+    static volatile boolean pinShowing;
+    static volatile long currentSession;
+
+    /** Watchdog: if the camera screen got closed while the PIN pad is still up, open it again. */
     private final Runnable captureLoop = new Runnable() {
         @Override public void run() {
             if (pinView == null) return;
             startCapture();
-            handler.postDelayed(this, 5_000);
+            handler.postDelayed(this, 3_000);
         }
     };
 
@@ -463,6 +468,9 @@ public class PowerLockService extends AccessibilityService {
         log("🔢 شاشة الرقم السري ظهرت");
         entered.setLength(0);
         pinSession = SystemClock.elapsedRealtime();
+        currentSession = pinSession;
+        pinShowing = true;
+        lastCapture = 0;
         handler.removeCallbacks(captureLoop);
         handler.post(captureLoop);
 
@@ -533,6 +541,7 @@ public class PowerLockService extends AccessibilityService {
     private void hidePin() {
         handler.removeCallbacks(pinTimeout);
         handler.removeCallbacks(captureLoop);
+        pinShowing = false;
         if (pinView != null) {
             try { wm.removeView(pinView); } catch (Exception ignored) { }
             pinView = null;

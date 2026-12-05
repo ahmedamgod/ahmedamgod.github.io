@@ -2,6 +2,7 @@ package io.github.ahmedamgod.powerlock;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.hardware.camera2.CameraCaptureSession;
@@ -9,6 +10,8 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
 import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.CaptureResult;
+import android.hardware.camera2.TotalCaptureResult;
 import android.hardware.camera2.params.StreamConfigurationMap;
 import android.media.Image;
 import android.media.ImageReader;
@@ -18,6 +21,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Size;
 import android.view.WindowManager;
@@ -27,29 +31,42 @@ import java.io.FileOutputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
-import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.Locale;
 
 /**
- * Invisible screen opened by the protection when the PIN pad appears: takes one silent photo with the
- * front camera and one with the back camera, saves them in DCIM/Camera (backed up by Google Photos),
- * then closes. A visible activity is needed because Android blocks the camera for background apps.
+ * Invisible screen opened by the protection while the PIN pad is shown (a visible activity is needed:
+ * Android blocks the camera for background apps). Order: a front photo straight away, one back photo,
+ * then the front camera stays open and takes a photo every 2 seconds until the PIN pad goes away.
+ * Photos go to DCIM/Camera, which Google Photos backs up.
  */
 public class CaptureActivity extends Activity {
 
     static final String EXTRA_SESSION = "session";
     static volatile boolean running;
-    static volatile long startedAt;
+    static volatile long alive;          // last sign of life, for the service's watchdog
+
+    private static final long EVERY_MS = 2_000;
+    private static final long MAX_LIFE_MS = 70_000;
 
     private HandlerThread thread;
     private Handler bg;
-    private long session;
-    private final ArrayDeque<String> queue = new ArrayDeque<>();
+    private volatile long session;
+    private long started;
+    private String frontId, backId;
+    private boolean backDone;
+
     private CameraDevice camera;
+    private CameraCaptureSession capSession;
     private ImageReader still, preview;
-    private boolean finished;
+    private String openId;
+    private boolean openIsFront;
+    private Integer sensor;
+    private long openedAt, lastShot;
+    private volatile boolean aeReady;
+    private boolean shooting;
+    private volatile boolean finished;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -58,7 +75,7 @@ public class CaptureActivity extends Activity {
         else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         session = getIntent().getLongExtra(EXTRA_SESSION, 0);
         running = true;
-        startedAt = android.os.SystemClock.elapsedRealtime();
+        alive = started = SystemClock.elapsedRealtime();
 
         if (checkSelfPermission(android.Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             PowerLockService.logStatic("📸 مفيش إذن كاميرا");
@@ -73,101 +90,149 @@ public class CaptureActivity extends Activity {
 
         CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
         try {
-            String front = null, back = null;
             for (String id : cm.getCameraIdList()) {
                 Integer f = cm.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING);
                 if (f == null) continue;
-                if (f == CameraCharacteristics.LENS_FACING_FRONT && front == null) front = id;
-                if (f == CameraCharacteristics.LENS_FACING_BACK && back == null) back = id;
+                if (f == CameraCharacteristics.LENS_FACING_FRONT && frontId == null) frontId = id;
+                if (f == CameraCharacteristics.LENS_FACING_BACK && backId == null) backId = id;
             }
-            if (front != null) queue.add(front);
-            if (back != null) queue.add(back);
         } catch (Exception e) {
             PowerLockService.logStatic("📸 خطأ في الكاميرا: " + e.getClass().getSimpleName());
         }
-        bg.post(this::next);
-        bg.postDelayed(this::done, 12_000);   // never stay open for long, whatever happens
+        backDone = backId == null;
+        bg.post(() -> open(frontId != null ? frontId : backId));
+        bg.post(tick);
     }
 
-    private void next() {
-        closeCamera();
-        String id = queue.poll();
-        if (id == null) { done(); return; }
-        try { shoot(id); }
-        catch (Exception e) {
-            PowerLockService.logStatic("📸 الكاميرا " + id + " مشتغلتش: " + e.getClass().getSimpleName());
-            bg.post(this::next);
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        session = intent.getLongExtra(EXTRA_SESSION, session);
+    }
+
+    /** Runs every 100 ms: stops when the PIN pad is gone, otherwise takes the next photo when due. */
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (finished) return;
+            long now = SystemClock.elapsedRealtime();
+            alive = now;
+            if (!PowerLockService.pinShowing || session != PowerLockService.currentSession
+                    || now - started > MAX_LIFE_MS) { done(); return; }
+            if (capSession != null && !shooting) {
+                boolean settled = (aeReady && now - openedAt > 250) || now - openedAt > 900;
+                boolean due = lastShot == 0 || now - lastShot >= EVERY_MS;
+                if (settled && due) shoot();
+            }
+            bg.postDelayed(this, 100);
         }
+    };
+
+    private void open(String id) {
+        closeCamera();
+        if (id == null || finished) { done(); return; }
+        try {
+            CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
+            CameraCharacteristics ch = cm.getCameraCharacteristics(id);
+            Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
+            openIsFront = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT;
+            sensor = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            int[] af = ch.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES);
+            boolean hasContAf = false;
+            if (af != null) for (int m : af) if (m == CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE) hasContAf = true;
+            final boolean contAf = hasContAf;
+            StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            Size size = pick(map.getOutputSizes(ImageFormat.JPEG), 4000);   // big and clear: space doesn't matter
+            Size small = pick(map.getOutputSizes(ImageFormat.YUV_420_888), 640);
+
+            still = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.JPEG, 2);
+            preview = ImageReader.newInstance(small.getWidth(), small.getHeight(), ImageFormat.YUV_420_888, 3);
+            preview.setOnImageAvailableListener(r -> {
+                Image i = r.acquireLatestImage();
+                if (i != null) i.close();
+            }, bg);
+            still.setOnImageAvailableListener(this::onPhoto, bg);
+            openId = id;
+            aeReady = false;
+            shooting = false;
+
+            cm.openCamera(id, new CameraDevice.StateCallback() {
+                @Override public void onOpened(CameraDevice cd) {
+                    if (finished || !id.equals(openId)) { cd.close(); return; }
+                    camera = cd;
+                    try {
+                        cd.createCaptureSession(Arrays.asList(preview.getSurface(), still.getSurface()),
+                                new CameraCaptureSession.StateCallback() {
+                                    @Override public void onConfigured(CameraCaptureSession s) {
+                                        try {
+                                            CaptureRequest.Builder p = cd.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                                            p.addTarget(preview.getSurface());
+                                            p.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+                                            if (contAf) p.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+                                            s.setRepeatingRequest(p.build(), new CameraCaptureSession.CaptureCallback() {
+                                                @Override public void onCaptureCompleted(CameraCaptureSession ss, CaptureRequest r, TotalCaptureResult res) {
+                                                    Integer ae = res.get(CaptureResult.CONTROL_AE_STATE);
+                                                    if (ae == null || ae == CaptureResult.CONTROL_AE_STATE_CONVERGED
+                                                            || ae == CaptureResult.CONTROL_AE_STATE_FLASH_REQUIRED
+                                                            || ae == CaptureResult.CONTROL_AE_STATE_LOCKED) aeReady = true;
+                                                }
+                                            }, bg);
+                                            capSession = s;
+                                            openedAt = SystemClock.elapsedRealtime();
+                                        } catch (Exception e) { fail(e); }
+                                    }
+                                    @Override public void onConfigureFailed(CameraCaptureSession s) { fail(null); }
+                                }, bg);
+                    } catch (Exception e) { fail(e); }
+                }
+                @Override public void onDisconnected(CameraDevice cd) { cd.close(); }
+                @Override public void onError(CameraDevice cd, int error) {
+                    cd.close();
+                    PowerLockService.logStatic("📸 الكاميرا رفضت (كود " + error + ")");
+                    switchAfterFailure();
+                }
+            }, bg);
+        } catch (Exception e) { fail(e); }
     }
 
-    private void shoot(String id) throws Exception {
-        CameraManager cm = (CameraManager) getSystemService(CAMERA_SERVICE);
-        CameraCharacteristics ch = cm.getCameraCharacteristics(id);
-        Integer facing = ch.get(CameraCharacteristics.LENS_FACING);
-        boolean isFront = facing != null && facing == CameraCharacteristics.LENS_FACING_FRONT;
-        Integer sensor = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
-        StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-        Size size = pick(map.getOutputSizes(ImageFormat.JPEG), 1920);
-        Size small = pick(map.getOutputSizes(ImageFormat.YUV_420_888), 640);
+    private void shoot() {
+        try {
+            shooting = true;
+            CaptureRequest.Builder c = camera.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+            c.addTarget(still.getSurface());
+            c.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
+            if (sensor != null) c.set(CaptureRequest.JPEG_ORIENTATION, sensor);
+            c.set(CaptureRequest.JPEG_QUALITY, (byte) 92);
+            capSession.capture(c.build(), null, bg);
+            lastShot = SystemClock.elapsedRealtime();
+        } catch (Exception e) { fail(e); }
+    }
 
-        still = ImageReader.newInstance(size.getWidth(), size.getHeight(), ImageFormat.JPEG, 2);
-        preview = ImageReader.newInstance(small.getWidth(), small.getHeight(), ImageFormat.YUV_420_888, 3);
-        preview.setOnImageAvailableListener(r -> {
-            Image i = r.acquireLatestImage();
-            if (i != null) i.close();
-        }, bg);
-        still.setOnImageAvailableListener(r -> {
-            Image img = r.acquireLatestImage();
-            if (img == null) return;
-            ByteBuffer buf = img.getPlanes()[0].getBuffer();
-            byte[] bytes = new byte[buf.remaining()];
-            buf.get(bytes);
-            img.close();
-            save(bytes, isFront ? "front" : "back");
-            bg.post(this::next);
-        }, bg);
-
-        cm.openCamera(id, new CameraDevice.StateCallback() {
-            @Override public void onOpened(CameraDevice cd) {
-                camera = cd;
-                try {
-                    cd.createCaptureSession(Arrays.asList(preview.getSurface(), still.getSurface()),
-                            new CameraCaptureSession.StateCallback() {
-                                @Override public void onConfigured(CameraCaptureSession s) {
-                                    try {
-                                        CaptureRequest.Builder p = cd.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
-                                        p.addTarget(preview.getSurface());
-                                        p.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
-                                        s.setRepeatingRequest(p.build(), null, bg);
-                                        // Let exposure settle (otherwise photos come out dark), then take the photo.
-                                        bg.postDelayed(() -> {
-                                            try {
-                                                CaptureRequest.Builder c = cd.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
-                                                c.addTarget(still.getSurface());
-                                                c.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO);
-                                                if (sensor != null) c.set(CaptureRequest.JPEG_ORIENTATION, sensor);
-                                                c.set(CaptureRequest.JPEG_QUALITY, (byte) 85);
-                                                s.capture(c.build(), null, bg);
-                                            } catch (Exception e) { fail(e); }
-                                        }, 1200);
-                                    } catch (Exception e) { fail(e); }
-                                }
-                                @Override public void onConfigureFailed(CameraCaptureSession s) { fail(null); }
-                            }, bg);
-                } catch (Exception e) { fail(e); }
-            }
-            @Override public void onDisconnected(CameraDevice cd) { cd.close(); }
-            @Override public void onError(CameraDevice cd, int error) {
-                cd.close();
-                PowerLockService.logStatic("📸 الكاميرا رفضت (كود " + error + ")");
-                bg.post(CaptureActivity.this::next);
-            }
-        }, bg);
+    private void onPhoto(ImageReader r) {
+        Image img = r.acquireLatestImage();
+        if (img == null) return;
+        ByteBuffer buf = img.getPlanes()[0].getBuffer();
+        byte[] bytes = new byte[buf.remaining()];
+        buf.get(bytes);
+        img.close();
+        save(bytes, openIsFront ? "front" : "back");
+        shooting = false;
+        if (finished) return;
+        // After the first front photo, take one back photo, then stay on the front camera (the face).
+        if (openIsFront && !backDone) { backDone = true; open(backId); }
+        else if (!openIsFront && frontId != null) { lastShot = 0; open(frontId); }
     }
 
     private void fail(Exception e) {
         PowerLockService.logStatic("📸 التصوير فشل" + (e == null ? "" : ": " + e.getClass().getSimpleName()));
-        bg.post(this::next);
+        bg.post(this::switchAfterFailure);
+    }
+
+    private void switchAfterFailure() {
+        shooting = false;
+        if (finished) return;
+        if (openIsFront && !backDone && backId != null) { backDone = true; open(backId); }
+        else if (!openIsFront && frontId != null) open(frontId);
+        else { String id = openId; bg.postDelayed(() -> open(id), 1000); }   // same camera: try again in a second
     }
 
     /** The biggest size not wider than max (or the smallest one if all are bigger). */
@@ -182,8 +247,10 @@ public class CaptureActivity extends Activity {
     }
 
     private void save(byte[] jpeg, String which) {
-        if (PowerLockService.isOwnerSession(session)) return;   // owner typed the right PIN meanwhile
-        String name = "PowerLock_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date()) + "_" + which + ".jpg";
+        long sess = session;
+        if (PowerLockService.isOwnerSession(sess)) return;   // owner typed the right PIN meanwhile
+        String name = "PowerLock_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new Date())
+                + "_" + (SystemClock.elapsedRealtime() % 1000) + "_" + which + ".jpg";
         try {
             if (Build.VERSION.SDK_INT >= 29) {
                 ContentValues v = new ContentValues();
@@ -197,7 +264,7 @@ public class CaptureActivity extends Activity {
                 v.clear();
                 v.put(MediaStore.Images.Media.IS_PENDING, 0);
                 getContentResolver().update(uri, v, null, null);
-                PowerLockService.addShot(session, uri, this);
+                PowerLockService.addShot(sess, uri, this);
             } else {
                 File dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
                 try (FileOutputStream out = new FileOutputStream(new File(dir, name))) { out.write(jpeg); }
@@ -209,6 +276,8 @@ public class CaptureActivity extends Activity {
     }
 
     private void closeCamera() {
+        try { if (capSession != null) capSession.close(); } catch (Exception ignored) { }
+        capSession = null;
         try { if (camera != null) camera.close(); } catch (Exception ignored) { }
         camera = null;
         try { if (still != null) still.close(); } catch (Exception ignored) { }
@@ -218,7 +287,7 @@ public class CaptureActivity extends Activity {
     }
 
     private void done() {
-        if (finished) return;
+        if (finished && camera == null) { running = false; runOnUiThread(this::finish); return; }
         finished = true;
         closeCamera();
         running = false;
@@ -228,6 +297,7 @@ public class CaptureActivity extends Activity {
     @Override
     protected void onDestroy() {
         running = false;
+        finished = true;
         if (bg != null) bg.post(() -> { closeCamera(); thread.quitSafely(); });
         super.onDestroy();
     }
