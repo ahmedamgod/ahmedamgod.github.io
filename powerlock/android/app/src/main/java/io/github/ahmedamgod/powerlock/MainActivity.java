@@ -4,7 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -46,41 +48,76 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences(PowerLockService.PREFS, MODE_PRIVATE);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            getWindow().setStatusBarColor(0xFF0B3D91);
+        }
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setBackgroundColor(BG);
+
+        // ---- header
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.VERTICAL);
+        header.setGravity(Gravity.CENTER_HORIZONTAL);
+        GradientDrawable hbg = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{0xFF0B3D91, 0xFF1E88E5});
+        hbg.setCornerRadii(new float[]{0, 0, 0, 0, dp(28), dp(28), dp(28), dp(28)});
+        header.setBackground(hbg);
+        header.setPadding(dp(20), dp(26), dp(20), dp(26));
+        TextView logo = new TextView(this);
+        logo.setText("🛡️");
+        logo.setTextSize(44);
+        logo.setGravity(Gravity.CENTER);
+        header.addView(logo);
+        TextView title = new TextView(this);
+        title.setText("أمان");
+        title.setTextSize(30);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTextColor(Color.WHITE);
+        title.setGravity(Gravity.CENTER);
+        header.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText("Aman · حماية التليفون من الإطفاء والسرقة");
+        sub.setTextSize(14);
+        sub.setTextColor(0xCCFFFFFF);
+        sub.setGravity(Gravity.CENTER);
+        header.addView(sub);
+        root.addView(header);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
-        col.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        int p = dp(20);
-        col.setPadding(p, dp(32), p, p);
+        col.setPadding(dp(14), dp(14), dp(14), dp(24));
+        root.addView(col);
 
-        TextView title = text("🔐 قفل الإطفاء", 26);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        col.addView(title);
+        // ---- status
+        statusCard = card();
+        status = text("", 16);
+        status.setTypeface(Typeface.DEFAULT_BOLD);
+        statusCard.addView(status);
+        enableBtn = button("تشغيل الخدمة من إعدادات Accessibility", ACCENT, Color.WHITE);
+        enableBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        statusCard.addView(enableBtn);
+        col.addView(statusCard);
 
-        status = text("", 17);
-        status.setPadding(0, dp(12), 0, dp(8));
-        col.addView(status);
-
-        updateBtn = new Button(this);
+        updateBtn = button("", 0xFF2E7D32, Color.WHITE);
         updateBtn.setVisibility(View.GONE);
-        updateBtn.setBackgroundColor(0xFF2E7D32);
-        updateBtn.setTextColor(0xFFFFFFFF);
         updateBtn.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(APK))));
         col.addView(updateBtn);
 
-        pinBtn = new Button(this);
-        pinBtn.setOnClickListener(v -> changePin());
-        col.addView(pinBtn);
+        trackBtn = button("🛰️ التتبع شغال دلوقتي — دوس هنا عشان توقّفه", 0xFFD32F2F, Color.WHITE);
+        trackBtn.setVisibility(View.GONE);
+        trackBtn.setOnClickListener(v -> askPin("اكتب الرقم السري عشان توقّف التتبع", () -> {
+            Tracker.stopByOwner();
+            trackBtn.setVisibility(View.GONE);
+            Toast.makeText(this, "⏹️ التتبع وقف", Toast.LENGTH_LONG).show();
+        }));
+        col.addView(trackBtn);
 
-        enableBtn = new Button(this);
-        enableBtn.setText("تشغيل الخدمة من إعدادات إمكانية الوصول");
-        enableBtn.setOnClickListener(v -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
-        col.addView(enableBtn);
-
-        onSwitch = new Switch(this);
-        onSwitch.setText("الحماية شغالة (الإطفاء وإعادة التشغيل بالرقم السري)");
-        onSwitch.setTextSize(16);
-        onSwitch.setPadding(0, dp(14), 0, dp(14));
+        // ---- protection
+        LinearLayout prot = card();
+        prot.addView(sectionTitle("🔐 الحماية"));
+        onSwitch = toggle("الإطفاء وإعادة التشغيل بالرقم السري بس");
         onSwitch.setOnCheckedChangeListener((v, checked) -> {
             if (ignoreSwitch) return;
             if (checked) {
@@ -95,12 +132,23 @@ public class MainActivity extends Activity {
                 });
             }
         });
-        col.addView(onSwitch);
+        prot.addView(onSwitch);
+        pinBtn = button("", SOFT, ACCENT);
+        pinBtn.setOnClickListener(v -> changePin());
+        prot.addView(pinBtn);
+        Button test = button("🧪 جرّب الحماية دلوقتي", SOFT, ACCENT);
+        test.setOnClickListener(v -> {
+            if (!PowerLockService.isRunning()) { Toast.makeText(this, "شغّل الخدمة الأول", Toast.LENGTH_LONG).show(); return; }
+            if (!hasPin() || !prefs.getBoolean(PowerLockService.KEY_ON, true)) { Toast.makeText(this, "اعمل رقم سري وشغّل الحماية الأول", Toast.LENGTH_LONG).show(); return; }
+            PowerLockService.test();
+        });
+        prot.addView(test);
+        col.addView(prot);
 
-        photoSwitch = new Switch(this);
-        photoSwitch.setText("📸 صوّر اللي بيحاول يقفل التليفون (أمامي + خلفي) وتتحفظ في صور جوجل");
-        photoSwitch.setTextSize(16);
-        photoSwitch.setPadding(0, dp(14), 0, dp(14));
+        // ---- if someone tries
+        LinearLayout thief = card();
+        thief.addView(sectionTitle("🚨 لو حد حاول يقفل التليفون"));
+        photoSwitch = toggle("📸 صوّره (أمامي على طول + كل ثانيتين)");
         photoSwitch.setChecked(prefs.getBoolean(PowerLockService.KEY_PHOTO, false));
         photoSwitch.setOnCheckedChangeListener((v, checked) -> {
             if (ignoreSwitch) return;
@@ -111,12 +159,8 @@ public class MainActivity extends Activity {
             }
             prefs.edit().putBoolean(PowerLockService.KEY_PHOTO, checked).apply();
         });
-        col.addView(photoSwitch);
-
-        locSwitch = new Switch(this);
-        locSwitch.setText("📍 ابعت مكان التليفون على تيليجرام لما حد يحاول يقفله");
-        locSwitch.setTextSize(16);
-        locSwitch.setPadding(0, dp(14), 0, dp(14));
+        thief.addView(photoSwitch);
+        locSwitch = toggle("📍 ابعت المكان + رابط تتبع خط السير");
         locSwitch.setChecked(prefs.getBoolean(PowerLockService.KEY_LOC, false));
         locSwitch.setOnCheckedChangeListener((v, checked) -> {
             if (ignoreSwitch) return;
@@ -129,72 +173,132 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean(PowerLockService.KEY_LOC, checked).apply();
             if (checked) askBackgroundLocation();
         });
-        col.addView(locSwitch);
+        thief.addView(locSwitch);
+        TextView hint = text("الصور بتتحفظ في ألبوم PowerLock، وكل حاجة بتوصلك على تيليجرام لو مربوط.", 13);
+        hint.setTextColor(MUTED);
+        hint.setPadding(0, dp(4), 0, 0);
+        thief.addView(hint);
+        col.addView(thief);
 
-        tgBtn = new Button(this);
+        // ---- telegram
+        LinearLayout tg = card();
+        tg.addView(sectionTitle("📨 تيليجرام"));
+        tgBtn = button("", 0xFF229ED9, Color.WHITE);
         tgBtn.setOnClickListener(v -> {
             if (TelegramSender.linked(this)) telegramMenu(); else linkTelegram();
         });
-        col.addView(tgBtn);
+        tg.addView(tgBtn);
+        TextView tgHint = text("في البوت: ابعت /stop عشان توقّف التتبع، و /where عشان تجيب آخر مكان.", 13);
+        tgHint.setTextColor(MUTED);
+        tgHint.setPadding(0, dp(4), 0, 0);
+        tg.addView(tgHint);
+        col.addView(tg);
 
-        Button test = new Button(this);
-        test.setText("🧪 جرّب الحماية دلوقتي");
-        test.setOnClickListener(v -> {
-            if (!PowerLockService.isRunning()) { Toast.makeText(this, "شغّل الخدمة الأول", Toast.LENGTH_LONG).show(); return; }
-            if (!hasPin() || !prefs.getBoolean(PowerLockService.KEY_ON, true)) { Toast.makeText(this, "اعمل رقم سري وشغّل الحماية الأول", Toast.LENGTH_LONG).show(); return; }
-            PowerLockService.test();
-        });
-        col.addView(test);
-
-        Button diag = new Button(this);
-        diag.setText("📋 سجل التشخيص (لو الحماية مش شغالة)");
+        // ---- help & tools
+        LinearLayout tools = card();
+        tools.addView(sectionTitle("🛠️ مساعدة"));
+        TextView how = text(HOW, 14);
+        how.setLineSpacing(0, 1.3f);
+        how.setVisibility(View.GONE);
+        Button howBtn = button("📖 طريقة الاستخدام والإعدادات المهمة", SOFT, ACCENT);
+        howBtn.setOnClickListener(v -> how.setVisibility(how.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
+        tools.addView(howBtn);
+        tools.addView(how);
+        Button diag = button("📋 سجل التشخيص", SOFT, ACCENT);
         diag.setOnClickListener(v -> showLog());
-        col.addView(diag);
-
-        TextView how = text(
-                "طريقة الاستخدام:\n"
-                + "١. اعمل رقم سري من الزرار اللي فوق.\n"
-                + "٢. شغّل الخدمة «قفل الإطفاء» من إعدادات إمكانية الوصول.\n"
-                + "٣. خلاص! أي حد يدوس مطولاً على زرار الباور ويختار «إيقاف التشغيل» أو «إعادة التشغيل» "
-                + "القايمة هتتقفل فوراً ويطلع له شاشة الرقم السري.\n"
-                + "جرّب بالزرار «🧪 جرّب الحماية دلوقتي»: لازم تطلع شاشة الرقم السري.\n"
-                + "٤. لو كتبت الرقم الصح، قايمة الإطفاء ترجع تفتح وتقدر تقفل التليفون عادي — مرة واحدة بس، وأول ما القايمة تتقفل الرقم السري يتطلب تاني.\n\n"
-                + "مهم تعرفه:\n"
-                + "• 📸 التصوير: طول ما شاشة الرقم السري ظاهرة، بيتصوّر على طول (أمامي وخلفي) وبعدين الكاميرا الأمامية تصوّر كل ثانيتين من غير صوت ويتحفظوا "
-                + "في فولدر لوحدهم اسمه PowerLock (Pictures/PowerLock — في الجاليري ألبوم PowerLock). "
-                + "ولو ربطت تيليجرام (الزرار اللي فوق)، الصور ورسالة تنبيه بيوصلوك على طول في البوت بتاعك. "
-                + "لو انت كتبت الرقم الصح، الصور بتتمسح. في شاومي لازم تسمح للتطبيق: Settings ← Apps ← Manage apps ← "
-                + "قفل الإطفاء ← Other permissions ← فعّل «Show on Lock screen» و«Display pop-up windows while running in the background».\n"
-                + "• مهم جداً في شاومي: افتح «Recents» (التطبيقات الأخيرة)، دوس مطوّلاً على كارت «قفل الإطفاء» "
-                + "واختار القفل 🔒. كده «امسح الكل» مش هيقفل الحماية. "
-                + "لو قفلت التطبيق بالإجبار (Force stop)، الحماية بتقف ولازم تشغّل الخدمة تاني.\n"
-                + "• بيشتغل كمان والتليفون مقفول (شاشة القفل).\n"
-                + "• لو حد داس على زرار الباور (أو الباور + الصوت الواطي) ١٠ ثواني متواصلة، أغلب التليفونات بتعمل "
-                + "إعادة تشغيل إجبارية من الهاردوير نفسه، ودي مفيش أي تطبيق يقدر يمنعها.\n"
-                + "• عشان محدش يقفل الخدمة من الإعدادات، خلي على التليفون قفل شاشة (رقم أو بصمة).\n"
-                + "• شاومي/ريدمي/أوبو/ريلمي: فعّل «التشغيل التلقائي» للتطبيق وخلي البطارية «بلا قيود» "
-                + "عشان النظام ميوقفش الخدمة.\n\n"
-                + "لو أندرويد 13 أو أحدث وقالك «إعداد مقيد / Restricted setting» وانت بتشغّل الخدمة:\n"
-                + "ادخل «معلومات التطبيق» من الزرار اللي تحت ← النقط التلاتة فوق ← «السماح بالإعدادات المقيدة»، وبعدين شغّل الخدمة تاني.",
-                15);
-        how.setPadding(0, dp(20), 0, dp(12));
-        how.setLineSpacing(0, 1.25f);
-        col.addView(how);
-
-        TextView ver = text("الإصدار " + versionName(), 13);
-        ver.setTextColor(0xFF757575);
-        ver.setPadding(0, 0, 0, dp(8));
-        col.addView(ver);
-
-        Button info = new Button(this);
-        info.setText("معلومات التطبيق");
+        tools.addView(diag);
+        Button info = button("⚙️ معلومات التطبيق (App info)", SOFT, ACCENT);
         info.setOnClickListener(v -> startActivity(new Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
-        col.addView(info);
+        tools.addView(info);
+        col.addView(tools);
+
+        TextView ver = text("أمان · الإصدار " + versionName(), 12);
+        ver.setTextColor(MUTED);
+        ver.setGravity(Gravity.CENTER);
+        ver.setPadding(0, dp(6), 0, 0);
+        col.addView(ver);
 
         ScrollView scroll = new ScrollView(this);
-        scroll.addView(col);
+        scroll.setBackgroundColor(BG);
+        scroll.addView(root);
         setContentView(scroll);
+    }
+
+    private static final int BG = 0xFFF2F5FA, ACCENT = 0xFF0D47A1, SOFT = 0xFFE8EEF8, MUTED = 0xFF66707D;
+
+    private static final String HOW =
+            "١. اعمل رقم سري، وشغّل الخدمة «أمان» من Accessibility.\n"
+            + "٢. أي حد يفتح قايمة الإطفاء، القايمة بتتقفل ويطلع له شاشة الرقم السري. "
+            + "الرقم الصح بيفتح القايمة مرة واحدة بس.\n"
+            + "٣. لو التصوير شغال: صورة أمامية على طول، وبعدين كل ثانيتين، وتتحفظ في ألبوم PowerLock.\n"
+            + "٤. لو اللوكيشن شغال وتيليجرام مربوط: بيوصلك المكان ورابط تتبع بيتحدّث كل ٣٠ ثانية لمدة ساعتين "
+            + "(أو لحد ما تبعت /stop أو تكتب الرقم الصح).\n"
+            + "٥. لو انت اللي كتبت الرقم الصح: الصور والرسايل بتاعة المحاولة دي بتتمسح.\n\n"
+            + "إعدادات شاومي المهمة (Settings ← Apps ← Manage apps ← أمان):\n"
+            + "• Autostart ← On\n"
+            + "• Battery saver ← No restrictions\n"
+            + "• Other permissions ← Show on Lock screen + Display pop-up windows while running in the background\n"
+            + "• Location ← Allow all the time\n"
+            + "• وفي Recents: دوس مطوّلاً على كارت «أمان» واختار القفل 🔒.\n\n"
+            + "مهم تعرفه:\n"
+            + "• الضغط على زرار الباور ١٠ ثواني بيعمل إعادة تشغيل إجبارية من الهاردوير، ودي مفيش تطبيق يمنعها.\n"
+            + "• خلي على التليفون قفل شاشة (رقم أو بصمة) عشان محدش يوصل للإعدادات.\n"
+            + "• لو أندرويد قالك «Restricted setting»: App info ← النقط التلاتة ← Allow restricted settings.";
+
+    private LinearLayout statusCard;
+    private Button trackBtn;
+
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.WHITE);
+        bg.setCornerRadius(dp(20));
+        c.setBackground(bg);
+        c.setElevation(dp(2));
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(8));
+        c.setLayoutParams(lp);
+        return c;
+    }
+
+    private TextView sectionTitle(String s) {
+        TextView t = text(s, 17);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(0xFF15202B);
+        t.setPadding(0, 0, 0, dp(6));
+        return t;
+    }
+
+    private Button button(String label, int bgColor, int textColor) {
+        Button btn = new Button(this);
+        btn.setText(label);
+        btn.setAllCaps(false);
+        btn.setTextSize(15);
+        btn.setTextColor(textColor);
+        btn.setStateListAnimator(null);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(bgColor);
+        bg.setCornerRadius(dp(14));
+        btn.setBackground(bg);
+        btn.setPadding(dp(12), dp(12), dp(12), dp(12));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(5), 0, dp(5));
+        btn.setLayoutParams(lp);
+        return btn;
+    }
+
+    private Switch toggle(String label) {
+        Switch sw = new Switch(this);
+        sw.setText(label);
+        sw.setTextSize(15.5f);
+        sw.setTextColor(0xFF15202B);
+        sw.setPadding(0, dp(10), 0, dp(10));
+        return sw;
     }
 
     @Override
@@ -285,8 +389,8 @@ public class MainActivity extends Activity {
 
     private void refreshTelegram() {
         tgBtn.setText(TelegramSender.linked(this)
-                ? "📨 تيليجرام مربوط ✅ — الصور بتوصلك على طول"
-                : "📨 اربط تيليجرام عشان الصور توصلك على طول");
+                ? "تيليجرام مربوط ✅ (دوس للتجربة أو الفصل)"
+                : "اربط تيليجرام عشان الصور والمكان يوصلوك");
     }
 
     /** Step 1: paste the token BotFather gave. */
@@ -348,7 +452,7 @@ public class MainActivity extends Activity {
                     try {
                         String chat = TelegramSender.findChat(token);
                         if (chat == null) throw new IllegalStateException("no chat");
-                        TelegramSender.sendNow(token, chat, "✅ قفل الإطفاء اتربط بتيليجرام.\n"
+                        TelegramSender.sendNow(token, chat, "✅ أمان اتربط بتيليجرام.\n"
                                 + "أي حد يحاول يقفل التليفون، صوره هتوصلك هنا على طول.");
                         main.post(() -> {
                             prefs.edit().putString(TelegramSender.KEY_TOKEN, token)
@@ -377,7 +481,7 @@ public class MainActivity extends Activity {
                         Handler main = new Handler(Looper.getMainLooper());
                         new Thread(() -> {
                             try {
-                                TelegramSender.sendNow(token, chat, "🧪 تجربة من قفل الإطفاء — كله شغال ✅");
+                                TelegramSender.sendNow(token, chat, "🧪 تجربة من أمان — كله شغال ✅");
                                 main.post(() -> Toast.makeText(this, "اتبعتت ✅ بص على تيليجرام", Toast.LENGTH_LONG).show());
                             } catch (Exception e) {
                                 main.post(() -> Toast.makeText(this, "مبعتتش — اتأكد من النت", Toast.LENGTH_LONG).show());
@@ -402,11 +506,16 @@ public class MainActivity extends Activity {
         String s;
         int color = 0xFFC62828;
         if (!pin) s = "⚠️ لسه معملتش رقم سري. دوس «اعمل رقم سري».";
-        else if (!running) s = "⚠️ الخدمة مش شغالة. دوس الزرار اللي تحت ← «قفل الإطفاء» ← اقفل «Use» وافتحه تاني.";
+        else if (!running) s = "⚠️ الخدمة مش شغالة. دوس الزرار اللي تحت ← «أمان» ← اقفل «Use» وافتحه تاني.";
         else if (!on) s = "⏸️ الحماية مقفولة — التليفون يتقفل عادي.";
         else { s = "✅ التليفون محمي — مش هيتقفل ولا هيعيد تشغيل غير بالرقم السري."; color = 0xFF2E7D32; }
         status.setText(s);
         status.setTextColor(color);
+        GradientDrawable sbg = new GradientDrawable();
+        sbg.setColor(color == 0xFF2E7D32 ? 0xFFE8F5E9 : 0xFFFDECEA);
+        sbg.setCornerRadius(dp(20));
+        statusCard.setBackground(sbg);
+        trackBtn.setVisibility(Tracker.active ? View.VISIBLE : View.GONE);
         enableBtn.setVisibility(running ? View.GONE : View.VISIBLE);
         pinBtn.setText(pin ? "🔑 تغيير الرقم السري" : "🔑 اعمل رقم سري");
         onSwitch.setVisibility(pin ? View.VISIBLE : View.GONE);

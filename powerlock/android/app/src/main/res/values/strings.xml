@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">قفل الإطفاء</string>
-    <string name="service_name">قفل الإطفاء</string>
+    <string name="app_name">أمان</string>
+    <string name="service_name">أمان</string>
     <string name="service_desc">بيمنع إن حد يقفل التليفون أو يعيد تشغيله من غير الرقم السري. محتاج الإذن ده عشان يعرف إن قايمة الإطفاء (إيقاف التشغيل / إعادة التشغيل) اتفتحت فيقفلها ويطلب الرقم السري. التطبيق مش بيحفظ ولا بيبعت أي حاجة من الشاشة.</string>
 </resources>

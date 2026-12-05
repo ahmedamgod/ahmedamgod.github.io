@@ -117,6 +117,7 @@ public class PowerLockService extends AccessibilityService {
     private static synchronized void ownerConfirmed(long session, Context c) {
         ownerSession = session;
         TelegramSender.ownerConfirmed(c, session);
+        Tracker.ownerConfirmed(session);
         if (session != shotsSession) return;
         int n = 0;
         for (android.net.Uri u : shots) {
@@ -299,7 +300,7 @@ public class PowerLockService extends AccessibilityService {
             android.app.PendingIntent open = android.app.PendingIntent.getActivity(this, 0,
                     new Intent(this, MainActivity.class), android.app.PendingIntent.FLAG_IMMUTABLE);
             android.app.Notification n = b.setSmallIcon(R.drawable.ic_stat)
-                    .setContentTitle("🔐 قفل الإطفاء شغال")
+                    .setContentTitle("🛡️ أمان شغال")
                     .setContentText("التليفون مش هيتقفل ولا يعيد تشغيل غير بالرقم السري")
                     .setOngoing(true)
                     .setContentIntent(open)
@@ -547,6 +548,7 @@ public class PowerLockService extends AccessibilityService {
         pinSession = SystemClock.elapsedRealtime();
         currentSession = pinSession;
         sendLocation(pinSession);
+        if (prefs.getBoolean(KEY_LOC, false) && hasLocPermission()) Tracker.start(this, pinSession);
         TelegramSender.enqueueText(this, pinSession, "🚨 حد فتح قايمة الإطفاء وبيحاول يقفل التليفون أو يعيد تشغيله\n🕒 "
                 + new java.text.SimpleDateFormat("dd/MM/yyyy hh:mm:ss a", Locale.US).format(new java.util.Date()));
         pinShowing = true;

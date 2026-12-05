@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="robots" content="noindex">
+<title>أمان — تتبع التليفون</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root { --blue:#0D47A1; --red:#D32F2F; --green:#2E7D32; --ink:#1B1F24; --muted:#5F6B7A; }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; font-family:system-ui,"Segoe UI",Tahoma,sans-serif; color:var(--ink); }
+  #map { position:fixed; inset:0; }
+  .card { position:fixed; z-index:1000; left:12px; right:12px; top:12px; max-width:520px; margin:0 auto;
+          background:#fff; border-radius:18px; box-shadow:0 6px 24px rgba(0,0,0,.18); padding:14px 16px; }
+  .head { display:flex; align-items:center; gap:10px; }
+  .logo { width:38px; height:38px; border-radius:12px; background:linear-gradient(135deg,#0D47A1,#1E88E5);
+          display:grid; place-items:center; color:#fff; font-size:20px; flex:none; }
+  h1 { font-size:17px; margin:0; }
+  .sub { color:var(--muted); font-size:13px; margin-top:2px; }
+  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .stat { background:#F3F6FB; border-radius:12px; padding:8px; text-align:center; }
+  .stat b { display:block; font-size:16px; }
+  .stat span { font-size:11.5px; color:var(--muted); }
+  .times { font-size:13px; margin-top:10px; line-height:1.7; }
+  .dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-inline-end:6px; vertical-align:middle; }
+  .btns { display:flex; gap:8px; margin-top:12px; }
+  .btns a { flex:1; text-align:center; text-decoration:none; color:#fff; background:var(--blue);
+            border-radius:12px; padding:11px 8px; font-size:14px; font-weight:600; }
+  .btns a.alt { background:var(--red); }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+  .err { padding:40px 20px; text-align:center; }
+  .here { width:22px; height:22px; border-radius:50%; background:var(--red); border:3px solid #fff;
+          box-shadow:0 0 0 rgba(211,47,47,.6); animation:pulse 1.6s infinite; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(211,47,47,.6)} 70%{box-shadow:0 0 0 18px rgba(211,47,47,0)} 100%{box-shadow:0 0 0 0 rgba(211,47,47,0)} }
+  .start { width:16px; height:16px; border-radius:50%; background:var(--green); border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.4); }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="card" id="card">
+  <div class="head">
+    <div class="logo">🛡️</div>
+    <div>
+      <h1>تتبع التليفون — أمان</h1>
+      <div class="sub" id="sub">خط سير التليفون بعد ما حد حاول يقفله</div>
+    </div>
+  </div>
+  <div id="body"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// The route is packed in the link after "#": base64url varints of (lat, lon ×1e5, time in s), each a delta.
+function decode(s) {
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const bin = atob(s), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  let i = 0;
+  const next = () => {
+    let shift = 0, v = 0n;
+    while (true) {
+      const b = bytes[i++];
+      v |= BigInt(b & 0x7f) << BigInt(shift);
+      if (!(b & 0x80)) break;
+      shift += 7;
+    }
+    return Number((v >> 1n) ^ -(v & 1n));
+  };
+  const pts = [];
+  let a = 0, o = 0, t = 0;
+  while (i < bytes.length) {
+    a += next(); o += next(); t += next();
+    pts.push({ lat: a / 1e5, lon: o / 1e5, t });
+  }
+  return pts;
+}
+
+const fmt = t => new Date(t * 1000).toLocaleString('ar-EG', { day:'numeric', month:'short', hour:'numeric', minute:'2-digit', second:'2-digit' });
+function meters(a, b) {
+  const R = 6371000, r = x => x * Math.PI / 180;
+  const h = Math.sin(r(b.lat - a.lat) / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(r(b.lon - a.lon) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function km(p) {
+  let d = 0;
+  for (let i = 1; i < p.length; i++) d += meters(p[i-1], p[i]);
+  return d < 1000 ? Math.round(d) + ' م' : (d / 1000).toFixed(1) + ' كم';
+}
+function dur(s) {
+  const m = Math.round(s / 60);
+  return m < 60 ? m + ' دقيقة' : Math.floor(m / 60) + ' س ' + (m % 60) + ' د';
+}
+
+const body = document.getElementById('body');
+let pts = [];
+try { pts = decode(location.hash.slice(1)); } catch (e) { pts = []; }
+
+// Without the map library (bad internet) the numbers and Google Maps buttons still work.
+const hasMap = !!window.L;
+const map = hasMap ? L.map('map', { zoomControl: false, attributionControl: true }) : null;
+if (hasMap) L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '© OpenStreetMap'
+}).addTo(map);
+if (hasMap) L.control.zoom({ position: 'bottomleft' }).addTo(map);
+
+if (!pts.length) {
+  if (hasMap) map.setView([26.8, 30.8], 5);
+  body.innerHTML = '<div class="err">⚠️ الرابط ده مفيهوش نقط. افتح آخر رسالة تتبع في تيليجرام.</div>';
+} else {
+  const first = pts[0], last = pts[pts.length - 1];
+  const line = pts.map(p => [p.lat, p.lon]);
+  if (hasMap) {
+  L.polyline(line, { color: '#1565C0', weight: 5, opacity: .85 }).addTo(map);
+  L.marker([first.lat, first.lon], { icon: L.divIcon({ className: '', html: '<div class="start"></div>', iconSize: [16,16], iconAnchor: [8,8] }) })
+    .addTo(map).bindPopup('🟢 البداية<br>' + fmt(first.t));
+  L.marker([last.lat, last.lon], { icon: L.divIcon({ className: '', html: '<div class="here"></div>', iconSize: [22,22], iconAnchor: [11,11] }) })
+    .addTo(map).bindPopup('🔴 آخر مكان<br>' + fmt(last.t)).openPopup();
+  if (pts.length > 1) map.fitBounds(L.latLngBounds(line).pad(0.25)); else map.setView([last.lat, last.lon], 17);
+  }
+
+  const g = `${last.lat},${last.lon}`;
+  body.innerHTML = `
+    <div class="stats">
+      <div class="stat"><b>${km(pts)}</b><span>المسافة</span></div>
+      <div class="stat"><b>${dur(last.t - first.t)}</b><span>المدة</span></div>
+      <div class="stat"><b>${pts.length}</b><span>نقطة</span></div>
+    </div>
+    <div class="times">
+      <div><span class="dot" style="background:var(--green)"></span>البداية: ${fmt(first.t)}</div>
+      <div><span class="dot" style="background:var(--red)"></span>آخر مكان: ${fmt(last.t)}</div>
+    </div>
+    <div class="btns">
+      <a href="https://www.google.com/maps/search/?api=1&query=${g}">📍 افتح في Google Maps</a>
+      <a class="alt" href="https://www.google.com/maps/dir/?api=1&destination=${g}">🧭 اتجاهات للمكان</a>
+    </div>
+    <div class="note">الرسالة في تيليجرام بتتحدّث كل ٣٠ ثانية — افتح الرابط منها تاني عشان تشوف آخر مكان.</div>`;
+}
+</script>
+</body>
+</html>

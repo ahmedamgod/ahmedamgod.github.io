@@ -200,6 +200,18 @@ final class TelegramSender {
         out.writeBytes("\r\n");
     }
 
+    /** For the tracker: any Bot API method on the owner's chat. Throws if Telegram says no. */
+    static JSONObject api(Context c, String method, String form) throws Exception { return call(c, method, form); }
+
+    static String chatId(Context c) { return chat(c); }
+
+    /** Remember a message sent for this attempt, so it is deleted if the owner types the right PIN. */
+    static synchronized void remember(long session, long msgId) {
+        List<Long> ids = sent.get(session);
+        if (ids == null) { ids = new ArrayList<>(); sent.put(session, ids); }
+        ids.add(msgId);
+    }
+
     /** POST with form fields; chat_id is added automatically. */
     private static JSONObject call(Context c, String method, String form) throws Exception {
         return post(token(c), method, "chat_id=" + URLEncoder.encode(chat(c), "UTF-8") + "&" + form);

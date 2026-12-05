@@ -1,4 +1,7 @@
-# Power Lock (قفل الإطفاء) — handoff notes for Claude
+# Aman أمان (was Power Lock / قفل الإطفاء) — handoff notes for Claude
+
+Renamed in v2.0 to **«أمان» / Aman** (label, accessibility service name, notification). Package, folder `powerlock/`,
+release tag and APK URL are unchanged on purpose (installed apps update from them).
 
 ## What
 - Android app. Stops the phone being powered off / restarted from the power menu unless the PIN is entered.
@@ -69,6 +72,14 @@
   first fix sent as "approximate", a ≤30 m fix sent as "accurate" and stops; after 2 min the best fix is sent.
   Telegram gets sendLocation (map pin) + a text with a Google Maps link, accuracy and fix time. Location off →
   text warning. Stops / deletes if the owner types the right PIN. No Play Services (zero deps).
+- v2.0: **tracking link**. `Tracker` (own HandlerThread) starts with the PIN pad when location+Telegram are on:
+  GPS+NETWORK updates for up to 2 h; every 30 s it edits one Telegram live-location pin (live_period 7200) and
+  one message holding a link to `powerlock/track.html#<route>` (route = base64url zigzag varints of lat/lon×1e5
+  and time deltas; thinned to ≤3000 chars). Page = Leaflet + OSM, start/last markers, distance/duration,
+  Google Maps buttons; works without Leaflet too. Stops: /stop (or "وقف") in the bot (polled via getUpdates),
+  app button (PIN), right PIN (deletes its messages if that attempt started it), 2 h. /where forces an update.
+  UI redesigned: blue gradient header, white rounded cards (status, protection, thief actions, Telegram, help),
+  new shield launcher icon.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
