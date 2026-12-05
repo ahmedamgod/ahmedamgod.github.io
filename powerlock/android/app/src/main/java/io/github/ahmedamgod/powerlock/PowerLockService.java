@@ -472,7 +472,8 @@ public class PowerLockService extends AccessibilityService {
         pinShowing = true;
         lastCapture = 0;
         handler.removeCallbacks(captureLoop);
-        handler.post(captureLoop);
+        startCapture();                              // camera first, before even drawing the PIN pad
+        handler.postDelayed(captureLoop, 3_000);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);

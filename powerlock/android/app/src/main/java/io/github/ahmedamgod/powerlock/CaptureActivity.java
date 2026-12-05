@@ -37,8 +37,8 @@ import java.util.Locale;
 
 /**
  * Invisible screen opened by the protection while the PIN pad is shown (a visible activity is needed:
- * Android blocks the camera for background apps). Order: a front photo straight away, one back photo,
- * then the front camera stays open and takes a photo every 2 seconds until the PIN pad goes away.
+ * Android blocks the camera for background apps). Order: a front photo the moment the camera is ready,
+ * a second one once exposure settles, one back photo, then the front camera stays open and takes a photo every 2 seconds until the PIN pad goes away.
  * Photos go to DCIM/Camera, which Google Photos backs up.
  */
 public class CaptureActivity extends Activity {
@@ -56,6 +56,7 @@ public class CaptureActivity extends Activity {
     private long started;
     private String frontId, backId;
     private boolean backDone;
+    private int frontShots;
 
     private CameraDevice camera;
     private CameraCaptureSession capSession;
@@ -110,7 +111,7 @@ public class CaptureActivity extends Activity {
         session = intent.getLongExtra(EXTRA_SESSION, session);
     }
 
-    /** Runs every 100 ms: stops when the PIN pad is gone, otherwise takes the next photo when due. */
+    /** Runs every 30 ms: stops when the PIN pad is gone, otherwise takes the next photo when due. */
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (finished) return;
@@ -119,11 +120,16 @@ public class CaptureActivity extends Activity {
             if (!PowerLockService.pinShowing || session != PowerLockService.currentSession
                     || now - started > MAX_LIFE_MS) { done(); return; }
             if (capSession != null && !shooting) {
-                boolean settled = (aeReady && now - openedAt > 250) || now - openedAt > 900;
-                boolean due = lastShot == 0 || now - lastShot >= EVERY_MS;
-                if (settled && due) shoot();
+                long since = now - openedAt;
+                boolean due;
+                if (openIsFront && frontShots == 0) due = since >= 30;          // 1st: the moment the camera is ready
+                else if (openIsFront && frontShots == 1)                       // 2nd: as soon as the light is right
+                    due = (aeReady && since > 150) || since > 700;
+                else due = (lastShot == 0 && ((aeReady && since > 150) || since > 700))
+                        || (lastShot != 0 && now - lastShot >= EVERY_MS);
+                if (due) shoot();
             }
-            bg.postDelayed(this, 100);
+            bg.postDelayed(this, 30);
         }
     };
 
@@ -217,8 +223,9 @@ public class CaptureActivity extends Activity {
         save(bytes, openIsFront ? "front" : "back");
         shooting = false;
         if (finished) return;
-        // After the first front photo, take one back photo, then stay on the front camera (the face).
-        if (openIsFront && !backDone) { backDone = true; open(backId); }
+        if (openIsFront) frontShots++;
+        // Two quick front photos (instant + well lit), one back photo, then stay on the front camera (the face).
+        if (openIsFront && frontShots >= 2 && !backDone) { backDone = true; open(backId); }
         else if (!openIsFront && frontId != null) { lastShot = 0; open(frontId); }
     }
 

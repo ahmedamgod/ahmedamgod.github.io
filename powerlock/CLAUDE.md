@@ -55,6 +55,9 @@
   whole PIN pad (`PowerLockService.pinShowing` / `currentSession`, max 70 s): front photo as soon as exposure
   settles (≤0.9 s), one back photo, then front camera stays open and shoots every 2 s. JPEG ≤4000 px, q92,
   continuous AF if available. Service watchdog (every 3 s) restarts it if `CaptureActivity.alive` is stale.
+- v1.11 (his request: first photo instantly, under a second): camera activity started before the PIN pad is
+  drawn; 1st front photo 30 ms after the session is ready (no exposure wait), 2nd front when AE settles
+  (≤700 ms), then back, then front every 2 s. Tick every 30 ms.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.
