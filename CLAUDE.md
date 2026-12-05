@@ -4,7 +4,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 
 - `training/` — **HSE Training Tracker**. Before working on it, read `training/CLAUDE.md` (full handoff notes).
 - `touchlock/` — **Touch Lock** Android app (APK built by CI). Read `touchlock/CLAUDE.md` first.
-- `powerlock/` — **Power Lock** Android app (power menu needs PIN; APK built by CI). Read `powerlock/CLAUDE.md` first.
+- `powerlock/` — **Aman أمان** (was Power Lock) Android anti-theft app (power menu needs PIN, intruder photos, Telegram, tracking; APK built by CI). Read `powerlock/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
