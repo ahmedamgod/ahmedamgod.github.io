@@ -277,6 +277,7 @@ public class CaptureActivity extends Activity {
                 try (FileOutputStream out = new FileOutputStream(new File(dir, name))) { out.write(jpeg); }
             }
             PowerLockService.logStatic("📸 اتحفظت صورة (" + (which.equals("front") ? "أمامية" : "خلفية") + ")");
+            TelegramSender.enqueuePhoto(this, sess, which, jpeg);
         } catch (Exception e) {
             PowerLockService.logStatic("📸 الحفظ فشل: " + e.getClass().getSimpleName());
         }

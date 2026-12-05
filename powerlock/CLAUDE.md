@@ -58,6 +58,12 @@
 - v1.11 (his request: first photo instantly, under a second): camera activity started before the PIN pad is
   drawn; 1st front photo 30 ms after the session is ready (no exposure wait), 2nd front when AE settles
   (≤700 ms), then back, then front every 2 s. Tick every 30 ms.
+- v1.13: Google Photos on his phone can't turn off camera-roll backup ("Default backup" stuck On), so he left
+  Photos backup OFF. Instead `TelegramSender`: his own bot (token from @BotFather, chat id found via getUpdates
+  after he presses Start; prefs `tgToken`/`tgChat`; link/test/unlink from the settings screen, unlink needs PIN).
+  Sends a text alert when the PIN pad appears, each wrong PIN, and every photo (caption with time + camera).
+  Queue = files in filesDir/tg, worker thread retries with backoff (no internet / restarts). Right PIN → queued
+  items of that session dropped and already-sent messages deleted (deleteMessage).
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.

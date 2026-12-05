@@ -114,6 +114,7 @@ public class PowerLockService extends AccessibilityService {
 
     private static synchronized void ownerConfirmed(long session, Context c) {
         ownerSession = session;
+        TelegramSender.ownerConfirmed(c, session);
         if (session != shotsSession) return;
         int n = 0;
         for (android.net.Uri u : shots) {
@@ -194,6 +195,7 @@ public class PowerLockService extends AccessibilityService {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         loadLog(this);
         log("▶️ الخدمة اشتغلت");
+        TelegramSender.kick(this);                 // send anything left from before (e.g. no internet then)
         keepAlive();
     }
 
@@ -469,6 +471,8 @@ public class PowerLockService extends AccessibilityService {
         entered.setLength(0);
         pinSession = SystemClock.elapsedRealtime();
         currentSession = pinSession;
+        TelegramSender.enqueueText(this, pinSession, "🚨 حد فتح قايمة الإطفاء وبيحاول يقفل التليفون أو يعيد تشغيله\n🕒 "
+                + new java.text.SimpleDateFormat("dd/MM/yyyy hh:mm:ss a", Locale.US).format(new java.util.Date()));
         pinShowing = true;
         lastCapture = 0;
         handler.removeCallbacks(captureLoop);
@@ -601,6 +605,7 @@ public class PowerLockService extends AccessibilityService {
         } else {
             wrong++;
             log("❌ رقم سري غلط (" + wrong + ")");
+            TelegramSender.enqueueText(this, pinSession, "❌ اتكتب رقم سري غلط (المحاولة رقم " + wrong + ")");
             entered.setLength(0);
             updateDots();
             vibrate();

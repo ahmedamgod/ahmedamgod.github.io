@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button enableBtn, pinBtn, updateBtn;
     private Switch onSwitch, photoSwitch;
+    private Button tgBtn;
     private SharedPreferences prefs;
     private boolean ignoreSwitch;
 
@@ -111,6 +112,12 @@ public class MainActivity extends Activity {
         });
         col.addView(photoSwitch);
 
+        tgBtn = new Button(this);
+        tgBtn.setOnClickListener(v -> {
+            if (TelegramSender.linked(this)) telegramMenu(); else linkTelegram();
+        });
+        col.addView(tgBtn);
+
         Button test = new Button(this);
         test.setText("🧪 جرّب الحماية دلوقتي");
         test.setOnClickListener(v -> {
@@ -136,7 +143,7 @@ public class MainActivity extends Activity {
                 + "مهم تعرفه:\n"
                 + "• 📸 التصوير: طول ما شاشة الرقم السري ظاهرة، بيتصوّر على طول (أمامي وخلفي) وبعدين الكاميرا الأمامية تصوّر كل ثانيتين من غير صوت ويتحفظوا "
                 + "في فولدر لوحدهم اسمه PowerLock (Pictures/PowerLock — في الجاليري ألبوم PowerLock). "
-                + "عشان يترفعوا على جوجل: Google Photos ← Backup ← Back up device folders ← فعّل PowerLock بس. "
+                + "ولو ربطت تيليجرام (الزرار اللي فوق)، الصور ورسالة تنبيه بيوصلوك على طول في البوت بتاعك. "
                 + "لو انت كتبت الرقم الصح، الصور بتتمسح. في شاومي لازم تسمح للتطبيق: Settings ← Apps ← Manage apps ← "
                 + "قفل الإطفاء ← Other permissions ← فعّل «Show on Lock screen» و«Display pop-up windows while running in the background».\n"
                 + "• مهم جداً في شاومي: افتح «Recents» (التطبيقات الأخيرة)، دوس مطوّلاً على كارت «قفل الإطفاء» "
@@ -175,6 +182,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
+        refreshTelegram();
         // The app is on screen now, so the protection is allowed to turn itself into a foreground service.
         PowerLockService.keepAliveNow();
         if (android.os.Build.VERSION.SDK_INT >= 33
@@ -228,6 +236,118 @@ public class MainActivity extends Activity {
         photoSwitch.setChecked(ok);
         ignoreSwitch = false;
         Toast.makeText(this, ok ? "✅ التصوير شغال" : "لازم توافق على الكاميرا عشان التصوير يشتغل", Toast.LENGTH_LONG).show();
+    }
+
+    // ------------------------------------------------------------------ Telegram
+
+    private void refreshTelegram() {
+        tgBtn.setText(TelegramSender.linked(this)
+                ? "📨 تيليجرام مربوط ✅ — الصور بتوصلك على طول"
+                : "📨 اربط تيليجرام عشان الصور توصلك على طول");
+    }
+
+    /** Step 1: paste the token BotFather gave. */
+    private void linkTelegram() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(24), dp(8), dp(24), 0);
+        TextView t = text("١. افتح تيليجرام وادخل على @BotFather\n٢. ابعتله /newbot\n"
+                + "٣. اكتب أي اسم، وبعدين اسم إنجليزي آخره bot (مثلاً ahmed_lock_bot)\n"
+                + "٤. هيبعتلك كود طويل (Token) — انسخه وحطه هنا:", 14);
+        box.addView(t);
+        EditText f = new EditText(this);
+        f.setHint("123456789:ABC...");
+        f.setSingleLine(true);
+        box.addView(f);
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("ربط تيليجرام")
+                .setView(box)
+                .setPositiveButton("التالي", null)
+                .setNeutralButton("افتح BotFather", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+        d.setOnShowListener(x -> {
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/BotFather"))));
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                String token = f.getText().toString().trim().replaceAll("\\s", "");
+                if (!token.contains(":")) { f.setError("ده مش الكود — انسخ الكود اللي BotFather بعته"); return; }
+                Toast.makeText(this, "بتأكد من الكود...", Toast.LENGTH_SHORT).show();
+                Handler main = new Handler(Looper.getMainLooper());
+                new Thread(() -> {
+                    try {
+                        String bot = TelegramSender.botName(token);
+                        main.post(() -> { d.dismiss(); pressStart(token, bot); });
+                    } catch (Exception e) {
+                        main.post(() -> f.setError("الكود غلط أو مفيش نت"));
+                    }
+                }).start();
+            });
+        });
+        d.show();
+    }
+
+    /** Step 2: owner presses Start in his bot, then we find his chat and send a test message. */
+    private void pressStart(String token, String bot) {
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("آخر خطوة")
+                .setMessage("دوس «افتح البوت» ← في تيليجرام دوس Start (أو ابعت أي رسالة) ← ارجع هنا ودوس «تم».\n\nالبوت: @" + bot)
+                .setPositiveButton("تم", null)
+                .setNeutralButton("افتح البوت", null)
+                .setNegativeButton("إلغاء", null)
+                .create();
+        d.setOnShowListener(x -> {
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v ->
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/" + bot))));
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                Handler main = new Handler(Looper.getMainLooper());
+                new Thread(() -> {
+                    try {
+                        String chat = TelegramSender.findChat(token);
+                        if (chat == null) throw new IllegalStateException("no chat");
+                        TelegramSender.sendNow(token, chat, "✅ قفل الإطفاء اتربط بتيليجرام.\n"
+                                + "أي حد يحاول يقفل التليفون، صوره هتوصلك هنا على طول.");
+                        main.post(() -> {
+                            prefs.edit().putString(TelegramSender.KEY_TOKEN, token)
+                                    .putString(TelegramSender.KEY_CHAT, chat).apply();
+                            d.dismiss();
+                            refreshTelegram();
+                            Toast.makeText(this, "✅ اتربط! بص على تيليجرام، هتلاقي رسالة تجربة", Toast.LENGTH_LONG).show();
+                        });
+                    } catch (Exception e) {
+                        main.post(() -> Toast.makeText(this,
+                                "لسه مش لاقي رسالتك — افتح البوت ودوس Start، وبعدين دوس «تم» تاني", Toast.LENGTH_LONG).show());
+                    }
+                }).start();
+            });
+        });
+        d.show();
+    }
+
+    private void telegramMenu() {
+        new AlertDialog.Builder(this)
+                .setTitle("تيليجرام")
+                .setItems(new String[]{"ابعت رسالة تجربة", "فصل تيليجرام"}, (dlg, which) -> {
+                    if (which == 0) {
+                        String token = prefs.getString(TelegramSender.KEY_TOKEN, "");
+                        String chat = prefs.getString(TelegramSender.KEY_CHAT, "");
+                        Handler main = new Handler(Looper.getMainLooper());
+                        new Thread(() -> {
+                            try {
+                                TelegramSender.sendNow(token, chat, "🧪 تجربة من قفل الإطفاء — كله شغال ✅");
+                                main.post(() -> Toast.makeText(this, "اتبعتت ✅ بص على تيليجرام", Toast.LENGTH_LONG).show());
+                            } catch (Exception e) {
+                                main.post(() -> Toast.makeText(this, "مبعتتش — اتأكد من النت", Toast.LENGTH_LONG).show());
+                            }
+                        }).start();
+                    } else {
+                        askPin("اكتب الرقم السري عشان تفصل تيليجرام", () -> {
+                            prefs.edit().remove(TelegramSender.KEY_TOKEN).remove(TelegramSender.KEY_CHAT).apply();
+                            refreshTelegram();
+                        });
+                    }
+                })
+                .show();
     }
 
     private boolean hasPin() { return prefs.getString(PowerLockService.KEY_PIN, null) != null; }
