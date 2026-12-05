@@ -17,6 +17,11 @@
   normalisation, any system app without launcher icon counts as system, view ids in text, a "🧪 test" button
   (opens power menu via the service) and a "📋 diagnostics log" (last 60 window events, share button).
   Ask him to share that log if it still fails.
+- v1.1 log from his phone showed NO events before he opened the app → service process was likely killed by
+  HyperOS. He opens the power menu with **Power + Volume Up**. v1.2: log persisted to filesDir/log.txt
+  (120 lines, logs service start/stop), onKeyEvent on volume/power keys → rescans windows for 2.5 s and dumps
+  every window (type, layer, package/class, text) to the log. Next step: read that dump to see what the
+  HyperOS power menu window looks like.
 - PIN stored as SHA-256 in SharedPreferences `powerlock` (`pinHash`, `on`). Turning protection off or changing
   the PIN in `MainActivity` needs the old PIN.
 - Limits (told to user): hardware force-restart (long hold power ~10 s) can't be blocked by any app.

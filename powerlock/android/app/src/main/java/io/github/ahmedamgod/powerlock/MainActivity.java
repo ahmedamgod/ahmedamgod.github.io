@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
 
     /** Shows what the service saw lately, with a share button so it can be sent for a fix. */
     private void showLog() {
-        String log = PowerLockService.logText();
+        String log = PowerLockService.logText(this);
         if (log.isEmpty()) log = "السجل فاضي. افتح قايمة الإطفاء (زرار الباور مطوّلاً) وارجع هنا تاني.";
         String info = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL + " — Android "
                 + android.os.Build.VERSION.RELEASE + " — v" + versionName()

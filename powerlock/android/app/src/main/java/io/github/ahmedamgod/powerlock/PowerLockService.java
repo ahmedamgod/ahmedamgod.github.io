@@ -14,6 +14,7 @@ import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
@@ -51,16 +52,34 @@ public class PowerLockService extends AccessibilityService {
     /** Last events seen from system apps, shown in the app's diagnostics screen. */
     private static final java.util.ArrayDeque<String> LOG = new java.util.ArrayDeque<>();
 
-    static synchronized String logText() {
+    private static java.io.File logFile;
+
+    /** The log is also kept in a file, so it survives the phone killing the app. */
+    static synchronized String logText(Context c) {
+        if (LOG.isEmpty()) loadLog(c);
         StringBuilder sb = new StringBuilder();
         for (String l : LOG) sb.append(l).append('\n');
         return sb.toString();
     }
 
+    private static synchronized void loadLog(Context c) {
+        if (logFile == null) logFile = new java.io.File(c.getFilesDir(), "log.txt");
+        if (!LOG.isEmpty() || !logFile.exists()) return;
+        try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                new java.io.FileInputStream(logFile), "UTF-8"))) {
+            String l;
+            while ((l = r.readLine()) != null) { LOG.addLast(l); while (LOG.size() > 120) LOG.removeFirst(); }
+        } catch (Exception ignored) { }
+    }
+
     private static synchronized void log(String line) {
-        String t = new java.text.SimpleDateFormat("HH:mm:ss", Locale.US).format(new java.util.Date());
-        LOG.addLast(t + " " + line);
-        while (LOG.size() > 60) LOG.removeFirst();
+        String t = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", Locale.US).format(new java.util.Date());
+        LOG.addLast(t + " " + line.replace('\n', ' '));
+        while (LOG.size() > 120) LOG.removeFirst();
+        if (logFile == null) return;
+        try (java.io.OutputStreamWriter w = new java.io.OutputStreamWriter(new java.io.FileOutputStream(logFile), "UTF-8")) {
+            for (String l : LOG) w.write(l + "\n");
+        } catch (Exception ignored) { }
     }
 
     private static PowerLockService instance;
@@ -94,12 +113,49 @@ public class PowerLockService extends AccessibilityService {
         instance = this;
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        loadLog(this);
+        log("▶️ الخدمة اشتغلت");
+    }
+
+    /**
+     * Volume keys reach accessibility services (the power key does not). On this phone the power
+     * menu is opened with power + volume up, so after any volume press look hard for the menu.
+     */
+    @Override
+    protected boolean onKeyEvent(KeyEvent k) {
+        int code = k.getKeyCode();
+        if (k.getAction() != KeyEvent.ACTION_DOWN || k.getRepeatCount() > 0) return false;
+        if (code != KeyEvent.KEYCODE_VOLUME_UP && code != KeyEvent.KEYCODE_VOLUME_DOWN
+                && code != KeyEvent.KEYCODE_POWER) return false;
+        log("[زرار] " + KeyEvent.keyCodeToString(code));
+        for (long d : new long[]{150, 350, 600, 900, 1300, 1800, 2500}) {
+            handler.postDelayed(() -> { if (armed() && powerMenuOnScreen()) block("بعد زرار"); }, d);
+        }
+        handler.postDelayed(this::dumpWindows, 1000);
+        return false;   // never swallow the key
+    }
+
+    /** Diagnostics: every window on screen with its type and the start of its text. */
+    private void dumpWindows() {
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                AccessibilityNodeInfo r = w.getRoot();
+                StringBuilder sb = new StringBuilder();
+                if (r != null) collect(r, sb, 0, new int[]{0});
+                String txt = sb.toString().trim();
+                if (txt.length() > 140) txt = txt.substring(0, 140);
+                log("   [نافذة] type=" + w.getType() + " layer=" + w.getLayer() + " "
+                        + (r == null ? "?" : r.getPackageName() + " / " + r.getClassName())
+                        + (w.getTitle() != null ? " «" + w.getTitle() + "»" : "") + " | " + txt);
+            }
+        } catch (Exception ex) { log("   [نافذة] خطأ: " + ex); }
     }
 
     @Override public void onInterrupt() { }
 
     @Override
     public void onDestroy() {
+        log("⏹️ الخدمة وقفت");
         hidePin();
         instance = null;
         super.onDestroy();
