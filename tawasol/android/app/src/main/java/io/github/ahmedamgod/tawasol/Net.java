@@ -144,15 +144,49 @@ final class Net {
         }
     }
 
+    /** Open a GET, following redirects by hand (github.com → its file servers) so our TLS is kept. */
+    private static HttpsURLConnection openGet(String url) throws Exception {
+        for (int hop = 0; hop < 6; hop++) {
+            HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
+            if (factory != null) con.setSSLSocketFactory(factory);
+            con.setInstanceFollowRedirects(false);
+            con.setConnectTimeout(20000);
+            con.setReadTimeout(60000);
+            con.setRequestProperty("Cache-Control", "no-cache");
+            int code = con.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String loc = con.getHeaderField("Location");
+                con.disconnect();
+                if (loc == null) throw new Exception("HTTP " + code);
+                url = new URL(new URL(url), loc).toString();
+                continue;
+            }
+            if (code != 200) { con.disconnect(); throw new Exception("HTTP " + code); }
+            return con;
+        }
+        throw new Exception("too many redirects");
+    }
+
+    /** GET a small text (e.g. version.json). */
+    static String getText(String url) throws Exception {
+        HttpsURLConnection con = openGet(url);
+        try {
+            InputStream in = con.getInputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            in.close();
+            return out.toString("UTF-8");
+        } finally {
+            con.disconnect();
+        }
+    }
+
     /** GET a URL into a file (written to file.part first, renamed when complete). */
     static void download(String url, java.io.File to) throws Exception {
-        HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
-        if (factory != null) con.setSSLSocketFactory(factory);
-        con.setConnectTimeout(20000);
-        con.setReadTimeout(60000);
+        HttpsURLConnection con = openGet(url);
         try {
-            int code = con.getResponseCode();
-            if (code != 200) throw new Exception("HTTP " + code);
             java.io.File part = new java.io.File(to.getPath() + ".part");
             InputStream in = con.getInputStream();
             java.io.FileOutputStream out = new java.io.FileOutputStream(part);
@@ -161,6 +195,9 @@ final class Net {
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
             out.close();
             in.close();
+            long want = con.getContentLength();
+            if (want > 0 && part.length() != want) { part.delete(); throw new Exception("incomplete"); }
+            to.delete();
             if (!part.renameTo(to)) throw new Exception("rename");
         } finally {
             con.disconnect();

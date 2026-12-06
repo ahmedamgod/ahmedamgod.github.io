@@ -31,7 +31,9 @@ jobs:
       - name: Build APK
         working-directory: tawasol/android
         run: gradle --no-daemon assembleRelease
-      - run: cp tawasol/android/app/build/outputs/apk/release/app-release.apk Tawasol.apk
+      - run: |
+          cp tawasol/android/app/build/outputs/apk/release/app-release.apk Tawasol.apk
+          cp tawasol/version.json version.json
       - uses: actions/upload-artifact@v4
         with:
           name: Tawasol
@@ -42,5 +44,7 @@ jobs:
           tag_name: tawasol-latest
           name: Tawasol (تواصل)
           body: "حمّل Tawasol.apk من تحت وثبّته على الموبايل."
-          files: Tawasol.apk
+          files: |
+            Tawasol.apk
+            version.json
           make_latest: false

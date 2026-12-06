@@ -96,6 +96,45 @@ public class MainActivity extends Activity {
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
         if (Store.token(this) != null) ChatService.kick(this);
         refresh();
+        offerUpdate(getIntent().getBooleanExtra("install", false));
+        getIntent().removeExtra("install");
+        new Thread(() -> Updater.check(this, false), "update").start();
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+    }
+
+    private boolean updateShown;
+
+    /** A new version is downloaded: ask once per app opening (or always when the notification was tapped). */
+    private void offerUpdate(boolean force) {
+        if (Updater.ready(this) == null || (updateShown && !force)) return;
+        updateShown = true;
+        String notes = Updater.readyNotes(this);
+        new AlertDialog.Builder(this).setTitle("🔄 تحديث جديد")
+                .setMessage("نسخة " + Updater.readyName(this) + " جاهزة." + (notes.isEmpty() ? "" : "\n\n" + notes)
+                        + "\n\nدوس «تحديث» وبعدين «Install».")
+                .setPositiveButton("تحديث", (d, w) -> {
+                    try { Updater.install(this); } catch (Throwable t) {
+                        Toast.makeText(this, "❌ " + t, Toast.LENGTH_LONG).show();
+                    }
+                })
+                .setNegativeButton("بعدين", null).show();
+    }
+
+    private void manualUpdate() {
+        Toast.makeText(this, "🔎 بيدوّر على تحديث...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            String r = Updater.check(this, true);
+            runOnUiThread(() -> {
+                if (r.equals("ready")) offerUpdate(true);
+                else Toast.makeText(this, r.equals("latest") ? "✅ عندك آخر نسخة (" + Updater.myName(this) + ")"
+                        : r.equals("busy") ? "⏳ لسه بينزل..." : "⚠️ " + r, Toast.LENGTH_LONG).show();
+            });
+        }).start();
     }
 
     @Override
@@ -339,12 +378,13 @@ public class MainActivity extends Activity {
         if (Store.chat(this) == 0 && Store.online) {
             s = "⏳ مستني الربط: من تليجرام افتح ‎@" + Store.prefs(this).getString("botUser", "") + "‎ واضغط Start";
         }
+        if (Updater.ready(this) != null) s = "🔄 في تحديث جاهز — اضغط مطولاً هنا ← تحديث التطبيق\n" + s;
         status.setText(s);
         adapter.notifyDataSetChanged();
     }
 
     private void settings() {
-        final String[] items = {"🔠 تكبير الخط", "🔡 تصغير الخط", "🗑️ مسح الرسايل من الشاشة", "🔁 ربط بوت/شخص تاني", "📞 رقم الاتصال"};
+        final String[] items = {"🔠 تكبير الخط", "🔡 تصغير الخط", "🗑️ مسح الرسايل من الشاشة", "🔁 ربط بوت/شخص تاني", "📞 رقم الاتصال", "🔄 تحديث التطبيق (نسخة " + Updater.myName(this) + ")"};
         new AlertDialog.Builder(this).setTitle("الإعدادات").setItems(items, (d, which) -> {
             if (which == 0 || which == 1) {
                 int f = Math.max(14, Math.min(34, sp() + (which == 0 ? 3 : -3)));
@@ -355,6 +395,8 @@ public class MainActivity extends Activity {
                 confirm("مسح كل الرسايل من التليفون ده؟", () -> Store.clear(this));
             } else if (which == 4) {
                 askPhone();
+            } else if (which == 5) {
+                manualUpdate();
             } else {
                 confirm("هتحتاج تكتب كود البوت تاني. متأكد؟", () -> {
                     Store.prefs(this).edit().clear().apply();

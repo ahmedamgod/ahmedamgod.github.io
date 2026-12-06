@@ -19,3 +19,8 @@
 - Calls: no internet calls possible (bot API + KitKat WebRTC). Instead: header «📞 اتصال» = normal SIM call to
   pref `phone` (set in settings or Ahmed sends `/phone 010...`); Ahmed sends `/call` → ringtone 25 s + orange
   bubble + app brought to front. Bot command menu set once via setMyCommands (pref `cmds2`).
+- v2.1 self-update: CI uploads `version.json` next to the APK in release `tawasol-latest` (works without main).
+  `Updater` checks it ≤ every 6 h (service poll + app open), downloads the APK to Download/Tawasol, then a
+  notification + dialog open the installer (user must tap Install). Settings → «🔄 تحديث التطبيق». Ahmed can send
+  `/update` in the bot. Redirects followed by hand in `Net.openGet` (keeps Conscrypt); GitHub roots bundled.
+  **Always bump `tawasol/version.json` (versionCode!) for every release**, optional "notes" (Arabic) shown in the dialog.

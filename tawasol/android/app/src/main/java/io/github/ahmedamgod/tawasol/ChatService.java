@@ -118,11 +118,15 @@ public class ChatService extends Service {
                     continue;
                 }
                 backoff = 3;
-                if (!Store.prefs(this).getBoolean("cmds2", false)) {
+                if (!Store.prefs(this).getBoolean("cmds3", false)) {
                     call(this, "setMyCommands", f("commands",
                             "[{\"command\":\"call\",\"description\":\"خلّي التليفون يرن عشان يكلّمك\"},"
-                            + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"}]"), 20000);
-                    Store.prefs(this).edit().putBoolean("cmds2", true).apply();
+                            + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"},"
+                            + "{\"command\":\"update\",\"description\":\"حدّث التطبيق على التليفون التاني\"}]"), 20000);
+                    Store.prefs(this).edit().putBoolean("cmds3", true).apply();
+                }
+                if (System.currentTimeMillis() - Store.prefs(this).getLong("updChecked", 0) > 6 * 3600 * 1000L) {
+                    new Thread(() -> Updater.check(this, false), "update").start();
                 }
                 if (Store.chat(this) == 0) {
                     Store.setStatus(true, "⏳ مستني الربط: ابعت /start للبوت من تليجرام");
@@ -172,6 +176,20 @@ public class ChatService extends Service {
 
         if (text.equals("/start")) return;
         if (text.startsWith("/call")) { ring(); return; }
+        if (text.startsWith("/update") || text.startsWith("/version")) {
+            call(this, "sendMessage", f("chat_id", sid, "text", "🔎 النسخة اللي عندها " + Updater.myName(this) + "، بدوّر على تحديث..."), 20000);
+            new Thread(() -> {
+                String r = Updater.check(this, true);
+                String msg = r.equals("latest") ? "✅ عندها آخر نسخة (" + Updater.myName(this) + ")"
+                        : r.equals("ready") ? "📲 نسخة " + Updater.readyName(this) + " نزلت. ظهرلها شاشة التثبيت — لازم تدوس «Install» بنفسها."
+                        : r.equals("busy") ? "⏳ لسه بينزّل التحديث..." : "⚠️ التحديث منزلش: " + r;
+                if (r.equals("ready")) {
+                    try { startActivity(new Intent(this, MainActivity.class).putExtra("install", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) { }
+                }
+                try { call(this, "sendMessage", f("chat_id", sid, "text", msg), 20000); } catch (Throwable ignored) { }
+            }, "update").start();
+            return;
+        }
         if (text.startsWith("/phone")) {
             String num = text.substring(6).replaceAll("[^0-9+]", "");
             Store.prefs(this).edit().putString("phone", num).apply();
