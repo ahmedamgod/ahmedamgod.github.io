@@ -146,14 +146,18 @@ function show(logged) {
 
 $('go').onclick = async () => {
   $('lerr').textContent = '';
-  const code = $('code').value.replace(/\D/g, ''), password = $('pw').value;
+  // Arabic-keyboard digits (٠١٢…) count as 0-9: they used to be dropped, so the code looked empty.
+  const digits = (v) => v.replace(/[\u0660-\u0669]/g, (c) => c.charCodeAt(0) - 0x0660).replace(/[\u06F0-\u06F9]/g, (c) => c.charCodeAt(0) - 0x06F0);
+  const code = digits($('code').value).replace(/\D/g, ''), password = $('pw').value;
   if (code.length !== 6 || !password) { $('lerr').textContent = 'اكتب رقم الجهاز المكوّن من ٦ أرقام وكلمة المرور.'; return; }
   $('go').disabled = true;
   try {
     const r = await call({ action: 'login', code, password });
     if (r.ok) { token = r.token; localStorage.setItem('amanWatch', token); $('pw').value = ''; show(true); }
     else if (r.error === 'locked') $('lerr').textContent = `محاولات خاطئة كثيرة. أعد المحاولة بعد ${r.wait_min} دقيقة.`;
-    else $('lerr').textContent = 'رقم الجهاز أو كلمة المرور غير صحيحة.';
+    else if (r.error === 'nocode') $('lerr').textContent = 'رقم الجهاز غير صحيح. تجده أعلى الشاشة الرئيسية في تطبيق أمان.';
+    else if (r.error === 'nopass') $('lerr').textContent = 'لم تُنشأ كلمة مرور المتابعة لهذا الجهاز بعد. من تطبيق أمان: «👁️ المتابعة من أي جهاز» ← «🔑 إنشاء كلمة مرور المتابعة».';
+    else $('lerr').textContent = 'كلمة المرور غير صحيحة. (الأحرف الكبيرة والصغيرة مختلفة)';
   } catch { $('lerr').textContent = 'تعذّر الاتصال. تحقّق من الإنترنت.'; }
   $('go').disabled = false;
 };
