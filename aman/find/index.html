@@ -82,8 +82,9 @@
         <button class="cmd" data-cmd="/photo">📸 التقاط صورة</button>
         <button class="cmd" data-cmd="/video">🎥 تسجيل فيديو</button>
         <button class="cmd red" data-cmd="/ring">🔊 تشغيل إنذار</button>
-        <button class="cmd" data-cmd="/silent">🔇 إيقاف الإنذار</button>
+        <button class="cmd" data-cmd="/silent">🔇 إيقاف الإنذار / الطوارئ</button>
         <button class="cmd" data-cmd="/lock">🔒 قفل الشاشة</button>
+        <button class="cmd red" data-cmd="/panic" style="grid-column:1/3;font-size:17px">🚨 وضع الطوارئ (صفارة + شاشة «مسروق» + فيديو)</button>
         <button class="cmd" data-cmd="/stop" style="grid-column:1/3">⏹️ إيقاف التتبع</button>
       </div>
       <p class="muted">إن لم يُنفَّذ الطلب، فتأكد أن الهاتف متصل بالإنترنت، وأن خدمة أمان مفعّلة، وأن «التصوير» و«إرسال الموقع» مفعّلان في التطبيق.</p>
@@ -169,7 +170,7 @@ $('out').onclick = async () => {
 };
 
 const ACK = { '/where': 'جارٍ تحديد موقع الهاتف', '/photo': 'جارٍ التقاط الصور', '/video': 'جارٍ تسجيل فيديو مدته ١٠ ثوانٍ',
-  '/ring': 'جارٍ تشغيل صوت الإنذار', '/silent': 'جارٍ إيقاف صوت الإنذار', '/lock': 'جارٍ قفل الشاشة', '/stop': 'جارٍ إيقاف التتبع' };
+  '/ring': 'جارٍ تشغيل صوت الإنذار', '/silent': 'جارٍ إيقاف صوت الإنذار', '/lock': 'جارٍ قفل الشاشة', '/stop': 'جارٍ إيقاف التتبع', '/panic': 'جارٍ تشغيل وضع الطوارئ' };
 document.querySelectorAll('.cmd').forEach((b) => b.onclick = async () => {
   const cmd = b.dataset.cmd;
   b.disabled = true; setTimeout(() => b.disabled = false, 3000);
