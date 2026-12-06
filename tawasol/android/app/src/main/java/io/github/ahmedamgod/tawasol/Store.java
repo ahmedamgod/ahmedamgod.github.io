@@ -65,15 +65,23 @@ final class Store {
         return msgs;
     }
 
-    static synchronized JSONObject add(Context c, String who, String text, String state) {
-        JSONArray a = all(c);
+    static JSONObject add(Context c, String who, String text, String state) {
         JSONObject m = new JSONObject();
         try {
-            m.put("id", System.currentTimeMillis() * 10 + (a.length() % 10));
             m.put("who", who);
+            m.put("kind", "text");
             m.put("text", text);
-            m.put("time", System.currentTimeMillis());
             m.put("state", state);
+        } catch (Exception ignored) { }
+        return add(c, m);
+    }
+
+    /** Append a message (who, kind, text, state, + file fields); gives it an id and a time. */
+    static synchronized JSONObject add(Context c, JSONObject m) {
+        JSONArray a = all(c);
+        try {
+            m.put("id", System.currentTimeMillis() * 10 + (a.length() % 10));
+            m.put("time", System.currentTimeMillis());
         } catch (Exception ignored) { }
         a.put(m);
         if (a.length() > MAX) {
@@ -96,16 +104,43 @@ final class Store {
         return null;
     }
 
-    static synchronized void markSent(Context c, long id) {
+    static void markSent(Context c, long id) { update(c, id, "state", SENT); }
+
+    static synchronized void update(Context c, long id, String key, Object value) {
         JSONArray a = all(c);
         for (int i = 0; i < a.length(); i++) {
             JSONObject m = a.optJSONObject(i);
             if (m != null && m.optLong("id") == id) {
-                try { m.put("state", SENT); } catch (Exception ignored) { }
+                try { m.put(key, value); } catch (Exception ignored) { }
             }
         }
         save(c);
         changed();
+    }
+
+    /** Oldest received file still waiting to be downloaded, or null. */
+    static synchronized JSONObject nextDownload(Context c) {
+        JSONArray a = all(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject m = a.optJSONObject(i);
+            if (m != null && "wait".equals(m.optString("dl"))) return m;
+        }
+        return null;
+    }
+
+    /** Where photos, videos and files are kept: Download/Tawasol (other apps can open them from there). */
+    static java.io.File mediaDir(Context c) {
+        java.io.File d = null;
+        try {
+            d = new java.io.File(android.os.Environment.getExternalStoragePublicDirectory(
+                    android.os.Environment.DIRECTORY_DOWNLOADS), "Tawasol");
+            d.mkdirs();
+            if (!d.canWrite()) d = null;
+        } catch (Throwable ignored) { d = null; }
+        if (d == null) d = c.getExternalFilesDir(null);
+        if (d == null) d = c.getFilesDir();
+        d.mkdirs();
+        return d;
     }
 
     static synchronized void clear(Context c) {

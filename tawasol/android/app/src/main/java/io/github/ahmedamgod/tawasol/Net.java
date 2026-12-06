@@ -97,6 +97,76 @@ final class Net {
         }
     }
 
+    /** POST multipart/form-data: text fields + one file. Returns the body (also for HTTP errors). */
+    static String postFile(String url, Map<String, String> fields, String fileField, java.io.File file,
+                           String fileName, String mime) throws Exception {
+        String boundary = "----tawasol" + System.currentTimeMillis();
+        ByteArrayOutputStream head = new ByteArrayOutputStream();
+        for (Map.Entry<String, String> e : fields.entrySet()) {
+            head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + e.getKey() + "\"\r\n"
+                    + "Content-Type: text/plain; charset=utf-8\r\n\r\n").getBytes("UTF-8"));
+            head.write(e.getValue().getBytes("UTF-8"));
+            head.write("\r\n".getBytes("UTF-8"));
+        }
+        head.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + fileField + "\"; filename=\""
+                + fileName.replace("\"", "") + "\"\r\nContent-Type: " + mime + "\r\n\r\n").getBytes("UTF-8"));
+        byte[] h = head.toByteArray();
+        byte[] tail = ("\r\n--" + boundary + "--\r\n").getBytes("UTF-8");
+        long total = h.length + file.length() + tail.length;
+
+        HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
+        if (factory != null) con.setSSLSocketFactory(factory);
+        con.setConnectTimeout(20000);
+        con.setReadTimeout(180000);
+        con.setDoOutput(true);
+        con.setRequestMethod("POST");
+        con.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
+        con.setFixedLengthStreamingMode((int) total);
+        try {
+            OutputStream os = con.getOutputStream();
+            os.write(h);
+            java.io.FileInputStream in = new java.io.FileInputStream(file);
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            in.close();
+            os.write(tail);
+            os.close();
+            int code = con.getResponseCode();
+            InputStream rin = code >= 400 ? con.getErrorStream() : con.getInputStream();
+            if (rin == null) throw new Exception("HTTP " + code);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            while ((n = rin.read(buf)) > 0) out.write(buf, 0, n);
+            rin.close();
+            return out.toString("UTF-8");
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** GET a URL into a file (written to file.part first, renamed when complete). */
+    static void download(String url, java.io.File to) throws Exception {
+        HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
+        if (factory != null) con.setSSLSocketFactory(factory);
+        con.setConnectTimeout(20000);
+        con.setReadTimeout(60000);
+        try {
+            int code = con.getResponseCode();
+            if (code != 200) throw new Exception("HTTP " + code);
+            java.io.File part = new java.io.File(to.getPath() + ".part");
+            InputStream in = con.getInputStream();
+            java.io.FileOutputStream out = new java.io.FileOutputStream(part);
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.close();
+            in.close();
+            if (!part.renameTo(to)) throw new Exception("rename");
+        } finally {
+            con.disconnect();
+        }
+    }
+
     // ------------------------------------------------------------------ trust
 
     private static X509TrustManager trustManager(Context c) {

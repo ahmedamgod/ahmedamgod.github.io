@@ -55,6 +55,7 @@ public class ChatService extends Service {
             running = true;
             new Thread(this::pollLoop, "poll").start();
             new Thread(this::sendLoop, "send").start();
+            new Thread(this::downloadLoop, "download").start();
         }
         return START_STICKY;
     }
@@ -117,6 +118,12 @@ public class ChatService extends Service {
                     continue;
                 }
                 backoff = 3;
+                if (!Store.prefs(this).getBoolean("cmds2", false)) {
+                    call(this, "setMyCommands", f("commands",
+                            "[{\"command\":\"call\",\"description\":\"خلّي التليفون يرن عشان يكلّمك\"},"
+                            + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"}]"), 20000);
+                    Store.prefs(this).edit().putBoolean("cmds2", true).apply();
+                }
                 if (Store.chat(this) == 0) {
                     Store.setStatus(true, "⏳ مستني الربط: ابعت /start للبوت من تليجرام");
                 } else {
@@ -160,20 +167,147 @@ public class ChatService extends Service {
             return;
         }
         String text = m.optString("text", "");
+        String sid = String.valueOf(id);
+        if (!name.isEmpty() && !name.equals(Store.chatName(this))) Store.prefs(this).edit().putString("chatName", name).apply();
+
         if (text.equals("/start")) return;
-        if (text.isEmpty()) {
-            String cap = m.optString("caption", "");
-            String kind = m.has("photo") ? "📷 صورة" : m.has("voice") ? "🎤 رسالة صوتية" : m.has("sticker")
-                    ? "🙂 ستيكر " + m.optJSONObject("sticker").optString("emoji", "") : m.has("video") ? "🎬 فيديو" : "📎 ملف";
-            text = kind + (cap.isEmpty() ? "" : "\n" + cap) + "\n(مش بتظهر في التطبيق — ابعت كلام مكتوب)";
-            if (!m.has("sticker")) {
-                call(this, "sendMessage", f("chat_id", String.valueOf(id), "text",
-                        "ℹ️ التطبيق على التليفون التاني بيعرض الكلام المكتوب بس دلوقتي."), 20000);
+        if (text.startsWith("/call")) { ring(); return; }
+        if (text.startsWith("/phone")) {
+            String num = text.substring(6).replaceAll("[^0-9+]", "");
+            Store.prefs(this).edit().putString("phone", num).apply();
+            call(this, "sendMessage", f("chat_id", sid, "text", num.isEmpty()
+                    ? "اكتب الرقم بعد الأمر، مثلاً:\n/phone 01012345678"
+                    : "✅ زرار 📞 في التطبيق هيتصل بالرقم: " + num), 20000);
+            return;
+        }
+
+        JSONObject msg = new JSONObject();
+        msg.put("who", Store.THEM);
+        msg.put("state", Store.SENT);
+        String cap = m.optString("caption", "");
+        JSONObject file = null;
+        String kind = "text", label;
+        if (m.has("photo")) {
+            JSONArray ph = m.optJSONArray("photo");
+            for (int i = 0; ph != null && i < ph.length(); i++) {
+                JSONObject p = ph.optJSONObject(i);
+                if (p != null && p.optLong("file_size") < 20_000_000 && p.optInt("width") <= 2600) file = p;
+            }
+            kind = "photo"; label = "📷 صورة";
+            if (file != null) { file.put("mime_type", "image/jpeg"); file.put("file_name", "photo.jpg"); }
+        } else if (m.has("video") || m.has("video_note")) {
+            file = m.has("video") ? m.optJSONObject("video") : m.optJSONObject("video_note");
+            if (!file.has("mime_type")) file.put("mime_type", "video/mp4");
+            if (!file.has("file_name")) file.put("file_name", "video.mp4");
+            kind = "video"; label = "🎬 فيديو";
+        } else if (m.has("voice")) {
+            file = m.optJSONObject("voice");
+            file.put("file_name", "voice.ogg");
+            if (!file.has("mime_type")) file.put("mime_type", "audio/ogg");
+            kind = "voice"; label = "🎤 رسالة صوتية";
+        } else if (m.has("audio")) {
+            file = m.optJSONObject("audio");
+            if (!file.has("file_name")) file.put("file_name", "audio.mp3");
+            kind = "audio"; label = "🎵 " + file.optString("file_name");
+        } else if (m.has("document")) {
+            file = m.optJSONObject("document");
+            if (!file.has("file_name")) file.put("file_name", "file");
+            kind = "file"; label = "📁 " + file.optString("file_name");
+        } else if (m.has("sticker")) {
+            text = m.optJSONObject("sticker").optString("emoji", "🙂");
+            label = text;
+        } else if (text.isEmpty()) {
+            text = "(رسالة مش مدعومة)";
+            label = text;
+        } else {
+            label = text;
+        }
+        msg.put("kind", kind);
+        msg.put("text", kind.equals("text") ? text : cap);
+        if (file != null) {
+            msg.put("fileId", file.optString("file_id"));
+            msg.put("name", file.optString("file_name"));
+            msg.put("mime", file.optString("mime_type", "application/octet-stream"));
+            msg.put("size", file.optLong("file_size"));
+            msg.put("dl", file.optLong("file_size") > 20_000_000 ? "big" : "wait");
+            if (msg.optString("dl").equals("big")) {
+                call(this, "sendMessage", f("chat_id", sid, "text",
+                        "⚠️ الملف أكبر من 20 ميجا، تليجرام مش بيسمح للبوت ينزّله. ابعته أصغر."), 20000);
+            }
+        } else if (!kind.equals("text")) {
+            msg.put("dl", "fail");
+        }
+        Store.add(this, msg);
+        synchronized (lock) { lock.notifyAll(); }
+        notifyNew(label + (cap.isEmpty() || kind.equals("text") ? "" : "\n" + cap));
+    }
+
+    /** Ahmed sent /call: ring loudly, show a "call him" bubble and bring the app to the front. */
+    private void ring() throws Exception {
+        String who = Store.chatName(this);
+        JSONObject msg = new JSONObject();
+        msg.put("who", Store.THEM);
+        msg.put("state", Store.SENT);
+        msg.put("kind", "ring");
+        msg.put("text", "📞 " + (who.isEmpty() ? "" : who + " ") + "عايزك تكلّمه — دوس هنا");
+        Store.add(this, msg);
+        notifyNew(msg.optString("text"));
+        try {
+            final android.media.Ringtone r = android.media.RingtoneManager.getRingtone(this,
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE));
+            if (r != null) {
+                r.play();
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    try { r.stop(); } catch (Throwable ignored) { }
+                }, 25000);
+            }
+        } catch (Throwable ignored) { }
+        try {
+            startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Throwable ignored) { }
+        String phone = Store.prefs(this).getString("phone", "");
+        call(this, "sendMessage", f("chat_id", String.valueOf(Store.chat(this)), "text", phone.isEmpty()
+                ? "🔔 التليفون بيرن دلوقتي.\nعشان زرار الاتصال يشتغل، ابعت رقمك كده:\n/phone 01012345678"
+                : "🔔 التليفون بيرن دلوقتي، وهيظهرلها زرار تتصل بيك على " + phone), 20000);
+    }
+
+    // ------------------------------------------------------------------ download received files
+
+    private void downloadLoop() {
+        int backoff = 5;
+        while (running && Store.token(this) != null) {
+            JSONObject m = Store.nextDownload(this);
+            if (m == null) {
+                synchronized (lock) { try { lock.wait(60000); } catch (InterruptedException ignored) { } }
+                continue;
+            }
+            long id = m.optLong("id");
+            try {
+                JSONObject r = call(this, "getFile", f("file_id", m.optString("fileId")), 30000);
+                if (!r.optBoolean("ok")) {
+                    Store.update(this, id, "dl", r.optInt("error_code") == 400 ? "big" : "fail");
+                    continue;
+                }
+                String path = r.optJSONObject("result").optString("file_path");
+                String name = m.optString("name", "file");
+                String ext = name.contains(".") ? name.substring(name.lastIndexOf('.')) : "";
+                if (ext.isEmpty() && path.contains(".")) ext = path.substring(path.lastIndexOf('.'));
+                String base = name.contains(".") ? name.substring(0, name.lastIndexOf('.')) : name;
+                java.io.File to = new java.io.File(Store.mediaDir(this),
+                        base.replaceAll("[\\\\/:*?\"<>|]", "_") + "_" + (id % 100000) + ext);
+                Net.download("https://api.telegram.org/file/bot" + Store.token(this) + "/" + path, to);
+                m.put("path", to.getPath());
+                Store.update(this, id, "path", to.getPath());
+                Store.update(this, id, "dl", "ok");
+                backoff = 5;
+            } catch (Throwable t) {
+                int tries = m.optInt("tries") + 1;
+                Store.update(this, id, "tries", tries);
+                if (tries >= 6) Store.update(this, id, "dl", "fail");
+                sleep(backoff);
+                backoff = Math.min(backoff * 2, 60);
             }
         }
-        if (!name.isEmpty() && !name.equals(Store.chatName(this))) Store.prefs(this).edit().putString("chatName", name).apply();
-        Store.add(this, Store.THEM, text, Store.SENT);
-        notifyNew(text);
     }
 
     // ------------------------------------------------------------------ send
@@ -188,8 +322,8 @@ public class ChatService extends Service {
                 continue;
             }
             try {
-                JSONObject r = call(this, "sendMessage",
-                        f("chat_id", String.valueOf(chat), "text", m.optString("text")), 30000);
+                JSONObject r = sendOne(m, chat);
+                if (r == null) continue;   // file gone / too big: already marked
                 if (r.optBoolean("ok")) {
                     Store.markSent(this, m.optLong("id"));
                     backoff = 3;
@@ -202,6 +336,37 @@ public class ChatService extends Service {
             synchronized (lock) { try { lock.wait(backoff * 1000L); } catch (InterruptedException ignored) { } }
             backoff = Math.min(backoff * 2, 60);
         }
+    }
+
+    /** Send one of my messages (text, photo, video, voice or file). */
+    private JSONObject sendOne(JSONObject m, long chat) throws Exception {
+        String kind = m.optString("kind", "text");
+        String sid = String.valueOf(chat);
+        if (kind.equals("text")) return call(this, "sendMessage", f("chat_id", sid, "text", m.optString("text")), 30000);
+        java.io.File file = new java.io.File(m.optString("path"));
+        long id = m.optLong("id");
+        if (!file.exists()) { Store.update(this, id, "state", "fail"); return null; }
+        if (file.length() > 49_000_000) { Store.update(this, id, "state", "big"); return null; }
+        String method, field;
+        switch (kind) {
+            case "photo": method = "sendPhoto"; field = "photo"; break;
+            case "video": method = "sendVideo"; field = "video"; break;
+            case "voice": method = "sendVoice"; field = "voice"; break;
+            default: method = "sendDocument"; field = "document";
+        }
+        if (kind.equals("photo") && file.length() > 9_500_000) { method = "sendDocument"; field = "document"; }
+        Map<String, String> fields = f("chat_id", sid);
+        if (!m.optString("text").isEmpty()) fields.put("caption", m.optString("text"));
+        if (kind.equals("video")) fields.put("supports_streaming", "true");
+        String url = API + Store.token(this) + "/" + method;
+        JSONObject r = new JSONObject(Net.postFile(url, fields, field, file, m.optString("name", file.getName()),
+                m.optString("mime", "application/octet-stream")));
+        if (!r.optBoolean("ok") && !method.equals("sendDocument") && r.optInt("error_code") == 400) {
+            // Telegram refused it as photo/video/voice: send it as a plain file instead.
+            r = new JSONObject(Net.postFile(API + Store.token(this) + "/sendDocument", fields, "document", file,
+                    m.optString("name", file.getName()), m.optString("mime", "application/octet-stream")));
+        }
+        return r;
     }
 
     // ------------------------------------------------------------------ helpers
