@@ -1,0 +1,46 @@
+# Tawasol (Android 4.4+ chat via a Telegram bot): builds the APK and publishes it to the
+# "tawasol-latest" release, so the download link always has the newest build.
+name: Tawasol APK
+
+on:
+  push:
+    branches: [main, ccr-d03d0cc4-rra1sf]
+    paths: ['tawasol/android/**', 'tawasol/version.json', '.github/workflows/tawasol-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tawasol-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: tawasol/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp tawasol/android/app/build/outputs/apk/release/app-release.apk Tawasol.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tawasol
+          path: Tawasol.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: tawasol-latest
+          name: Tawasol (تواصل)
+          body: "حمّل Tawasol.apk من تحت وثبّته على الموبايل."
+          files: Tawasol.apk
+          make_latest: false

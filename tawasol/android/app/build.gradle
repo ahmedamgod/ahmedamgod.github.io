@@ -1,0 +1,42 @@
+plugins { id 'com.android.application' }
+
+// Version lives in tawasol/version.json.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.tawasol'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.tawasol'
+        minSdk 19          // Android 4.4 KitKat
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('tawasol.jks')
+            storePassword 'tawasol'
+            keyAlias 'tawasol'
+            keyPassword 'tawasol'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+
+dependencies {
+    // Modern TLS (1.2/1.3 + GCM ciphers) for KitKat, whose own TLS can't reach Telegram reliably.
+    // 2.5.x is the last line that still supports Android 4.4 (2.10 needs Android 5).
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+}
