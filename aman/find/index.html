@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>أمان — تحديد الهاتف</title>
+<style>
+  :root { --blue:#0d47a1; --bg:#f2f5fa; --card:#fff; --ink:#15202b; --muted:#66707d; --red:#c62828; --green:#2e7d32; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, "Segoe UI", Tahoma, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(135deg,#0d47a1,#1e88e5); color:#fff; padding:18px 16px 22px; border-radius:0 0 22px 22px; }
+  header h1 { margin:0; font-size:22px; }
+  header p { margin:6px 0 0; opacity:.9; font-size:14px; }
+  main { max-width:720px; margin:0 auto; padding:14px; }
+  .card { background:var(--card); border-radius:18px; padding:16px; margin-bottom:14px; box-shadow:0 2px 10px rgba(0,0,0,.06); }
+  h2 { margin:0 0 10px; font-size:17px; }
+  label { display:block; font-size:14px; margin:10px 0 6px; color:var(--muted); }
+  input { width:100%; font-size:18px; padding:12px; border:1px solid #cfd8e3; border-radius:12px; direction:ltr; text-align:center; }
+  button { font:inherit; border:0; border-radius:14px; padding:13px 10px; font-size:16px; cursor:pointer; }
+  .primary { background:var(--blue); color:#fff; width:100%; margin-top:14px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .cmd { background:#e8eef8; color:var(--blue); font-weight:600; }
+  .cmd.red { background:#fdecea; color:var(--red); }
+  .cmd:disabled { opacity:.5; }
+  .muted { color:var(--muted); font-size:13px; }
+  .err { color:var(--red); margin-top:10px; min-height:20px; }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .badge { font-size:12px; padding:3px 9px; border-radius:20px; background:#e8f5e9; color:var(--green); }
+  .badge.off { background:#fdecea; color:var(--red); }
+  iframe { width:100%; height:300px; border:0; border-radius:14px; background:#e3e8ef; }
+  .ev { border-top:1px solid #eef1f5; padding:10px 0; }
+  .ev:first-child { border-top:0; }
+  .ev .t { font-size:12px; color:var(--muted); margin-bottom:4px; }
+  .ev .x { white-space:pre-wrap; font-size:14.5px; line-height:1.55; }
+  .ev img, .ev video { max-width:100%; border-radius:12px; margin-top:6px; display:block; }
+  a { color:var(--blue); }
+  #toast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#263238; color:#fff; padding:11px 16px;
+           border-radius:12px; font-size:14px; display:none; max-width:92%; text-align:center; z-index:9; }
+  .link { background:none; color:var(--blue); padding:6px; font-size:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ أمان — تحديد الهاتف</h1>
+  <p id="sub">تابع هاتفك وتحكّم فيه من أي جهاز</p>
+</header>
+<main>
+  <section id="login" class="card" hidden>
+    <h2>تسجيل الدخول</h2>
+    <label for="code">رقم الجهاز (٦ أرقام، تجده في تطبيق أمان)</label>
+    <input id="code" inputmode="numeric" maxlength="6" autocomplete="username">
+    <label for="pw">كلمة مرور المتابعة</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button class="primary" id="go">دخول</button>
+    <div class="err" id="lerr"></div>
+    <p class="muted">لإنشاء كلمة المرور: افتح تطبيق أمان على هاتفك ← «👁️ المتابعة من أي جهاز».</p>
+  </section>
+
+  <div id="app" hidden>
+    <section class="card">
+      <div class="row">
+        <h2 id="model" style="margin:0">هاتفك</h2>
+        <span class="badge" id="pro"></span>
+      </div>
+      <div class="muted" id="seen" style="margin-top:6px"></div>
+      <div class="muted" id="instant"></div>
+    </section>
+
+    <section class="card">
+      <h2>📍 آخر موقع</h2>
+      <div id="map"></div>
+      <div class="muted" id="locinfo" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card">
+      <h2>🎛️ التحكم في الهاتف</h2>
+      <div class="grid">
+        <button class="cmd" data-cmd="/where">📍 تحديث الموقع</button>
+        <button class="cmd" data-cmd="/photo">📸 التقاط صورة</button>
+        <button class="cmd" data-cmd="/video">🎥 تسجيل فيديو</button>
+        <button class="cmd red" data-cmd="/ring">🔊 تشغيل إنذار</button>
+        <button class="cmd" data-cmd="/silent">🔇 إيقاف الإنذار</button>
+        <button class="cmd" data-cmd="/lock">🔒 قفل الشاشة</button>
+        <button class="cmd" data-cmd="/stop" style="grid-column:1/3">⏹️ إيقاف التتبع</button>
+      </div>
+      <p class="muted">إن لم يُنفَّذ الطلب، فتأكد أن الهاتف متصل بالإنترنت، وأن خدمة أمان مفعّلة، وأن «التصوير» و«إرسال الموقع» مفعّلان في التطبيق.</p>
+    </section>
+
+    <section class="card">
+      <div class="row"><h2 style="margin:0">🗂️ السجل</h2><span class="muted">آخر ٣٠ يومًا</span></div>
+      <div id="feed"></div>
+    </section>
+
+    <div style="text-align:center"><button class="link" id="out">تسجيل الخروج</button></div>
+  </div>
+</main>
+<div id="toast"></div>
+
+<script>
+const API = 'https://sroqvkysqdikcaquodko.supabase.co/functions/v1/watch';
+const $ = (id) => document.getElementById(id);
+let token = localStorage.getItem('amanWatch') || '';
+let timer = null, lastTop = 0, lastLoc = '';
+
+async function call(body) {
+  const r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  return { status: r.status, ...j };
+}
+
+function toast(t, ms = 3500) {
+  const e = $('toast'); e.textContent = t; e.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => e.style.display = 'none', ms);
+}
+
+function ago(iso) {
+  if (!iso) return 'غير معروف';
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return 'الآن';
+  if (m < 60) return `منذ ${m} دقيقة`;
+  if (m < 48 * 60) return `منذ ${Math.round(m / 60)} ساعة`;
+  return `منذ ${Math.round(m / 1440)} يوم`;
+}
+const when = (iso) => new Date(iso).toLocaleString('ar-EG', { dateStyle: 'medium', timeStyle: 'short' });
+
+function show(logged) {
+  $('login').hidden = logged; $('app').hidden = !logged;
+  clearInterval(timer);
+  if (logged) { load(); timer = setInterval(load, 4000); }
+}
+
+$('go').onclick = async () => {
+  $('lerr').textContent = '';
+  const code = $('code').value.replace(/\D/g, ''), password = $('pw').value;
+  if (code.length !== 6 || !password) { $('lerr').textContent = 'اكتب رقم الجهاز المكوّن من ٦ أرقام وكلمة المرور.'; return; }
+  $('go').disabled = true;
+  try {
+    const r = await call({ action: 'login', code, password });
+    if (r.ok) { token = r.token; localStorage.setItem('amanWatch', token); $('pw').value = ''; show(true); }
+    else if (r.error === 'locked') $('lerr').textContent = `محاولات خاطئة كثيرة. أعد المحاولة بعد ${r.wait_min} دقيقة.`;
+    else $('lerr').textContent = 'رقم الجهاز أو كلمة المرور غير صحيحة.';
+  } catch { $('lerr').textContent = 'تعذّر الاتصال. تحقّق من الإنترنت.'; }
+  $('go').disabled = false;
+};
+$('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('go').click(); });
+
+$('out').onclick = async () => {
+  try { await call({ action: 'logout', token }); } catch {}
+  token = ''; localStorage.removeItem('amanWatch'); show(false);
+};
+
+const ACK = { '/where': 'جارٍ تحديد موقع الهاتف', '/photo': 'جارٍ التقاط الصور', '/video': 'جارٍ تسجيل فيديو مدته ١٠ ثوانٍ',
+  '/ring': 'جارٍ تشغيل صوت الإنذار', '/silent': 'جارٍ إيقاف صوت الإنذار', '/lock': 'جارٍ قفل الشاشة', '/stop': 'جارٍ إيقاف التتبع' };
+document.querySelectorAll('.cmd').forEach((b) => b.onclick = async () => {
+  const cmd = b.dataset.cmd;
+  b.disabled = true; setTimeout(() => b.disabled = false, 3000);
+  try {
+    const r = await call({ action: 'cmd', token, cmd });
+    if (r.status === 401) return show(false);
+    if (r.error === 'expired') return toast('⭐ انتهى الاشتراك؛ جدّده من تطبيق أمان على الهاتف.', 6000);
+    toast('⏳ ' + ACK[cmd] + (r.woken ? '…' : ' (خلال ثوانٍ قليلة)…'));
+    clearInterval(timer); timer = setInterval(load, 2000); setTimeout(() => { clearInterval(timer); timer = setInterval(load, 4000); }, 60000);
+  } catch { toast('تعذّر الاتصال. تحقّق من الإنترنت.'); }
+});
+
+function event(e) {
+  const box = document.createElement('div'); box.className = 'ev';
+  const t = document.createElement('div'); t.className = 't'; t.textContent = when(e.created_at) + ' — ' + ago(e.created_at); box.append(t);
+  if (e.kind === 'location') {
+    const a = document.createElement('a'); a.href = `https://maps.google.com/?q=${e.lat},${e.lon}`; a.target = '_blank';
+    a.textContent = `📍 موقع الهاتف (الدقة نحو ${Math.round(e.acc || 0)} م) — فتح في الخريطة`; box.append(a);
+  } else {
+    if (e.text) { const x = document.createElement('div'); x.className = 'x'; x.textContent = e.text; box.append(x); }
+    if (e.kind === 'photo' && e.url) {
+      const a = document.createElement('a'); a.href = e.url; a.target = '_blank';
+      const img = document.createElement('img'); img.src = e.url; img.loading = 'lazy'; img.alt = 'صورة'; a.append(img); box.append(a);
+    }
+    if (e.kind === 'video' && e.url) {
+      const v = document.createElement('video'); v.src = e.url; v.controls = true; v.preload = 'metadata'; box.append(v);
+    }
+  }
+  return box;
+}
+
+async function load() {
+  if (!token) return show(false);
+  let r;
+  try { r = await call({ action: 'state', token }); } catch { $('seen').textContent = '⚠️ لا يوجد اتصال بالإنترنت'; return; }
+  if (r.status === 401) { token = ''; localStorage.removeItem('amanWatch'); return show(false); }
+  if (!r.ok) return;
+  const p = r.phone;
+  $('model').textContent = '📱 ' + (p.model || 'هاتفك') + ' — ' + p.code;
+  $('pro').textContent = p.pro ? 'الاشتراك فعّال' : 'الاشتراك منتهٍ'; $('pro').className = 'badge' + (p.pro ? '' : ' off');
+  $('seen').textContent = 'آخر اتصال للهاتف: ' + ago(p.last_seen) + (p.pending?.length ? ` — ${p.pending.length} طلب في الانتظار` : '');
+  $('instant').textContent = p.instant ? '⚡ الأوامر تصل إلى الهاتف فورًا' : '';
+  const L = p.last_loc;
+  if (L && L.lat) {
+    const key = L.lat + ',' + L.lon;
+    if (key !== lastLoc) {
+      lastLoc = key;
+      $('map').innerHTML = '';
+      const f = document.createElement('iframe');
+      f.src = `https://maps.google.com/maps?q=${L.lat},${L.lon}&z=16&output=embed`; f.loading = 'lazy'; f.title = 'الخريطة';
+      $('map').append(f);
+    }
+    $('locinfo').innerHTML = '';
+    $('locinfo').append(`${ago(L.t)} — الدقة نحو ${Math.round(L.acc || 0)} م — `);
+    const a = document.createElement('a'); a.href = `https://maps.google.com/?q=${L.lat},${L.lon}`; a.target = '_blank';
+    a.textContent = 'فتح في خرائط Google'; $('locinfo').append(a);
+  } else if (!lastLoc) {
+    $('map').textContent = '';
+    $('locinfo').textContent = 'لا يوجد موقع بعد. اضغط «📍 تحديث الموقع».';
+  }
+  const top = r.events[0]?.id || 0;
+  if (top !== lastTop) {
+    if (lastTop && top > lastTop) toast('🔔 وصل تحديث جديد من الهاتف');
+    lastTop = top;
+    const feed = $('feed'); feed.innerHTML = '';
+    if (!r.events.length) feed.innerHTML = '<p class="muted">لا يوجد شيء بعد.</p>';
+    r.events.forEach((e) => feed.append(event(e)));
+  }
+  // Companion app: give the server this app's Firebase token, so alerts ring here.
+  if (window.AmanWatch) {
+    const fcm = window.AmanWatch.token();
+    if (fcm && localStorage.getItem('amanPushed') !== token + fcm) {
+      const x = await call({ action: 'push', token, fcm }).catch(() => ({}));
+      if (x.ok) localStorage.setItem('amanPushed', token + fcm);
+    }
+  }
+}
+
+document.addEventListener('visibilitychange', () => { if (!document.hidden && token) load(); });
+show(!!token);
+</script>
+</body>
+</html>
