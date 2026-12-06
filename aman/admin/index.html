@@ -42,6 +42,13 @@
   dialog { border:0; border-radius:16px; padding:18px; width:min(520px,94vw); box-shadow:0 10px 40px rgba(0,0,0,.3); }
   dialog::backdrop { background:rgba(0,0,0,.35); }
   .err { color:var(--red); margin-top:8px; }
+  .meter { margin:10px 0 14px; }
+  .meter .top { display:flex; justify-content:space-between; gap:8px; font-size:14px; margin-bottom:6px; }
+  .meter .track { height:12px; background:#E8EEF8; border-radius:999px; overflow:hidden; }
+  .meter .fill { height:100%; border-radius:999px; background:var(--green); min-width:4px; }
+  .usage-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:4px 24px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chip { background:#F2F5FA; border-radius:999px; padding:4px 10px; font-size:12.5px; color:var(--muted); }
   h2 { font-size:16px; margin:0 0 12px; }
   a { color:var(--blue); }
 </style>
@@ -76,7 +83,7 @@ const ago = (t) => {
 };
 const wa = (p) => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '2' + n; return n; };
 
-let devices = [], payments = [], settings = {}, filter = 'all', search = '';
+let devices = [], payments = [], settings = {}, usage = null, filter = 'all', search = '';
 
 function state(d) {
   const now = Date.now(), trial = +new Date(d.trial_until), paid = d.paid_until ? +new Date(d.paid_until) : 0;
@@ -113,11 +120,13 @@ function login(msg = '') {
 }
 
 async function load() {
-  const [d, p, s] = await Promise.all([
+  const [d, p, s, u] = await Promise.all([
     sb.from('devices').select('*').order('created_at', { ascending: false }).limit(10000),
     sb.from('payments').select('*').order('created_at', { ascending: false }).limit(10000),
     sb.from('settings').select('*'),
+    sb.rpc('admin_usage'),
   ]);
+  usage = u && !u.error ? u.data : null;
   if (d.error) {
     if (/JWT|auth/i.test(d.error.message)) return login();
     app.innerHTML = `<div class="card">⚠️ ${esc(d.error.message)}</div>`; return;
@@ -131,6 +140,36 @@ async function load() {
     return;
   }
   render();
+}
+
+// Server space vs the free plan (Supabase Free: 500 MB database, 1 GB files, 5 GB downloads / month).
+const LIMITS = { db: 500 * 1048576, files: 1024 * 1048576 };
+const mb = (b) => { b = Number(b || 0); return b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(b < 100 * 1048576 ? 1 : 0) + ' MB'; };
+const BUCKET = { app: 'ملفات التطبيقات', media: 'صور وفيديو العملاء' };
+const TABLE = { devices: 'الأجهزة', events: 'التنبيهات', payments: 'المدفوعات', watch_sessions: 'جلسات المتابعة', settings: 'الإعدادات', admins: 'المديرون' };
+function meter(label, used, limit) {
+  const pct = Math.min(100, used / limit * 100);
+  const color = pct >= 85 ? 'var(--red)' : pct >= 60 ? 'var(--orange)' : 'var(--green)';
+  return `<div class="meter"><div class="top"><b>${label}</b><span>${mb(used)} من ${mb(limit)} — <b style="color:${color}">${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%</b></span></div>
+    <div class="track"><div class="fill" style="width:${pct}%;background:${color}"></div></div></div>`;
+}
+function usageCard() {
+  if (!usage) return `<div class="card"><h2>📊 استهلاك السيرفر</h2><div class="muted">جارٍ التجهيز… سيظهر بعد التحديث القادم للخادم.</div></div>`;
+  const files = (usage.buckets || []).reduce((t, b) => t + Number(b.bytes), 0);
+  const worst = Math.max(usage.db / LIMITS.db, files / LIMITS.files);
+  const ref = (CFG.url.match(/https:\/\/([^.]+)\./) || [])[1];
+  return `<div class="card"><h2>📊 استهلاك السيرفر <span class="muted">(الباقة المجانية)</span></h2>
+    <div class="usage-grid">
+      <div>${meter('🗄️ قاعدة البيانات', usage.db, LIMITS.db)}
+        <div class="chips">${(usage.tables || []).filter((t) => TABLE[t.name]).map((t) => `<span class="chip">${TABLE[t.name]}: ${Number(t.rows).toLocaleString('ar-EG')}</span>`).join('')}</div></div>
+      <div>${meter('🖼️ الملفات (صور، فيديو، تطبيقات)', files, LIMITS.files)}
+        <div class="chips">${(usage.buckets || []).map((b) => `<span class="chip">${BUCKET[b.name] || b.name}: ${Number(b.files).toLocaleString('ar-EG')} ملف · ${mb(b.bytes)}</span>`).join('')}</div></div>
+    </div>
+    <div class="muted" style="margin-top:12px">${worst >= .8 ? '⚠️ اقتربت من حد الباقة المجانية — يُنصح بالترقية إلى باقة Pro (‏25 دولارًا شهريًا: 8 GB قاعدة بيانات و100 GB ملفات).'
+      : '✅ المساحة كافية. صور وفيديو العملاء تُحذف تلقائيًا بعد ٣٠ يومًا.'}
+      ${ref ? ` · <a target="_blank" href="https://supabase.com/dashboard/project/${ref}/usage">التحميل الشهري (حد 5 GB) في Supabase</a>` : ''}
+      · آخر قياس: ${new Date(usage.at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</div>
+  </div>`;
 }
 
 function render() {
@@ -165,6 +204,7 @@ function render() {
   <header><h1>🛡️ أمان — لوحة التحكم</h1><button id="reload">🔄 تحديث</button><button id="out">خروج</button></header>
   <main>
     <div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${usageCard()}
     <div class="card">
       <div class="bar">
         ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين']]
