@@ -104,9 +104,12 @@ public class ChatService extends Service {
                     if (code == 401 || code == 404) {
                         Store.setStatus(false, "⚠️ كود البوت غلط — اضغط مطولاً على العنوان وغيّره");
                         sleep(60);
-                    } else if (code == 409 && !webhookCleared) {
+                    } else if (code == 409 && !webhookCleared && r.optString("description").contains("webhook")) {
                         call(this, "deleteWebhook", f(), 20000);
                         webhookCleared = true;
+                    } else if (code == 409) {
+                        Store.setStatus(false, "⚠️ نفس البوت متركّب على تليفون تاني كمان. التطبيق لازم يبقى على التليفون التاني بس، وانت بترد من تليجرام");
+                        sleep(15);
                     } else {
                         Store.setStatus(false, "⚠️ " + r.optString("description"));
                         sleep(20);
