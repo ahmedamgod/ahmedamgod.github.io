@@ -18,7 +18,7 @@
 <main>
 <div class="card">
   <h1>🛡️ سياسة الخصوصية — تطبيق «أمان»</h1>
-  <div class="muted">آخر تحديث: ٥ ديسمبر ٢٠٢٦</div>
+  <div class="muted">آخر تحديث: ٦ ديسمبر ٢٠٢٦</div>
 
   <h2>ما الذي يفعله التطبيق</h2>
   <p>«أمان» تطبيق لحماية الهاتف من السرقة: يمنع إيقاف الهاتف أو إعادة تشغيله دون الرمز السري، ويمكنه عند محاولة ذلك التقاط صور لمن يحاول، وإرسال موقع الهاتف إلى مالكه عبر تيليجرام.</p>
@@ -35,13 +35,16 @@
     <li><b>الصور:</b> عند تفعيل خيار التصوير، تُلتقط صور بالكاميرا فقط أثناء محاولة إيقاف الهاتف، وتُحفظ على الهاتف وتُرسل إلى حساب تيليجرام الخاص بالمالك. إذا أدخل المالك الرمز الصحيح تُحذف صور تلك المحاولة.</li>
     <li><b>الموقع:</b> عند تفعيل خيار الموقع، يُحدَّد موقع الهاتف فقط عند محاولة إيقافه، بما في ذلك عندما يكون التطبيق مغلقًا أو غير مستخدم، ويُرسل إلى المالك عبر تيليجرام لمدة أقصاها ساعتان أو حتى يوقفه المالك.</li>
     <li><b>بيانات الجهاز:</b> معرّف عشوائي للجهاز، وطراز الهاتف، وإصدار أندرويد والتطبيق، لإدارة الفترة التجريبية والاشتراك.</li>
+    <li><b>الفيديو والصوت:</b> عند طلب المالك ذلك عن بُعد (من بوت أمان أو صفحة المتابعة) يُسجَّل فيديو قصير بالكاميرا الأمامية، ومعه الصوت إذا سمح المستخدم بإذن الميكروفون، ويُحفظ على الهاتف ويُرسل إلى المالك فقط. لا يُسجَّل أي صوت أو فيديو في غير ذلك.</li>
+    <li><b>حساس الحركة:</b> عند تفعيل «القفل عند الخطف» يُحلَّل حساس الحركة على الهاتف نفسه فقط لاكتشاف الخطف، ولا تُرسل قراءاته إلى أي جهة.</li>
+    <li><b>صفحة المتابعة:</b> عند إنشاء كلمة مرور المتابعة تُحفظ مشفّرة (تجزئة PBKDF2) ولا يمكن لأحد قراءتها، وتُحفظ التنبيهات والصور والفيديو التي تصل إلى المالك ليراها من صفحة المتابعة أو تطبيق «أمان — المتابعة».</li>
     <li><b>تيليجرام:</b> معرّف المحادثة واسم حساب تيليجرام عند ربطه، لإرسال التنبيهات إليه.</li>
     <li><b>الاشتراك:</b> حالة الاشتراك وتاريخ انتهائه، ورمز الشراء من Google Play عند الاشتراك عبره. لا يحصل التطبيق على أي بيانات بطاقات دفع.</li>
   </ul>
 
   <h2>مشاركة البيانات</h2>
   <ul>
-    <li>تُرسل الصور والموقع إلى حساب تيليجرام الخاص بالمالك فقط، عبر بوت «أمان» وخادم التطبيق دون الاحتفاظ بها على الخادم.</li>
+    <li>تُرسل الصور والفيديو والموقع إلى المالك فقط: إلى حساب تيليجرام الخاص به عبر بوت «أمان»، وإلى صفحة المتابعة الخاصة بجهازه. تُحفظ نسخة منها على الخادم في مساحة خاصة غير عامة لا يصل إليها إلا المالك بكلمة مرور المتابعة، وتُحذف تلقائيًا بعد ٣٠ يومًا.</li>
     <li>تُخزّن بيانات الجهاز والاشتراك على خوادم Supabase. تتم معالجة المدفوعات عبر Google Play.</li>
     <li>لا تُباع البيانات ولا تُشارك مع أي جهة أخرى لأغراض إعلانية أو تسويقية.</li>
     <li>جميع الاتصالات مشفّرة (HTTPS).</li>
@@ -56,7 +59,7 @@
 
 <div class="card" lang="en">
   <h1>🛡️ Privacy Policy — Aman</h1>
-  <div class="muted">Last updated: December 5, 2026</div>
+  <div class="muted">Last updated: December 6, 2026</div>
   <h2>What the app does</h2>
   <p>Aman protects a phone against theft: it prevents powering off or restarting the phone without a PIN, and, when someone tries, it can take photos of that person and send the phone's location to the owner on Telegram.</p>
   <h2>Accessibility service</h2>
@@ -70,12 +73,15 @@
     <li><b>Photos</b> (if enabled): taken only during an attempt to power off the phone; saved on the device and sent to the owner's Telegram. Deleted if the owner then enters the correct PIN.</li>
     <li><b>Location</b> (if enabled): collected only when someone tries to power off the phone, including when the app is closed or not in use; sent to the owner on Telegram for up to two hours or until the owner stops it.</li>
     <li><b>Device data</b>: a random device identifier, phone model, Android and app version, to manage the free trial and subscription.</li>
+    <li><b>Video and sound</b>: only when the owner asks for it remotely (Aman bot or the watch page), a short front-camera video is recorded, with sound if the microphone permission was granted; it is saved on the phone and sent to the owner only.</li>
+    <li><b>Motion sensor</b>: with "lock when snatched" on, the accelerometer is analysed on the phone only to detect a snatch; its readings are never sent anywhere.</li>
+    <li><b>Watch page</b>: the watch password is stored only as a PBKDF2 hash; alerts, photos and videos sent to the owner are kept so the owner can see them on the watch page or the Aman Watch app.</li>
     <li><b>Telegram</b>: chat ID and account name once linked, to deliver alerts.</li>
     <li><b>Subscription</b>: status, expiry date and the Google Play purchase token. No payment card data is ever received.</li>
   </ul>
   <h2>Sharing</h2>
   <ul>
-    <li>Photos and location are delivered only to the owner's own Telegram chat, relayed through the Aman bot and server without being stored on the server.</li>
+    <li>Photos, videos and location are delivered only to the owner: their own Telegram chat (through the Aman bot) and their device's watch page. A copy is kept on the server in private (non-public) storage that only the owner can reach with the watch password, and is deleted automatically after 30 days.</li>
     <li>Device and subscription data are stored on Supabase servers; payments are processed by Google Play.</li>
     <li>Data is never sold or shared for advertising or marketing. All connections use HTTPS.</li>
   </ul>
@@ -84,6 +90,7 @@
   <h2>Children</h2>
   <p>The app is not directed at children under 13.</p>
 </div>
+<p class="muted" style="text-align:center">© 2026 أحمد أمجد — جميع الحقوق محفوظة · <a href="terms.html">شروط الاستخدام</a></p>
 </main>
 </body>
 </html>
