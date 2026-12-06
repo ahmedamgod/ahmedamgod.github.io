@@ -38,6 +38,7 @@
     <li><b>الفيديو والصوت:</b> عند طلب المالك ذلك عن بُعد (من بوت أمان أو صفحة المتابعة) يُسجَّل فيديو قصير بالكاميرا الأمامية، ومعه الصوت إذا سمح المستخدم بإذن الميكروفون، ويُحفظ على الهاتف ويُرسل إلى المالك فقط. لا يُسجَّل أي صوت أو فيديو في غير ذلك.</li>
     <li><b>حساس الحركة:</b> عند تفعيل «القفل عند الخطف» يُحلَّل حساس الحركة على الهاتف نفسه فقط لاكتشاف الخطف، ولا تُرسل قراءاته إلى أي جهة.</li>
     <li><b>صفحة المتابعة:</b> عند إنشاء كلمة مرور المتابعة تُحفظ مشفّرة (تجزئة PBKDF2) ولا يمكن لأحد قراءتها، وتُحفظ التنبيهات والصور والفيديو التي تصل إلى المالك ليراها من صفحة المتابعة أو تطبيق «أمان — المتابعة».</li>
+    <li><b>الشريحة:</b> يقرأ التطبيق حالة الشرائح الموجودة في الهاتف لاكتشاف نزعها أو وضع شريحة غريبة والهاتف مقفل. عند وضع شريحة غريبة يُرسل إلى المالك اسم شبكتها ورقمها إن أمكن، وفي النسخة المنزّلة من الموقع تُرسل رسالة SMS واحدة إلى رقم الطوارئ الذي يحدده المالك بنفسه. لا يقرأ التطبيق الرسائل ولا سجل المكالمات.</li>
     <li><b>تيليجرام:</b> معرّف المحادثة واسم حساب تيليجرام عند ربطه، لإرسال التنبيهات إليه.</li>
     <li><b>الاشتراك:</b> حالة الاشتراك وتاريخ انتهائه، ورمز الشراء من Google Play عند الاشتراك عبره. لا يحصل التطبيق على أي بيانات بطاقات دفع.</li>
   </ul>
@@ -76,6 +77,7 @@
     <li><b>Video and sound</b>: only when the owner asks for it remotely (Aman bot or the watch page), a short front-camera video is recorded, with sound if the microphone permission was granted; it is saved on the phone and sent to the owner only.</li>
     <li><b>Motion sensor</b>: with "lock when snatched" on, the accelerometer is analysed on the phone only to detect a snatch; its readings are never sent anywhere.</li>
     <li><b>Watch page</b>: the watch password is stored only as a PBKDF2 hash; alerts, photos and videos sent to the owner are kept so the owner can see them on the watch page or the Aman Watch app.</li>
+    <li><b>SIM</b>: the app reads which SIM cards are in the phone to detect a SIM being removed or a strange SIM put in while the phone is locked. For a strange SIM the owner receives its network and number when readable; in the website version one SMS is sent to the emergency number the owner chose. The app never reads messages or call logs.</li>
     <li><b>Telegram</b>: chat ID and account name once linked, to deliver alerts.</li>
     <li><b>Subscription</b>: status, expiry date and the Google Play purchase token. No payment card data is ever received.</li>
   </ul>
