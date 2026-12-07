@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>بطل السلامة · Safety Hero</title>
+<meta name="description" content="لعبة تعليمية للسلامة والصحة المهنية HSE: صيد المخاطر، مهمات الوقاية، الطفايات، وعلامات السلامة.">
+<meta name="theme-color" content="#0b1736">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="game.css?v=1">
+</head>
+<body>
+<div id="splash"><svg viewBox="0 0 100 100"><path d="M50 6 L88 20 V48 C88 72 70 88 50 96 C30 88 12 72 12 48 V20Z" fill="#ffc21a"/><path d="M34 50 L46 62 L68 38" stroke="#0b1736" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg><b>بطل السلامة</b><small>Safety Hero</small></div>
+<div class="bg-deco"><i></i><i></i><i></i></div>
+<main class="app">
+  <section id="home" class="screen"></section>
+  <section id="play" class="screen">
+    <div class="phead"><button class="ibtn" id="back" aria-label="back">→</button><div class="ptitle"></div></div>
+    <div class="hud"></div>
+    <div class="area"></div>
+  </section>
+  <section id="result" class="screen"></section>
+</main>
+<div id="sheet" class="sheet"></div>
+<div id="toast" class="toast"></div>
+<canvas id="fx"></canvas>
+<script src="art.js?v=1"></script>
+<script src="game.js?v=1"></script>
+</body>
+</html>
