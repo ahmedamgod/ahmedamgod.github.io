@@ -36,6 +36,9 @@
   .muted { color:var(--muted); font-size:12.5px; }
   .login { max-width:380px; margin:60px auto; }
   .login input { width:100%; margin-bottom:10px; }
+  .login .show { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:14px; color:var(--muted, #66707d); cursor:pointer; }
+  .login .show input { width:18px; height:18px; margin:0; }
+  .login .forgot { display:block; margin:12px auto 0; background:none; border:0; color:#0d47a1; font:inherit; font-size:14px; cursor:pointer; }
   .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
   .row label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
   .row input { width:100%; }
@@ -94,7 +97,29 @@ function state(d) {
   return { k: soon ? 'soon' : 'trial', label: soon ? 'تجريبي — يقترب من الانتهاء' : 'تجريبي', until };
 }
 
+// The link from the "forgot password" e-mail: write a new password.
+function newPassword(msg = '') {
+  app.innerHTML = `
+    <header><h1>🛡️ أمان — لوحة التحكم</h1></header>
+    <div class="card login">
+      <h2>كلمة مرور جديدة</h2>
+      <input id="np" type="text" placeholder="كلمة المرور الجديدة (٨ أحرف على الأقل)" autocomplete="new-password">
+      <button class="btn" id="ok" style="width:100%">حفظ</button>
+      <div class="err" id="ne">${esc(msg)}</div>
+    </div>`;
+  document.getElementById('ok').onclick = async () => {
+    const v = np.value.trim();
+    if (v.length < 8) { ne.textContent = '٨ أحرف أو أرقام على الأقل'; return; }
+    const { error } = await sb.auth.updateUser({ password: v });
+    if (error) { ne.textContent = error.message; return; }
+    alert('✅ تم حفظ كلمة المرور الجديدة — احفظها في مكان آمن');
+    location.hash = ''; load();
+  };
+}
+sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') newPassword(); });
+
 async function boot() {
+  if (/type=recovery/.test(location.hash)) return;   // onAuthStateChange shows the new-password form
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return login();
   await load();
@@ -107,9 +132,18 @@ function login(msg = '') {
       <h2>تسجيل الدخول</h2>
       <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
       <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+      <label class="show"><input type="checkbox" id="show"><span>إظهار كلمة المرور</span></label>
       <button class="btn" id="go" style="width:100%">دخول</button>
       <div class="err">${esc(msg)}</div>
+      <button class="forgot" id="forgot">نسيت كلمة المرور؟</button>
     </div>`;
+  document.getElementById('show').onchange = (e) => { pw.type = e.target.checked ? 'text' : 'password'; };
+  document.getElementById('forgot').onclick = async () => {
+    const e = em.value.trim();
+    if (!e.includes('@')) return err('اكتب بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟»');
+    const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: 'https://ahmedamgod.github.io/aman/admin/' });
+    err(error ? 'تعذّر الإرسال: ' + error.message : '📧 أرسلنا رابطًا إلى بريدك (افحص Spam أيضًا). افتحه لكتابة كلمة مرور جديدة.');
+  };
   const err = (t) => { document.querySelector('.login .err').textContent = t; };
   const go = async () => {
     const e = em.value.trim();
@@ -121,16 +155,20 @@ function login(msg = '') {
     load();
   };
   document.getElementById('go').onclick = go;
-  document.getElementById('pw').onkeydown = (e) => e.key === 'Enter' && go();
+  // Not "onkeydown = e => e.key === 'Enter' && go()": returning false cancelled the number pad and backspace.
+  document.getElementById('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
 }
 
 async function load() {
-  const [d, p, s, u] = await Promise.all([
+  const [d, p, s, u, rp] = await Promise.all([
     sb.from('devices').select('*').order('created_at', { ascending: false }).limit(10000),
     sb.from('payments').select('*').order('created_at', { ascending: false }).limit(10000),
     sb.from('settings').select('*'),
     sb.rpc('admin_usage'),
+    sb.from('reports').select('id,device,version,kind,line,at').neq('kind', 'log')
+      .gte('created_at', new Date(Date.now() - 2 * DAY).toISOString()).order('at', { ascending: false }).limit(500),
   ]);
+  reports = rp && !rp.error ? rp.data : [];
   usage = u && !u.error ? u.data : null;
   if (d.error) {
     if (/JWT|auth/i.test(d.error.message)) return login();
@@ -146,6 +184,28 @@ async function load() {
   }
   render();
 }
+
+// Automatic reports from the phones (crashes, alarms and their reason, things that failed), last 48 h.
+let reports = [];
+const KIND = { crash: ['💥 أعطال', 'var(--red)'], alarm: ['🚨 إنذارات', 'var(--orange)'], problem: ['⚠️ مشاكل', '#6d4c41'], log: ['📄 سجل', '#78909c'] };
+function reportsCard() {
+  if (!reports.length) return `<div class="card"><h2>🩺 تقارير المشاكل التلقائية (آخر ٤٨ ساعة)</h2><p class="muted">لا توجد مشاكل مسجّلة ✅</p></div>`;
+  const by = {};
+  for (const r of reports) (by[r.device] ||= []).push(r);
+  const list = Object.entries(by).map(([id, rs]) => {
+    const d = devices.find((x) => x.id === id) || {};
+    const n = (k) => rs.filter((r) => r.kind === k).length;
+    const chips = ['crash', 'alarm', 'problem'].filter((k) => n(k)).map((k) => `<span style="color:${KIND[k][1]}">${KIND[k][0]}: <b>${n(k)}</b></span>`).join(' · ');
+    return `<details style="margin:6px 0"><summary><b>${esc(d.code || '?')}</b> ${esc(d.name || d.model || '')} ${d.beta ? '🧪' : ''} — ${chips}</summary>
+      ${lines(rs.slice(0, 40))}</details>`;
+  }).join('');
+  return `<div class="card"><h2>🩺 تقارير المشاكل التلقائية (آخر ٤٨ ساعة)</h2>${list}</div>`;
+}
+function lines(rs) {
+  return `<div style="font-size:12.5px;max-height:320px;overflow:auto;background:#f6f8fb;border-radius:8px;padding:6px 8px">` + rs.map((r) =>
+    `<div style="border-bottom:1px solid #e3e8ef;padding:3px 0"><span class="muted">${when(r.at)} v${esc(r.version)}</span> <span style="color:${(KIND[r.kind] || KIND.log)[1]}">${esc(r.line)}</span></div>`).join('') + `</div>`;
+}
+const when = (t) => new Date(t).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
 // Server space vs the free plan (Supabase Free: 500 MB database, 1 GB files, 5 GB downloads / month).
 const LIMITS = { db: 500 * 1048576, files: 1024 * 1048576 };
@@ -177,6 +237,23 @@ function usageCard() {
   </div>`;
 }
 
+// Is the app still on the phone, and is the protection really running? (his request)
+// Phones report every 6 h; no contact for 3 days = most likely uninstalled (or the phone is off / no internet).
+function tech(d) {
+  const age = d.last_seen ? Date.now() - new Date(d.last_seen) : Infinity;
+  if (age > 3 * DAY) return { k: 'gone', icon: '🔴', label: 'غالبًا حذف التطبيق', why: d.last_seen ? 'لا اتصال منذ ' + ago(d.last_seen).replace('منذ ', '') : 'لم يتصل أبدًا' };
+  const h = d.health;
+  if (!h) return { k: 'unk', icon: '⚪', label: 'مثبّت', why: 'نسخة قديمة لا ترسل حالة الحماية' };
+  const why = [];
+  if (!h.pin) why.push('لم يُنشئ رمزًا سريًا');
+  if (!h.a11y) why.push('خدمة Accessibility مغلقة');
+  else if (!h.svc) why.push('الخدمة متوقفة (شاومي أوقفها)');
+  if (h.on === false) why.push('أوقف الحماية بنفسه');
+  if (why.length) return { k: 'off', icon: '🟠', label: 'مثبّت — الحماية لا تعمل', why: why.join('، ') };
+  const extra = [h.photo ? '📸' : '', h.loc ? '📍' : '', h.admin ? '🧑‍💻' : ''].join('');
+  return { k: 'ok', icon: '🟢', label: 'مثبّت — الحماية تعمل', why: extra ? 'مفعّل: ' + extra : '' };
+}
+
 function render() {
   const now = Date.now();
   const st = devices.map((d) => [d, state(d)]);
@@ -186,6 +263,9 @@ function render() {
   const cur = settings.currency || 'جنيه';
   const tiles = [
     [devices.length, 'إجمالي التثبيتات'],
+    [count((d) => tech(d).k === 'ok'), '🟢 الحماية تعمل'],
+    [count((d) => tech(d).k === 'off'), '🟠 مثبّت والحماية متوقفة'],
+    [count((d) => tech(d).k === 'gone'), '🔴 غالبًا حذفوا التطبيق'],
     [count((d) => now - new Date(d.last_seen) < DAY), 'نشطون خلال ٢٤ ساعة'],
     [count((d, s) => s.k === 'trial' || (s.k === 'soon' && !s.paid)), 'في الفترة التجريبية'],
     [count((d, s) => s.paid), 'مشتركون حاليًا'],
@@ -201,6 +281,7 @@ function render() {
     if (filter === 'paid' && !s.paid) return false;
     if (filter === 'exp' && s.k !== 'exp') return false;
     if (filter === 'soon' && s.k !== 'soon') return false;
+    if (['ok', 'off', 'gone'].includes(filter) && tech(d).k !== filter) return false;
     if (q && ![d.name, d.phone, d.code, d.model, d.note].some((v) => String(v || '').toLowerCase().includes(q))) return false;
     return true;
   });
@@ -209,27 +290,29 @@ function render() {
   <header><h1>🛡️ أمان — لوحة التحكم</h1><button id="reload">🔄 تحديث</button><button id="out">خروج</button></header>
   <main>
     <div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${reportsCard()}
     ${usageCard()}
     <div class="card">
       <div class="bar">
-        ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين']]
+        ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين'],['ok','🟢 يعمل'],['off','🟠 متوقف'],['gone','🔴 حُذف']]
           .map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
         <input id="q" placeholder="🔍 بحث برقم الجهاز أو الطراز أو الملاحظة" value="${esc(search)}">
       </div>
       <div class="tablewrap"><table>
-        <tr><th>الجهاز</th><th>الهاتف</th><th>رقم الجهاز</th><th>الحالة</th><th>حتى</th><th>آخر ظهور</th><th>الطراز</th><th>تيليجرام</th><th></th></tr>
+        <tr><th>الجهاز</th><th>الهاتف</th><th>رقم الجهاز</th><th>التثبيت والحماية</th><th>الحالة</th><th>حتى</th><th>آخر ظهور</th><th>الطراز</th><th>تيليجرام</th><th></th></tr>
         ${rows.map(([d, s]) => `
           <tr>
             <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">ثُبّت في ${date(d.created_at)}</div></td>
             <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> · <a target="_blank" href="https://wa.me/${wa(d.phone)}">واتساب</a>` : '—'}</td>
-            <td><b>${esc(d.code)}</b></td>
+            <td><b>${esc(d.code)}</b>${d.beta ? '<div class="muted">🧪 تجريبي</div>' : ''}</td>
+            <td>${(() => { const t = tech(d); return `<b>${t.icon} ${t.label}</b>${t.why ? `<div class="muted">${esc(t.why)}</div>` : ''}`; })()}</td>
             <td><span class="badge b-${s.k}">${s.label}</span></td>
             <td>${date(s.until)}</td>
             <td>${ago(d.last_seen)}<div class="muted">v${esc(d.app_version)} · ${d.channel === 'play' ? 'Google Play' : 'مباشر'}</div></td>
             <td class="muted">${esc(d.model)}<br>Android ${esc(d.android)}</td>
             <td>${d.tg_chat ? '✅' : '—'}${d.alerts ? `<div class="muted">${d.alerts} تنبيه</div>` : ''}</td>
             <td><button class="btn green" data-pay="${d.id}">+ شهر</button> <button class="btn ghost" data-more="${d.id}">تفاصيل</button></td>
-          </tr>`).join('') || '<tr><td colspan="9" class="muted">لا توجد نتائج.</td></tr>'}
+          </tr>`).join('') || '<tr><td colspan="10" class="muted">لا توجد نتائج.</td></tr>'}
       </table></div>
     </div>
     <div class="card">
@@ -295,6 +378,9 @@ function more(d) {
       الفترة التجريبية حتى ${date(d.trial_until)} · الاشتراك حتى ${date(d.paid_until)}<br>
       تيليجرام: ${d.tg_chat ? '✅ ' + esc(d.tg_name) : 'غير مربوط'} · ${d.alerts} تنبيه</p>
     <label class="muted">ملاحظة</label><input id="m_n" style="width:100%" value="${esc(d.note)}">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="m_beta" ${d.beta ? 'checked' : ''}>
+      🧪 جهاز تجريبي: يستلم التحديثات الجديدة قبل الجميع ويرسل سجله كاملًا</label>
+    <h2 style="margin-top:14px">🩺 آخر تقارير الجهاز</h2><div id="m_rep" class="muted">جارٍ التحميل…</div>
     <h2 style="margin-top:14px">المدفوعات</h2>
     ${ps.length ? `<table>${ps.map((p) => `<tr><td>${date(p.created_at)}</td><td>${p.months} شهر</td><td>${esc(p.amount)}</td><td>${esc(p.method)}</td><td><button class="btn red" data-undo="${p.id}">إلغاء</button></td></tr>`).join('')}</table>` : '<p class="muted">مفيش مدفوعات.</p>'}
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
@@ -307,6 +393,9 @@ function more(d) {
   dlg.showModal();
   const done = (r) => { if (r.error) { m_e.textContent = r.error.message; return; } dlg.close(); load(); };
   m_x.onclick = () => dlg.close();
+  m_beta.onchange = async () => { const r = await sb.from('devices').update({ beta: m_beta.checked }).eq('id', d.id); if (r.error) m_e.textContent = r.error.message; else d.beta = m_beta.checked; };
+  sb.from('reports').select('version,kind,line,at').eq('device', d.id).order('at', { ascending: false }).limit(150)
+    .then((r) => { m_rep.innerHTML = r.error ? esc(r.error.message) : r.data.length ? lines(r.data) : 'لا توجد تقارير.'; });
   m_save.onclick = async () => done(await sb.from('devices').update({ note: m_n.value }).eq('id', d.id));
   m_trial.onclick = async () => {
     const base = Math.max(Date.now(), +new Date(d.trial_until));
