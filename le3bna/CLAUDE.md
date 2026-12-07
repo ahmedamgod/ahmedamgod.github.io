@@ -1,0 +1,21 @@
+# Le3bna لعبنا — handoff notes for Claude
+
+- Two-player ONLINE games for Ahmed (Android 16 Xiaomi) and the person with the old **Android 4.4.4** phone
+  (same person as Tawasol). Talk to him in Egyptian Arabic.
+  Page: https://ahmedamgod.github.io/le3bna/ · browser play: /le3bna/www/ ·
+  APK: https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk
+- Games = plain web files in `le3bna/www` (**ES5 only** — KitKat WebView is Chrome 30: no let/const/arrows/
+  template strings/Promise/fetch/Array.fill/find/includes; only Unicode ≤6 emoji). Gradle copies www → assets.
+- Transport: secret ntfy.sh topic `le3bna_<8-char room code>` both players type once. In the app JS calls
+  `Android.send(raw)` / `Android.start(room, me, sinceId)`; Java (Conscrypt TLS, `Net`) posts and streams,
+  delivering via `NET_recv(id, raw)`. In a browser: XHR + EventSource. Messages > 3000 chars split into `part`s.
+- Protocol (core.js): hi/yo (presence), inv{sid,g,gn,seed,first} / acc / dec / cancel, mv{sid,n,m,p,gn},
+  sq{sid,n} → sy{moves} (resync), q (quit), e (emoji reaction). Both phones replay the move list
+  (`replay`, cached); a game = {id,name,icon,color,rules,init(rng),turn,apply(s,m,p)→new state|null,result,view,
+  [status],[canAct]}. Seeded RNG (mulberry32) for shuffles; dice rolled by the mover and sent in the move.
+- Games: xo, c4 (connect four), snk (snakes & ladders), dama (Egyptian/Turkish orthogonal draughts, forced max
+  capture, flying kings), chess (full rules + promotion choice), rev (reversi), dots, man (Kalah), mem, rps.
+- `GameService`: streams the room (foreground service on Android 8+), forwards to the open WebView, else
+  notifies invites / "دورك". Self-update like Tawasol (`Updater`, release `le3bna-latest`; on Android 7+ it
+  opens the APK link in the browser). Always bump `le3bna/version.json` versionCode.
+- Local test: serve le3bna/www, two Playwright contexts with a fake `window.Android` relaying `send` to both pages.

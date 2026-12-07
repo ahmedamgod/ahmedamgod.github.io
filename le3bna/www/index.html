@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>🎮 لعبنا</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="setup" class="screen setup" style="display:none"></div>
+
+<div id="lobby" class="screen" style="display:none">
+  <div class="top"><span class="title">🎮 لعبنا</span><span id="gear" class="icbtn">⚙️</span></div>
+  <div id="presence" class="presence"></div>
+  <div id="net" class="net"></div>
+  <div id="grid" class="grid"></div>
+  <div id="ver" class="ver"></div>
+</div>
+
+<div id="game" class="screen" style="display:none">
+  <div class="top"><span id="back" class="icbtn">➜</span><span id="gTitle" class="title"></span></div>
+  <div id="gStatus" class="status"></div>
+  <div id="board" class="board"></div>
+  <div id="gOver" class="over-row" style="display:none"></div>
+  <div id="reactions" class="reactions"></div>
+</div>
+
+<div id="modal" class="modal" style="display:none"></div>
+<div id="toast"></div>
+
+<script src="core.js"></script>
+<script src="games/xo.js"></script>
+<script src="games/connect4.js"></script>
+<script src="games/snakes.js"></script>
+<script src="games/dama.js"></script>
+<script src="games/chess.js"></script>
+<script src="games/reversi.js"></script>
+<script src="games/dots.js"></script>
+<script src="games/mancala.js"></script>
+<script src="games/memory.js"></script>
+<script src="games/rps.js"></script>
+</body>
+</html>
