@@ -41,7 +41,18 @@ addGame({
     }
     if (!found && path.length > 1) out.push(path);
   },
+  memo: {},
+  memoKeys: [],
   legal: function (s, p) {
+    var key = s.b.join(',') + '|' + p;
+    if (this.memo[key]) return this.memo[key];
+    var r0 = this.legal0(s, p);
+    this.memo[key] = r0;
+    this.memoKeys.push(key);
+    if (this.memoKeys.length > 40) delete this.memo[this.memoKeys.shift()];
+    return r0;
+  },
+  legal0: function (s, p) {
     var b = s.b, caps = [], best = 0, moves = [];
     for (var i = 0; i < 64; i++) {
       if (this.owner(b[i]) !== p) continue;

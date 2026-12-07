@@ -101,7 +101,7 @@ addGame({
     return out;
   },
   doMove: function (s, m) {   // no legality check
-    var n = U.clone(s), b = n.b, f = m[0], t = m[1], pc = b[f], up = pc.toUpperCase(), p = this.side(pc);
+    var n = {b: s.b.slice(), t: s.t, cr: s.cr, ep: s.ep, half: s.half, last: s.last}, b = n.b, f = m[0], t = m[1], pc = b[f], up = pc.toUpperCase(), p = this.side(pc);
     var capture = b[t] !== '';
     if (up === 'P' && t === s.ep) { b[p === 0 ? t + 8 : t - 8] = ''; capture = true; }
     b[t] = pc;
@@ -123,17 +123,24 @@ addGame({
     n.last = [f, t];
     return n;
   },
+  memo: {},
+  memoKeys: [],
   legal: function (s, p) {
+    var key = s.b.join(',') + '|' + p + s.cr + s.ep;
+    if (this.memo[key]) return this.memo[key];
     var ps = this.pseudo(s, p), out = [];
     for (var i = 0; i < ps.length; i++) {
       var n = this.doMove(s, ps[i]);
       if (!this.attacked(n.b, this.kingSq(n.b, p), 1 - p)) out.push(ps[i]);
     }
+    this.memo[key] = out;
+    this.memoKeys.push(key);
+    if (this.memoKeys.length > 40) delete this.memo[this.memoKeys.shift()];
     return out;
   },
   turn: function (s) { return s.t; },
   apply: function (s, m, p) {
-    if (p !== s.t || !(m instanceof Array) || this.result(s)) return null;
+    if (p !== s.t || !(m instanceof Array) || s.half >= 100) return null;
     var L = this.legal(s, p);
     for (var i = 0; i < L.length; i++) {
       if (L[i][0] === m[0] && L[i][1] === m[1] && (L[i][2] || '') === (m[2] || '')) return this.doMove(s, m);

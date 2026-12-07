@@ -56,6 +56,14 @@ var U = {
   }
 };
 
+function logErr(t) {
+  var e = U.load('errs', []);
+  e.push(new Date().toLocaleString() + ' ' + t);
+  if (e.length > 20) e.shift();
+  U.save('errs', e);
+}
+window.onerror = function (msg, src, line) { logErr(msg + ' @' + String(src).split('/').pop() + ':' + line); };
+
 function toast(text, ms) {
   var t = U.$('toast');
   t.textContent = text;
@@ -135,7 +143,7 @@ var NET = {
       delete NET.parts[m.k];
       try { m = JSON.parse(p.join('')); } catch (e2) { return; }
     }
-    onMessage(m);
+    try { onMessage(m); } catch (e) { logErr('msg ' + m.t + ': ' + e.message); }
   }
 };
 // The Android app delivers here.
@@ -159,18 +167,24 @@ function saveCur() { U.save('cur', CUR); }
 
 function partnerName() { return PARTNER && PARTNER.name ? PARTNER.name : 'صاحبك'; }
 
-var REPLAY_CACHE = {key: '', s: null};
+// Replaying the whole game on every move froze the old phone in long chess games: keep the last state and
+// only apply the new move(s).
+var REPLAY_CACHE = {sid: '', n: -1, s: null, sig: ''};
+function moveSig(ses, n) { var m = ses.moves[n - 1]; return n ? JSON.stringify(m.m) + m.p : ''; }
 function replay(ses) {
-  var key = ses.sid + ':' + ses.moves.length;
-  if (REPLAY_CACHE.key === key) return REPLAY_CACHE.s;
-  var gm = GAMES[ses.g];
+  var n = ses.moves.length, c = REPLAY_CACHE, gm = GAMES[ses.g];
+  if (c.sid === ses.sid && c.n === n && c.sig === moveSig(ses, n)) return c.s;
+  if (c.sid === ses.sid && c.n === n - 1 && c.sig === moveSig(ses, n - 1) && c.s) {
+    var last = ses.moves[n - 1], ns1 = gm.apply(c.s, last.m, last.p);
+    if (ns1) { REPLAY_CACHE = {sid: ses.sid, n: n, s: ns1, sig: moveSig(ses, n)}; return ns1; }
+  }
   var s = gm.init(U.rng(ses.seed));
   for (var i = 0; i < ses.moves.length; i++) {
     var ns = gm.apply(s, ses.moves[i].m, ses.moves[i].p);
     if (!ns) { ses.moves.length = i; break; }
     s = ns;
   }
-  REPLAY_CACHE = {key: ses.sid + ':' + ses.moves.length, s: s};
+  REPLAY_CACHE = {sid: ses.sid, n: ses.moves.length, s: s, sig: moveSig(ses, ses.moves.length)};
   return s;
 }
 
@@ -207,9 +221,11 @@ function sendMove(m) {
   if (!canAct(gm, s, idx)) { toast('استنى دورك ⏳'); return; }
   var ns = gm.apply(s, m, idx);
   if (!ns) return;
-  CUR.moves.push({m: m, p: idx});
+  var id = ME.id + ':' + CUR.moves.length + ':' + Date.now();
+  CUR.moves.push({m: m, p: idx, id: id});
   saveCur();
-  NET.send({t: 'mv', sid: CUR.sid, n: CUR.moves.length - 1, m: m, p: idx, gn: gm.name});
+  NET.send({t: 'mv', sid: CUR.sid, n: CUR.moves.length - 1, m: m, p: idx, id: id, gn: gm.name});
+  LAST_ACT = Date.now();
   renderGame();
 }
 
@@ -218,6 +234,7 @@ function onMessage(m) {
     PARTNER = {id: m.from, name: m.nm || (PARTNER && PARTNER.id === m.from ? PARTNER.name : 'صاحبك')};
   }
   PARTNER.seen = Date.now();
+  LAST_ACT = Date.now();
   U.save('partner', PARTNER);
   renderPresence();
   var fresh = Date.now() - (m.ts || 0) < 15 * 60 * 1000;
@@ -248,11 +265,14 @@ function onMessage(m) {
       break;
     case 'mv':
       if (!CUR || CUR.sid !== m.sid) { if (fresh) toast('🎮 ' + partnerName() + ' لعب في ' + (m.gn || 'لعبة')); return; }
-      if (m.n < CUR.moves.length) return;
-      if (m.n > CUR.moves.length) { NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
+      for (var k = 0; k < CUR.moves.length; k++) if (m.id && CUR.moves[k].id === m.id) return;   // already have it
       var gm = GAMES[CUR.g], s = replay(CUR);
+      // Games where both play at the same time (حجرة ورقة مقص) send moves with the same number: take it anyway.
+      var together = !!gm.canAct && m.n < CUR.moves.length;
+      if (m.n < CUR.moves.length && !together) return;
+      if (m.n > CUR.moves.length) { NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
       if (m.p === myIdx(CUR) || !canAct(gm, s, m.p) || !gm.apply(s, m.m, m.p)) { NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
-      CUR.moves.push({m: m.m, p: m.p});
+      CUR.moves.push({m: m.m, p: m.p, id: m.id});
       saveCur();
       U.vibrate(60);
       renderGame();
@@ -260,12 +280,14 @@ function onMessage(m) {
     case 'sq':     // they ask: do you have more moves than n?
       if (CUR && CUR.sid === m.sid && CUR.moves.length > m.n) {
         NET.send({t: 'sy', sid: CUR.sid, g: CUR.g, seed: CUR.seed, p: CUR.p, moves: CUR.moves});
+      } else if (CUR && CUR.sid === m.sid && CUR.moves.length < m.n) {
+        NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length});      // they're ahead: ask them
       }
       break;
     case 'sy':
       if (CUR && CUR.sid === m.sid && m.moves.length > CUR.moves.length) {
         CUR.moves = m.moves;
-        replay(CUR);
+        toast('🔄 اللعبة اتزامنت');
         saveCur();
         renderGame();
       } else if ((!CUR || CUR.over) && m.moves && GAMES[m.g] && fresh) {
@@ -286,6 +308,10 @@ function onMessage(m) {
       break;
     case 'e':
       flyEmoji(m.e);
+      break;
+    case 'ch':
+      if (!m.tx) return;
+      addChat({who: 'them', tx: String(m.tx).slice(0, 500), ts: m.ts || Date.now(), id: m.cid});
       break;
   }
 }
@@ -437,9 +463,33 @@ function closeModal() { U.$('modal').style.display = 'none'; }
 function openGame() {
   show('game');
   renderGame();
+  syncNow(false);
+  renderChatBadge();
 }
 
+// Ask the other phone for moves we might have missed (lost message, app was closed, no internet...).
+var LAST_ACT = Date.now(), SYNC_TRIES = 0;
+function syncNow(manual) {
+  if (!CUR) return;
+  NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length, nm: ME.name});
+  if (manual) { toast('🔄 بيتأكد من آخر حركة...'); if (window.Android && Android.reconnect) Android.reconnect(); }
+}
+setInterval(function () {
+  if (SCREEN !== 'game' || !CUR || CUR.over) { SYNC_TRIES = 0; return; }
+  var gm = GAMES[CUR.g], s = replay(CUR);
+  if (canAct(gm, s, myIdx(CUR))) { SYNC_TRIES = 0; return; }
+  // Waiting for them for a while with no news: check once a minute (at most 10 times, to save messages).
+  if (Date.now() - LAST_ACT > 60000 && SYNC_TRIES < 10) { SYNC_TRIES++; LAST_ACT = Date.now(); syncNow(false); }
+}, 15000);
+
 function renderGame() {
+  try { renderGame0(); } catch (e) {
+    logErr('render ' + (CUR && CUR.g) + ': ' + e.message);
+    U.$('gStatus').textContent = '⚠️ حصلت مشكلة — دوس 🔄 فوق';
+  }
+}
+
+function renderGame0() {
   if (SCREEN !== 'game' || !CUR) return;
   var gm = GAMES[CUR.g], s = replay(CUR), idx = myIdx(CUR);
   var res = gm.result(s);
@@ -499,6 +549,102 @@ function quitGame() {
   box.appendChild(n);
 }
 
+// ------------------------------------------------------------------ chat (works in the lobby and during a game)
+var CHAT = U.load('chat', []), UNREAD = U.load('unread', 0), CHAT_OPEN = false;
+var QUICK = ['👋 أهلاً', 'دورك 😄', 'استنى ثانية', 'حلوة دي! 👏', 'هكسبك 😎', 'يلا دور تاني؟', 'لازم أمشي ❤️'];
+
+function addChat(c) {
+  for (var i = CHAT.length - 1; i >= 0 && i >= CHAT.length - 30; i--) if (c.id && CHAT[i].id === c.id) return;
+  CHAT.push(c);
+  if (CHAT.length > 100) CHAT.shift();
+  U.save('chat', CHAT);
+  if (c.who === 'them') {
+    if (CHAT_OPEN) renderChatList();
+    else {
+      UNREAD++;
+      U.save('unread', UNREAD);
+      renderChatBadge();
+      popChat(c.tx);
+      U.vibrate(150);
+    }
+  } else if (CHAT_OPEN) renderChatList();
+}
+
+function sendChat(tx) {
+  tx = String(tx).replace(/^\s+|\s+$/g, '');
+  if (!tx) return;
+  var cid = U.rid(8);
+  NET.send({t: 'ch', tx: tx.slice(0, 500), cid: cid, nm: ME.name});
+  addChat({who: 'me', tx: tx.slice(0, 500), ts: Date.now(), id: cid});
+}
+
+function renderChatBadge() {
+  var bs = document.querySelectorAll('.badge');
+  for (var i = 0; i < bs.length; i++) { bs[i].textContent = UNREAD || ''; bs[i].style.display = UNREAD ? '' : 'none'; }
+}
+
+function popChat(tx) {
+  var p = U.$('chatPop');
+  p.textContent = '💬 ' + partnerName() + ': ' + tx;
+  p.className = 'show';
+  p.onclick = openChat;
+  clearTimeout(popChat.timer);
+  popChat.timer = setTimeout(function () { p.className = ''; }, 5000);
+}
+
+function openChat() {
+  CHAT_OPEN = true;
+  UNREAD = 0;
+  U.save('unread', 0);
+  renderChatBadge();
+  U.$('chatPop').className = '';
+  var c = U.$('chat');
+  c.style.display = 'block';
+  c.innerHTML = '';
+  var head = U.el('div', 'chatHead');
+  head.appendChild(U.el('span', null, '💬 ' + partnerName()));
+  var x = U.el('span', 'icbtn', '✖');
+  x.onclick = closeChat;
+  head.appendChild(x);
+  c.appendChild(head);
+  var list = U.el('div', 'chatList');
+  list.id = 'chatList';
+  c.appendChild(list);
+  var q = U.el('div', 'chatQuick');
+  for (var i = 0; i < QUICK.length; i++) {
+    (function (t) { var b = U.el('span', null, t); b.onclick = function () { sendChat(t); }; q.appendChild(b); })(QUICK[i]);
+  }
+  c.appendChild(q);
+  var row = U.el('div', 'chatRow');
+  var inp = U.el('input');
+  inp.placeholder = 'اكتب رسالة...';
+  inp.maxLength = 500;
+  var send = U.el('button', 'btn', 'إرسال');
+  send.onclick = function () { sendChat(inp.value); inp.value = ''; };
+  inp.onkeydown = function (e) { if (e.keyCode === 13) { sendChat(inp.value); inp.value = ''; } };
+  row.appendChild(inp);
+  row.appendChild(send);
+  c.appendChild(row);
+  renderChatList();
+}
+
+function closeChat() { CHAT_OPEN = false; U.$('chat').style.display = 'none'; }
+
+function renderChatList() {
+  var l = U.$('chatList');
+  if (!l) return;
+  l.innerHTML = '';
+  if (!CHAT.length) l.appendChild(U.el('div', 'chatEmpty', 'لسه مفيش رسايل. قول أهلاً 👋'));
+  for (var i = Math.max(0, CHAT.length - 60); i < CHAT.length; i++) {
+    var c = CHAT[i], b = U.el('div', 'msg ' + c.who);
+    b.appendChild(U.el('div', null, c.tx));
+    var d = new Date(c.ts), hh = d.getHours() % 12 || 12, mm = d.getMinutes();
+    b.appendChild(U.el('div', 'msgT', hh + ':' + (mm < 10 ? '0' : '') + mm));
+    l.appendChild(b);
+  }
+  l.scrollTop = l.scrollHeight;
+}
+
 // ------------------------------------------------------------------ fun bits
 var REACTIONS = ['😂', '👏', '😮', '😡', '❤️', '👍', '🙈'];
 function buildReactions() {
@@ -539,6 +685,21 @@ function settings() {
     up.onclick = function () { Android.update(); closeModal(); };
     box.appendChild(up);
   }
+  var errs = U.load('errs', []);
+  if (errs.length) {
+    var el = U.el('button', 'btn ghost', '📋 سجل المشاكل (' + errs.length + ')');
+    el.onclick = function () {
+      var b2 = modal();
+      b2.appendChild(U.el('h2', null, '📋 سجل المشاكل'));
+      var pre = U.el('p', 'rules', errs.join('\n'));
+      pre.style.cssText = 'font-size:12px;direction:ltr;text-align:left;word-break:break-all';
+      b2.appendChild(pre);
+      var cl = U.el('button', 'btn ghost', 'امسح السجل');
+      cl.onclick = function () { U.save('errs', []); closeModal(); };
+      b2.appendChild(cl);
+    };
+    box.appendChild(el);
+  }
   var rs = U.el('button', 'btn ghost', '❌ صفّر النتايج');
   rs.onclick = function () { SCORE = {}; U.save('score', SCORE); closeModal(); lobby(); };
   box.appendChild(rs);
@@ -549,6 +710,7 @@ function settings() {
 
 // Android back button: returns true when handled.
 window.onBack = function () {
+  if (CHAT_OPEN) { closeChat(); return true; }
   if (U.$('modal').style.display === 'block') { closeModal(); return true; }
   if (SCREEN === 'game') { quitGame(); return true; }
   if (SCREEN === 'setup' && ME && ME.name && ROOM) { lobby(); return true; }
@@ -558,6 +720,10 @@ window.onBack = function () {
 window.onload = function () {
   U.$('back').onclick = quitGame;
   U.$('gear').onclick = settings;
+  U.$('chatBtn1').onclick = openChat;
+  U.$('chatBtn2').onclick = openChat;
+  U.$('syncBtn').onclick = function () { syncNow(true); renderGame(); };
+  renderChatBadge();
   U.$('modal').onclick = function (e) { if (e.target === U.$('modal') && !PENDING) closeModal(); };
   buildReactions();
   boot();

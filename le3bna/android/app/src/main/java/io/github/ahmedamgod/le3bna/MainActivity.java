@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
 
     /** Hand one ntfy message to the page (any thread). */
     void deliver(final String id, final String msg) {
+        prefs(this).edit().putString("jsSince", id).apply();
         runOnUiThread(() -> {
             if (web != null) web.evaluateJavascript("window.NET_recv&&NET_recv(" + JSONObject.quote(id) + "," + JSONObject.quote(msg) + ")", null);
         });
@@ -113,7 +114,7 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public void start(String room, String me, String since) {
             String old = prefs(MainActivity.this).getString("room", "");
-            prefs(MainActivity.this).edit().putString("room", room).putString("me", me).apply();
+            prefs(MainActivity.this).edit().putString("room", room).putString("me", me).putString("jsSince", since).apply();
             if (!old.equals(room)) GameService.restart(MainActivity.this); else GameService.start(MainActivity.this);
             catchUp("le3bna_" + room, since);
         }
@@ -121,14 +122,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void send(final String raw) {
             final String room = prefs(MainActivity.this).getString("room", null);
             if (room == null) return;
+            // Keep trying for ~5 minutes (weak signal on the old phone) instead of losing the move.
             new Thread(() -> {
-                for (int i = 0; i < 4; i++) {
+                long wait = 1500;
+                for (int i = 0; i < 14; i++) {
                     try { Net.postRaw(GameService.NTFY + "le3bna_" + room, raw); status(true); return; }
-                    catch (Throwable t) { try { Thread.sleep(1500L * (i + 1)); } catch (InterruptedException ignored) { } }
+                    catch (Throwable t) {
+                        status(false);
+                        if (i == 2) runOnUiThread(() -> Toast.makeText(MainActivity.this, "📶 النت ضعيف... بيحاول يبعت", Toast.LENGTH_SHORT).show());
+                        try { Thread.sleep(wait); } catch (InterruptedException ignored) { }
+                        wait = Math.min(wait * 2, 30000);
+                    }
                 }
-                status(false);
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "📵 مفيش نت — الحركة متبعتتش", Toast.LENGTH_LONG).show());
+                runOnUiThread(() -> Toast.makeText(MainActivity.this, "📵 مفيش نت — الحركة متبعتتش. دوس 🔄 لما النت يرجع", Toast.LENGTH_LONG).show());
             }).start();
+        }
+
+        @JavascriptInterface public void reconnect() {
+            GameService.restart(MainActivity.this);
+            String room = prefs(MainActivity.this).getString("room", null);
+            String since = prefs(MainActivity.this).getString("jsSince", "");
+            if (room != null) catchUp("le3bna_" + room, since.isEmpty() ? "10m" : since);
         }
 
         @JavascriptInterface public void vibrate(int ms) {
