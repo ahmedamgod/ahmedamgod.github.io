@@ -94,7 +94,29 @@ function state(d) {
   return { k: soon ? 'soon' : 'trial', label: soon ? 'تجريبي — يقترب من الانتهاء' : 'تجريبي', until };
 }
 
+// The link from the "forgot password" e-mail: write a new password.
+function newPassword(msg = '') {
+  app.innerHTML = `
+    <header><h1>🛡️ أمان — لوحة التحكم</h1></header>
+    <div class="card login">
+      <h2>كلمة مرور جديدة</h2>
+      <input id="np" type="text" placeholder="كلمة المرور الجديدة (٨ أحرف على الأقل)" autocomplete="new-password">
+      <button class="btn" id="ok" style="width:100%">حفظ</button>
+      <div class="err" id="ne">${esc(msg)}</div>
+    </div>`;
+  document.getElementById('ok').onclick = async () => {
+    const v = np.value.trim();
+    if (v.length < 8) { ne.textContent = '٨ أحرف أو أرقام على الأقل'; return; }
+    const { error } = await sb.auth.updateUser({ password: v });
+    if (error) { ne.textContent = error.message; return; }
+    alert('✅ تم حفظ كلمة المرور الجديدة — احفظها في مكان آمن');
+    location.hash = ''; load();
+  };
+}
+sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') newPassword(); });
+
 async function boot() {
+  if (/type=recovery/.test(location.hash)) return;   // onAuthStateChange shows the new-password form
   const { data: { session } } = await sb.auth.getSession();
   if (!session) return login();
   await load();
@@ -107,9 +129,18 @@ function login(msg = '') {
       <h2>تسجيل الدخول</h2>
       <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
       <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+      <label style="display:flex;gap:6px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="show"> إظهار كلمة المرور</label>
       <button class="btn" id="go" style="width:100%">دخول</button>
       <div class="err">${esc(msg)}</div>
+      <button class="link" id="forgot" style="margin-top:10px;background:none;border:0;color:#0d47a1;cursor:pointer">نسيت كلمة المرور؟</button>
     </div>`;
+  document.getElementById('show').onchange = (e) => { pw.type = e.target.checked ? 'text' : 'password'; };
+  document.getElementById('forgot').onclick = async () => {
+    const e = em.value.trim();
+    if (!e.includes('@')) return err('اكتب بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟»');
+    const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: 'https://ahmedamgod.github.io/aman/admin/' });
+    err(error ? 'تعذّر الإرسال: ' + error.message : '📧 أرسلنا رابطًا إلى بريدك (افحص Spam أيضًا). افتحه لكتابة كلمة مرور جديدة.');
+  };
   const err = (t) => { document.querySelector('.login .err').textContent = t; };
   const go = async () => {
     const e = em.value.trim();
