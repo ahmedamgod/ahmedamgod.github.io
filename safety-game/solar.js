@@ -147,10 +147,12 @@ export async function startSolar(o) {
     box(.045, .05, .02, 0x111827, -.06, .03, .16, head, false); box(.045, .05, .02, 0x111827, .06, .03, .16, head, false);
     if (!mask) box(.08, .02, .02, 0x7a3e2a, 0, -.07, .16, head, false);
     if (helmet != null) { mesh(new THREE.SphereGeometry(.195, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.25, .25, .03, helmet, 0, .05, .02, head, 16); box(.04, .09, .3, helmet, 0, .2, 0, head, false); }
-    else mesh(new THREE.SphereGeometry(.176, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), 0x1c140c, 0, .02, -.01, head);
-    if (ear) for (const s of [-1, 1]) { const e = cyl(.07, .07, .06, 0xdc2626, s * .18, 0, 0, head, 10); e.rotation.z = Math.PI / 2; }
-    g.userData = { legs, arms, head, ph: Math.random() * 6 }; scene.add(g); return g;
+    const hair = helmet == null ? mesh(new THREE.SphereGeometry(.176, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), 0x1c140c, 0, .02, -.01, head) : null;
+    if (ear) addEar(head);
+    g.userData = { legs, arms, head, hair, ph: Math.random() * 6 }; scene.add(g); return g;
   }
+  function addEar(head) { for (const s of [-1, 1]) { const e = cyl(.075, .075, .07, 0xdc2626, s * .18, 0, 0, head, 10); e.rotation.z = Math.PI / 2; } const b = box(.4, .04, .05, 0xdc2626, 0, .17, 0, head, false); return b; }
+  function addHelmet(p, helmet = 0xffc21a) { const head = p.userData.head; if (p.userData.hair) p.userData.hair.visible = false; mesh(new THREE.SphereGeometry(.195, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.25, .25, .03, helmet, 0, .05, .02, head, 16); box(.04, .09, .3, helmet, 0, .2, 0, head, false); }
   function walkAnim(p, dt, spd) { const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6); u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; if (!u.carry) { u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; } }
   const poses = {
     idle: (p, t) => { p.userData.arms[0].rotation.x = Math.sin(t * 1.3 + p.userData.ph) * .06; },
@@ -171,7 +173,15 @@ export async function startSolar(o) {
   const worker = (opts, x, y, z, ry, pose, hit = true) => { const p = person(opts); p.position.set(x, y, z); p.rotation.y = ry; const n = { p, pose, kind: 'pose' }; npcs.push(n); if (hit) humans.push({ p, n, alive: true }); return p; };
   const walker = (opts, path, speed = 1.3) => { const p = person(opts); p.position.set(path[0][0], 0, path[0][1]); const n = { g: p, ps: [p], path, i: 1, dir: 1, speed, kind: 'walk' }; npcs.push(n); humans.push({ p, n, alive: true }); return n; };
   const faceTo = (p, x, z) => { p.rotation.y = Math.atan2(x - p.position.x, z - p.position.z); };
-  const npcOf = p => npcs.find(n => n.p === p);
+  const npcOf = p => npcs.find(n => n.p === p || n.g === p);
+  // scripted walks (corrections after an observation): goTo(person, [[x,z],...], speed, onArrive)
+  const trips = [];
+  function goTo(p, pts, sp = 1.8, cb) { const n = npcOf(p); if (n) n.walking = true; trips.push({ p, pts: pts.slice(), sp, cb, n }); }
+  function updTrips(dt) {
+    for (let i = trips.length - 1; i >= 0; i--) { const t = trips[i], p = t.p.position, [tx, tz] = t.pts[0], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+      if (d < .15) { t.pts.shift(); if (!t.pts.length) { trips.splice(i, 1); if (t.n) t.n.walking = false; t.p.userData.legs.forEach(l => l.rotation.x = 0); t.cb && t.cb(); } continue; }
+      const s = Math.min(d, t.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); t.p.rotation.y += Math.atan2(Math.sin(ty - t.p.rotation.y), Math.cos(ty - t.p.rotation.y)) * Math.min(1, dt * 8); walkAnim(t.p, dt, t.sp); }
+  }
 
   // ---------------- machines ----------------
   const CAT = 0xf2b310, CATD = 0x2a2a2a;
@@ -297,7 +307,7 @@ export async function startSolar(o) {
   [0x16a34a, 0xfacc15, 0xdc2626, 0x2563eb].forEach((c, i) => { box(.6, 1, .6, 0x4b5563, -91 + i * .8, .5, 189.8); box(.64, .12, .64, c, -91 + i * .8, 1.05, 189.8); });
   for (let i = 0; i < 3; i++) box(.45, .55, .3, 0x93c5fd, -84 + i * .5, .28, 189.6);
   addSolid(-88, 193, 4.8);
-  [[-85.5, 187.6, 1.5], [-86.4, 187, 1.1], [-84.6, 186.6, .4]].forEach(([x, z, r]) => { const b = cyl(.08, .08, .3, 0xbfdbfe, x, .08, z); b.rotation.z = Math.PI / 2; b.rotation.y = r; }); box(.35, .02, .45, 0xf8fafc, -85, .02, 186.2);
+  const litterB = [[-85.5, 187.6, 1.5], [-86.4, 187, 1.1], [-84.6, 186.6, .4]].map(([x, z, r]) => { const b = cyl(.08, .08, .3, 0xbfdbfe, x, .08, z); b.rotation.z = Math.PI / 2; b.rotation.y = r; return b; }); litterB.push(box(.35, .02, .45, 0xf8fafc, -85, .02, 186.2));
   worker({ shirt: 0xb91c1c, vest: 0xd4f000 }, -87, .1, 193.6, Math.PI, 'sit');
   box(2, 3, 2.2, 0xf1f5f9, -102, 1.5, 193); box(2.1, .2, 2.3, 0x2563eb, -102, 3, 193); cyl(.7, .7, 1.1, 0xf8fafc, -102, 3.6, 193); box(2, 3, 2.2, 0xf1f5f9, -105, 1.5, 193); box(2.1, .2, 2.3, 0x2563eb, -105, 3, 193); addSolid(-103.5, 193, 2.4);
   tapeRect(48, 178, 110, 206, 5); board(['منطقة باركينج', 'PARKING AREA'], '#1e3a8a', '#fff', 46, 200, -Math.PI / 2, 3, 1.2);
@@ -317,39 +327,53 @@ export async function startSolar(o) {
   addSolid(177.5, 193.3, 6);
   for (let i = 0; i < 14; i++) { const b = box(1 + Math.random(), .05, .8 + Math.random() * .6, 0xc8a26b, 205 + Math.random() * 10, .05 + Math.random() * .3, 186 + Math.random() * 10); b.rotation.set(Math.random() * .3, Math.random() * 3, Math.random() * .3); }
   const onTop = worker({ shirt: 0x7c2d12, vest: 0xff7a00 }, 215, 2.6, 225, Math.PI, 'work');
+  const ladder = new THREE.Group(); ladder.position.set(212.4, 0, 226.9); ladder.rotation.x = -.25; scene.add(ladder); ladder.visible = false; for (const x of [-.25, .25]) box(.06, 3, .06, 0xfacc15, x, 1.5, 0, ladder, false); for (let i = 0; i < 7; i++) box(.5, .04, .04, 0xfacc15, 0, .3 + i * .4, 0, ladder, false); let heightFix = -1;
 
   // ---- moving machines ----
   const movers = [];
   function mover(g, axis, a, b, fixed, sp, r, flag) { const n = { g, axis, a, b, fixed, sp, dir: -1, solid: addSolid(0, 0, r, g), pos: a, flag }; if (axis === 'x') g.position.set(a, 0, fixed); else g.position.set(fixed, 0, a); n.solid.x = g.position.x; n.solid.z = g.position.z; movers.push(n); return n; }
   const mkFlag = (x, z) => { const f = worker({ shirt: 0x3f3f46, vest: 0xd4f000, helmet: 0xffc21a, mask: true }, x, 0, z, 0, 'flags'); box(.42, .3, .02, 0xdc2626, 0, -.72, .16, f.userData.arms[1], false); box(.42, .3, .02, 0x16a34a, 0, -.72, .16, f.userData.arms[0], false); return f; };
   // Block 1: grading
-  const g1 = grader(); mover(g1, 'x', -60, -150, 120, 2.2, 3.6, null);
-  const r1 = roller(); mover(r1, 'x', -70, -150, 62, 1.6, 3, mkFlag(-70, 69));
-  const wt = tanker(0x3b82f6, 'مياه رش'); const wtN = mover(wt, 'z', 140, 30, -40, 3, 3.4, null);
+  const g1 = grader(); const g1N = mover(g1, 'x', -60, -150, 120, 2.2, 3.6, null); sticker(g1, 0, 2.75, -.06);
+  const r1 = roller(); mover(r1, 'x', -70, -150, 62, 1.6, 3, mkFlag(-70, 69)); sticker(r1, 0, 2.8, -.22);
+  const wt = tanker(0x3b82f6, 'مياه رش'); const wtN = mover(wt, 'z', 140, 30, -40, 3, 3.4, null); sticker(wt, .6, 1.75, 3.54);
   const spray = []; for (let i = 0; i < 10; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.25, 6, 4), new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: .4 })); scene.add(nc(s)); spray.push({ s, t: i / 10 }); }
   // jerrycan refuelling (violation) — big clear jerrycans, hose and diesel puddle
-  const gf = grader(); gf.position.set(-150, 0, 40); gf.rotation.y = Math.PI / 2; addSolid(-150, 40, 3.6);
+  const gf = grader(); gf.position.set(-150, 0, 40); gf.rotation.y = Math.PI / 2; addSolid(-150, 40, 3.6); sticker(gf, 0, 2.75, -.06);
   const tankPos = new THREE.Vector3(-151.9, 1.35, 38.75);
-  jerry(-152.5, 37.2, .3); jerry(-151.7, 36.6, -.2); jerry(-153.3, 36.4, .6); jerry(-150.6, 36.2, 1.2, Math.PI / 2);
-  { const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-152.4, .84, 37.2), new THREE.Vector3(-152.5, 1.7, 37.6), new THREE.Vector3(-152.2, 1.6, 38.3), tankPos]); mesh(new THREE.TubeGeometry(curve, 20, .045, 6), 0x111111, 0, 0, 0); }
+  const jerryStuff = [jerry(-152.5, 37.2, .3), jerry(-151.7, 36.6, -.2), jerry(-153.3, 36.4, .6), jerry(-150.6, 36.2, 1.2, Math.PI / 2)];
+  { const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(-152.4, .84, 37.2), new THREE.Vector3(-152.5, 1.7, 37.6), new THREE.Vector3(-152.2, 1.6, 38.3), tankPos]); jerryStuff.push(mesh(new THREE.TubeGeometry(curve, 20, .045, 6), 0x111111, 0, 0, 0)); }
   const oilM = new THREE.MeshPhongMaterial({ color: 0x140d06, shininess: 120, specular: 0x887766, transparent: true, opacity: .88 });
-  for (const [x, z, s] of [[-151.2, 37.4, 1.6], [-150.4, 36.4, 1.1], [-152.6, 36.2, .9], [-151.4, 38.4, .8]]) { const p = new THREE.Mesh(new THREE.CircleGeometry(s, 20), oilM); p.rotation.x = -Math.PI / 2; p.position.set(x, .035, z); scene.add(p); }
-  worker({ shirt: 0x44403c, vest: 0xd4f000 }, -153.2, 0, 38.2, .8, 'pour');
+  for (const [x, z, s] of [[-151.2, 37.4, 1.6], [-150.4, 36.4, 1.1], [-152.6, 36.2, .9], [-151.4, 38.4, .8]]) { const p = new THREE.Mesh(new THREE.CircleGeometry(s, 20), oilM); p.rotation.x = -Math.PI / 2; p.position.set(x, .035, z); scene.add(p); jerryStuff.push(p); }
+  const jerryW = worker({ shirt: 0x44403c, vest: 0xd4f000 }, -153.2, 0, 38.2, .8, 'pour');
   // Block 2: piling
   for (let x = 32; x <= 112; x += 5) for (let z = 34; z <= 142; z += 7) put('pile', x, 1.1, z);
-  const rig = pileRig(); rig.position.set(128, 0, 86); addSolid(128, 86, 2.4); coneRing(128, 86, 7, 14);
-  worker({ shirt: 0x7c2d12, vest: 0xff7a00 }, 128.6, 0, 89.2, Math.PI, 'idle');
+  const rig = pileRig(); rig.position.set(128, 0, 86); addSolid(128, 86, 2.4); coneRing(128, 86, 7, 14); sticker(rig, -.45, 2.2, .13);
+  const pileW = worker({ shirt: 0x7c2d12, vest: 0xff7a00 }, 128.6, 0, 89.2, Math.PI, 'idle');
   worker({ shirt: 0x0f766e, vest: 0xd4f000, ear: true }, 128, 0, 95, Math.PI, 'flags', true);
-  const g2 = loader(); mover(g2, 'x', 40, 110, 25, 1.8, 3.2, mkFlag(40, 32));
-  const rp = loader(); rp.position.set(150, 0, 126); rp.rotation.y = .9; addSolid(150, 126, 3.2);
+  const g2 = loader(); mover(g2, 'x', 40, 110, 25, 1.8, 3.2, mkFlag(40, 32)); sticker(g2, 0, 2.95, .18);
+  const rp = loader(); rp.position.set(150, 0, 126); rp.rotation.y = .9; const rpS = addSolid(150, 126, 3.2, rp); sticker(rp, 0, 2.95, .18); let rpMove = false;
   // Block 3: structures + safe crane lift
   for (let z = -12; z >= -96; z -= 12) for (let x = -165; x <= -36; x += 11.5) { if (z < -30 && z > -66 && x > -112 && x < -66) continue; if (x > -62 && z < -78) continue; if (x < -140 && z > -42 && z < -18) continue; put('pile', x - 4, 1.1, z); put('pile', x + 4, 1.1, z); put('tube', x, 1.5, z); }
-  const cr = crane(); cr.position.set(-90, 0, -48); cr.rotation.y = Math.PI / 2; addSolid(-90, -48, 4.4); coneRing(-79, -48, 8, 18);
-  const loadG = new THREE.Group(); scene.add(loadG); for (let i = 0; i < 5; i++) box(10, .18, .18, 0x9ca3af, 0, (i % 2) * .2, -.4 + i * .2, loadG);
+  const cr = crane(); cr.position.set(-90, 0, -48); cr.rotation.y = Math.PI / 2; addSolid(-90, -48, 4.4); coneRing(-79, -48, 8, 18); sticker(cr, .6, 2.05, 4.15);
+  function pallet(p, x, y, z) { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); box(1.25, .14, 1.05, 0x8b5a2b, 0, .07, 0, g); for (const zz of [-.4, 0, .4]) box(1.25, .1, .14, 0x6b4423, 0, -.02, zz, g, false);
+    box(1.15, .95, 1, 0xd8b98a, 0, .62, 0, g); for (const xx of [-.35, .35]) box(.06, .97, 1.02, 0x1e3a8a, xx, .62, 0, g, false); box(1.17, .06, 1.02, 0x1e3a8a, 0, .9, 0, g, false); return g; }
+  const loadG = new THREE.Group(); scene.add(nc(loadG)); const loadP = [pallet(loadG, -.7, 0, 0), pallet(loadG, .7, 0, 0)]; box(2.2, .06, .06, 0x111111, 0, 1.3, 0, loadG, false);
+  for (const sx of [-1, 1]) { const sl = box(.04, 1.4, .04, 0x111111, sx * .9, 1.75, 0, loadG, false); sl.rotation.z = sx * -.55; }
+  let craneMode = 'hang', craneDrop = 0;
+  function landCrane() { // a worker distributes the landed pallets to the install spots
+    const L = loadG.position, dw = worker({ shirt: 0x0f766e, vest: 0xd4f000, gloves: true }, -75, 0, -41, 0, 'idle'); const carried = pallet(dw, 0, .55, .7); carried.scale.setScalar(.55); carried.visible = false;
+    const pick = (i, cb) => goTo(dw, [[L.x + 1.4, L.z + 1.6]], 1.6, () => { loadP[i].visible = false; carried.visible = true; dw.userData.carry = true; dw.userData.arms.forEach(r => r.rotation.x = -1.1); cb(); });
+    const drop = (x, z, cb) => goTo(dw, [[x + 1.4, z]], 1.3, () => { pallet(scene, x, 0, z); carried.visible = false; dw.userData.carry = false; S('click'); cb && cb(); });
+    setTimeout(() => pick(0, () => drop(-104, -36, () => pick(1, () => drop(-104, -60, () => { npcOf(dw).pose = 'idle'; })))), 1200);
+  }
+  const underN = walker({ shirt: 0x1e3a8a, vest: 0xff7a00 }, [[-81.5, -63], [-81.5, -33]], 1.05);
+  const steel = box(3.2, .12, .12, 0x6b7280, -125, 2.4, -21.5); steel.visible = false; let steelT = -1;
+  worker({ shirt: 0x334155, vest: 0xd4f000, gloves: true }, -123, 0, -19.6, Math.PI, 'work'); worker({ shirt: 0x0f766e, vest: 0xff7a00, gloves: true }, -127.5, 0, -19.4, Math.PI, 'work');
   const craneLine = mesh(new THREE.CylinderGeometry(.025, .025, 1, 4), 0x111111, 0, 0, 0, scene, false);
   const tag1 = worker({ shirt: 0x0f766e, vest: 0xd4f000, gloves: true }, -86, 0, -56.5, 0, 'rope'), tag2 = worker({ shirt: 0x0f766e, vest: 0xd4f000, gloves: true }, -72, 0, -56.5, 0, 'rope');
   const ropes = [0, 1].map(() => mesh(new THREE.CylinderGeometry(.018, .018, 1, 4), 0xf59e0b, 0, 0, 0, scene, false));
-  const sd = dozer(); sd.position.set(-48, 0, -86); sd.rotation.y = -.5; addSolid(-48, -86, 2.8);
+  const sd = dozer(); sd.position.set(-48, 0, -86); sd.rotation.y = -.5; addSolid(-48, -86, 2.8); sticker(sd, 0, 3.05, -.08); let smokeOff = false;
   const smoker = worker({ shirt: 0x9a3412, vest: 0xff7a00 }, -51.6, 0, -84, 1.4, 'smoke');
   const glow = new THREE.Mesh(new THREE.SphereGeometry(.035, 6, 4), basic(0xff5500)); smoker.userData.arms[1].add(glow); glow.position.set(.02, -.68, .1);
   const puffs = []; for (let i = 0; i < 3; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.07, 6, 4), new THREE.MeshBasicMaterial({ color: 0xe5e7eb, transparent: true, opacity: .5 })); scene.add(nc(s)); puffs.push({ s, t: i / 3 }); }
@@ -367,29 +391,51 @@ export async function startSolar(o) {
   for (let i = 0; i < 5; i++) { const p = panelGrp(); p.position.set((i - 2) * .7, .06 + i * .02, (Math.random() - .5) * .8); p.rotation.y = (Math.random() - .5) * .8; nmFall.add(p); }
   const nmW = worker({ shirt: 0x334155, vest: 0xd4f000 }, NM.x + 2.4, 0, NM.z - 1.2, -1.2, 'idle');
   const HEAT = { x: 96, z: -92 }; const heatW = worker({ shirt: 0x7c3aed, vest: 0xd4f000 }, HEAT.x, 0, HEAT.z, 0, 'work');
-  for (let i = 0; i < 16; i++) { const b = box(1 + Math.random(), .05, .8 + Math.random() * .6, 0xc8a26b, 160 + Math.random() * 9, .05 + Math.random() * .35, -98 + Math.random() * 6); b.rotation.set(Math.random() * .3, Math.random() * 3, Math.random() * .3); }
+  const cardB = []; for (let i = 0; i < 16; i++) { const b = box(1 + Math.random(), .05, .8 + Math.random() * .6, 0xc8a26b, 160 + Math.random() * 9, .05 + Math.random() * .35, -98 + Math.random() * 6); b.rotation.set(Math.random() * .3, Math.random() * 3, Math.random() * .3); cardB.push(b); }
   walker({ shirt: 0x0f766e, vest: 0xd4f000, gloves: true }, [[40, -66], [150, -66]], 1.1);
   // Block 5: cables
   const TRENCH = { x1: -101, x2: -99, z1: -222, z2: -130 };
   { const t = new THREE.Mesh(new THREE.PlaneGeometry(2, 92), mat(0x24170c)); t.rotation.x = -Math.PI / 2; t.position.set(-100, .036, -176); scene.add(nc(t)); nc(box(1.6, .9, 92, 0xb48a52, -97.8, .45, -176)); }
   cableDrum(-108, -140); cableDrum(-111, -144);
+  const trenchFence = new THREE.Group(); scene.add(trenchFence); trenchFence.visible = false; let trenchSafe = false;
+  for (const x of [-102.4, -96.4]) { for (let z = -222; z <= -130; z += 4.6) { box(.12, 1.1, .12, 0xf97316, x, .55, z, trenchFence, false); box(.5, .08, .5, 0x111111, x, .04, z, trenchFence, false); } for (const y of [.55, 1]) { const t = new THREE.Mesh(new THREE.BoxGeometry(.03, .09, 92), basic(y > .8 ? 0xdc2626 : 0xffffff)); t.position.set(x, y, -176); trenchFence.add(t); } }
+  for (const z of [-223, -129]) { const t = new THREE.Mesh(new THREE.BoxGeometry(6, .09, .03), basic(0xdc2626)); t.position.set(-99.4, 1, z); trenchFence.add(t); }
+  { const tb = board(['خطر – حفر', 'Danger – Excavation'], '#dc2626', '#fff', -103.4, -176, Math.PI / 2, 2.4, 1, 1); scene.remove(tb); trenchFence.add(tb); }
   const ex = excavator(); ex.position.set(-60, 0, -170); addSolid(-60, -170, 2.8);
   worker({ shirt: 0x1e293b, vest: 0xd4f000 }, -57, 0, -166.5, 2.6, 'idle');
-  const r2 = roller(); r2.position.set(-145, 0, -165); r2.rotation.y = 1.2; addSolid(-145, -165, 2.8); sticker(r2, 0, 2.8, -.24);
+  const r2 = roller(); r2.position.set(-145, 0, -165); r2.rotation.y = 1.2; addSolid(-145, -165, 2.8); sticker(r2, 0, 2.8, -.24); let exStop = false;
   worker({ shirt: 0x334155, vest: 0xd4f000 }, -142, 0, -162, 2.4, 'idle');
   // Block 6: inverter stations
   function station(x, z) { const g = new THREE.Group(); g.position.set(x, 0, z); scene.add(g); box(9, .3, 3, 0x9ca3af, 0, .15, 0, g);
-    const doors = []; for (let i = 0; i < 3; i++) { box(1.4, 2.2, 1, 0xe5e7eb, -3 + i * 1.6, 1.4, 0, g); const d = new THREE.Group(); d.position.set(-3 + i * 1.6 - .68, 1.4, .52); g.add(d); box(1.36, 2.1, .05, 0xd1d5db, .68, 0, 0, d); doors.push(d); }
+    const doors = []; for (let i = 0; i < 3; i++) { box(1.4, 2.2, 1, 0xe5e7eb, -3 + i * 1.6, 1.4, 0, g); box(1.2, 1.9, .02, 0x374151, -3 + i * 1.6, 1.4, .505, g, false); const d = new THREE.Group(); d.position.set(-3 + i * 1.6 - .68, 1.4, .52); g.add(d); box(1.36, 2.1, .05, 0xd1d5db, .68, 0, 0, d); box(.05, .3, .07, 0x111827, 1.2, 0, .05, d, false); doors.push(d); }
     box(2.4, 2, 2, 0x6b7280, 2.8, 1.3, 0, g); for (let i = 0; i < 6; i++) box(.05, 1.6, 2.2, 0x4b5563, 1.7 + i * .45, 1.3, 0, g, false);
-    tapeRect(x - 6, z - 3.5, x + 6, z + 4.5, 3, 0xdc2626); addSolid(x, z, 5); return { g, doors }; }
+    // isolation point (LV/DC disconnect feeding the cabinets) — this is where LOTO goes
+    const iso = new THREE.Group(); iso.position.set(-5.1, 0, 2.5); g.add(iso); box(.1, 1.1, .1, 0x475569, -.3, .55, 0, iso); box(.1, 1.1, .1, 0x475569, .3, .55, 0, iso);
+    box(.95, 1.05, .45, 0x9ca3af, 0, 1.55, 0, iso); box(.9, .3, .02, 0x111111, 0, 2.27, .23, iso, false);
+    { const lp = new THREE.Mesh(new THREE.PlaneGeometry(.9, .3), new THREE.MeshBasicMaterial({ map: signT(['نقطة العزل', 'Isolator'], '#111827', '#facc15', 256, 86) })); lp.position.set(0, 2.27, .245); iso.add(lp); }
+    const handle = new THREE.Group(); handle.position.set(0, 1.55, .24); iso.add(handle); cyl(.12, .12, .06, 0x1f2937, 0, 0, 0, handle, 14).rotation.x = Math.PI / 2; box(.5, .1, .1, 0xdc2626, .18, 0, .06, handle);
+    const lock = new THREE.Group(); lock.position.set(.38, 1.42, .3); iso.add(lock); lock.visible = false;
+    box(.12, .26, .05, 0x9ca3af, 0, .14, 0, lock, false); box(.28, .3, .14, 0xdc2626, 0, -.12, .02, lock); const sh = mesh(new THREE.TorusGeometry(.1, .025, 6, 12, Math.PI), 0xd1d5db, 0, .04, .02, lock, false);
+    const tg = new THREE.Mesh(new THREE.PlaneGeometry(.42, .62), new THREE.MeshBasicMaterial({ map: lotoTex, side: THREE.DoubleSide })); tg.position.set(0, -.62, .1); lock.add(tg);
+    tapeRect(x - 6, z - 3.5, x + 6, z + 4.5, 3, 0xdc2626); addSolid(x, z, 5); return { g, doors, handle, lock }; }
+  const lotoTex = signT(['⚠ خطر', 'ممنوع التشغيل', 'DO NOT OPERATE', 'الاسم: محمد – كهربائي'], '#dc2626', '#fff', 240, 360);
+  const paperTex = signT(['تقرير فحص الكشك', 'Inspection ✔', 'آخر فحص: 11/2026', 'الفحص الجاي: 05/2027'], '#ffffff', '#111827', 240, 330);
+  const paper = (d) => { const pk = new THREE.Group(); pk.position.set(.68, .25, .05); d.add(pk); box(.5, .7, .03, 0x93c5fd, 0, 0, 0, pk, false); const pp = new THREE.Mesh(new THREE.PlaneGeometry(.44, .62), new THREE.MeshBasicMaterial({ map: paperTex })); pp.position.z = .02; pk.add(pp); return pk; };
+  const liveGlow = (st, i) => box(1.15, 1.85, .05, basic(0xf97316), -3 + i * 1.6, 1.4, .53, st.g, false);
+  // st1: door left open, live, no inspection paper (violation) — fixed: door closes, locked, paper added
   const st1 = station(70, -170); board(['خطر كهرباء', 'Danger – High Voltage'], '#facc15', '#111', 63, -164.5, 0, 2.6, 1.1, 1);
-  { const d = st1.doors[1]; box(.12, .16, .08, 0xdc2626, 1.2, .1, .06, d, false); const tag = new THREE.Mesh(new THREE.PlaneGeometry(.18, .28), new THREE.MeshBasicMaterial({ color: 0xdc2626, side: THREE.DoubleSide })); tag.position.set(1.2, -.15, .08); d.add(tag); }
+  st1.doors[2].rotation.y = -1.9; const st1Glow = liveGlow(st1, 2); const st1Paper = paper(st1.doors[1]); st1Paper.visible = false; let st1Close = 0;
+  // st2: worker inside an open live cabinet, no LOTO (violation) — fixed: he isolates + locks the isolator, then works
   const st2 = station(140, -205); board(['خطر كهرباء', 'Danger – High Voltage'], '#facc15', '#111', 133, -199.5, 0, 2.6, 1.1, 1); st2.doors[0].rotation.y = -1.9;
-  box(1.2, 1.9, .05, basic(0xf97316), -3, 1.4, .53, st2.g, false);
+  const st2Glow = liveGlow(st2, 0); paper(st2.doors[1]);
   const liveW = worker({ shirt: 0x334155, vest: 0xd4f000 }, 137, 0, -203.6, Math.PI, 'work');
+  // st3: done right — isolator OFF with lock + tag, paper on the door, electrician in arc-flash PPE (safe)
+  const st3 = station(122, -150); board(['خطر كهرباء', 'Danger – High Voltage'], '#facc15', '#111', 115, -144.5, 0, 2.6, 1.1, 1);
+  st3.doors[0].rotation.y = -1.9; st3.handle.rotation.z = -Math.PI / 2; st3.lock.visible = true; paper(st3.doors[1]);
+  { const e = worker({ shirt: 0x1e3a8a, pants: 0x1e3a8a, vest: 0xd4f000, gloves: true, helmet: 0xf8fafc }, 119, 0, -148.6, Math.PI, 'work'); const fs = box(.36, .3, .04, GLASS, 0, -.02, .2, e.userData.head, false); fs.material = new THREE.MeshBasicMaterial({ color: 0x9be7ff, transparent: true, opacity: .55 }); }
   // life on the roads
   const pk = pickup(0xe5e7eb); const pkN = { g: pk, path: [[4, 235], [4, -225], [-4, -225], [-4, 235]], i: 1, sp: 5.5, solid: addSolid(4, 235, 2.8, pk) }; pk.position.set(4, 0, 235);
-  for (const [x, z] of [[-.45, -1.3], [.45, -2]]) { const r = person({ shirt: 0x6b7280, vest: 0xd4f000, helmet: 0xf8fafc }); scene.remove(r); r.position.set(x, .9, z); pk.add(r); }
+  const riders = [[-.45, -1.3], [.45, -2]].map(([x, z]) => { const r = person({ shirt: 0x6b7280, vest: 0xd4f000, helmet: 0xf8fafc }); scene.remove(r); r.position.set(x, .9, z); pk.add(r); return r; });
   const nh = walker({ shirt: 0x7c3aed, vest: 0xd4f000, helmet: null }, [[-9, 150], [-9, 24]], 1.2);
   walker({ shirt: 0x1e3a8a, vest: 0xff7a00 }, [[14, 160], [14, 30]], 1.25);
   // new equipment at the inspection point (mission 3)
@@ -413,6 +459,8 @@ export async function startSolar(o) {
   const beam = new THREE.Mesh(new THREE.PlaneGeometry(7, 18), new THREE.MeshBasicMaterial({ map: beamT, transparent: true, depthWrite: false, fog: false })); beam.rotation.x = -Math.PI / 2; beam.position.set(0, .06, 11.6); beam.visible = false; car.add(beam);
   const player = new THREE.Group(); scene.add(player);
   const model = person({ shirt: 0x7f1d1d, vest: 0xdc2626, helmet: 0x16a34a, gloves: true }); scene.remove(model); player.add(model); player.visible = false;
+  const phone = box(.08, .32, .03, 0x111111, 0, -.62, .1, model.userData.arms[1], false); phone.visible = false;
+  const drv = person({ shirt: 0x475569, vest: 0xd4f000, helmet: 0xf8fafc }); drv.visible = false;
   const carCol = 2.4;
   const arrow = new THREE.Mesh(new THREE.ConeGeometry(.55, 1.5, 4), new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false, transparent: true, opacity: .92 })); arrow.geometry.rotateX(Math.PI / 2); arrow.renderOrder = 11; scene.add(arrow);
 
@@ -421,23 +469,25 @@ export async function startSolar(o) {
   const V = (id, label, at, r, y, right, wrong, tip, obs) => items.push({ id, kind: 'v', bad: true, label, at, r, y, answer: right, opts: [right, wrong, OK], tip, obs });
   const G = (id, label, at, r, y, d1, d2, tip) => items.push({ id, kind: 'v', bad: false, label, at, r, y, answer: OK, opts: [OK, d1, d2], tip });
   const D = (id, label, at, r, y, bad, docs, tip) => items.push({ id, kind: 'doc', bad, label, at, r, y, answer: bad ? DOC_BAD : DOC_OK, opts: [DOC_OK, DOC_BAD], docs, tip, foot: true });
+  const N = (id, label, at, r, y, right, wrongs, tip) => { items.push({ id, kind: 'nm', bad: false, label, at, r, y, answer: right, opts: [right, ...wrongs], tip, hidden: true }); };
   V('riders', 'بيك أب ماشية في الموقع', pk, 9, 3.6, 'عمال راكبين في صندوق العربية وهي ماشية', 'العربية لونها أبيض', 'ممنوع ركوب الأفراد في صندوق العربية. الركوب في الكابينة بس، بحزام الأمان، وعلى قد عدد الكراسي.', ACT);
   V('noflag', 'جريدر بيسوّي في بلوك 1', g1, 11, 5, 'معدة شغالة من غير فلاج مان (Banksman)', 'الجريدر بيمشي ببطء', 'أي معدة شغالة لازم معاها فلاج مان بالأعلام الحمرا والخضرا، يبعد الناس عن النقط العميا وينظم الحركة.', COND);
-  G('roller', 'هراس بيدمك في بلوك 1', r1, 10, 5, 'الهراس من غير فلاج مان', 'السرعة عالية', 'الهراس معاه فلاج مان ماشي جنبه بالأعلام ومبعّد الناس عن مساره. ده المطلوب مع كل معدة شغالة.');
+  G('roller', 'هراس بيدمك في بلوك 1', r1, 10, 5, 'الهراس من غير فلاج مان', 'السرعة عالية', 'الهراس معاه فلاج مان ماشي جنبه بالأعلام ومبعّد الناس عن مساره، وعليه استيكر الفحص. ده المطلوب مع كل معدة شغالة.');
   G('water', 'عربية مية الرش في بلوك 1', wt, 10, 4.5, 'بتبوّظ الأرض', 'مفيش داعي للرش', 'رش المية بيقلل التراب (Dust control) وده بيحمي صدر العمال ويحسّن الرؤية للسواقين.');
   V('jerry', 'تموين الجريدر في بلوك 1', { x: -151.5, z: 37 }, 8, 4.6, 'تموين بالجراكن وخرطوم وفيه تسريب سولار على الأرض', 'السواق مش موجود', 'التموين من الجراكن بخرطوم بيعمل تسريب وتلوث للتربة وخطر حريق. الصح: عربية تموين، صينية تنقيط (Drip tray)، طفاية جنبها، الموتور مطفي، و Spill kit لو حصل تسريب.', ACT);
   G('flag', 'لودر شغال في بلوك 2', g2, 11, 5, 'مفيش حد بينظم الحركة', 'الفلاج مان واقف غلط', 'شغل مظبوط: فلاج مان لابس مهماته ومعاه علم أحمر وأخضر، وواقف في مكان السواق شايفه.');
   V('pile', 'ماكينة دق البايلات في بلوك 2', rig, 9, 8, 'عامل جوه منطقة الأقماع قريب من المطرقة ومن غير واقي ودن', 'الماكينة لونها برتقاني', 'منطقة الماكينة مقفولة بالأقماع (Exclusion zone) وممنوع الدخول. ودق البايلات صوته عالي جدًا، فواقي الودن (Ear muffs) إلزامي لأي حد قريب، زي الفلاج مان اللي واقف برّه.', ACT);
   V('parked', 'لودر واقف لوحده في بلوك 2', rp, 9, 4.6, 'معدة مركونة عشوائي برّه منطقة الباركينج', 'اللودر محتاج غسيل', 'المعدات بعد الشغل تتركن في منطقة الباركينج المعلّمة بالشريط واللوحة، مش في نص الموقع.', ACT);
-  G('crane', 'رفع هياكل بالونش في بلوك 3', { x: -80, z: -50 }, 12, 6, 'الونش قريب من العمال', 'مفيش داعي للحبال', 'رفعة مظبوطة: المنطقة مقفولة بالأقماع، الرجول (Outriggers) مفرودة على قواعد خشب، وحبال توجيه (Tag lines) ومحدش واقف تحت الحمل. والرفعة ليها خطة رفع (Lifting plan) وتصريح.');
+  V('underload', 'رفع طبالي بالونش في بلوك 3', { x: -81.5, z: -48 }, 12, 7, 'الطبالي متعلقة في الهوا وعامل بيعدّي من تحت الحمل', 'الونش لونه أحمر', 'الرفعة نفسها مظبوطة: الأقماع، الرجول (Outriggers) على قواعد خشب، حبال توجيه (Tag lines)، وخطة رفع وتصريح. الغلط إن الحمل متساب متعلق والعامل بيعدّي من تحته. <b>ممنوع حد يقف أو يعدّي تحت حمل متعلق</b>، والحمل مايتسابش في الهوا: ينزل على الأرض على طول.', ACT);
   V('smoke', 'عامل جنب البلدوزر في بلوك 3', smoker, 6, 2.7, 'بيدخّن في الموقع جنب المعدات', 'واقف من غير شغل', 'التدخين ممنوع جوه الموقع إلا في المكان المخصص بعيد عن الوقود والكرتون والمعدات.', ACT);
   G('survey', 'المساحين في بلوك 3', { x: -151.5, z: -28 }, 7, 3, 'مش لابسين سديري', 'واقفين في الشمس', 'شغل مظبوط: خوذة وسديري وسيفتي شوز، وغطا الوش من الشمس والتراب مسموح طالما المهمات كاملة.');
   G('pair', 'عمال شايلين لوح في بلوك 4', pairN.g, 7, 3.2, 'المفروض يشيله واحد بس', 'لازم يشيلوه بالرافعة', 'شيل اللوح بشخصين وبجوانتي صح. اللوح كبير ومساحته بتمسك هوا، فاللي يشيله لوحده ممكن يتزق ويقع.');
   V('alone', 'عامل شايل لوح في بلوك 4', aloneN.g, 6, 3.4, 'شايل لوح لوحده فوق راسه وفيه هوا ومن غير جوانتي', 'ماشي ببطء', 'الألواح بتتشال بشخصين وبجوانتي، ويتوقف التركيب لو الهوا عالي (بُص على كُم الهوا Wind sock). اللوح بيمسك الهوا زي الشراع.', ACT);
   V('cardboard', 'كرتون التغليف في بلوك 4', { x: 164, z: -95 }, 9, 2, 'كرتون مرمي ومتطاير: خطر حريق وتلوث', 'الكرتون نضيف', 'كرتون الألواح يتلم أول بأول ويتربط في منطقة المخلفات. ده خطر حريق، ولو الهوا شاله ممكن يخبط حد أو يعطل سواق.', COND);
   V('trench', 'حفر خط الكابلات في بلوك 5', { x: -100, z: -176 }, 12, 1.8, 'حفرة مفتوحة طويلة من غير حواجز ولا علامات', 'الحفرة مستقيمة', 'حفر الكابلات لازمه حواجز أو شريط تحذير وعلامات، ومعابر آمنة، وسلم للنزول لو أعمق من 1.2 متر، والتربة الطالعة بعيد عن الحرف.', COND);
-  G('loto', 'محطة الإنفرتر في بلوك 6', { x: 70, z: -170 }, 9, 3.6, 'القفل ملوش لازمة', 'السور أحمر', 'ده عزل مظبوط (LOTO): الكابينة مقفولة بقفل وكارت باسم الشخص اللي شغال، والمنطقة متسورة ولوحة خطر كهرباء. خلي بالك: الألواح بتطلع كهربا طول ما فيه شمس.');
-  V('live', 'كابينة مفتوحة في بلوك 6', liveW, 7, 3.6, 'بيشتغل في كابينة كهربا مفتوحة من غير عزل (LOTO) ومن غير مهمات كهربا', 'الكابينة لونها رمادي', 'أي شغل كهربا لازمه تصريح شغل كهرباء، فصل وعزل وقفل وكارت (LOTO)، التأكد إن مفيش جهد، ومهمات Arc flash وجوانتي عازل.', ACT);
+  V('opendoor', 'كشك كهربا في بلوك 6', { x: 70, z: -170 }, 9, 3.6, 'باب الكشك مفتوح وفيه كهربا، ومفيش عليه ورق فحص', 'الكشك لونه رمادي', 'الكشك لازم يفضل مقفول بالقفل، ومحدش يفتحه غير الكهربائي المختص بتصريح. وكمان لازم يكون عليه <b>ورق الفحص</b> (تاريخ آخر فحص والفحص الجاي) متعلق على الباب.', COND);
+  V('live', 'كشك مفتوح وعامل جواه في بلوك 6', liveW, 7, 3.6, 'بيشتغل في الكابينة وهي فيها كهربا، من غير عزل وقفل (LOTO)', 'الكابينة لونها رمادي', '<b>القفل بيتحط فين؟</b> مش على باب الكابينة اللي شغال فيها! بيتحط على <b>نقطة العزل</b>: المفتاح/البريكر اللي بيغذي الكابينة (الصندوق الرمادي اللي مكتوب عليه «نقطة العزل»). بيقفل المفتاح على OFF، وكل واحد شغال يحط <b>قفله وكارته</b> باسمه، وبعدين <b>يتأكد بالجهاز إن مفيش جهد</b> (Test before touch). وفي الطاقة الشمسية خلي بالك: الألواح بتطلع كهربا DC طول ما فيه شمس، فلازم كمان تفصل مفاتيح الـ DC في الـ Combiner box.', ACT);
+  G('loto', 'كشك فيه صيانة في بلوك 6', { x: 122, z: -150 }, 9, 3.6, 'المفروض القفل يتحط على باب الكابينة اللي شغال فيها', 'مش لازم ورق فحص', 'ده الصح: نقطة العزل مقفولة على OFF وعليها <b>قفل أحمر وكارت</b> باسم الكهربائي، وورق الفحص متعلق على الكشك، والكهربائي لابس جوانتي عازل وواقي وش (Arc flash). القفل مكانه على <b>نقطة العزل</b> مش على باب الكابينة.');
   V('height', 'منطقة التشوين', onTop, 9, 4.5, 'واقف فوق الكونتينر من غير حزام أمان', 'الكونتينر أزرق', 'الشغل فوق 1.8 متر محتاج حزام أمان متشبك في نقطة ثابتة أو سلم/سقالة، والأحسن تتجنب الطلوع فوق الكونتينرات خالص.', ACT);
   V('nohelmet', 'عامل ماشي جنب الطريق', nh.g, 5, 2.6, 'ماشي في الموقع من غير خوذة', 'ماشي ببطء', 'الخوذة إلزامية في الموقع كله، حتى لو ماشي بس. وقّفه بأدب واشرحله.', ACT);
   V('litter', 'جنب مظلة الاستراحة', { x: -85.4, z: 187 }, 6, 1.4, 'زبالة وأزايز مرمية على الأرض جنب الصناديق', 'الصناديق كتير', 'كل نوع مخلفات في الصندوق بتاعه حسب اللون، ومفيش حاجة تترمي على الأرض. ده جزء من البيئة (Environment) في HSE.', COND);
@@ -445,9 +495,38 @@ export async function startSolar(o) {
   G('fuel', 'منطقة التموين', { x: 126, z: 200 }, 10, 5, 'مفيش صينية تنقيط', 'مفيش طفاية', 'ده تموين صح: عربية تموين، صينية تنقيط تحت نقطة التموين، طفاية، Spill kit أصفر، ولوحة ممنوع التدخين.');
   G('parking', 'منطقة الباركينج', { x: 78, z: 192 }, 16, 5, 'الشريط مقطوع', 'المعدات قريبة من بعض زيادة', 'الباركينج مظبوط: منطقة متحددة بالشريط وعليها لوحة، والمعدات مركونة جنب بعض في اتجاه واحد وعليها استيكر الفحص.');
   D('docDozer', 'بلدوزر في الباركينج', { x: 60, z: 192 }, 6, 4.4, false, { sticker: 'Inspected', check: 'متقفلة ومتمضية ✔', calib: 'سارية لحد 03/2027 ✔', lic: '<b>رخصة السواق:</b> سارية لحد 2028 ✔', id: 'موجودة ✔' }, 'الورق كامل: شهادة معايرة سارية، رخصة سواق سارية، قائمة الفحص اليومي متمضية، والاستيكر موجود.');
-  D('docExc', 'حفار في بلوك 5', { x: -60, z: -170 }, 7, 4.8, true, { sticker: '❌ مفيش استيكر فحص', check: '❌ مفيش قائمة فحص في الكابينة', calib: 'سارية ✔', lic: '<b>رخصة السواق:</b> سارية ✔', id: 'موجودة ✔' }, 'أي معدة جوه الموقع من غير ورقة الفحص والاستيكر مخالفة. توقف لحد ما تتفحص وتاخد الاستيكر.');
+  D('docExc', 'حفار شغال في بلوك 5', { x: -60, z: -170 }, 7, 4.8, true, { sticker: '❌ مفيش استيكر فحص', check: '❌ مفيش قائمة فحص في الكابينة', calib: 'سارية ✔', lic: '<b>رخصة السواق:</b> سارية ✔', id: 'موجودة ✔' }, 'أي معدة جوه الموقع من غير ورقة الفحص والاستيكر مخالفة، حتى لو شغالة كويس. توقف لحد ما تتفحص وتاخد الاستيكر.');
   D('docRoller', 'هراس في بلوك 5', { x: -145, z: -165 }, 7, 4.2, true, { sticker: 'Inspected', check: 'متمضية ✔', calib: 'سارية ✔', lic: '<b>رخصة السواق:</b> ❌ منتهية من 01/10/2026', id: 'موجودة ✔' }, 'الاستيكر مش كفاية لوحده! رخصة السواق منتهية، يبقى مينفعش يسوق لحد ما يجدد أو يتغير بسواق رخصته سارية.');
-  const VIOL = items.filter(i => i.bad).length;
+  // the new loader (mission 3) goes to work in block 1 — sometimes without a flagman
+  const NEWFLAG = Math.random() < .5;
+  if (NEWFLAG) V('newflag', 'اللودر الجديد شغال في بلوك 1', newL, 11, 5, 'المعدة نزلت الشغل من غير فلاج مان', 'اللودر جديد ونضيف', 'المعدة حتى لو لسه مفحوصة وجديدة، أول ما تشتغل لازم معاها فلاج مان. يتجاب واحد من العمال المدرّبين اللي حضروا الـ TBT.', COND);
+  else G('newok', 'اللودر الجديد شغال في بلوك 1', newL, 11, 5, 'مفيش داعي لفلاج مان طالما المعدة جديدة', 'الاستيكر ملوش لازمة', 'ممتاز: اللودر عليه استيكر الفحص اللي إنت حطيته، وجه معاه فلاج مان من العمال اللي حضروا الـ TBT.');
+  items[items.length - 1].hidden = true; const newItem = items[items.length - 1];
+  N('steel', 'حديدة وقعت في بلوك 3', { x: -125, z: -21.5 }, 7, 2, 'Near Miss – كانت هتعوّر حد ونجينا', ['Accident – حادثة', 'مفيش حاجة طالما محدش اتعوّر'], 'حديدة وقعت من على الهيكل جنب العمال، <b>ومحدش اتأذى ولا فيه خساير في المعدات أو الخامات</b>، يبقى ده <b>Near Miss</b>. الإجراء: وقف الشغل فوق، بلّغ وسجّل، اربط العدد والحديد (Tool lanyards)، اعمل منطقة ممنوع الوقوف تحت الشغل، وTBT عن الأجسام الساقطة (Dropped objects).');
+  const steelItem = items[items.length - 1];
+  let VIOL = items.filter(i => i.bad).length;
+  // observation details for each violation: what it can lead to (cq + wrong cw), risk level (rk), corrective action (fx) and the scene fix
+  const HI = 'عالية 🔴', MED = 'متوسطة 🟠', LOW = 'قليلة 🟢', RISKS = [HI, MED, LOW];
+  const OB = {
+    riders: { cq: 'وقوع من الصندوق وإصابات خطيرة لو العربية فرملت أو اتقلبت', cw: ['العربية تصرف بنزين أكتر', 'الشغل يتأخر شوية'], rk: HI, fx: 'العربية وقفت، والعمال نزلوا من الصندوق وركبوا في الكابينة بالحزام.', fix: () => { pkN.hold = 7; riders.forEach((r, i) => { const w = new THREE.Vector3(); r.getWorldPosition(w); pk.remove(r); scene.add(r); r.position.set(w.x, 0, w.z); const door = new THREE.Vector3(i ? 1.4 : -1.4, 0, .4); pk.localToWorld(door); goTo(r, [[door.x, door.z]], 1.4, () => scene.remove(r)); }); } },
+    noflag: { cq: 'المعدة تدهس عامل في النقطة العميا', cw: ['الجريدر يبوّظ التسوية', 'السواق يتعب'], rk: HI, fx: 'جه فلاج مان من العمال اللي في الـ TBT ووقف مع الجريدر.', fix: () => { g1N.flag = mkFlag(-30, 200); } },
+    jerry: { cq: 'حريق وتلوث للتربة من السولار المسكوب', cw: ['الجراكن تتسرق', 'السولار يقل'], rk: HI, fx: 'الجراكن والخرطوم اتشالوا، واتحط صينية تنقيط وطفاية و Spill kit، والتموين بقى من عربية التموين.', fix: () => { jerryStuff.forEach(o => o.visible = false); npcOf(jerryW).pose = 'idle'; box(2, .12, 1.4, 0x1f2937, -151.9, .06, 37.8); cyl(.16, .16, .7, 0xdc2626, -154, .35, 36.4); box(.8, .6, .5, 0xfacc15, -154.8, .3, 38.2); for (const [x, z, sc] of [[-151.2, 37.4, 1.6], [-150.4, 36.4, 1.1]]) { const p = new THREE.Mesh(new THREE.CircleGeometry(sc, 16), mat(0xbfae8a)); p.rotation.x = -Math.PI / 2; p.position.set(x, .04, z); scene.add(p); } } },
+    pile: { cq: 'فقدان سمع، وإصابة من المطرقة أو حاجة طايرة', cw: ['الماكينة تسخن', 'البايلات تتعوج'], rk: HI, fx: 'العامل خرج برّه الأقماع ولبس واقي الودن.', fix: () => goTo(pileW, [[123, 92.5], [121.5, 97]], 1.6, () => { addEar(pileW.userData.head); faceTo(pileW, 128, 86); }) },
+    parked: { cq: 'حد يخبط فيها أو تتحرك لوحدها، وبتعطل الحركة', cw: ['تتوسخ من التراب', 'الكاوتش يسخن'], rk: MED, fx: 'السواق ركن اللودر في منطقة الباركينج.', fix: () => { rpMove = true; } },
+    underload: { cq: 'الحمل يقع على العامل ويموّته', cw: ['الطبالي تتأخر', 'الحبل يتوسخ'], rk: HI, fx: 'العامل اتمنع يعدّي تحت الحمل، والطبالي نزلت على الأرض، وفيه عامل بيوزّعها على أماكن التركيب.', fix: () => { underN.path = [[-66, -63], [-66, -33]]; underN.i = 0; underN.dir = 1; craneMode = 'down'; } },
+    smoke: { cq: 'حريق قريب من السولار والمعدات', cw: ['ريحة وحشة بس', 'العامل يكح شوية'], rk: HI, fx: 'طفّى السيجارة، والتدخين في المكان المخصص بس.', fix: () => { smokeOff = true; glow.visible = false; puffs.forEach(e => e.s.visible = false); npcOf(smoker).pose = 'idle'; } },
+    alone: { cq: 'الهوا يزق اللوح فيقع عليه، أو يتكسر ويجرح إيده', cw: ['اللوح يتوسخ', 'الشغل يبطأ'], rk: MED, fx: 'جه زميله وشالوا اللوح اتنين بالجوانتي.', fix: () => { const x = aloneN.g.position.x; scene.remove(aloneN.g); npcs.splice(npcs.indexOf(aloneN), 1); const h = humans.find(h => h.p === aloneN.g); if (h) h.alive = false; const np = pairCarry([[104, -48], [138, -48]], .9); np.g.position.x = x; const it = items.find(i => i.id === 'alone'); if (it.badge) np.g.add(it.badge); it.at = np.g; } },
+    cardboard: { cq: 'حريق، والكرتون يطير في وش سواق أو عامل', cw: ['الأرض شكلها وحش بس', 'الكرتون يتبل'], rk: MED, fx: 'الكرتون اتلم واتربط واتحط في حاوية المخلفات.', fix: () => { cardB.forEach(b => b.visible = false); box(1.6, .9, 1.1, 0xc8a26b, 163, .45, -95); box(1.62, .06, 1.12, 0x1e3a8a, 163, .7, -95, scene, false); box(3, 1.4, 1.8, 0x15803d, 167, .7, -95); } },
+    trench: { cq: 'حد يقع في الحفرة أو عربية تنزل فيها', cw: ['التراب يطير', 'الكابل يتأخر'], rk: HI, fx: 'اتحط حواجز وشريط تحذير ولوحة «خطر – حفر» حوالين الحفرة.', fix: () => { trenchFence.visible = true; trenchSafe = true; } },
+    opendoor: { cq: 'حد يلمس أجزاء فيها كهربا ويتصعق، وتراب يدخل الكشك', cw: ['الكشك يبرد', 'الباب يتكسر'], rk: HI, fx: 'الكهربائي قفل باب الكشك بالقفل وعلّق ورق الفحص عليه.', fix: () => { st1Close = 1; } },
+    live: { cq: 'صعق كهربي أو قوس كهربي (Arc flash) ممكن يموّت', cw: ['الكابينة تسخن', 'العامل يتأخر'], rk: HI, fx: 'العامل خرج، فصل نقطة العزل على OFF، حط قفله وكارته عليها (LOTO)، اتأكد إن مفيش جهد، وبعدين رجع يشتغل.', fix: () => goTo(liveW, [[137, -200.6], [134.9, -201.4]], 1.6, () => { faceTo(liveW, 134.9, -203); setTimeout(() => { st2.handle.rotation.z = -Math.PI / 2; st2.lock.visible = true; st2Glow.visible = false; S('click'); say('🔒 <b>نقطة العزل اتقفلت</b> بالقفل والكارت، والكابينة مبقاش فيها جهد. (Test before touch)', 4200); goTo(liveW, [[137, -200.6], [137, -203.6]], 1.6, () => { liveW.rotation.y = Math.PI; }); }, 1400); }) },
+    height: { cq: 'وقوع من على ارتفاع: كسور أو وفاة', cw: ['الكونتينر يتخدش', 'العامل يتشمس'], rk: HI, fx: 'العامل نزل على سلم، والطلوع بعد كده بسلم وحزام أمان بس.', fix: () => { ladder.visible = true; heightFix = 0; } },
+    nohelmet: { cq: 'إصابة في الراس من حاجة واقعة أو خبطة', cw: ['ضربة شمس بس', 'شعره يتوسخ'], rk: MED, fx: 'لبس الخوذة.', fix: () => addHelmet(nh.g, 0xffc21a) },
+    litter: { cq: 'تلوث للبيئة وحشرات، وممكن حريق', cw: ['المكان يبقى زحمة', 'الصناديق تتملي'], rk: LOW, fx: 'الزبالة اتلمت واتحطت في الصناديق حسب اللون.', fix: () => litterB.forEach(b => b.visible = false) },
+    newflag: { cq: 'المعدة تدهس عامل في النقطة العميا', cw: ['اللودر يبوّظ الأرض', 'الاستيكر يقع'], rk: HI, fx: 'جه فلاج مان من العمال اللي حضروا الـ TBT ووقف مع اللودر.', fix: () => { if (newN) newN.flag = mkFlag(-30, 200); } },
+    docExc: { fx: 'الحفار وقف لحد ما يتفحص وياخد الاستيكر.', fix: () => { exStop = true; } },
+    docRoller: { fx: 'السواق اتغيّر بسواق رخصته سارية.' },
+  };
   const posOf = it => it.at.isObject3D ? it.at.position : it.at;
   const spriteTex = (txt, bg) => cv(128, 128, (x) => { x.fillStyle = bg; x.beginPath(); x.arc(64, 64, 58, 0, 7); x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 8; x.stroke(); x.fillStyle = '#fff'; x.font = '900 70px Cairo, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, 64, 70); });
   const qMark = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTex('?', '#f59e0b'), depthTest: false })); qMark.scale.set(1.2, 1.2, 1); qMark.visible = false; qMark.renderOrder = 10; scene.add(qMark);
@@ -457,7 +536,7 @@ export async function startSolar(o) {
   // ---------------- state ----------------
   let paused = true, over = false, hp = 100, inCar = true, lights = false, permit = false, t0 = performance.now(), T = 0;
   let speed = 0, steer = 0, heading = Math.PI, yaw = 0, pitch = .3, camDist = 10.5, lookT = 0, hurtCD = 0, found = 0, lastMsg = 0, limiter = false, gas = false, brk = false;
-  let overT = 0, overFlag = false, fogNoLightT = 0, fogFined = false, obsAsk = 0, obsOk = 0, nmCD = 0, hintCD = 0, greeted = false, acc = null, drill = null, misDelay = 0, newLMove = null;
+  let overT = 0, overFlag = false, fogNoLightT = 0, fogFined = false, obsAsk = 0, obsOk = 0, nmCD = 0, hintCD = 0, greeted = false, acc = null, drill = null, misDelay = 0, newLMove = null, newN = null, call = null, phoneT = 0;
   const mine = [];
   const keys = {}, joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }, look = { id: null, x: 0, y: 0 };
   const zoneAt = z => z > 1150 ? { n: 'طريق أسفلت', lim: 80 } : z > 385 ? { n: 'المدق', lim: 60 } : z > 250 ? { n: 'حرم الموقع', lim: 40 } : { n: 'داخل الموقع', lim: 20 };
@@ -498,7 +577,7 @@ export async function startSolar(o) {
       if (i === next) { b.classList.add('right'); b.insertAdjacentHTML('afterbegin', `<b>${next + 1}. </b>`); next++; S('ok'); if (next === list.length) { const sc = Math.max(0, 1 - mistakes * .25); $('#w-fb').innerHTML = `<div class="fb card ${mistakes ? 'no' : 'ok'}"><p>${explain} ${mistakes ? `(غلطت ${mistakes} مرة)` : '👏 مظبوط من أول مرة'}</p><button class="btn" id="w-n">التالي</button></div>`; $('#w-n').onclick = () => cb(sc); } }
       else { mistakes++; b.classList.add('wrong'); setTimeout(() => b.classList.remove('wrong'), 500); S('bad'); } });
   }
-  const HOWTO = `<ul class="w-how"><li>🚗 <b>السواقة:</b> زرار <b>بنزين</b> و<b>فرامل</b> تحت على اليمين، والجويستيك على الشمال للدركسيون (يمين وشمال).</li><li>🔒 دوس على <b>علامة السرعة</b> تشغّل مثبّت السرعة (Speed limiter).</li><li>🚶 <b>انزل</b> من العربية عشان تفحص ورق المعدات أو تمشي.</li><li>🎯 النجمة البنفسجي والسهم الأصفر بيودّوك للمهمة. دوس على الخريطة تكبر.</li><li>🔍 قرّب من أي حاجة عليها <b>؟</b> ودوس <b>افحص</b>. ولو عايز تبص تاني دوس <b>↩ ارجع بُص</b>.</li><li>⚠️ أسفلت 80 · مدق 60 · حرم الموقع 40 · جوه الموقع 20.</li></ul>`;
+  const HOWTO = `<ul class="w-how"><li>🚗 <b>السواقة:</b> زرار <b>بنزين</b> و<b>فرامل</b> تحت على اليمين، والجويستيك على الشمال للدركسيون (يمين وشمال).</li><li>🔒 دوس على <b>علامة السرعة</b> تشغّل مثبّت السرعة (Speed limiter).</li><li>🚶 <b>انزل</b> من العربية عشان تفحص ورق المعدات أو تمشي. ولو بعدت عن العربية دوس <b>اركب</b>: هتكلّم السواق 📞 وتقوله إنت في أنهي بلوك ويجيلك.</li><li>📝 بعد كل مخالفة بتسجّل <b>Observation</b>: نوعها، ممكن تؤدي لإيه، ودرجة خطورتها. وبعدها تشوف الغلط بيتصلّح قدامك.</li><li>🎯 النجمة البنفسجي والسهم الأصفر بيودّوك للمهمة. دوس على الخريطة تكبر.</li><li>🔍 قرّب من أي حاجة عليها <b>؟</b> ودوس <b>افحص</b>. ولو عايز تبص تاني دوس <b>↩ ارجع بُص</b>.</li><li>⚠️ أسفلت 80 · مدق 60 · حرم الموقع 40 · جوه الموقع 20.</li></ul>`;
   function brief() {
     showPanel(`<div class="w-badge">☀️</div><h3>موقع الطاقة الشمسية</h3>
       <p>إنت <b>مسؤول السلامة</b> في محطة طاقة شمسية في الصحرا، والموقع مقسوم <b>6 بلوكات</b>. الوردية فيها <b>8 مهمات</b> ورا بعض، وإنت ماشي بتصطاد <b>${VIOL} مخالفة</b> وتسجّلها Observation. ولو صدمت حد بالعربية… هتبقى <b>حادثة</b>.</p>${HOWTO}
@@ -560,7 +639,8 @@ export async function startSolar(o) {
     panel.querySelectorAll('.w-chk .opt').forEach(b => b.onclick = () => { const c = checks.find(x => x[0] === b.dataset.k), bad = EQ_BAD === c[0]; seen.add(c[0]); b.querySelector('small').textContent = bad ? c[3] : c[2]; b.classList.add(bad ? 'wrong' : 'right'); S(bad ? 'bad' : 'click'); });
     const decide = ok => { const good = ok === !EQ_BAD, sc = good ? (.6 + .4 * seen.size / checks.length) : 0; S(good ? 'ok' : 'bad'); $('#w-acc').disabled = $('#w-rej').disabled = true;
       const why = EQ_BAD ? `كان فيه مشكلة: <b>${checks.find(x => x[0] === EQ_BAD)[3]}</b>. المعدة تتوقف لحد ما تتصلح وتتفحص تاني.` : 'المعدة سليمة وورقها كامل، كان المفروض تتقبل.';
-      if (ok && !EQ_BAD) { sticker(newL, 0, 2.95, .18); newLMove = { t: 0 }; }
+      if (ok) { if (!EQ_BAD) sticker(newL, 0, 2.95, .18); newLMove = { t: 0, pts: [[34, 165], [-55, 165], [-55, 92]] }; }
+      else { items.splice(items.indexOf(newItem), 1); VIOL = items.filter(i => i.bad).length; hud(); }
       $('#w-fb').innerHTML = `<div class="fb card ${good ? 'ok' : 'no'}"><b>${good ? '✔ قرار صح' : '✖ قرار غلط'}</b><p>${why}</p><p>لما المعدة تتقبل: تتحط عليها استيكر <b>Inspected</b>، والسواق ياخد <b>ورقتين قائمة الفحص اليومي</b>: يملاها كل يوم قبل الشغل ويسلّمها للسلامة. ${seen.size < checks.length ? `(فحصت ${seen.size} من ${checks.length} بنود بس، افحص كله المرة الجاية)` : '👏 فحصت كل البنود'}</p><button class="btn" id="w-n">تمام</button></div>`;
       $('#w-n').onclick = () => { resume(); completeMission(sc); }; };
     $('#w-acc').onclick = () => decide(true); $('#w-rej').onclick = () => decide(false);
@@ -588,28 +668,44 @@ export async function startSolar(o) {
   function inspect(it) {
     if (it.foot && inCar) { say('🚶 <b>انزل من العربية</b> عشان تفحص ورق المعدة.'); return; }
     paused = true; qMark.visible = false; actBtn.classList.remove('on');
-    const opts = it.kind === 'doc' ? it.opts : shuffle(it.opts);
+    const opts = it.kind === 'doc' ? it.opts : shuffle(it.opts); const nm = it.kind === 'nm';
     const noSt = it.docs && it.docs.sticker.startsWith('❌');
     const docs = it.docs ? `<div class="w-docs"><div class="w-stk ${noSt ? 'no' : ''}">${noSt ? it.docs.sticker : '🟨 INSPECTED · مفحوص'}</div>
       <ul><li>📋 <b>قائمة الفحص اليومي:</b> ${it.docs.check}</li><li>📄 <b>شهادة المعايرة:</b> ${it.docs.calib}</li><li>🪪 ${it.docs.lic}</li><li>🆔 <b>بطاقة السواق:</b> ${it.docs.id}</li></ul></div>` : '';
-    showPanel(`<div class="w-badge">${it.kind === 'doc' ? '📑' : '🔍'}</div><h3>${it.label}</h3>${docs}<p>${it.kind === 'doc' ? 'راجعت الورق… تقرّر إيه؟' : 'بُص كويس… فيه مخالفة؟'}</p>
+    showPanel(`<div class="w-badge">${it.kind === 'doc' ? '📑' : nm ? '🔩' : '🔍'}</div><h3>${it.label}</h3>${docs}<p>${it.kind === 'doc' ? 'راجعت الورق… تقرّر إيه؟' : nm ? 'حديدة وقعت من على الهيكل جنب العمال وقت التركيب. <b>محدش اتأذى، ومفيش خساير</b> في المعدات ولا الخامات. الحالة دي اسمها إيه؟' : 'بُص كويس… فيه مخالفة؟'}</p>
       <div class="w-opts">${opts.map((x, i) => `<button class="opt" data-i="${i}">${x}</button>`).join('')}</div><div id="w-fb"></div>`, true);
     panel.querySelectorAll('.opt').forEach(b => b.onclick = () => {
       if (it.done) return; const pick = opts[+b.dataset.i], good = pick === it.answer;
       it.done = true; it.correct = good; if (good && it.bad) found++;
       panel.querySelectorAll('.opt').forEach(x => { if (opts[+x.dataset.i] === it.answer) x.classList.add('right'); }); if (!good) b.classList.add('wrong');
       S(good ? 'ok' : 'bad'); buzz(good ? 20 : [40, 30, 40]); const bk = $('#w-back'); if (bk) bk.remove();
-      const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: good ? okTex : noTex, depthTest: false })); badge.renderOrder = 9;
+      const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: good ? okTex : noTex, depthTest: false })); badge.renderOrder = 9; it.badge = badge;
       if (it.at.isObject3D) { badge.position.set(0, it.y - it.at.position.y, 0); it.at.add(badge); } else { badge.position.set(it.at.x, it.y, it.at.z); scene.add(badge); }
       hud();
-      const fin = () => { $('#w-fb').innerHTML = `<div class="fb card ${good ? 'ok' : 'no'}"><b>${good ? (it.bad ? '✔ صح! مخالفة اترصدت 👏' : '✔ صح! ده سليم') : (it.bad ? '✖ لأ، دي مخالفة!' : '✖ لأ، ده كان سليم')}</b><p>${it.tip}</p><button class="btn" id="w-cont">كمّل</button></div>`;
-        $('#w-cont').onclick = () => { resume(); if (found && found % 3 === 0 && found < VIOL) say(`🔥 فاضل <b>${VIOL - found}</b> مخالفات في الموقع`); }; };
-      if (good && it.bad && it.obs) { obsAsk++;
-        $('#w-fb').innerHTML = `<div class="fb card ok"><b>✔ صح! مخالفة اترصدت 👏</b><p>📝 سجّلها <b>Observation</b>: نوعها إيه؟</p><div class="w-opts"><button class="opt" id="o-a">${ACT}</button><button class="opt" id="o-c">${COND}</button></div></div>`;
-        const ans = k => { const ok = k === it.obs; if (ok) obsOk++; S(ok ? 'ok' : 'bad'); say(ok ? '📝 الـ Observation اتسجلت صح' : `📝 لأ، دي <b>${it.obs}</b>. التصرف = حاجة الشخص عملها، والظرف = حاجة في المكان أو المعدة.`, 4000); fin(); };
-        $('#o-a').onclick = () => ans(ACT); $('#o-c').onclick = () => ans(COND);
-      } else fin();
+      const ob = OB[it.id];
+      const fin = (sum = '') => { $('#w-fb').innerHTML = `<div class="fb card ${good ? 'ok' : 'no'}"><b>${nm ? (good ? '✔ صح! ده Near Miss 👏' : '✖ لأ، ده Near Miss') : good ? (it.bad ? '✔ صح! مخالفة اترصدت 👏' : '✔ صح! ده سليم') : (it.bad ? '✖ لأ، دي مخالفة!' : '✖ لأ، ده كان سليم')}</b>${sum}<p>${it.tip}</p>${good && it.bad && ob && ob.fx ? `<p class="w-fx">🔧 <b>الإجراء التصحيحي:</b> ${ob.fx}</p>` : ''}<button class="btn" id="w-cont">${good && it.bad && ob && ob.fix ? 'كمّل وشوف التصحيح 👀' : 'كمّل'}</button></div>`;
+        $('#w-cont').onclick = () => { resume();
+          if (nm) { steel.visible = false; say('📝 الـ Near Miss اتسجل، والشغل فوق وقف لحد ما العدد والحديد يتربطوا.', 4200); return; }
+          if (good && it.bad && ob && ob.fix) { lookT = 4; setTimeout(() => { ob.fix(); say(`🔧 <b>بيتصلّح:</b> ${ob.fx}`, 5000); }, 300); return; }
+          if (found && found % 3 === 0 && found < VIOL) say(`🔥 فاضل <b>${VIOL - found}</b> مخالفات في الموقع`); }; };
+      if (good && it.bad && it.obs) obsForm(it, fin); else fin();
     });
+  }
+  // Observation card: type -> what it can lead to -> risk level
+  function obsForm(it, end) {
+    const o = OB[it.id] || {};
+    const steps = [['نوعها إيه؟', [ACT, COND], it.obs], o.cq && ['ممكن تؤدي لإيه؟', shuffle([o.cq, ...o.cw]), o.cq], o.rk && ['درجة الخطورة (Risk) قد إيه؟', RISKS, o.rk]].filter(Boolean);
+    let k = 0; const got = [];
+    const step = () => {
+      if (k >= steps.length) { const sum = `<ul class="w-obs">${steps.map(([q, , ans], i) => `<li>${got[i] ? '✅' : '❌'} ${q.replace('؟', '')}: <b>${ans}</b></li>`).join('')}</ul>`; if (got.some(g => !g)) S('bad'); return end(sum); }
+      const [q, opts, ans] = steps[k]; let done = false;
+      $('#w-fb').innerHTML = `<div class="fb card ok"><b>${k ? '' : '✔ صح! مخالفة اترصدت 👏<br>'}📝 سجّل الـ Observation (${k + 1}/${steps.length})</b><p>${q}</p><div class="w-opts">${opts.map((t, i) => `<button class="opt" data-i="${i}">${t}</button>`).join('')}</div></div>`;
+      $('#w-fb').scrollIntoView({ block: 'nearest' });
+      $('#w-fb').querySelectorAll('.opt').forEach(b => b.onclick = () => { if (done) return; done = true; const ok = opts[+b.dataset.i] === ans; obsAsk++; if (ok) obsOk++; got.push(ok);
+        $('#w-fb').querySelectorAll('.opt').forEach(x => { if (opts[+x.dataset.i] === ans) x.classList.add('right'); }); if (!ok) b.classList.add('wrong'); S(ok ? 'ok' : 'bad'); buzz(ok ? 15 : [30, 20, 30]);
+        setTimeout(() => { k++; step(); }, ok ? 700 : 1500); });
+    };
+    step();
   }
   function pauseMenu() {
     if (over) return; paused = true;
@@ -622,14 +718,14 @@ export async function startSolar(o) {
   function finishRound(dead) {
     if (stopped) return; over = true;
     const misAvg = MIS.reduce((a, m) => a + (misSc[m.id] || 0), 0) / MIS.length;
-    const judged = items.filter(i => i.done && i.correct).length / items.length;
+    const shown = items.filter(i => !i.hidden), judged = shown.filter(i => i.done && i.correct).length / shown.length;
     let score = misAvg * .4 + judged * .35 + (obsAsk ? obsOk / obsAsk : 0) * .1 + Math.max(0, 1 - mine.length * .2) * .1 + (hp / 100) * .05;
     if (dead) score *= .5;
     const learn = [
       ...MIS.map(m => ({ ok: (misSc[m.id] || 0) >= .99, t: `🎯 ${m.t}${m.id in misSc ? ` (${Math.round(misSc[m.id] * 100)}%)` : ' (ماخلصتهاش)'}`, tip: m.d.replace(/<[^>]+>/g, '') })),
-      { ok: obsAsk > 0 && obsOk === obsAsk, t: `📝 الـ Observations (${obsOk}/${obsAsk})`, tip: 'التصرف غير الآمن = حاجة الشخص عملها (زي التدخين أو ركوب الصندوق). الظرف غير الآمن = حاجة في المكان أو المعدة (زي حفرة من غير حواجز).' },
+      { ok: obsAsk > 0 && obsOk === obsAsk, t: `📝 الـ Observations (${obsOk}/${obsAsk})`, tip: 'كل Observation فيها: نوعها (التصرف غير الآمن = حاجة الشخص عملها، والظرف غير الآمن = حاجة في المكان أو المعدة)، وممكن تؤدي لإيه، ودرجة خطورتها، والإجراء التصحيحي.' },
       ...mine.map(x => ({ ok: false, t: '🚫 عليك: ' + x.t, tip: x.tip })),
-      ...items.map(i => ({ ok: !!(i.done && i.correct), t: (i.bad ? '⚠️ ' : '✅ ') + i.label + (i.done ? '' : ' (مافحصتهوش)'), tip: i.tip }))];
+      ...items.filter(i => !i.hidden).map(i => ({ ok: !!(i.done && i.correct), t: (i.bad ? '⚠️ ' : '✅ ') + i.label + (i.done ? '' : ' (مافحصتهوش)'), tip: i.tip }))];
     stop(); onEnd(clamp(score, 0, 1), learn);
   }
   function exit() { stop(); onExit(); }
@@ -687,8 +783,34 @@ export async function startSolar(o) {
   function carToggle() {
     if (paused) return;
     if (inCar) { if (Math.abs(speed) > 1.2) { say('🛑 وقّف العربية الأول عشان تنزل.'); return; } inCar = false; gas = brk = false; player.visible = true; const side = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); player.position.copy(car.position).addScaledVector(side, 2.2); player.rotation.y = heading; yaw = heading + Math.PI; S('click'); }
-    else { if (player.position.distanceTo(car.position) > 5) { say('🚗 قرّب من العربية عشان تركب.'); return; } inCar = true; player.visible = false; S('click'); }
+    else { const d = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
+      if (d > 5) { if (call) { say('📞 السواق في الطريق ليك… استنّاه على الطريق.'); return; } if (d < 30) { say('🚗 قرّب من العربية عشان تركب.'); return; } callFlow(); return; }
+      call = null; inCar = true; heading = car.rotation.y; player.visible = false; drv.visible = false; S('click'); }
     hud();
+  }
+  // ---- phone call: tell the driver which block you're in, he brings the car on the site roads at 20 km/h ----
+  function areaAt(x, z) { if (z > 165) return 'admin'; let best = null, bd = 1e9; for (const b of BLOCKS) { const dx = Math.max(b.x1 - x, 0, x - b.x2), dz = Math.max(b.z1 - z, 0, z - b.z2), d = Math.hypot(dx, dz); if (d < bd) { bd = d; best = b; } } return String(best.n); }
+  const areaName = k => k === 'admin' ? 'منطقة المكاتب' : `بلوك ${k}`;
+  function roadPt(x, z) { let best = null, bd = 1e9; SITE_ROADS.forEach(([[x1, z1], [x2, z2]], i) => { const vx = x2 - x1, vz = z2 - z1, t = clamp(((x - x1) * vx + (z - z1) * vz) / (vx * vx + vz * vz), 0, 1), px = x1 + vx * t, pz = z1 + vz * t, d = Math.hypot(x - px, z - pz); if (d < bd) { bd = d; best = { x: px, z: pz, i }; } }); return best; }
+  function route(fx, fz, tx, tz) { const a = roadPt(fx, fz), b = roadPt(tx, tz), pts = [[a.x, a.z]]; if (a.i !== b.i) { if (a.i) pts.push([0, a.z]); if (b.i) pts.push([0, b.z]); } pts.push([b.x, b.z]); return pts; }
+  function callFlow() {
+    paused = true; phoneT = 999; const here = areaAt(player.position.x, player.position.z); ring();
+    const opts = [...BLOCKS.map(b => [`بلوك ${b.n}<small>${b.t}</small>`, String(b.n)]), ['منطقة المكاتب<small>البوابة والتصاريح</small>', 'admin']];
+    showPanel(`<div class="w-badge">📞</div><h3>بتكلّم سواق العربية</h3><p>«ألو يا باشمهندس، إنت فين بالظبط عشان أجيلك؟»<br><small>بُص على الخريطة: إنت السهم الأصفر، والبلوكات مكتوبة B1…B6.</small></p><div class="w-opts w-chk">${opts.map(([t, k]) => `<button class="opt" data-k="${k}">${t}</button>`).join('')}</div>`, true);
+    $('#w-back').onclick = () => { phoneT = 0; resume(); };
+    panel.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k, right = k === here; phoneT = 2.5; resume();
+      let tx, tz; if (right) { tx = player.position.x; tz = player.position.z; } else if (k === 'admin') { tx = 0; tz = 200; } else { const bl = BLOCKS[+k - 1]; tx = (bl.x1 + bl.x2) / 2; tz = (bl.z1 + bl.z2) / 2; }
+      call = { pts: route(car.position.x, car.position.z, tx, tz), right, k, delay: 2 }; drv.visible = false;
+      say(`📞 السواق: «تمام، جايلك على <b>${areaName(k)}</b>، وماشي بالسرعة المقررة 20.»`, 3500); });
+  }
+  function ring() { [0, 350].forEach(t => setTimeout(() => { tone(620, .12, 'sine', .05); setTimeout(() => tone(760, .12, 'sine', .05), 130); }, t)); }
+  function updCall(dt) {
+    if (call.delay > 0) { call.delay -= dt; return; }
+    if (call.pts.length) { const [tx, tz] = call.pts[0]; if (driveTo(car, tx, tz, 5.5, dt)) call.pts.shift(); car.children.forEach(ch => { if (ch.isGroup && ch.position.y < .6) ch.rotation.x += 5.5 * dt / .46; }); return; }
+    const c = call; call = null; heading = car.rotation.y;
+    const side = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); drv.position.copy(car.position).addScaledVector(side, 2); drv.visible = true; faceTo(drv, player.position.x, player.position.z);
+    tone(392, .22, 'square', .05); setTimeout(() => tone(392, .3, 'square', .05), 320);
+    say(c.right ? '🚗 <b>السواق وصل!</b> العربية مستنياك على الطريق جنبك (المربع الأبيض في الخريطة).' : `📞 السواق: «أنا وصلت <b>${areaName(c.k)}</b> ومش شايفك!» اتصل بيه تاني وقوله المكان الصح (بُص على الخريطة).`, 5500);
   }
   lightBtn.onclick = toggleLights; carBtn.onclick = carToggle;
   let actFn = null;
@@ -722,7 +844,9 @@ export async function startSolar(o) {
   function moveMover(n, dt) { if (!permit) return; n.pos += n.dir * n.sp * dt; const lo = Math.min(n.a, n.b), hi = Math.max(n.a, n.b); if (n.pos < lo) { n.pos = lo; n.dir = 1; } if (n.pos > hi) { n.pos = hi; n.dir = -1; }
     if (n.axis === 'x') { n.g.position.set(n.pos, 0, n.fixed); n.g.rotation.y = n.dir > 0 ? Math.PI / 2 : -Math.PI / 2; } else { n.g.position.set(n.fixed, 0, n.pos); n.g.rotation.y = n.dir > 0 ? 0 : Math.PI; }
     n.solid.x = n.g.position.x; n.solid.z = n.g.position.z;
-    if (n.flag) { const fx = n.axis === 'x' ? n.pos + n.dir * 7 : n.fixed + 7, fz = n.axis === 'x' ? n.fixed + 7 : n.pos + n.dir * 7; n.flag.position.x += (fx - n.flag.position.x) * Math.min(1, dt * 1.2); n.flag.position.z += (fz - n.flag.position.z) * Math.min(1, dt * 1.2); faceTo(n.flag, n.g.position.x, n.g.position.z); } }
+    if (n.flag) { const fx = n.axis === 'x' ? n.pos + n.dir * 7 : n.fixed + 7, fz = n.axis === 'x' ? n.fixed + 7 : n.pos + n.dir * 7, f = n.flag.position, dx = fx - f.x, dz = fz - f.z, d = Math.hypot(dx, dz);
+      if (d > .3) { const st = Math.min(d, Math.max(3.4, n.sp * 1.6) * dt); f.x += dx / d * st; f.z += dz / d * st; walkAnim(n.flag, dt, d > 3 ? 2.6 : 1.2); }
+      if (d > 4) n.flag.rotation.y = Math.atan2(dx, dz); else faceTo(n.flag, n.g.position.x, n.g.position.z); } }
   const cullList = []; scene.children.forEach(ch => { if (!ch.userData.nc && !ch.isLight && !ch.isSprite && ch !== car && ch !== player && ch !== arrow && ch !== amb && ch !== sun.target) cullList.push(ch); });
   const tipV = new THREE.Vector3();
 
@@ -735,7 +859,7 @@ export async function startSolar(o) {
     if (lastMsg && now > lastMsg) { msgEl.classList.remove('on'); lastMsg = 0; }
     // world life
     for (const n of npcs) {
-      if (n.kind === 'down') continue;
+      if (n.kind === 'down' || n.walking) continue;
       if (n.kind === 'pose') { poses[n.pose](n.p, T); continue; }
       const [tx, tz] = n.path[n.i], p = n.g.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       if (d < .2) { if (n.i + n.dir >= n.path.length || n.i + n.dir < 0) n.dir *= -1; n.i += n.dir; }
@@ -744,20 +868,30 @@ export async function startSolar(o) {
     }
     movers.forEach(n => moveMover(n, dt));
     { const [tx, tz] = pkN.path[pkN.i], p = pk.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      if (d < .4) pkN.i = (pkN.i + 1) % pkN.path.length; else { const s = Math.min(d, pkN.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); pk.rotation.y += Math.atan2(Math.sin(ty - pk.rotation.y), Math.cos(ty - pk.rotation.y)) * Math.min(1, dt * 3); }
+      if (pkN.hold > 0) pkN.hold -= dt; else if (d < .4) pkN.i = (pkN.i + 1) % pkN.path.length; else { const s = Math.min(d, pkN.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); pk.rotation.y += Math.atan2(Math.sin(ty - pk.rotation.y), Math.cos(ty - pk.rotation.y)) * Math.min(1, dt * 3); }
       pkN.solid.x = p.x; pkN.solid.z = p.z; }
-    if (permit) { rig.userData.ham.position.y = 4.2 + Math.abs(Math.sin(T * 2.2)) * 3.2; ex.userData.up.rotation.y = Math.sin(T * .4) * .9; cr.userData.up.rotation.y = Math.sin(T * .15) * .25; }
+    if (permit) { rig.userData.ham.position.y = 4.2 + Math.abs(Math.sin(T * 2.2)) * 3.2; if (!exStop) ex.userData.up.rotation.y = Math.sin(T * .4) * .9; if (craneMode === 'hang') cr.userData.up.rotation.y = Math.sin(T * .15) * .25; }
     tipV.set(0, 0, 15); cr.userData.boom.localToWorld(tipV);
-    loadG.position.set(tipV.x, tipV.y - 5.5 + (permit ? Math.sin(T * .3) * .6 : -2.5), tipV.z);
-    craneLine.position.set(tipV.x, (tipV.y + loadG.position.y) / 2, tipV.z); craneLine.scale.y = Math.max(.1, tipV.y - loadG.position.y);
-    [tag1, tag2].forEach((w, i) => { const r = ropes[i], ax = loadG.position.x + (i ? 4.5 : -4.5), ay = loadG.position.y, az = loadG.position.z, hx = w.position.x, hy = 1.1, hz = w.position.z; r.position.set((ax + hx) / 2, (ay + hy) / 2, (az + hz) / 2); r.scale.y = Math.hypot(ax - hx, ay - hy, az - hz); r.lookAt(ax, ay, az); r.rotateX(Math.PI / 2); w.rotation.y = Math.atan2(ax - w.position.x, az - w.position.z); });
-    for (const e of puffs) { e.t = (e.t + dt * .4) % 1; e.s.position.set(-51.45 + Math.sin(e.t * 6) * .05, 1.85 + e.t * .9, -83.9); e.s.scale.setScalar(.8 + e.t * 2.5); e.s.material.opacity = .5 * (1 - e.t); }
+    { const hangY = tipV.y - 7 + (permit ? Math.sin(T * .3) * .4 : -2);
+      if (craneMode === 'down') { craneDrop += dt * 1.1; if (hangY - craneDrop <= .02) { craneMode = 'landed'; landCrane(); } }
+      loadG.position.set(tipV.x, craneMode === 'hang' ? hangY : craneMode === 'down' ? hangY - craneDrop : .02, tipV.z); }
+    craneLine.position.set(tipV.x, (tipV.y + loadG.position.y + 2) / 2, tipV.z); craneLine.scale.y = Math.max(.1, tipV.y - loadG.position.y - 2);
+    [tag1, tag2].forEach((w, i) => { const r = ropes[i], ax = loadG.position.x + (i ? 1.3 : -1.3), ay = loadG.position.y + .5, az = loadG.position.z, hx = w.position.x, hy = 1.1, hz = w.position.z; r.position.set((ax + hx) / 2, (ay + hy) / 2, (az + hz) / 2); r.scale.y = Math.hypot(ax - hx, ay - hy, az - hz); r.lookAt(ax, ay, az); r.rotateX(Math.PI / 2); w.rotation.y = Math.atan2(ax - w.position.x, az - w.position.z); });
+    if (!smokeOff) for (const e of puffs) { e.t = (e.t + dt * .4) % 1; e.s.position.set(-51.45 + Math.sin(e.t * 6) * .05, 1.85 + e.t * .9, -83.9); e.s.scale.setScalar(.8 + e.t * 2.5); e.s.material.opacity = .5 * (1 - e.t); }
     if (permit) for (const e of spray) { e.t = (e.t + dt * .9) % 1; const back = wtN.dir > 0 ? -1 : 1; e.s.position.set(wt.position.x + (e.t - .5) * 3, .3 + e.t * .3, wt.position.z + back * (3.8 + e.t * 1.5)); e.s.scale.setScalar(.6 + e.t * 2); e.s.material.opacity = .45 * (1 - e.t); }
-    glow.material.color.setHex(Math.sin(T * 5) > 0 ? 0xff5500 : 0xffaa33);
+    if (!smokeOff) glow.material.color.setHex(Math.sin(T * 5) > 0 ? 0xff5500 : 0xffaa33);
     const blink = Math.sin(T * 8) > 0; for (const l of lamps) l.visible = blink;
     bcn.visible = !blink; flg.rotation.y = Math.sin(T * 6) * .3; sock.rotation.y = Math.sin(T * 1.3) * .2;
     for (const s of clouds) { s.position.x += dt * 1.5; if (s.position.x > 900) s.position.x = -900; }
-    if (newLMove) { newLMove.t += dt; if (newLMove.t > 1) { if (driveTo(newL, 103, 193, 3, dt)) newLMove = null; newLS.x = newL.position.x; newLS.z = newL.position.z; } }
+    if (newLMove) { newLMove.t += dt; if (newLMove.t > 1.5) { const [tx, tz] = newLMove.pts[0]; if (driveTo(newL, tx, tz, 4, dt)) newLMove.pts.shift(); newLS.x = newL.position.x; newLS.z = newL.position.z;
+      if (!newLMove.pts.length) { newLMove = null; newLS.r = 0; if (items.includes(newItem)) newItem.hidden = false; newN = mover(newL, 'x', -55, -125, 92, 1.8, 3.2, NEWFLAG ? null : mkFlag(-30, 200)); say('🚜 <b>اللودر الجديد نزل الشغل</b> في بلوك 1. عدّي عليه وشوف شغله مظبوط ولا لأ.', 4500); } } }
+    if (rpMove && driveTo(rp, 84, 202, 3, dt)) rpMove = false; rpS.x = rp.position.x; rpS.z = rp.position.z;
+    if (st1Close) { const d = st1.doors[2]; st1Glow.visible = false; d.rotation.y += (0 - d.rotation.y) * Math.min(1, dt * 2.5); if (Math.abs(d.rotation.y) < .02) { d.rotation.y = 0; st1Close = 0; st1Paper.visible = true; box(.16, .2, .1, 0xdc2626, 1.2, -.25, .08, d, false); S('click'); } }
+    if (heightFix >= 0) { heightFix += dt; const k1 = clamp(heightFix, 0, 1), k2 = clamp(heightFix - 1, 0, 2.2) / 2.2; onTop.position.set(215 - 2.6 * k1, 2.6 * (1 - k2), 225 + .8 * k1 + 1.8 * k2); onTop.rotation.y = k2 > 0 ? Math.PI : Math.PI / 2 + Math.PI / 2 * (1 - k1); if (heightFix > 3.2) { heightFix = -1; npcOf(onTop).pose = 'idle'; } }
+    if (permit && steelT < 0 && Math.hypot(refPos().x + 125, refPos().z + 21.5) < 45) { steelT = 0; steel.visible = true; }
+    if (steelT >= 0 && steelT < 9) { steelT += dt; const y = 2.4 - 4.9 * steelT * steelT; if (y > .06) steel.position.y = y; else if (steelT < 5) { steel.position.y = .06; steel.rotation.y = .5; steelT = 9; tone(1800, .15, 'square', .06); setTimeout(() => tone(1400, .2, 'square', .05), 120); buzz(60); steelItem.hidden = false; say('🔊 <b>خبطة!</b> حديدة وقعت من على الهيكل في بلوك 3 جنب العمال… روح افحص.', 5000); } }
+    updTrips(dt);
+    if (call) updCall(dt);
 
     const ref = refPos();
     const fogK = clamp((ref.z - 1080) / 120, 0, 1);
@@ -802,7 +936,7 @@ export async function startSolar(o) {
         if (hit && hit.g && (movers.some(n => n.g === hit.g) || hit.g === pk)) hurt(35, '💥 المعدة خبطتك!', 'ماتمشيش جنب معدة شغالة ولا في النقط العميا. اتأكد إن السواق شايفك والفلاج مان مديك إشارة.');
         if (car.position.distanceTo(player.position) < 2.6) { const dx = player.position.x - car.position.x, dz = player.position.z - car.position.z, d = Math.hypot(dx, dz) || 1; player.position.x = car.position.x + dx / d * 2.6; player.position.z = car.position.z + dz / d * 2.6; }
         const pp = player.position;
-        if (pp.x > TRENCH.x1 && pp.x < TRENCH.x2 && pp.z > TRENCH.z1 && pp.z < TRENCH.z2) { hurtCD = 0; hurt(30, '🕳️ وقعت في حفرة الكابلات!', 'الحفرة كان لازم يبقى حواليها حواجز وشريط. وإنت كمان بُص قدامك وانت ماشي.'); pp.x = TRENCH.x1 - 1.4; }
+        if (pp.x > TRENCH.x1 - (trenchSafe ? 1.4 : 0) && pp.x < TRENCH.x2 + (trenchSafe ? 3.6 : 0) && pp.z > TRENCH.z1 && pp.z < TRENCH.z2) { if (trenchSafe) { pp.x = pp.x < -99 ? TRENCH.x1 - 1.5 : TRENCH.x2 + 3.7; } else { hurtCD = 0; hurt(30, '🕳️ وقعت في حفرة الكابلات!', 'الحفرة كان لازم يبقى حواليها حواجز وشريط. وإنت كمان بُص قدامك وانت ماشي.'); pp.x = TRENCH.x1 - 1.4; } }
         if (Math.hypot(pp.x - rig.position.x, pp.z - rig.position.z) < 7 && permit) { warnEl.textContent = '⚠️ إنت جوه منطقة ماكينة البايلات!'; warnEl.classList.add('on'); if (Math.random() < dt * .7) hurt(25, '🔨 حاجة طارت من ماكينة البايلات!', 'منطقة الأقماع ممنوع الدخول فيها (Exclusion zone).'); } else warnEl.classList.remove('on');
         $('.w-kmh b').textContent = '🚶'; $('.w-zone').textContent = zn.n; $('.w-speed').classList.remove('over');
       }
@@ -819,7 +953,7 @@ export async function startSolar(o) {
         if (d < m.r) { if (m.auto) { const sc = m.id === 'arrive' ? (mine.length ? .5 : 1) : clamp(drill ? drill.left / m.timed + .5 : 1, 0, 1); const note = m.id === 'drill' ? '✅ وصلت نقطة التجمع. هنا بيتعمل <b>عدّ للأفراد (Head count)</b> ومحدش يرجع غير بإذن.' : '✅ وصلت الموقع. روح مكتب التصاريح (علامة P).'; drill = null; completeMission(sc, note); }
           else if (slow) { if (m.foot && inCar) { if (hintCD <= 0) { hintCD = 5; say('🚶 <b>انزل من العربية</b> للمهمة دي.'); } } else { actFn = m.run; label = m.btn; } } } }
       let near = null, best = 1e9;
-      if (!actFn && permit && slow) for (const it of items) { if (it.done) continue; const p = posOf(it), d = Math.hypot(ref.x - p.x, ref.z - p.z); if (d < it.r + (inCar ? 3 : 0) && d < best) { best = d; near = it; } }
+      if (!actFn && permit && slow) for (const it of items) { if (it.done || it.hidden) continue; const p = posOf(it), d = Math.hypot(ref.x - p.x, ref.z - p.z); if (d < it.r + (inCar ? 3 : 0) && d < best) { best = d; near = it; } }
       if (actFn) qMark.visible = false;
       else if (near) { const p = posOf(near), it = near; qMark.position.set(p.x, near.y + (near.at.isObject3D ? 0 : 0) + Math.sin(T * 4) * .15, p.z); qMark.visible = true; actFn = () => inspect(it); label = near.kind === 'doc' ? '📑<span>الورق</span>' : '🔍<span>افحص</span>'; }
       else qMark.visible = false;
@@ -832,6 +966,7 @@ export async function startSolar(o) {
       $('#w-time').textContent = new Date(performance.now() - t0).toISOString().substr(14, 5);
     }
 
+    { const a = model.userData.arms[1]; if (phoneT > 0) { phoneT -= dt; a.rotation.x = .2; a.rotation.z = -2.76; a.scale.y = .5; phone.visible = true; } else if (phone.visible) { phone.visible = false; a.scale.y = 1; a.rotation.set(0, 0, 0); } }
     // camera
     if (acc) { camT.copy(acc.h.p.position); camT.y = 1; yaw += dt * .3; pitch += (.5 - pitch) * Math.min(1, dt); camDist = 13; }
     else if (inCar) { if (lookT <= 0) { const want = heading + Math.PI; yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, dt * 2.5); pitch += (.28 - pitch) * Math.min(1, dt * 2); } camDist = 10.5; camT.set(car.position.x, 2.2, car.position.z); }
@@ -856,6 +991,6 @@ export async function startSolar(o) {
     root.remove(); document.body.classList.remove('in-world');
   }
   return {
-    _dbg: { car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; }, permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25) },
+    _dbg: { car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; }, permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; } },
     stop, back() { if (panel.classList.contains('on')) { const b = $('#w-back') || $('#w-res'); if (b && !over) b.click(); return true; } pauseMenu(); return true; } };
 }

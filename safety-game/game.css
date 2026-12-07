@@ -264,3 +264,6 @@ body.in-world{overflow:hidden}
 .w-docs ul{margin:6px 0 0;padding-right:18px;line-height:1.9;font-size:14px;color:#d6defa}
 .w-stk{display:inline-block;background:#facc15;color:#111;font-weight:900;padding:4px 14px;border-radius:8px;transform:rotate(-2deg)}
 .w-stk.no{background:#dc2626;color:#fff}
+.w-obs{list-style:none;margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.07);border-radius:12px;text-align:right;font-size:14px;line-height:1.8}
+.w-fx{background:rgba(34,197,94,.14);border-radius:12px;padding:8px 10px}
+.solar .w-msg{top:auto;bottom:210px}
