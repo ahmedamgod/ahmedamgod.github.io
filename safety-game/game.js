@@ -75,6 +75,8 @@ const RANKS = [[0, 'متدرّب جديد'], [3, 'ملاحظ سلامة'], [7, '
 
 // ---------- state / helpers ----------
 const KEY = 'safetyhero_v1';
+const IN_APP = /SafetyHeroApp/.test(navigator.userAgent);
+const APK_URL = 'https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk';
 let S = { stars: {}, best: {}, sound: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -159,6 +161,7 @@ function home() {
       <span class="stars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</span></button>`;
   }).join('')}</section>
   <section class="card tip"><b>💡 معلومة سلامة</b><p>${TIPS[Math.random() * TIPS.length | 0]}</p></section>
+  ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
   <footer>لعبة تعليمية للسلامة والصحة المهنية · ${new Date().getFullYear()}</footer>`;
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
   $$('.lv').forEach(b => b.onclick = () => {
@@ -403,10 +406,17 @@ function tf(l, api) {
 
 const MODES = { hunt, ppe, fire, signs, tf };
 
+// Android back button (called by the app): true = handled, false = let the app close.
+window.appBack = () => {
+  if ($('#sheet').classList.contains('on') && !$('#play').classList.contains('on')) { closeSheet(); return true; }
+  if ($('#home').classList.contains('on')) return false;
+  sfx.click(); home(); return true;
+};
+
 // ---------- boot ----------
 document.addEventListener('DOMContentLoaded', () => {
   $('#back').onclick = () => { sfx.click(); home(); };
   home();
   setTimeout(() => $('#splash').classList.add('gone'), 900);
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if (!IN_APP && location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 });

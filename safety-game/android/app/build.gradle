@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+// Version lives in safety-game/version.json: the app compares it with the live copy to offer updates.
+// The game itself (HTML/JS/CSS) is copied into src/main/assets/game/ by the CI workflow before building.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.safetyhero'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.safetyhero'
+        minSdk 24
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('safetyhero.jks')
+            storePassword 'safetyhero'
+            keyAlias 'safetyhero'
+            keyPassword 'safetyhero'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

@@ -1,3 +1,5 @@
+@font-face{font-family:'Cairo';font-weight:200 1000;font-display:swap;src:url(fonts/cairo-arabic.woff2) format('woff2');unicode-range:U+0600-06FF,U+0750-077F,U+0870-08FF,U+200C-200E,U+2010-2011,U+FB50-FDFF,U+FE70-FEFC}
+@font-face{font-family:'Cairo';font-weight:200 1000;font-display:swap;src:url(fonts/cairo-latin.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
 :root{--bg:#0b1736;--card:rgba(255,255,255,.07);--line:rgba(255,255,255,.13);--txt:#eef3ff;--mut:#9fb0d6;--acc:#ffc21a;--ok:#22c55e;--bad:#ef4444}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;min-height:100%}
@@ -170,3 +172,5 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:22px;opacity
 .toast.on{opacity:1;transform:translate(-50%,0)}
 #fx{position:fixed;inset:0;pointer-events:none;z-index:45}
 @media (min-width:480px){.items{gap:9px}.item svg{width:46px;height:40px}.item span{font-size:12px}}
+.dl{display:flex;align-items:center;gap:12px;margin-top:14px;text-decoration:none;color:var(--txt);background:linear-gradient(135deg,#16a34a,#0f766e);border-radius:20px;padding:14px 16px;box-shadow:0 6px 0 rgba(0,0,0,.3)}
+.dl .dl-ic{font-size:30px}.dl b{display:block;font-size:16px}.dl small{opacity:.9;font-size:12.5px}

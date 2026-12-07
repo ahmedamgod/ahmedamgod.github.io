@@ -1,0 +1,52 @@
+# Safety Hero (Android): bundles the web game into a WebView app, builds the APK and publishes it
+# to the "safety-latest" release, so the download link always has the newest build.
+name: Safety Hero APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['safety-game/**', '.github/workflows/safety-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: safety-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Copy the game into the app assets
+        working-directory: safety-game
+        run: |
+          D=android/app/src/main/assets/game
+          rm -rf "$D" && mkdir -p "$D"
+          cp -r index.html game.css art.js game.js icon.svg icon-192.png fonts "$D"/
+      - name: Build APK
+        working-directory: safety-game/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp safety-game/android/app/build/outputs/apk/release/app-release.apk SafetyHero.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SafetyHero
+          path: SafetyHero.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: safety-latest
+          name: Safety Hero (بطل السلامة)
+          body: "حمّل SafetyHero.apk من تحت وثبّته على الموبايل."
+          files: SafetyHero.apk
+          make_latest: false
