@@ -1,0 +1,50 @@
+# Le3bna (two-player online games, Android 4.4+): builds the APK and publishes it to the
+# "le3bna-latest" release, so the download link always has the newest build.
+name: Le3bna APK
+
+on:
+  push:
+    branches: [main, ccr-d03d0cc4-rra1sf]
+    paths: ['le3bna/android/**', 'le3bna/www/**', 'le3bna/version.json', '.github/workflows/le3bna-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: le3bna-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: le3bna/android
+        run: gradle --no-daemon assembleRelease
+      - run: |
+          cp le3bna/android/app/build/outputs/apk/release/app-release.apk Le3bna.apk
+          cp le3bna/version.json version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Le3bna
+          path: Le3bna.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: le3bna-latest
+          name: Le3bna (لعبنا)
+          body: "حمّل Le3bna.apk من تحت وثبّته على الموبايل."
+          files: |
+            Le3bna.apk
+            version.json
+          make_latest: false
