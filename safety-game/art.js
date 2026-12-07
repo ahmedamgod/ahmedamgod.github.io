@@ -328,6 +328,7 @@ const LICON = {
   signs: `<path d="M50 12 L90 84 H10Z" fill="none" stroke="#fff" stroke-width="8" stroke-linejoin="round"/><rect x="45" y="36" width="10" height="26" rx="4" fill="#fff"/><circle cx="50" cy="72" r="5.5" fill="#fff"/>`,
   tf: `<path d="M14 52 L32 70 L56 38" stroke="#fff" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M64 46 L86 68 M86 46 L64 68" stroke="#fff" stroke-width="9" stroke-linecap="round"/>`,
   hunt2: `<rect x="14" y="40" width="34" height="34" rx="3" fill="#fff"/><rect x="52" y="40" width="34" height="34" rx="3" fill="#fff" opacity=".8"/><rect x="33" y="10" width="34" height="30" rx="3" fill="#fff" opacity=".9"/><rect x="8" y="80" width="84" height="6" rx="3" fill="#fff"/>`,
+  world: `<path d="M50 8 L88 30 V70 L50 92 L12 70 V30Z" fill="#fff" opacity=".25"/><path d="M50 8 L88 30 L50 52 L12 30Z" fill="#fff" opacity=".9"/><path d="M50 52 V92 L12 70 V30Z" fill="#fff" opacity=".55"/><path d="M36 30 A14 14 0 0 1 64 30 Z" fill="#ffc21a"/><rect x="31" y="28" width="38" height="5" rx="2.5" fill="#ffc21a"/>`,
   lock: `<rect x="24" y="44" width="52" height="40" rx="8" fill="#fff"/><path d="M34 44 V32 a16 16 0 0 1 32 0 V44" stroke="#fff" stroke-width="8" fill="none"/>`,
   shield: `<path d="M50 6 L88 20 V48 C88 72 70 88 50 96 C30 88 12 72 12 48 V20Z" fill="#ffc21a"/><path d="M34 50 L46 62 L68 38" stroke="#0b1736" stroke-width="9" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,
 };

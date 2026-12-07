@@ -9,6 +9,7 @@ const LEVELS = [
   { id: 'signs', type: 'signs', title: 'علامات السلامة', sub: 'اعرف معنى كل علامة', c: ['#3b82f6', '#4f46e5'], icon: 'signs' },
   { id: 'tf', type: 'tf', title: 'صح ولا غلط؟', sub: 'تحدّي السرعة', c: ['#a855f7', '#7c3aed'], icon: 'tf' },
   { id: 'wh', type: 'hunt', scene: 'wh', title: 'صيّاد المخاطر 2', sub: 'المخزن', c: ['#06b6d4', '#0369a1'], icon: 'hunt2' },
+  { id: 'world', type: 'world', title: 'جولة التفتيش 3D', sub: 'العب بشخصية مسؤول السلامة جوه الموقع', c: ['#16a34a', '#065f46'], icon: 'world', free: true },
 ];
 
 const PPE_TASKS = [
@@ -71,7 +72,7 @@ const TIPS = [
   'الـ PPE هي آخر خط دفاع، مش أول واحد: الأول نشيل الخطر أو نتحكم فيه.',
 ];
 
-const RANKS = [[0, 'متدرّب جديد'], [3, 'ملاحظ سلامة'], [7, 'مشرف سلامة'], [11, 'أخصائي سلامة'], [15, 'خبير HSE'], [18, 'بطل السلامة']];
+const RANKS = [[0, 'متدرّب جديد'], [3, 'ملاحظ سلامة'], [7, 'مشرف سلامة'], [11, 'أخصائي سلامة'], [15, 'خبير HSE'], [20, 'بطل السلامة']];
 
 // ---------- state / helpers ----------
 const KEY = 'safetyhero_v1';
@@ -119,7 +120,7 @@ function sheet({ ok, title, text, btn = 'كمّل' }, cb) {
   const s = $('#sheet');
   s.className = 'sheet on ' + (ok === true ? 'ok' : ok === false ? 'bad' : 'info');
   s.innerHTML = `<div class="sheet-in"><div class="sh-ic">${ok === true ? '✔' : ok === false ? '✖' : 'i'}</div>
-    <h4>${title}</h4><p>${text}</p><button class="btn">${btn}</button></div>`;
+    <h4>${title}</h4><div class="sh-tx">${text}</div><button class="btn">${btn}</button></div>`;
   $('button', s).onclick = () => { s.className = 'sheet'; sfx.click(); cb && cb(); };
 }
 const closeSheet = () => { $('#sheet').className = 'sheet'; };
@@ -139,10 +140,11 @@ function confetti() {
 
 // ---------- home ----------
 function rankOf(t) { let r = RANKS[0], n = null; RANKS.forEach((k, i) => { if (t >= k[0]) { r = k; n = RANKS[i + 1] || null; } }); return [r, n]; }
-const unlocked = i => i === 0 || (S.stars[LEVELS[i - 1].id] || 0) > 0;
+const unlocked = i => LEVELS[i].free || i === 0 || (S.stars[LEVELS[i - 1].id] || 0) > 0;
 
 function home() {
   clearTimers(); closeSheet();
+  if (WORLD) { const w = WORLD; WORLD = null; w.stop(); }
   const t = totalStars(), max = LEVELS.length * 3, [r, n] = rankOf(t);
   const greet = t === 0 ? 'أهلًا يا بطل! 👷 يلا نبدأ أول مهمة ونتعلم السلامة بالمرح.' : t >= max ? 'إنت بطل السلامة رسمي! 🏆 العب تاني وحسّن سرعتك.' : 'شغل عالي! كمّل المراحل واجمع النجوم ⭐';
   $('#home').innerHTML = `
@@ -152,8 +154,13 @@ function home() {
   <section class="card rank"><div class="row"><span class="mut">رتبتك</span><b class="rk">${r[1]}</b></div>
     <div class="bar"><i style="width:${(t / max) * 100}%"></i></div>
     <div class="row mut sm"><span>⭐ ${t} من ${max}</span><span>${n ? `فاضل ${n[0] - t} ⭐ لـ «${n[1]}»` : 'وصلت للقمة!'}</span></div></section>
+  <div id="upd"></div>
+  ${(() => { const i = LEVELS.findIndex(l => l.id === 'world'), l = LEVELS[i], st = S.stars.world || 0;
+    return `<button class="feat" data-i="${i}"><span class="feat-new">جديد 🔥</span><svg viewBox="0 0 100 100" class="feat-ic">${LICON.world}</svg>
+      <span class="feat-tx"><b>${l.title}</b><small>${l.sub}: ادخل من البوابة، امشي وسط العمال والعربيات، واكتشف المخاطر بنفسك</small>
+      <span class="stars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</span></span><span class="feat-play">▶</span></button>`; })()}
   <h3 class="sec">المراحل</h3>
-  <section class="levels">${LEVELS.map((l, i) => {
+  <section class="levels">${LEVELS.map((l, i) => { if (l.free) return '';
     const st = S.stars[l.id] || 0, op = unlocked(i);
     return `<button class="lv ${op ? '' : 'locked'}" data-i="${i}" style="--a:${l.c[0]};--b:${l.c[1]}">
       <span class="num">${i + 1}</span><svg viewBox="0 0 100 100" class="lv-ic">${op ? LICON[l.icon] : LICON.lock}</svg>
@@ -162,9 +169,11 @@ function home() {
   }).join('')}</section>
   <section class="card tip"><b>💡 معلومة سلامة</b><p>${TIPS[Math.random() * TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
-  <footer>لعبة تعليمية للسلامة والصحة المهنية · ${new Date().getFullYear()}</footer>`;
+  <footer>لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
+  $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
+  renderUpdate();
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
-  $$('.lv').forEach(b => b.onclick = () => {
+  $$('.lv, .feat').forEach(b => b.onclick = () => {
     const i = +b.dataset.i;
     if (!unlocked(i)) { sfx.bad(); buzz(60); b.classList.add('shake'); setTimeout(() => b.classList.remove('shake'), 500); toast('خلّص المرحلة اللي قبلها الأول 🔒'); return; }
     sfx.click(); startLevel(i);
@@ -404,10 +413,56 @@ function tf(l, api) {
   round();
 }
 
-const MODES = { hunt, ppe, fire, signs, tf };
+// ---------- mode: 3D world (world.js, loaded on demand) ----------
+let WORLD = null;
+function world(l, api) {
+  api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
+  import('./world.js?v=3').then(m => m.startWorld({
+    tone, sfx, buzz,
+    onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
+    onExit: () => { WORLD = null; home(); },
+  })).then(w => { if ($('#play').classList.contains('on')) WORLD = w; else w.stop(); })
+    .catch(e => sheet({ ok: false, title: 'الجهاز ده مش قادر يشغّل الـ 3D', text: 'جرّب من موبايل أحدث أو حدّث Chrome / Android System WebView.<br><small>' + (e && e.message || e) + '</small>', btn: 'رجوع' }, home));
+}
+
+const MODES = { hunt, ppe, fire, signs, tf, world };
+
+// ---------- versions: what's new + in-app updates ----------
+let VER = null, REMOTE = null, UPD = { state: 'idle', pct: 0 };
+const SITE = 'https://ahmedamgod.github.io/safety-game/';
+const appCode = () => { try { return IN_APP && window.Android ? +Android.versionCode() : 0; } catch (e) { return 0; } };
+function whatsNew(all) {
+  if (!VER) return;
+  const list = all ? [{ v: VER.versionName, date: VER.date, notes: VER.notes }, ...(VER.history || [])] : [{ v: VER.versionName, date: VER.date, notes: VER.notes }];
+  sheet({ title: all ? '📋 سجل التحديثات' : `🎉 الجديد في الإصدار ${VER.versionName}`,
+    text: list.map(x => `<div class="wn"><b>الإصدار ${x.v}${x.date ? ' · ' + x.date : ''}</b><ul>${x.notes.map(n => `<li>${n}</li>`).join('')}</ul></div>`).join(''), btn: 'تمام 👍' });
+}
+function renderUpdate() {
+  const el = $('#upd'); if (!el) return;
+  if (!REMOTE || !IN_APP || !(REMOTE.versionCode > appCode())) { el.innerHTML = ''; return; }
+  const busy = UPD.state === 'dl', perm = UPD.state === 'perm', fail = UPD.state === 'fail';
+  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">⬆️</span><div><b>فيه تحديث جديد! الإصدار ${REMOTE.versionName}</b><small>${REMOTE.date || ''}</small></div></div>
+    <ul>${(REMOTE.notes || []).map(n => `<li>${n}</li>`).join('')}</ul>
+    ${busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">جاري التحميل… ${UPD.pct}%</p>`
+      : perm ? `<p class="sm">اسمح للتطبيق بتثبيت التحديث: فعّل <b>Allow from this source</b> وارجع هنا.</p><button class="btn big" id="upd-go">ثبّت التحديث</button>`
+      : `${fail ? '<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
+  const b = $('#upd-go'); if (b) b.onclick = () => { sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate(); try { Android.downloadUpdate(); } catch (e) { location.href = APK_URL; } };
+}
+// called by the Android app while downloading/installing the update
+window.onUpdateProgress = p => { UPD = { state: 'dl', pct: p }; renderUpdate(); };
+window.onUpdateState = s => { UPD = { state: s, pct: UPD.pct }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
+function loadVersions() {
+  fetch('version.json?t=' + Date.now()).then(r => r.json()).then(v => {
+    VER = v;
+    const f = $('#ver'); if (f) f.textContent = `الإصدار ${v.versionName} · ما الجديد؟`;
+    if (S.seenVer !== v.versionCode) { const first = !S.seenVer && !Object.keys(S.stars).length; S.seenVer = v.versionCode; save(); if (!first) setTimeout(() => whatsNew(false), 1300); }
+  }).catch(() => {});
+  if (IN_APP) fetch(SITE + 'version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => { REMOTE = v; renderUpdate(); }).catch(() => {});
+}
 
 // Android back button (called by the app): true = handled, false = let the app close.
 window.appBack = () => {
+  if (WORLD) return WORLD.back();
   if ($('#sheet').classList.contains('on') && !$('#play').classList.contains('on')) { closeSheet(); return true; }
   if ($('#home').classList.contains('on')) return false;
   sfx.click(); home(); return true;
@@ -417,6 +472,7 @@ window.appBack = () => {
 document.addEventListener('DOMContentLoaded', () => {
   $('#back').onclick = () => { sfx.click(); home(); };
   home();
+  loadVersions();
   setTimeout(() => $('#splash').classList.add('gone'), 900);
   if (!IN_APP && location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 });

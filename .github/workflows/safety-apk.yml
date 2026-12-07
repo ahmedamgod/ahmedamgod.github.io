@@ -33,7 +33,7 @@ jobs:
         run: |
           D=android/app/src/main/assets/game
           rm -rf "$D" && mkdir -p "$D"
-          cp -r index.html game.css art.js game.js icon.svg icon-192.png fonts "$D"/
+          cp -r index.html game.css art.js game.js world.js version.json icon.svg icon-192.png fonts lib "$D"/
       - name: Build APK
         working-directory: safety-game/android
         run: gradle --no-daemon assembleRelease
