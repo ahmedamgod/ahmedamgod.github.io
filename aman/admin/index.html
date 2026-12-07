@@ -125,12 +125,15 @@ function login(msg = '') {
 }
 
 async function load() {
-  const [d, p, s, u] = await Promise.all([
+  const [d, p, s, u, rp] = await Promise.all([
     sb.from('devices').select('*').order('created_at', { ascending: false }).limit(10000),
     sb.from('payments').select('*').order('created_at', { ascending: false }).limit(10000),
     sb.from('settings').select('*'),
     sb.rpc('admin_usage'),
+    sb.from('reports').select('id,device,version,kind,line,at').neq('kind', 'log')
+      .gte('created_at', new Date(Date.now() - 2 * DAY).toISOString()).order('at', { ascending: false }).limit(500),
   ]);
+  reports = rp && !rp.error ? rp.data : [];
   usage = u && !u.error ? u.data : null;
   if (d.error) {
     if (/JWT|auth/i.test(d.error.message)) return login();
@@ -146,6 +149,28 @@ async function load() {
   }
   render();
 }
+
+// Automatic reports from the phones (crashes, alarms and their reason, things that failed), last 48 h.
+let reports = [];
+const KIND = { crash: ['💥 أعطال', 'var(--red)'], alarm: ['🚨 إنذارات', 'var(--orange)'], problem: ['⚠️ مشاكل', '#6d4c41'], log: ['📄 سجل', '#78909c'] };
+function reportsCard() {
+  if (!reports.length) return `<div class="card"><h2>🩺 تقارير المشاكل التلقائية (آخر ٤٨ ساعة)</h2><p class="muted">لا توجد مشاكل مسجّلة ✅</p></div>`;
+  const by = {};
+  for (const r of reports) (by[r.device] ||= []).push(r);
+  const list = Object.entries(by).map(([id, rs]) => {
+    const d = devices.find((x) => x.id === id) || {};
+    const n = (k) => rs.filter((r) => r.kind === k).length;
+    const chips = ['crash', 'alarm', 'problem'].filter((k) => n(k)).map((k) => `<span style="color:${KIND[k][1]}">${KIND[k][0]}: <b>${n(k)}</b></span>`).join(' · ');
+    return `<details style="margin:6px 0"><summary><b>${esc(d.code || '?')}</b> ${esc(d.name || d.model || '')} ${d.beta ? '🧪' : ''} — ${chips}</summary>
+      ${lines(rs.slice(0, 40))}</details>`;
+  }).join('');
+  return `<div class="card"><h2>🩺 تقارير المشاكل التلقائية (آخر ٤٨ ساعة)</h2>${list}</div>`;
+}
+function lines(rs) {
+  return `<div style="font-size:12.5px;max-height:320px;overflow:auto;background:#f6f8fb;border-radius:8px;padding:6px 8px">` + rs.map((r) =>
+    `<div style="border-bottom:1px solid #e3e8ef;padding:3px 0"><span class="muted">${when(r.at)} v${esc(r.version)}</span> <span style="color:${(KIND[r.kind] || KIND.log)[1]}">${esc(r.line)}</span></div>`).join('') + `</div>`;
+}
+const when = (t) => new Date(t).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
 
 // Server space vs the free plan (Supabase Free: 500 MB database, 1 GB files, 5 GB downloads / month).
 const LIMITS = { db: 500 * 1048576, files: 1024 * 1048576 };
@@ -209,6 +234,7 @@ function render() {
   <header><h1>🛡️ أمان — لوحة التحكم</h1><button id="reload">🔄 تحديث</button><button id="out">خروج</button></header>
   <main>
     <div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${reportsCard()}
     ${usageCard()}
     <div class="card">
       <div class="bar">
@@ -222,7 +248,7 @@ function render() {
           <tr>
             <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">ثُبّت في ${date(d.created_at)}</div></td>
             <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> · <a target="_blank" href="https://wa.me/${wa(d.phone)}">واتساب</a>` : '—'}</td>
-            <td><b>${esc(d.code)}</b></td>
+            <td><b>${esc(d.code)}</b>${d.beta ? '<div class="muted">🧪 تجريبي</div>' : ''}</td>
             <td><span class="badge b-${s.k}">${s.label}</span></td>
             <td>${date(s.until)}</td>
             <td>${ago(d.last_seen)}<div class="muted">v${esc(d.app_version)} · ${d.channel === 'play' ? 'Google Play' : 'مباشر'}</div></td>
@@ -295,6 +321,9 @@ function more(d) {
       الفترة التجريبية حتى ${date(d.trial_until)} · الاشتراك حتى ${date(d.paid_until)}<br>
       تيليجرام: ${d.tg_chat ? '✅ ' + esc(d.tg_name) : 'غير مربوط'} · ${d.alerts} تنبيه</p>
     <label class="muted">ملاحظة</label><input id="m_n" style="width:100%" value="${esc(d.note)}">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="m_beta" ${d.beta ? 'checked' : ''}>
+      🧪 جهاز تجريبي: يستلم التحديثات الجديدة قبل الجميع ويرسل سجله كاملًا</label>
+    <h2 style="margin-top:14px">🩺 آخر تقارير الجهاز</h2><div id="m_rep" class="muted">جارٍ التحميل…</div>
     <h2 style="margin-top:14px">المدفوعات</h2>
     ${ps.length ? `<table>${ps.map((p) => `<tr><td>${date(p.created_at)}</td><td>${p.months} شهر</td><td>${esc(p.amount)}</td><td>${esc(p.method)}</td><td><button class="btn red" data-undo="${p.id}">إلغاء</button></td></tr>`).join('')}</table>` : '<p class="muted">مفيش مدفوعات.</p>'}
     <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
@@ -307,6 +336,9 @@ function more(d) {
   dlg.showModal();
   const done = (r) => { if (r.error) { m_e.textContent = r.error.message; return; } dlg.close(); load(); };
   m_x.onclick = () => dlg.close();
+  m_beta.onchange = async () => { const r = await sb.from('devices').update({ beta: m_beta.checked }).eq('id', d.id); if (r.error) m_e.textContent = r.error.message; else d.beta = m_beta.checked; };
+  sb.from('reports').select('version,kind,line,at').eq('device', d.id).order('at', { ascending: false }).limit(150)
+    .then((r) => { m_rep.innerHTML = r.error ? esc(r.error.message) : r.data.length ? lines(r.data) : 'لا توجد تقارير.'; });
   m_save.onclick = async () => done(await sb.from('devices').update({ note: m_n.value }).eq('id', d.id));
   m_trial.onclick = async () => {
     const base = Math.max(Date.now(), +new Date(d.trial_until));
