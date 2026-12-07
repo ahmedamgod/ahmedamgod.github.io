@@ -107,14 +107,18 @@ export async function startWorld(o) {
   // ---------------- signs helpers ----------------
   function sign(lines, bg, fg, W = 512, H = 256) {
     return cv(W, H, (x) => {
-      x.fillStyle = bg; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = 8; x.strokeRect(10, 10, W - 20, H - 20);
+      x.fillStyle = bg; x.fillRect(0, 0, W, H); x.strokeStyle = 'rgba(255,255,255,.85)'; x.lineWidth = Math.max(6, H * .03); x.strokeRect(10, 10, W - 20, H - 20);
       x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
-      lines.forEach((t, i) => { const fs = (i === 0 ? .36 : .22) * H / Math.max(1, lines.length * .75); x.font = `800 ${Math.min(fs, H * .5)}px Cairo, sans-serif`; x.fillText(t, W / 2, H * (i + 1) / (lines.length + 1)); });
+      const n = lines.length, rowH = (H - 30) / n;
+      lines.forEach((t, i) => { let fs = Math.min(rowH * (i === 0 ? .78 : .6), H * .5); x.font = `800 ${fs}px Cairo, sans-serif`;
+        while (x.measureText(t).width > W - 56 && fs > 8) { fs -= 2; x.font = `800 ${fs}px Cairo, sans-serif`; }
+        x.fillText(t, W / 2, 15 + rowH * (i + .55)); });
     });
   }
   function board(lines, bg, fg, x, z, ry, w, h) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g);
-    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sign(lines, bg, fg) })); p.position.set(0, 1.4 + h / 2, .04); g.add(p);
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: sign(lines, bg, fg, 512, Math.max(64, Math.round(512 * h / w))) })); p.position.set(0, 1.4 + h / 2, .04); g.add(p);
+    const pb = p.clone(); pb.rotation.y = Math.PI; pb.position.z = -.08; g.add(pb);
     box(w + .1, h + .1, .06, 0x475569, 0, 1.4 + h / 2, 0, g); box(.1, 1.5 + h, .1, 0x64748b, -w / 2 + .2, (1.5 + h) / 2, -.05, g); box(.1, 1.5 + h, .1, 0x64748b, w / 2 - .2, (1.5 + h) / 2, -.05, g);
     return g;
   }
