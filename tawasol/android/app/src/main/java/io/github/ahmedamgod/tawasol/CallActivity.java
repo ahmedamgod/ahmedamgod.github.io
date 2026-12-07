@@ -305,7 +305,7 @@ public class CallActivity extends Activity {
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(getApplicationContext())
                 .createInitializationOptions());
         egl = EglBase.create();
-        JavaAudioDeviceModule adm = JavaAudioDeviceModule.builder(getApplicationContext()).createAudioDeviceModule();
+        org.webrtc.audio.AudioDeviceModule adm = JavaAudioDeviceModule.builder(getApplicationContext()).createAudioDeviceModule();
         factory = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(adm)
                 .setVideoEncoderFactory(new SoftwareVideoEncoderFactory())
