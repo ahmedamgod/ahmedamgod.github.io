@@ -86,6 +86,15 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Tell the page why sending failed (shown in «سجل المشاكل»). */
+    void netError(final String why) {
+        runOnUiThread(() -> { if (web != null && pageReady) web.evaluateJavascript("window.NET_err&&NET_err(" + JSONObject.quote(why) + ")", null); });
+    }
+
+    void toast(final String t, final boolean longer) {
+        runOnUiThread(() -> Toast.makeText(this, t, longer ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show());
+    }
+
     void status(final boolean ok) {
         runOnUiThread(() -> { if (web != null && pageReady) web.evaluateJavascript("window.NET_status&&NET_status(" + ok + ")", null); });
     }
@@ -120,22 +129,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void send(final String raw) {
-            final String room = prefs(MainActivity.this).getString("room", null);
-            if (room == null) return;
-            // Keep trying for ~5 minutes (weak signal on the old phone) instead of losing the move.
-            new Thread(() -> {
-                long wait = 1500;
-                for (int i = 0; i < 14; i++) {
-                    try { Net.postRaw(GameService.NTFY + "le3bna_" + room, raw); status(true); return; }
-                    catch (Throwable t) {
-                        status(false);
-                        if (i == 2) runOnUiThread(() -> Toast.makeText(MainActivity.this, "📶 النت ضعيف... بيحاول يبعت", Toast.LENGTH_SHORT).show());
-                        try { Thread.sleep(wait); } catch (InterruptedException ignored) { }
-                        wait = Math.min(wait * 2, 30000);
-                    }
-                }
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "📵 مفيش نت — الحركة متبعتتش. دوس 🔄 لما النت يرجع", Toast.LENGTH_LONG).show());
-            }).start();
+            if (prefs(MainActivity.this).getString("room", null) == null) return;
+            Sender.add(MainActivity.this, raw);
         }
 
         @JavascriptInterface public void reconnect() {

@@ -26,3 +26,8 @@
   auto `sq` after 60 s waiting (≤10×), 🔄 button (also `Android.reconnect()`), Java retries a send ~5 min.
   Errors caught + logged (settings → «📋 سجل المشاكل»). Chat: 💬 button (lobby + game), msg `ch{tx,cid,nm}`,
   quick phrases, pop-up + unread badge, notification when the app is closed.
+- v1.2 (Ahmed: «النت ضعيف... بيحاول يبعت» on good internet, Android 16): likely ntfy.sh per-IP rate/daily limit
+  (429) exhausted by our own traffic: every `send` had its own 14× retry thread, catch-up replays of old `hi`/`sq`
+  were each answered (yo/sq/multi-part sy). Now `Sender.java` = ONE queue + ONE thread (in order, 250 ms apart,
+  backoff ≥30 s on 429, drops hi/yo/sq/e when piled up); JS `gap(key,ms)` throttles auto replies and ignores
+  hi > 10 min / sq > 15 min old. Java reports the failure text via `NET_err` → «📋 سجل المشاكل» (ask for it if it recurs).

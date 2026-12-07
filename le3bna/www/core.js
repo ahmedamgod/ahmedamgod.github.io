@@ -149,6 +149,17 @@ var NET = {
 // The Android app delivers here.
 window.NET_recv = function (id, raw) { NET.recv(id, raw); };
 window.NET_status = function (ok) { setOnline(!!ok); };
+window.NET_err = function (why) { if (gap('err:' + why, 60000)) logErr('send: ' + why); };
+
+// Automatic replies (presence, sync) are rate-limited: the server only allows so many messages per phone,
+// and an echo storm used to use them all up so real moves couldn't be sent.
+var GAPS = {};
+function gap(key, ms) {
+  var now = Date.now();
+  if (GAPS[key] && now - GAPS[key] < ms) return false;
+  GAPS[key] = now;
+  return true;
+}
 
 var online = false;
 function setOnline(ok) {
@@ -241,8 +252,9 @@ function onMessage(m) {
 
   switch (m.t) {
     case 'hi':
-      NET.send({t: 'yo', nm: ME.name});
-      if (CUR && !CUR.over) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length, nm: ME.name});
+      if (Date.now() - (m.ts || 0) > 600000) break;           // old message from the catch-up: don't answer
+      if (gap('yo', 20000)) NET.send({t: 'yo', nm: ME.name});
+      if (CUR && !CUR.over && gap('sq', 10000)) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length, nm: ME.name});
       break;
     case 'inv':
       if (!fresh || !GAMES[m.g]) return;
@@ -270,18 +282,20 @@ function onMessage(m) {
       // Games where both play at the same time (حجرة ورقة مقص) send moves with the same number: take it anyway.
       var together = !!gm.canAct && m.n < CUR.moves.length;
       if (m.n < CUR.moves.length && !together) return;
-      if (m.n > CUR.moves.length) { NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
-      if (m.p === myIdx(CUR) || !canAct(gm, s, m.p) || !gm.apply(s, m.m, m.p)) { NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
+      if (m.n > CUR.moves.length) { if (gap('sq', 10000)) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
+      if (m.p === myIdx(CUR) || !canAct(gm, s, m.p) || !gm.apply(s, m.m, m.p)) { if (gap('sq', 10000)) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length}); return; }
       CUR.moves.push({m: m.m, p: m.p, id: m.id});
       saveCur();
       U.vibrate(60);
       renderGame();
       break;
     case 'sq':     // they ask: do you have more moves than n?
+      if (Date.now() - (m.ts || 0) > 900000) break;           // old question: they've moved on
       if (CUR && CUR.sid === m.sid && CUR.moves.length > m.n) {
+        if (!gap('sy', 15000)) break;
         NET.send({t: 'sy', sid: CUR.sid, g: CUR.g, seed: CUR.seed, p: CUR.p, moves: CUR.moves});
       } else if (CUR && CUR.sid === m.sid && CUR.moves.length < m.n) {
-        NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length});      // they're ahead: ask them
+        if (gap('sq', 10000)) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length});      // they're ahead: ask them
       }
       break;
     case 'sy':
