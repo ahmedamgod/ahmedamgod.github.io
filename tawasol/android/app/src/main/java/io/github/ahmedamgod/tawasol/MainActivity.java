@@ -280,6 +280,20 @@ public class MainActivity extends Activity {
         callBtn.setBackgroundDrawable(round(Color.WHITE, 20));
         callBtn.setOnClickListener(v -> callPhone());
         top.addView(callBtn);
+        TextView videoBtn = new TextView(this);
+        videoBtn.setText("📹 فيديو");
+        videoBtn.setTextSize(18);
+        videoBtn.setTextColor(TEAL_DARK);
+        videoBtn.setPadding(dp(14), dp(6), dp(14), dp(6));
+        videoBtn.setBackgroundDrawable(round(Color.WHITE, 20));
+        videoBtn.setOnClickListener(v -> {
+            if (Store.chat(this) == 0) { Toast.makeText(this, "لسه مفيش حد مربوط", Toast.LENGTH_LONG).show(); return; }
+            confirm("تكلّم " + (Store.chatName(this).isEmpty() ? "" : Store.chatName(this) + " ") + "فيديو؟",
+                    () -> ChatService.startVideoCall(this));
+        });
+        LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2);
+        vl.leftMargin = dp(6);
+        top.addView(videoBtn, vl);
         bar.addView(top);
         bar.addView(status);
         bar.setOnLongClickListener(v -> { settings(); return true; });

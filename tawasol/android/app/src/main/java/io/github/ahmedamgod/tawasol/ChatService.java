@@ -118,12 +118,13 @@ public class ChatService extends Service {
                     continue;
                 }
                 backoff = 3;
-                if (!Store.prefs(this).getBoolean("cmds3", false)) {
+                if (!Store.prefs(this).getBoolean("cmds4", false)) {
                     call(this, "setMyCommands", f("commands",
                             "[{\"command\":\"call\",\"description\":\"خلّي التليفون يرن عشان يكلّمك\"},"
                             + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"},"
+                            + "{\"command\":\"video\",\"description\":\"📹 مكالمة فيديو\"},"
                             + "{\"command\":\"update\",\"description\":\"حدّث التطبيق على التليفون التاني\"}]"), 20000);
-                    Store.prefs(this).edit().putBoolean("cmds3", true).apply();
+                    Store.prefs(this).edit().putBoolean("cmds4", true).apply();
                 }
                 if (System.currentTimeMillis() - Store.prefs(this).getLong("updChecked", 0) > 6 * 3600 * 1000L) {
                     new Thread(() -> Updater.check(this, false), "update").start();
@@ -176,6 +177,25 @@ public class ChatService extends Service {
 
         if (text.equals("/start")) return;
         if (text.startsWith("/call")) { ring(); return; }
+        if (text.startsWith("/video")) {
+            if (CallActivity.active) {
+                call(this, "sendMessage", f("chat_id", sid, "text", "⚠️ في مكالمة شغالة دلوقتي على التليفون."), 20000);
+                return;
+            }
+            String topic = Signal.newTopic();
+            call(this, "sendMessage", f("chat_id", sid, "text", "📹 مكالمة فيديو — افتح اللينك ده:\n"
+                    + Signal.PAGE + topic + "\n\nالتليفون التاني بيرن دلوقتي."), 20000);
+            CallActivity.start(this, topic, true);
+            return;
+        }
+        if (text.startsWith("/turn")) {
+            // Optional relay for calls that can't connect directly: /turn turn:host:port user pass
+            String[] a = text.trim().split("\\s+");
+            if (a.length == 4) Store.prefs(this).edit().putString("turn", a[1] + "|" + a[2] + "|" + a[3]).apply();
+            else Store.prefs(this).edit().remove("turn").apply();
+            call(this, "sendMessage", f("chat_id", sid, "text", a.length == 4 ? "✅ اتحفظ سيرفر TURN" : "🗑️ اتشال سيرفر TURN"), 20000);
+            return;
+        }
         if (text.startsWith("/update") || text.startsWith("/version")) {
             call(this, "sendMessage", f("chat_id", sid, "text", "🔎 النسخة اللي عندها " + Updater.myName(this) + "، بدوّر على تحديث..."), 20000);
             new Thread(() -> {
@@ -385,6 +405,19 @@ public class ChatService extends Service {
                     m.optString("name", file.getName()), m.optString("mime", "application/octet-stream")));
         }
         return r;
+    }
+
+    /** This phone starts a video call: send Ahmed the link (background thread). */
+    static void startVideoCall(final Context c) {
+        final String topic = Signal.newTopic();
+        final long chat = Store.chat(c);
+        new Thread(() -> {
+            try {
+                call(c, "sendMessage", f("chat_id", String.valueOf(chat), "text",
+                        "📹📞 عايز يكلّمك فيديو دلوقتي — دوس على اللينك:\n" + Signal.PAGE + topic), 20000);
+            } catch (Throwable ignored) { }
+        }).start();
+        CallActivity.start(c, topic, false);
     }
 
     // ------------------------------------------------------------------ helpers

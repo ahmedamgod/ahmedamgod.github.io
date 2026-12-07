@@ -145,13 +145,15 @@ final class Net {
     }
 
     /** Open a GET, following redirects by hand (github.com → its file servers) so our TLS is kept. */
-    private static HttpsURLConnection openGet(String url) throws Exception {
+    private static HttpsURLConnection openGet(String url) throws Exception { return openGet(url, 60000); }
+
+    static HttpsURLConnection openGet(String url, int readTimeoutMs) throws Exception {
         for (int hop = 0; hop < 6; hop++) {
             HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
             if (factory != null) con.setSSLSocketFactory(factory);
             con.setInstanceFollowRedirects(false);
             con.setConnectTimeout(20000);
-            con.setReadTimeout(60000);
+            con.setReadTimeout(readTimeoutMs);
             con.setRequestProperty("Cache-Control", "no-cache");
             int code = con.getResponseCode();
             if (code >= 300 && code < 400) {
@@ -165,6 +167,37 @@ final class Net {
             return con;
         }
         throw new Exception("too many redirects");
+    }
+
+    /** POST a raw text body (ntfy publish). */
+    static String postRaw(String url, String text) throws Exception {
+        byte[] body = text.getBytes("UTF-8");
+        HttpsURLConnection con = (HttpsURLConnection) new URL(url).openConnection();
+        if (factory != null) con.setSSLSocketFactory(factory);
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(20000);
+        con.setDoOutput(true);
+        con.setRequestMethod("POST");
+        con.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+        con.setFixedLengthStreamingMode(body.length);
+        try {
+            OutputStream os = con.getOutputStream();
+            os.write(body);
+            os.close();
+            int code = con.getResponseCode();
+            InputStream in = code >= 400 ? con.getErrorStream() : con.getInputStream();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            if (in != null) {
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+            }
+            if (code >= 400) throw new Exception("HTTP " + code + " " + out.toString("UTF-8"));
+            return out.toString("UTF-8");
+        } finally {
+            con.disconnect();
+        }
     }
 
     /** GET a small text (e.g. version.json). */

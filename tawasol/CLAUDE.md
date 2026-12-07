@@ -16,11 +16,22 @@
   🎤 voice = MediaRecorder AAC .m4a → sendVoice. Upload = `Net.postFile` multipart (≤49 MB; 400 → retry as document).
   Received photo/video/file/audio/voice: getFile + download thread (≤20 MB bot limit), thumbnails in bubbles,
   tap = open with ACTION_VIEW / play in-app. Telegram voice notes are OGG Opus → KitKat can't play them (toast says so).
-- Calls: no internet calls possible (bot API + KitKat WebRTC). Instead: header «📞 اتصال» = normal SIM call to
+- Calls (SIM): bot can't call. Also: header «📞 اتصال» = normal SIM call to
   pref `phone` (set in settings or Ahmed sends `/phone 010...`); Ahmed sends `/call` → ringtone 25 s + orange
-  bubble + app brought to front. Bot command menu set once via setMyCommands (pref `cmds2`).
+  bubble + app brought to front. Bot command menu set once via setMyCommands (pref `cmdsN`, bump N when commands change).
 - v2.1 self-update: CI uploads `version.json` next to the APK in release `tawasol-latest` (works without main).
   `Updater` checks it ≤ every 6 h (service poll + app open), downloads the APK to Download/Tawasol, then a
   notification + dialog open the installer (user must tap Install). Settings → «🔄 تحديث التطبيق». Ahmed can send
   `/update` in the bot. Redirects followed by hand in `Net.openGet` (keeps Conscrypt); GitHub roots bundled.
   **Always bump `tawasol/version.json` (versionCode!) for every release**, optional "notes" (Arabic) shown in the dialog.
+- v3.0 **video calls** (Ahmed approved on 2026-12-07: WebRTC from the Aliyun jcenter mirror, ntfy.sh signaling, publish on main).
+  - Lib `org.webrtc:google-webrtc:1.0.30039` (last minSdk-16 build; 1.0.32006 needs 21) from
+    `maven.aliyun.com/repository/jcenter` (settings.gradle, group-restricted). ABIs filtered to armeabi-v7a + x86.
+  - `CallActivity`: Camera1 front 320x240@15, software VP8 enc/dec, 300 kbps cap, speakerphone, STUN only
+    (+ optional TURN from `/turn turn:host:port user pass`). Phone ALWAYS makes the offer (non-trickle, waits ICE
+    gathering ≤4 s); page answers. Ring/accept/decline UI, 90 s timeout, call line added to chat.
+  - `Signal`: secret ntfy.sh topic `tw…` (24 chars). Messages JSON→base64→≤2800-char parts {from,k,i,n,d};
+    phone streams `/json?since=`, page uses SSE. Types: hello (page, every 5 s) / ringing / ready / offer{oid,sdp} /
+    answer{oid,sdp} / declined / missed / bye / retry / error.
+  - Start: Ahmed sends `/video` → link `tawasol/call.html#topic` + phone rings; or the old phone's «📹 فيديو» button
+    → Telegram message with the link. Page = `tawasol/call.html` (GitHub Pages, needs main).
