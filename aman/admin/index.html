@@ -36,6 +36,9 @@
   .muted { color:var(--muted); font-size:12.5px; }
   .login { max-width:380px; margin:60px auto; }
   .login input { width:100%; margin-bottom:10px; }
+  .login .show { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:14px; color:var(--muted, #66707d); cursor:pointer; }
+  .login .show input { width:18px; height:18px; margin:0; }
+  .login .forgot { display:block; margin:12px auto 0; background:none; border:0; color:#0d47a1; font:inherit; font-size:14px; cursor:pointer; }
   .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
   .row label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
   .row input { width:100%; }
@@ -129,10 +132,10 @@ function login(msg = '') {
       <h2>تسجيل الدخول</h2>
       <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
       <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
-      <label style="display:flex;gap:6px;align-items:center;margin:4px 0 10px"><input type="checkbox" id="show"> إظهار كلمة المرور</label>
+      <label class="show"><input type="checkbox" id="show"><span>إظهار كلمة المرور</span></label>
       <button class="btn" id="go" style="width:100%">دخول</button>
       <div class="err">${esc(msg)}</div>
-      <button class="link" id="forgot" style="margin-top:10px;background:none;border:0;color:#0d47a1;cursor:pointer">نسيت كلمة المرور؟</button>
+      <button class="forgot" id="forgot">نسيت كلمة المرور؟</button>
     </div>`;
   document.getElementById('show').onchange = (e) => { pw.type = e.target.checked ? 'text' : 'password'; };
   document.getElementById('forgot').onclick = async () => {
@@ -152,7 +155,8 @@ function login(msg = '') {
     load();
   };
   document.getElementById('go').onclick = go;
-  document.getElementById('pw').onkeydown = (e) => e.key === 'Enter' && go();
+  // Not "onkeydown = e => e.key === 'Enter' && go()": returning false cancelled the number pad and backspace.
+  document.getElementById('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
 }
 
 async function load() {
