@@ -211,17 +211,17 @@ public class ChatService extends Service {
             new Thread(() -> {
                 String msg;
                 try {
-                    String name = fu.substring(fu.lastIndexOf('/') + 1).replaceAll("[?#].*", "");
-                    if (!Opener.isApk(name)) name = "app_" + System.currentTimeMillis() + ".apk";
-                    java.io.File apk = new java.io.File(Store.mediaDir(this), name);
+                    String apkName = fu.substring(fu.lastIndexOf('/') + 1).replaceAll("[?#].*", "");
+                    if (!Opener.isApk(apkName)) apkName = "app_" + System.currentTimeMillis() + ".apk";
+                    java.io.File apk = new java.io.File(Store.mediaDir(this), apkName);
                     Net.download(fu, apk);
                     JSONObject m2 = new JSONObject();
                     m2.put("who", Store.THEM); m2.put("state", Store.SENT); m2.put("kind", "file"); m2.put("text", "");
-                    m2.put("name", name); m2.put("mime", Opener.APK); m2.put("size", apk.length());
+                    m2.put("name", apkName); m2.put("mime", Opener.APK); m2.put("size", apk.length());
                     m2.put("path", apk.getPath()); m2.put("dl", "ok");
                     Store.add(this, m2);
                     Opener.install(this, apk);
-                    msg = "📲 " + name + " نزل (" + (apk.length() / 1024) + " ك.ب) وظهرلها شاشة التثبيت — لازم تدوس «Install».\nولو الشاشة مظهرتش، تدوس على البرنامج في الشات.";
+                    msg = "📲 " + apkName + " نزل (" + (apk.length() / 1024) + " ك.ب) وظهرلها شاشة التثبيت — لازم تدوس «Install».\nولو الشاشة مظهرتش، تدوس على البرنامج في الشات.";
                 } catch (Throwable t) {
                     msg = "⚠️ منزلش: " + why(t);
                 }
