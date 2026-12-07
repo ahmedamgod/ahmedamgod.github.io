@@ -237,6 +237,23 @@ function usageCard() {
   </div>`;
 }
 
+// Is the app still on the phone, and is the protection really running? (his request)
+// Phones report every 6 h; no contact for 3 days = most likely uninstalled (or the phone is off / no internet).
+function tech(d) {
+  const age = d.last_seen ? Date.now() - new Date(d.last_seen) : Infinity;
+  if (age > 3 * DAY) return { k: 'gone', icon: '🔴', label: 'غالبًا حذف التطبيق', why: d.last_seen ? 'لا اتصال منذ ' + ago(d.last_seen).replace('منذ ', '') : 'لم يتصل أبدًا' };
+  const h = d.health;
+  if (!h) return { k: 'unk', icon: '⚪', label: 'مثبّت', why: 'نسخة قديمة لا ترسل حالة الحماية' };
+  const why = [];
+  if (!h.pin) why.push('لم يُنشئ رمزًا سريًا');
+  if (!h.a11y) why.push('خدمة Accessibility مغلقة');
+  else if (!h.svc) why.push('الخدمة متوقفة (شاومي أوقفها)');
+  if (h.on === false) why.push('أوقف الحماية بنفسه');
+  if (why.length) return { k: 'off', icon: '🟠', label: 'مثبّت — الحماية لا تعمل', why: why.join('، ') };
+  const extra = [h.photo ? '📸' : '', h.loc ? '📍' : '', h.admin ? '🧑‍💻' : ''].join('');
+  return { k: 'ok', icon: '🟢', label: 'مثبّت — الحماية تعمل', why: extra ? 'مفعّل: ' + extra : '' };
+}
+
 function render() {
   const now = Date.now();
   const st = devices.map((d) => [d, state(d)]);
@@ -246,6 +263,9 @@ function render() {
   const cur = settings.currency || 'جنيه';
   const tiles = [
     [devices.length, 'إجمالي التثبيتات'],
+    [count((d) => tech(d).k === 'ok'), '🟢 الحماية تعمل'],
+    [count((d) => tech(d).k === 'off'), '🟠 مثبّت والحماية متوقفة'],
+    [count((d) => tech(d).k === 'gone'), '🔴 غالبًا حذفوا التطبيق'],
     [count((d) => now - new Date(d.last_seen) < DAY), 'نشطون خلال ٢٤ ساعة'],
     [count((d, s) => s.k === 'trial' || (s.k === 'soon' && !s.paid)), 'في الفترة التجريبية'],
     [count((d, s) => s.paid), 'مشتركون حاليًا'],
@@ -261,6 +281,7 @@ function render() {
     if (filter === 'paid' && !s.paid) return false;
     if (filter === 'exp' && s.k !== 'exp') return false;
     if (filter === 'soon' && s.k !== 'soon') return false;
+    if (['ok', 'off', 'gone'].includes(filter) && tech(d).k !== filter) return false;
     if (q && ![d.name, d.phone, d.code, d.model, d.note].some((v) => String(v || '').toLowerCase().includes(q))) return false;
     return true;
   });
@@ -273,24 +294,25 @@ function render() {
     ${usageCard()}
     <div class="card">
       <div class="bar">
-        ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين']]
+        ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين'],['ok','🟢 يعمل'],['off','🟠 متوقف'],['gone','🔴 حُذف']]
           .map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
         <input id="q" placeholder="🔍 بحث برقم الجهاز أو الطراز أو الملاحظة" value="${esc(search)}">
       </div>
       <div class="tablewrap"><table>
-        <tr><th>الجهاز</th><th>الهاتف</th><th>رقم الجهاز</th><th>الحالة</th><th>حتى</th><th>آخر ظهور</th><th>الطراز</th><th>تيليجرام</th><th></th></tr>
+        <tr><th>الجهاز</th><th>الهاتف</th><th>رقم الجهاز</th><th>التثبيت والحماية</th><th>الحالة</th><th>حتى</th><th>آخر ظهور</th><th>الطراز</th><th>تيليجرام</th><th></th></tr>
         ${rows.map(([d, s]) => `
           <tr>
             <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">ثُبّت في ${date(d.created_at)}</div></td>
             <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> · <a target="_blank" href="https://wa.me/${wa(d.phone)}">واتساب</a>` : '—'}</td>
             <td><b>${esc(d.code)}</b>${d.beta ? '<div class="muted">🧪 تجريبي</div>' : ''}</td>
+            <td>${(() => { const t = tech(d); return `<b>${t.icon} ${t.label}</b>${t.why ? `<div class="muted">${esc(t.why)}</div>` : ''}`; })()}</td>
             <td><span class="badge b-${s.k}">${s.label}</span></td>
             <td>${date(s.until)}</td>
             <td>${ago(d.last_seen)}<div class="muted">v${esc(d.app_version)} · ${d.channel === 'play' ? 'Google Play' : 'مباشر'}</div></td>
             <td class="muted">${esc(d.model)}<br>Android ${esc(d.android)}</td>
             <td>${d.tg_chat ? '✅' : '—'}${d.alerts ? `<div class="muted">${d.alerts} تنبيه</div>` : ''}</td>
             <td><button class="btn green" data-pay="${d.id}">+ شهر</button> <button class="btn ghost" data-more="${d.id}">تفاصيل</button></td>
-          </tr>`).join('') || '<tr><td colspan="9" class="muted">لا توجد نتائج.</td></tr>'}
+          </tr>`).join('') || '<tr><td colspan="10" class="muted">لا توجد نتائج.</td></tr>'}
       </table></div>
     </div>
     <div class="card">
