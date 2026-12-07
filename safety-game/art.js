@@ -322,6 +322,7 @@ function signSvg(s) {
 
 // ---------- level icons ----------
 const LICON = {
+  solar: `<circle cx="74" cy="22" r="11" fill="#fde047"/><g stroke="#fde047" stroke-width="4" stroke-linecap="round"><path d="M74 3v5M74 36v5M55 22h5M88 22h5M61 9l3 3M84 32l3 3M87 9l-3 3"/></g><path d="M10 62 L58 50 L72 66 L22 80Z" fill="#1e3a8a" stroke="#fff" stroke-width="3"/><path d="M26 59 L38 76 M42 55 L54 72 M16 70 L64 58" stroke="#93c5fd" stroke-width="2"/><rect x="38" y="72" width="5" height="20" fill="#e5e7eb"/><path d="M4 94 Q50 84 96 94" stroke="#fcd34d" stroke-width="5" fill="none"/>`,
   hunt: `<circle cx="42" cy="42" r="22" fill="none" stroke="#fff" stroke-width="8"/><path d="M58 58 L80 80" stroke="#fff" stroke-width="10" stroke-linecap="round"/><path d="M42 30 v14 M42 50 v3" stroke="#fff" stroke-width="5" stroke-linecap="round"/>`,
   ppe: `<path d="M18 62 A32 32 0 0 1 82 62 Z" fill="#fff"/><rect x="10" y="58" width="80" height="12" rx="6" fill="#fff"/><rect x="44" y="26" width="12" height="30" rx="4" fill="#000" opacity=".15"/>`,
   fire: `<path d="M50 12 C62 30 76 42 72 62 C69 78 60 88 50 88 C37 88 27 78 28 64 C29 52 38 46 41 34 C45 44 49 48 51 56 C58 46 57 28 50 12Z" fill="#fff"/>`,

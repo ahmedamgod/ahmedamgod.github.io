@@ -226,3 +226,23 @@ body.in-world{overflow:hidden}
 .w-opts{display:grid;gap:9px;margin-top:10px}
 .w-row{display:flex;gap:8px;margin-top:12px}.w-row .btn{flex:1;font-size:14px;padding:10px 6px}
 .w-sm{margin-top:10px;font-size:14px;padding:8px 14px}
+/* ---------- solar site (solar.js) ---------- */
+.feat.solar{background:linear-gradient(135deg,#f59e0b,#b45309 60%,#78350f);box-shadow:0 7px 0 rgba(0,0,0,.35),0 0 30px rgba(245,158,11,.35)}
+.feat.solar .feat-play{color:#b45309}
+.feat+.feat{margin-top:12px}
+.w-fog{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 55%,rgba(220,228,234,0) 20%,rgba(220,228,234,.9) 80%);opacity:0;transition:opacity .5s}
+.w-speed{position:absolute;left:12px;bottom:calc(150px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:8px;pointer-events:none}
+.w-lim{width:54px;height:54px;border-radius:50%;background:#fff;border:7px solid #dc2626;display:grid;place-items:center;color:#111;font-weight:900;font-size:19px;box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.w-kmh{background:rgba(6,12,32,.7);border-radius:16px;padding:4px 12px;text-align:center;min-width:72px}
+.w-kmh b{display:block;font-size:28px;font-weight:900;line-height:1.1}.w-kmh small{font-size:11px;opacity:.8}
+.w-speed.over .w-kmh{background:#dc2626;animation:pulse .35s infinite alternate}
+.w-zone{position:absolute;left:12px;bottom:calc(212px + env(safe-area-inset-bottom));background:rgba(6,12,32,.6);padding:3px 12px;border-radius:99px;font-weight:900;font-size:13px;pointer-events:none}
+.w-car,.w-light{position:absolute;right:22px;width:62px;height:62px;border-radius:50%;background:rgba(6,12,32,.7);border:3px solid rgba(255,255,255,.7);color:#fff;font-size:22px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:900}
+.w-car span,.w-light span{font-size:11px;margin-top:-2px}
+.w-car{bottom:calc(140px + env(safe-area-inset-bottom))}
+.w-light{bottom:calc(212px + env(safe-area-inset-bottom))}
+.w-light.on{background:#facc15;color:#111;border-color:#fff}
+.w-docs{background:#0b1736;border-radius:16px;padding:10px 12px;margin:8px 0;text-align:right}
+.w-docs ul{margin:6px 0 0;padding-right:18px;line-height:1.9;font-size:14px;color:#d6defa}
+.w-stk{display:inline-block;background:#facc15;color:#111;font-weight:900;padding:4px 14px;border-radius:8px;transform:rotate(-2deg)}
+.w-stk.no{background:#dc2626;color:#fff}

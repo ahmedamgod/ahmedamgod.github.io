@@ -9,7 +9,8 @@ const LEVELS = [
   { id: 'signs', type: 'signs', title: 'علامات السلامة', sub: 'اعرف معنى كل علامة', c: ['#3b82f6', '#4f46e5'], icon: 'signs' },
   { id: 'tf', type: 'tf', title: 'صح ولا غلط؟', sub: 'تحدّي السرعة', c: ['#a855f7', '#7c3aed'], icon: 'tf' },
   { id: 'wh', type: 'hunt', scene: 'wh', title: 'صيّاد المخاطر 2', sub: 'المخزن', c: ['#06b6d4', '#0369a1'], icon: 'hunt2' },
-  { id: 'world', type: 'world', title: 'جولة التفتيش 3D', sub: 'العب بشخصية مسؤول السلامة جوه الموقع', c: ['#16a34a', '#065f46'], icon: 'world', free: true },
+  { id: 'solar', type: 'solar', title: 'موقع الطاقة الشمسية 3D', sub: 'اركب العربية ولف الموقع', c: ['#f59e0b', '#b45309'], icon: 'solar', free: true },
+  { id: 'world', type: 'world', title: 'موقع البناء 3D', sub: 'العب بشخصية مسؤول السلامة جوه موقع البناء', c: ['#16a34a', '#065f46'], icon: 'world', free: true },
 ];
 
 const PPE_TASKS = [
@@ -155,10 +156,10 @@ function home() {
     <div class="bar"><i style="width:${(t / max) * 100}%"></i></div>
     <div class="row mut sm"><span>⭐ ${t} من ${max}</span><span>${n ? `فاضل ${n[0] - t} ⭐ لـ «${n[1]}»` : 'وصلت للقمة!'}</span></div></section>
   <div id="upd"></div>
-  ${(() => { const i = LEVELS.findIndex(l => l.id === 'world'), l = LEVELS[i], st = S.stars.world || 0;
-    return `<button class="feat" data-i="${i}"><span class="feat-new">جديد 🔥</span><svg viewBox="0 0 100 100" class="feat-ic">${LICON.world}</svg>
-      <span class="feat-tx"><b>${l.title}</b><small>${l.sub}: ادخل من البوابة، امشي وسط العمال والعربيات، واكتشف المخاطر بنفسك</small>
-      <span class="stars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</span></span><span class="feat-play">▶</span></button>`; })()}
+  ${[['solar', 'سوق البيك أب من الكامب للموقع، التزم بالسرعة، اعمل التصريح والـ TBT، وافحص المعدات واصطاد المخالفات', 'solar'], ['world', 'ادخل من البوابة، امشي وسط العمال والعربيات، واكتشف المخاطر بنفسك', '']].map(([id, more, cls]) => { const i = LEVELS.findIndex(l => l.id === id), l = LEVELS[i], st = S.stars[id] || 0;
+    return `<button class="feat ${cls}" data-i="${i}"><span class="feat-new">${id === 'solar' ? 'جديد 🔥' : '3D'}</span><svg viewBox="0 0 100 100" class="feat-ic">${LICON[l.icon]}</svg>
+      <span class="feat-tx"><b>${l.title}</b><small>${more}</small>
+      <span class="stars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</span></span><span class="feat-play">▶</span></button>`; }).join('')}
   <h3 class="sec">المراحل</h3>
   <section class="levels">${LEVELS.map((l, i) => { if (l.free) return '';
     const st = S.stars[l.id] || 0, op = unlocked(i);
@@ -417,7 +418,7 @@ function tf(l, api) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=3').then(m => m.startWorld({
+  import('./world.js?v=4').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -425,7 +426,17 @@ function world(l, api) {
     .catch(e => sheet({ ok: false, title: 'الجهاز ده مش قادر يشغّل الـ 3D', text: 'جرّب من موبايل أحدث أو حدّث Chrome / Android System WebView.<br><small>' + (e && e.message || e) + '</small>', btn: 'رجوع' }, home));
 }
 
-const MODES = { hunt, ppe, fire, signs, tf, world };
+function solar(l, api) {
+  api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
+  import('./solar.js?v=4').then(m => m.startSolar({
+    tone, sfx, buzz,
+    onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
+    onExit: () => { WORLD = null; home(); },
+  })).then(w => { if ($('#play').classList.contains('on')) WORLD = w; else w.stop(); })
+    .catch(e => sheet({ ok: false, title: 'الجهاز ده مش قادر يشغّل الـ 3D', text: 'جرّب من موبايل أحدث أو حدّث Chrome / Android System WebView.<br><small>' + (e && e.message || e) + '</small>', btn: 'رجوع' }, home));
+}
+
+const MODES = { hunt, ppe, fire, signs, tf, world, solar };
 
 // ---------- versions: what's new + in-app updates ----------
 let VER = null, REMOTE = null, UPD = { state: 'idle', pct: 0 };
