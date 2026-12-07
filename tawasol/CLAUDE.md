@@ -35,3 +35,6 @@
     answer{oid,sdp} / declined / missed / bye / retry / error.
   - Start: Ahmed sends `/video` → link `tawasol/call.html#topic` + phone rings; or the old phone's «📹 فيديو» button
     → Telegram message with the link. Page = `tawasol/call.html` (GitHub Pages, needs main).
+- v3.1 `Opener`: received files get their type from the name when Telegram says octet-stream (that caused
+  «مفيش برنامج يفتح الملف ده»), chooser fallback. `.apk` bubbles say «دوس تثبّته» → confirm → install screen.
+  Bot `/install le3bna` or `/install https://….apk` → phone downloads and opens the install screen (cmds5).
