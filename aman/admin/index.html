@@ -110,9 +110,14 @@ function login(msg = '') {
       <button class="btn" id="go" style="width:100%">دخول</button>
       <div class="err">${esc(msg)}</div>
     </div>`;
+  const err = (t) => { document.querySelector('.login .err').textContent = t; };
   const go = async () => {
-    const { error } = await sb.auth.signInWithPassword({ email: em.value.trim(), password: pw.value });
-    if (error) return login('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+    const e = em.value.trim();
+    // A 6-digit device code here = he meant the phone-following page, not the admin one.
+    if (/^[0-9\u0660-\u0669]{4,8}$/.test(e)) return err('هذه لوحة الإدارة: تحتاج بريدك الإلكتروني وكلمة مرور الإدارة. لمتابعة هاتف برقم الجهاز افتح تطبيق «أمان — المتابعة» أو صفحة ahmedamgod.github.io/aman/find');
+    if (!e.includes('@')) return err('اكتب البريد الإلكتروني كاملًا (فيه @)');
+    const { error } = await sb.auth.signInWithPassword({ email: e, password: pw.value });
+    if (error) return err('البريد الإلكتروني أو كلمة المرور غير صحيحة');
     load();
   };
   document.getElementById('go').onclick = go;
