@@ -1,0 +1,50 @@
+# Studio (music player for Android 4.4+): builds the APK and publishes it to the
+# "studio-latest" release, so the download link always has the newest build.
+name: Studio APK
+
+on:
+  push:
+    branches: [main, ccr-d03d0cc4-rra1sf]
+    paths: ['studio/android/**', 'studio/version.json', '.github/workflows/studio-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: studio-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: studio/android
+        run: gradle --no-daemon assembleRelease
+      - run: |
+          cp studio/android/app/build/outputs/apk/release/app-release.apk Studio.apk
+          cp studio/version.json version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Studio
+          path: Studio.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: studio-latest
+          name: Studio (ستوديو الأغاني)
+          body: "حمّل Studio.apk من تحت وثبّته على الموبايل."
+          files: |
+            Studio.apk
+            version.json
+          make_latest: false

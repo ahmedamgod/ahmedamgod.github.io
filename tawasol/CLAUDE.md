@@ -37,7 +37,7 @@
     → Telegram message with the link. Page = `tawasol/call.html` (GitHub Pages, needs main).
 - v3.1 `Opener`: received files get their type from the name when Telegram says octet-stream (that caused
   «مفيش برنامج يفتح الملف ده»), chooser fallback. `.apk` bubbles say «دوس تثبّته» → confirm → install screen.
-  Bot `/install le3bna` or `/install https://….apk` → phone downloads and opens the install screen (cmds5).
+  Bot `/install le3bna` or `/install https://….apk` → phone downloads and opens the install screen (cmds6). `/install studio` → the Studio music player (v3.3).
 - v3.2 voice notes (Ahmed: her voice notes didn't open in Telegram — they were AAC .m4a sent with sendVoice).
   `OggOpus.java` + `io.github.jaredmdobson:concentus:1.0.2` (pure-Java Opus, Maven Central): 🎤 records raw 16 kHz
   PCM (AudioRecord) to cache, then encodes to a real OGG Opus voice note (24 kbps, complexity 1, own OGG writer +

@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Version lives in studio/version.json (the app compares it with the release copy to update itself).
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.studio'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.studio'
+        minSdk 19          // Android 4.4 KitKat
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        release {
+            storeFile file('studio.jks')
+            storePassword 'studio1'
+            keyAlias 'studio'
+            keyPassword 'studio1'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+
+dependencies {
+    // Modern TLS for Android 4.4 (only used for self-update from GitHub).
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+}
