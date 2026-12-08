@@ -308,3 +308,13 @@ body.in-world{overflow:hidden}
   .w-card{max-width:640px;max-height:calc(100vh - 16px);padding:12px 18px;border-radius:18px}
   .w-card h3{font-size:18px;margin:2px 0 4px}.w-card p{line-height:1.6;margin:4px 0}
 }
+
+/* developer card */
+.dev{margin-top:16px;border:1px solid rgba(255,194,26,.35)}
+.dev-h{display:flex;align-items:center;gap:12px}.dev-ic{font-size:34px}
+.dev-h b{display:block;font-size:20px;color:#ffc21a}.dev-h small{display:block;color:var(--mut);font-size:12px}
+.dev p{margin:10px 0 8px;line-height:1.7;font-size:14px}
+.dev-btns{display:flex;gap:10px}.dev-btns .btn{flex:1;text-align:center;text-decoration:none}
+.dev-wa{background:linear-gradient(#25d366,#128c7e)!important;color:#fff!important}
+.dev-num{text-align:center;color:var(--mut);font-size:13px;margin:8px 0 0;letter-spacing:1px}
+#splash .sp-by{font-size:11px;letter-spacing:1px;margin-top:2px;opacity:.8}
