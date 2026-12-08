@@ -21,11 +21,11 @@ export async function startSolar(o) {
     1: { work: 'تسوية ودق بايلات وتركيب ألواح', eq: 'loader', fixed: [], mis: ['arrive', 'permit', 'equip', 'patrol', 'nearmiss', 'heat', 'drill', 'close'],
       tbt: [['المعدات الثقيلة والنقط العميا، والإجهاد الحراري، وشيل الألواح صح', 1], ['السلامة في المطبخ', 0], ['الشغل على السقالات العالية', 0]],
       q2: ['في الـ Risk Assessment، أقوى طريقة للتحكم في الخطر هي…', [['إزالة الخطر نفسه (Elimination)', 1], ['المهمات الشخصية PPE', 0], ['لوحات تحذيرية', 0]], 'ترتيب التحكم (Hierarchy of controls): إزالة ← استبدال ← حلول هندسية ← إجراءات إدارية ← PPE. يعني الـ PPE آخر خط دفاع مش أوله.'], att: [] },
-    2: { work: 'رفع الهياكل والمعدات بالونش، وتوصيل كابلات الإنفرتر، وقص الحديد', eq: 'crane', fixed: ['trench', 'jerry', 'litter', 'cardboard'], mis: ['arrive', 'permit', 'equip', 'patrol', 'spill', 'fire', 'close'],
+    2: { work: 'رفع الهياكل والمعدات بالونش، وتوصيل كابلات الإنفرتر، وقص الحديد', eq: 'crane', fixed: ['trench', 'jerry', 'litter', 'cardboard', 'socket'], mis: ['arrive', 'permit', 'equip', 'patrol', 'spill', 'fire', 'close'],
       tbt: [['الرفع الآمن (خطة الرفع وممنوع الوقوف تحت الحمل)، والعزل الكهربي LOTO، والشغل الساخن', 1], ['شرب الشاي في البريك', 0], ['تنضيف الألواح بالمية', 0]],
       q2: ['قبل أي رفعة بالونش، إيه أهم ورقة؟', [['خطة الرفع (Lifting plan) ومعاها شهادات الونش والسلينج', 1], ['فاتورة إيجار الونش', 0], ['رخصة العربية الملاكي', 0]], 'خطة الرفع فيها: وزن الحمل، نصف القطر، جدول الأحمال، مكان الونش والقواعد، والسلينج المستخدم، ومين الريجر. والرفعة الحرجة محتاجة خطة معتمدة.'],
       att: [['خطة الرفع (Lifting plan)', 1], ['تصريح الشغل الساخن (Hot work) للقص', 1]] },
-    3: { work: 'حفر خنادق الكابلات، وتشغيل المولد، وتنضيف الألواح', eq: 'excavator', fixed: ['jerry', 'opendoor', 'height', 'pile', 'smoke', 'drum'], mis: ['arrive', 'permit', 'equip', 'patrol', 'firstaid', 'storm', 'close'],
+    3: { work: 'حفر خنادق الكابلات، وتشغيل المولد، وتنضيف الألواح', eq: 'excavator', fixed: ['jerry', 'opendoor', 'height', 'pile', 'smoke', 'drum', 'socket', 'gascan'], mis: ['arrive', 'permit', 'equip', 'patrol', 'firstaid', 'storm', 'close'],
       tbt: [['الحفر الآمن والكابلات المدفونة، والإجهاد الحراري والعواصف الترابية', 1], ['الشغل على السقالات العالية', 0], ['السلامة في المكتب', 0]],
       q2: ['قبل ما الحفار يبدأ يحفر جنب كابلات، لازم…', [['رسومات الخدمات المدفونة وكشف بالجهاز وتصريح حفر، والحفر اليدوي قرب الكابلات', 1], ['الحفار يحفر بسرعة قبل الحر', 0], ['نحفر الأول ونشوف', 0]], 'ضرب كابل مدفون ممكن يكهرب السواق أو يولّع. الكشف (Cable detector) والحفر اليدوي قرب الخدمات أساسيين.'],
       att: [['تصريح الحفر ورسومات الخدمات المدفونة', 1], ['خطة الطوارئ للعواصف الترابية', 1]] },
@@ -57,7 +57,7 @@ export async function startSolar(o) {
 
   // ---------------- three ----------------
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   $('.w-stage').appendChild(renderer.domElement);
   const scene = new THREE.Scene();
@@ -69,7 +69,7 @@ export async function startSolar(o) {
   scene.fog = new THREE.Fog(0xe8dfcd, 140, 380);
   scene.add(new THREE.HemisphereLight(0xffffff, 0xb08a58, 1.25));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.3);
-  sun.castShadow = true; sun.shadow.mapSize.set(1536, 1536);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 200 }); sun.shadow.bias = -.0006;
   scene.add(sun, sun.target);
 
@@ -146,8 +146,7 @@ export async function startSolar(o) {
   board(['حرم الموقع', 'السرعة القصوى 40 كم/س'], '#facc15', '#111', -8, 380, 0, 3.6, 1.4);
   board(['محطة الطاقة الشمسية', 'السرعة جوه الموقع 20 كم/س'], '#15803d', '#fff', -13, 258, 0, 6, 2, 1.8);
   board(['العربيات عليها جهاز تتبع IVMS', 'التزم بالسرعة وحزام الأمان'], '#334155', '#fff', -8, 1470, 0, 4, 1.4);
-  for (let i = 0; i < 5; i++) { box(6, 2.6, 2.4, 0xf1f5f9, -18, 1.3, 1475 + i * 4); box(6.1, .2, 2.5, 0x2563eb, -18, 2.7, 1475 + i * 4); }
-  board(['الكامب'], '#334155', '#fff', -12, 1495, 0, 2.4, .9);
+  board(['الكامب – سكن العمال', 'السرعة 20 كم/س'], '#334155', '#fff', -7, 1468, 0, 3.4, 1.2);
 
   // ---------------- people ----------------
   function person({ shirt = 0x3b6ea8, pants = 0x2b3546, skin = 0xb57a52, helmet = 0xffc21a, vest = 0xd4f000, mask = false, ear = false, gloves = false } = {}) {
@@ -182,6 +181,8 @@ export async function startSolar(o) {
     rope: (p, t) => { const u = p.userData; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.5 + Math.sin(t * 1.4) * .1; },
     sit: (p) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.45); u.head.rotation.z = 0; u.arms.forEach(a => { a.rotation.x = 0; a.rotation.z = 0; }); },
     dizzy: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.45); u.head.rotation.z = Math.sin(t * 1.2) * .25; u.arms[1].rotation.x = -2.6; u.arms[1].rotation.z = .5; },
+    lie: () => {},
+    eat: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.45); u.arms[1].rotation.x = -1.3 + Math.max(0, Math.sin(t * 2.5 + u.ph)) * .5; u.arms[0].rotation.x = -.9; },
     scared: (p) => { const u = p.userData; u.arms[0].rotation.x = u.arms[1].rotation.x = -2.4; u.arms[0].rotation.z = -.4; u.arms[1].rotation.z = .4; },
   };
   const npcs = [];   // {p, pose, kind:'pose'} or walkers {g, ps, path, i, dir, speed, kind:'walk'}
@@ -308,9 +309,7 @@ export async function startSolar(o) {
     for (const [cx, cz] of [[b.x1, b.z1], [b.x2, b.z1], [b.x1, b.z2], [b.x2, b.z2]]) box(.25, 1.4, .25, 0xfacc15, cx, .7, cz);
   }
   // ---- admin area ----
-  for (let i = 0; i < 2; i++) { box(6, 2.6, 2.4, i ? 0xf1f5f9 : 0xfef3c7, -40, 1.3, 232 - i * 3.4); box(6.1, .15, 2.5, 0x2563eb, -40, 2.7, 232 - i * 3.4); addSolid(-40, 232 - i * 3.4, 3.2); }
-  board(['مكتب التصاريح', 'Permit to Work'], '#1e40af', '#fff', -32, 234, Math.PI / 2, 3, 1.2);
-  const permitPos = { x: -30, z: 226 };
+  const permitPos = { x: -24, z: 233 }, TBTP = { x: -30, z: 210 };
   for (let i = 0; i < 8; i++) { const a = -1.1 + i * .3, x = -30 + Math.sin(a) * 6, z = 206 - Math.cos(a) * 6; const p = worker({ shirt: [0x334155, 0x1e3a8a, 0x3f3f46, 0x0f766e][i % 4], vest: i % 2 ? 0xff7a00 : 0xd4f000, helmet: [0x1d4ed8, 0xf8fafc, 0xffc21a][i % 3], mask: i === 1 }, x, 0, z, 0, 'idle'); faceTo(p, -30, 206); }
   const tbtLead = worker({ shirt: 0x7f1d1d, vest: 0xdc2626, helmet: 0x16a34a }, -30, 0, 206, 0, 'talk'); faceTo(tbtLead, -30, 199);
   box(6, 2.6, 2.4, 0xf8fafc, -78, 1.3, 234); box(6.1, .15, 2.5, 0xdc2626, -78, 2.7, 234); addSolid(-78, 234, 3.2);
@@ -324,6 +323,121 @@ export async function startSolar(o) {
   [0x16a34a, 0xfacc15, 0xdc2626, 0x2563eb].forEach((c, i) => { box(.6, 1, .6, 0x4b5563, -91 + i * .8, .5, 189.8); box(.64, .12, .64, c, -91 + i * .8, 1.05, 189.8); });
   for (let i = 0; i < 3; i++) box(.45, .55, .3, 0x93c5fd, -84 + i * .5, .28, 189.6);
   addSolid(-88, 193, 4.8);
+
+  // ---------------- enterable rooms (GTA-style interiors) ----------------
+  const rooms = []; let inRoom = null;
+  const plate = (lines, bg, fg, w, h, x, y, z, ry, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: signT(lines, bg, fg, 512, Math.max(64, Math.round(512 * h / w))) })); m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m; };
+  function cabin(cx, cz, o) {
+    const { w: W = 10, d: D = 5, h: H = 2.8, face: f = -1, col = 0xf1f5f9, roof = 0x2563eb, door: dx = 0, floor = 0xd6d3d1, wins = [] } = o;
+    const g = new THREE.Group(); g.position.set(cx, 0, cz); scene.add(g); const walls = new THREE.Group(); g.add(walls);
+    box(W, .12, D, floor, 0, .06, 0, g, false); box(W + .3, .3, D + .3, 0x64748b, 0, -.1, 0, g, false);
+    box(W, H, .14, col, 0, H / 2, -f * D / 2, walls); for (const sd of [-1, 1]) box(.14, H, D, col, sd * W / 2, H / 2, 0, walls);
+    const fz = f * D / 2, L = dx - .6 + W / 2, Rr = W / 2 - dx - .6;
+    if (L > .01) box(L, H, .14, col, -W / 2 + L / 2, H / 2, fz, walls); if (Rr > .01) box(Rr, H, .14, col, W / 2 - Rr / 2, H / 2, fz, walls); box(1.2, H - 2.2, .14, col, dx, 2.2 + (H - 2.2) / 2, fz, walls);
+    for (const wx of wins) for (const sd of [f, -f]) { if (sd === f && Math.abs(wx - dx) < 1.4) continue; box(1.1, .8, .05, 0x1e3a5f, wx, 1.65, sd * (D / 2 + .08), walls, false); box(1.25, .07, .12, 0xe2e8f0, wx, 1.22, sd * (D / 2 + .1), walls, false); }
+    const rf = box(W + .4, .2, D + .4, roof, 0, H + .1, 0, g); rf.castShadow = false;
+    const door = new THREE.Group(); door.position.set(dx - .55, 0, fz); walls.add(door); box(1.1, 2.15, .06, o.doorCol || 0x8b5a2b, .55, 1.08, f * .03, door); box(.08, .08, .16, 0xfacc15, .98, 1.05, f * .06, door, false);
+    box(1.6, .22, .9, 0x9ca3af, dx, .11, f * (D / 2 + .45), g); box(.9, .55, .45, 0xf8fafc, W / 2 + .3, 1.9, 0, g); box(.6, .4, .1, 0x475569, W / 2 + .36, 1.9, 0, g, false);
+    box(.25, .12, .25, 0xfef9c3, dx, 2.35, f * (D / 2 + .12), g, false);
+    const sign = o.sign ? plate(o.sign, o.signBg || '#1e3a8a', '#fff', 3, .7, dx + (o.signX || 0), H - .35, f * (D / 2 + .1), f < 0 ? Math.PI : 0, g) : null;
+    const r = { g, walls, door, roof: rf, cx, cz, W, D, H, f, x1: cx - W / 2, x2: cx + W / 2, z1: cz - D / 2, z2: cz + D / 2, dx: cx + dx, fz: cz + fz, open: 0, name: o.name || '' };
+    r.L = (lx, lz) => [cx + lx, cz + lz]; rooms.push(r); return r;
+  }
+  // furniture helpers (local coordinates of a room)
+  const desk = (r, lx, lz) => { const g = new THREE.Group(); g.position.set(lx, 0, lz); r.g.add(g); box(2, .08, .9, 0x92400e, 0, .76, 0, g); box(1.9, .7, .1, 0x78350f, 0, .38, -.38, g); for (const sd of [-1, 1]) box(.08, .72, .85, 0x78350f, sd * .92, .36, 0, g);
+    box(.62, .4, .05, 0x111827, .3, 1.08, .1, g); box(.56, .34, .02, 0x60a5fa, .3, 1.08, .135, g, false); box(.08, .2, .08, 0x111827, .3, .86, .08, g); box(.5, .03, .18, 0x1f2937, .3, .81, .3, g, false);
+    box(.3, .05, .4, 0xf8fafc, -.5, .82, 0, g, false); box(.28, .04, .38, 0xfef3c7, -.52, .86, .02, g, false); cyl(.05, .05, .1, 0xdc2626, -.75, .85, -.25, g, 8);
+    const ch = new THREE.Group(); ch.position.set(0, 0, .85); g.add(ch); box(.55, .08, .55, 0x1f2937, 0, .45, 0, ch); box(.55, .6, .08, 0x1f2937, 0, .78, .26, ch); cyl(.04, .04, .45, 0x6b7280, 0, .22, 0, ch, 6);
+    addSolid(r.cx + lx, r.cz + lz, .9); return g; };
+  const bed = (r, lx, lz, bunk = true) => { const g = new THREE.Group(); g.position.set(lx, 0, lz); r.g.add(g); for (const y of bunk ? [.45, 1.45] : [.45]) { box(.95, .12, 2, 0x475569, 0, y, 0, g); box(.85, .14, 1.9, [0x2563eb, 0x16a34a, 0x9333ea][Math.random() * 3 | 0], 0, y + .13, 0, g); box(.6, .1, .3, 0xf8fafc, 0, y + .25, -.75, g); }
+    for (const [x, z] of [[-.45, -.95], [.45, -.95], [-.45, .95], [.45, .95]]) box(.06, bunk ? 1.9 : .9, .06, 0x334155, x, bunk ? .95 : .45, z, g, false); addSolid(r.cx + lx, r.cz + lz, .9); return g; };
+  const locker = (r, lx, lz) => { box(.9, 1.9, .5, 0x64748b, lx, .95, lz, r.g); box(.02, 1.7, .02, 0x111827, lx, .95, lz - .26, r.g, false); addSolid(r.cx + lx, r.cz + lz, .5); };
+  const sitter = (r, lx, lz, ry, o = {}) => worker({ shirt: [0x334155, 0x1e3a8a, 0x7c2d12, 0x0f766e, 0x7c3aed][Math.random() * 5 | 0], vest: o.vest === undefined ? null : o.vest, helmet: o.helmet === undefined ? null : o.helmet }, r.cx + lx, o.y === undefined ? .1 : o.y, r.cz + lz, ry, o.pose || 'sit');
+  const talkers = []; const talkAt = (p, fn, rr = 2.6) => talkers.push({ p, fn, r: rr });
+  const chat = (ic, who, lines) => { let i = Math.random() * lines.length | 0; return () => { i = (i + 1) % lines.length; S('click'); say(`${ic} <b>${who}:</b> «${lines[i]}»`, 4200); }; };
+
+  // ---- site offices: sub-contractor (الرمال للمقاولات) and main contractor (شمس للطاقة) ----
+  const OFFS = [
+    { x: -60, role: 'مهندس التنفيذ – مقاول الباطن', co: 'الرمال للمقاولات · مقاول الباطن', who: 'م. حسام', ic: '👷', bg: '#92400e', shirt: 0x1e3a8a,
+      q: ['«أهلًا يا سيفتي! 😄 قبل ما أمضي: التصريح ده لأنهي شغل؟»', [[DAY.work, 1], ['نفس شغل امبارح، مش فارقة', 0], ['اكتب أي حاجة وأنا أمضي', 0]], 'التصريح بيتكتب لشغل محدد، في مكان محدد، ولوقت محدد. مهندس التنفيذ بيأكد وصف الشغل والمكان وعدد العمال والمعدات.'],
+      chat: ['النهارده هنخلّص البلوك ده إن شاء الله… لو الونش ماعطلش 😅', 'الشاي هنا تقيل يا هندسة، تشرب؟ ☕', 'العمال جاهزين، مستنيين التصريح بس 🙏', 'محتاجين لودر زيادة، بس لازم يتفحص الأول، عارف 😄'] },
+    { x: -48, role: 'مسؤول السلامة – مقاول الباطن', co: 'الرمال للمقاولات · مقاول الباطن', who: 'م. منى', ic: '🦺', bg: '#b45309', shirt: 0x0f766e,
+      q: ['«قبل ما أمضي: العمال حضروا الـ TBT ومضوا؟ والمعدات اتفحصت؟»', [['أيوه، محضر الـ TBT وكشف الحضور وقوايم فحص المعدات مرفقين', 1], ['هنعمل الـ TBT بعدين، العمال مستعجلين', 0], ['المعدات شكلها كويس، مش محتاجة فحص', 0]], 'مسؤول سلامة مقاول الباطن بيراجع إن الـ TBT اتعمل، والمخاطر متغطية في الـ RA، والمعدات والعمال مؤهلين، قبل ما يمضي.'],
+      chat: ['متنساش تشرب مية كل ربع ساعة، الجو نار 🔥', 'لو شُفت حد من عمالنا غلطان قولّي، هنعمله TBT تاني 💪', 'الجوانتي الجديدة وصلت أخيرًا 🧤', 'أنا عاملة مسابقة لأحسن عامل ملتزم بالـ PPE 🏆'] },
+    { x: -36, role: 'مهندس التنفيذ – المقاول الرئيسي', co: 'شمس للطاقة · المقاول الرئيسي', who: 'م. كريم', ic: '🧑‍💼', bg: '#1d4ed8', shirt: 0x334155,
+      q: ['«فيه أكتر من شغل في نفس المنطقة النهارده (SIMOPS). هنعمل إيه؟»', [['ننسّق بين الفرق ونفصل المناطق، محدش يشتغل فوق التاني ولا تحت حمل', 1], ['كل فريق يشتغل براحته', 0], ['نوقف الموقع كله', 0]], 'المقاول الرئيسي بيشوف الصورة كاملة: لو فيه أكتر من شغل في نفس المكان لازم تنسيق (SIMOPS) وفصل للمناطق قبل ما يصدّق.'],
+      chat: ['البرنامج الزمني متأخر يومين… بس السلامة الأول، متقلقش 😅', 'الاستشاري جاي بكرة، عايزين الموقع نضيف 🧹', 'لو فيه أي تعارض بين الفرق كلّمني على طول 📞', 'عايز تقرير الـ Observations آخر اليوم 📊'] },
+    { x: -24, role: 'مسؤول السلامة – المقاول الرئيسي', co: 'شمس للطاقة · مكتب التصاريح', who: 'م. طارق', ic: '⛑️', bg: '#15803d', shirt: 0x7f1d1d,
+      q: ['«آخر إمضاء ليا، وبعدها التصريح يبقى ساري. صالح لحد إمتى؟»', [['الوردية دي بس، ويتعلق في مكان الشغل ويتقفل آخر اليوم', 1], ['أسبوع كامل', 0], ['لحد ما الشغل يخلص مهما طوّل', 0]], 'التصريح صالح للوردية بس، ويتعلق في مكان الشغل طول اليوم، ويتقفل آخر الوردية بعد التأكد إن المكان آمن.'],
+      chat: ['شُفت مخالفات النهارده؟ سجّلها كلها Observations 📝', 'أي حاجة مش آمنة أوقف الشغل، ده حقك (Stop Work Authority) ✋', 'عدّاد الأيام من غير إصابات وصل 245 يوم، متبوظهوش 😄', 'لو عربية خبطت حد، أول مكالمة 2222 ☎️'] },
+  ];
+  OFFS.forEach((O, k) => { const r = cabin(O.x, 238, { w: 10, d: 4.8, face: -1, door: -2.8, roof: k < 2 ? 0xb45309 : 0x1d4ed8, col: 0xf8fafc, floor: 0xcbd5e1, wins: [1.5, 3.6], sign: [O.role, O.co], signBg: O.bg, name: O.role });
+    desk(r, 1.6, .7); box(.9, 1.3, .55, 0x64748b, -4.3, .65, 1.9, r.g); box(.6, .9, .6, 0x1f2937, -1, .45, 1.9, r.g); cyl(.18, .18, .4, 0x60a5fa, -1, 1.1, 1.9, r.g, 10);
+    plate(k === 3 ? ['أيام من غير إصابات', '245 يوم 🏆'] : k === 2 ? ['البرنامج الزمني', 'بلوك 1 ✔ · بلوك 2 ⏳'] : ['تقييم المخاطر', 'RA · MS · TBT'], k === 3 ? '#15803d' : '#1e3a8a', '#fff', 2, .9, 1.6, 1.75, 2.3, Math.PI, r.g);
+    for (const x of [.9, 2.3]) { box(.45, .06, .45, 0x334155, x, .42, -.5, r.g); box(.45, .45, .06, 0x334155, x, .66, -.72, r.g); }
+    box(.5, .06, .5, 0x16a34a, -4.4, 1.5, -1.6, r.g, false); cyl(.18, .12, .4, 0x92400e, -4.3, .2, -1.7, r.g, 8); mesh(new THREE.SphereGeometry(.35, 8, 6), 0x15803d, -4.3, .7, -1.7, r.g);
+    const npc = worker({ shirt: O.shirt, vest: k % 2 ? 0xd4f000 : null, helmet: null }, r.cx + 1.6, .1, r.cz + 1.55, Math.PI, 'sit'); O.r = r; r.name = O.role; O.p = npc;
+    talkAt(npc, () => officeTalk(k)); });
+  const OFF_MID = { x: -42, z: 233 };
+
+  // ---- the camp: houses, canteen, prayer room, toilets ----
+  const houses = [-16, -28, -40].map((x, i) => { const r = cabin(x, 1514, { w: 10, d: 5, face: -1, door: -3, roof: 0x0f766e, col: 0xf1f5f9, floor: 0xd6d3d1, wins: [0, 2.6], sign: [`سكن ${i + 1}`, 'Accommodation'], signBg: '#0f766e' });
+    bed(r, 1.4, 1.3); bed(r, 3.6, 1.3); locker(r, -4.3, 2); locker(r, -3.3, 2); box(1.2, .06, .7, 0x92400e, 0, .72, .3, r.g); box(1.1, .7, .6, 0x78350f, 0, .35, .3, r.g, false); box(.9, .3, .2, 0xf8fafc, 0, 2.3, 2.35, r.g, false);
+    box(.35, .2, .25, 0xf1f5f9, 4.3, 2.25, -2.2, r.g, false); return r; });
+  const sl = sitter(houses[0], 3.6, 1.3, 0, { y: .55, pose: 'idle' }); sl.rotation.set(-Math.PI / 2, 0, 0); sl.position.y = .75; npcOf(sl).pose = 'lie';
+  talkAt(sl, chat('😴', 'عم سيد (وردية ليل)', ['خمس دقايق بس يا هندسة… 😴', 'أنا كنت وردية ليل، سيبني أنام ربنا يخليك 🙏', 'قفلت التكييف؟ لأ؟ طب الحمد لله 😂']), 1.5);
+  talkAt(sitter(houses[1], 1.4, .2, Math.PI, { y: .25 }), chat('🙂', 'أبو علي', ['صباح الفل يا هندسة! النهارده حر؟ 🥵', 'بكلم العيال فيديو قبل الشغل 📱', 'الأكل النهارده فول وطعمية، الكانتين زحمة 😋']));
+  talkAt(sitter(houses[2], 3.6, .2, Math.PI, { y: .25 }), chat('🙂', 'محمود', ['أنا لسه جاي جديد… الـ Induction بتاع السلامة إمتى؟', 'هو الواقي الودن ده بيتلبس فين بالظبط؟ 😅', 'شكرًا على الـ TBT بتاع امبارح، كان مفيد 👍']));
+  // overloaded extension leads in house 1 (violation)
+  const sockG = new THREE.Group(); houses[0].g.add(sockG); sockG.position.set(2.5, 0, -.6);
+  for (let i = 0; i < 3; i++) { box(.42, .07, .12, 0xf8fafc, i * .5, .05, 0, sockG, false); box(.05, .05, .05, 0xdc2626, i * .5 + .17, .1, 0, sockG, false); if (i) box(.12, .02, .02, 0x111827, i * .5 - .27, .04, 0, sockG, false); }
+  box(.4, .5, .25, 0xf97316, .2, .25, .5, sockG); box(.25, .3, .2, 0x9ca3af, 1, .15, .4, sockG); const sockGlow = box(.18, .03, .1, 0xff4400, .5, .1, 0, sockG, false);
+  const wallSock = box(.18, .14, .04, 0xf8fafc, 2.5, .45, 2.43, houses[0].g, false); wallSock.visible = false;
+  // canteen
+  const cant = cabin(-22, 1492, { w: 16, d: 6, face: 1, door: 0, roof: 0xb91c1c, col: 0xfef3c7, floor: 0xe7e5e4, wins: [-5, -2.5, 3, 5.5], sign: ['الكانتين 🍽️', 'Canteen'], signBg: '#b91c1c' });
+  box(6, .95, .7, 0x94a3b8, -4, .48, -2.3, cant.g); box(1, .08, .6, 0x111827, -5.6, .98, -2.3, cant.g, false); cyl(.25, .25, .3, 0x6b7280, -5.6, 1.17, -2.3, cant.g, 12); for (const x of [-3.6, -2.8, -2]) box(.5, .06, .35, 0xfde68a, x, .99, -2.2, cant.g, false);
+  plate(['المنيو 😋', 'فول · طعمية · عيش · شاي'], '#7c2d12', '#fff', 2.4, 1, -4, 1.9, -2.9, 0, cant.g); box(.9, 1.9, .7, 0xe5e7eb, 7.2, .95, -2.4, cant.g); addSolid(cant.cx - 4, cant.cz - 2.3, 1.2); addSolid(cant.cx - 2.2, cant.cz - 2.3, 1.2);
+  const cook = worker({ shirt: 0xf8fafc, pants: 0x334155, vest: null, helmet: 0xf8fafc }, cant.cx - 4, 0, cant.cz - 2.85, 0, 'work');
+  talkAt(cook, chat('👨‍🍳', 'عم رجب الطبّاخ', ['الفول جاهز يا هندسة! وغسلت إيدي بالصابون متقلقش 🧼', 'الطعمية سخنة… خد واحدة على الماشي 😄', 'الأكل بيتحفظ في التلاجة على 4 درجات، زي ما السلامة قالت 🧊']), 2.7);
+  for (const tx of [1.5, 4.6]) { box(2.6, .08, 1, 0xf8fafc, tx, .76, .6, cant.g); box(.1, .72, .9, 0x64748b, tx - 1.1, .36, .6, cant.g, false); box(.1, .72, .9, 0x64748b, tx + 1.1, .36, .6, cant.g, false);
+    for (const sz of [-.35, 1.55]) box(2.6, .08, .35, 0x92400e, tx, .45, sz, cant.g); addSolid(cant.cx + tx, cant.cz + .6, 1.3);
+    for (const [ox, sz, ry] of [[-.7, -.45, 0], [.6, -.45, 0], [-.2, 1.65, Math.PI]]) { const e = sitter(cant, tx + ox, sz, ry, { y: .1, helmet: null }); npcOf(e).pose = 'eat'; box(.35, .04, .25, 0x94a3b8, cant.cx + tx + ox, .82, cant.cz + .6 + (ry ? .2 : -.2)); } }
+  talkAt(sitter(cant, 6.2, .2, -Math.PI / 2, { y: .1 }), chat('😋', 'عمال الكانتين', ['تعالى افطر معانا يا هندسة! 🫓', 'الشاي هنا أحلى من المكتب 😄', 'فيه طفاية جنب الباب، شُفناها في الـ TBT 🧯']));
+  box(.6, .1, .45, 0xf8fafc, -7.2, .9, 2.3, cant.g); box(.5, .6, .05, 0x93c5fd, -7.2, 1.55, 2.92, cant.g, false); cyl(.05, .05, .15, 0x16a34a, -6.95, 1, 2.45, cant.g, 8);
+  const gasIn = cyl(.32, .32, 1.1, 0x9ca3af, -6.6, .55, -2.3, cant.g, 12); const gasHose = box(.04, .04, 1, 0x111827, -6.1, .9, -2.3, cant.g, false); gasHose.rotation.z = 1.2;
+  const gasCage = new THREE.Group(); gasCage.position.set(-9.4, 0, -1.5); cant.g.add(gasCage); gasCage.visible = false; for (let i = 0; i < 2; i++) cyl(.3, .3, 1.1, 0x9ca3af, 0, .55, -.4 + i * .8, gasCage, 12);
+  for (const [x, z] of [[-.5, -.9], [.5, -.9], [-.5, .9], [.5, .9]]) box(.06, 1.5, .06, 0x111827, x, .75, z, gasCage, false); box(1.06, .06, 1.86, 0x111827, 0, 1.5, 0, gasCage, false); box(1, 1.4, .02, 0x6b7280, 0, .75, .9, gasCage, false);
+  const cantFE = cyl(.13, .13, .6, 0xdc2626, 1.4, .9, 2.82, cant.g, 10); box(.4, .5, .08, 0xdc2626, 2.1, 1.4, 2.84, cant.g, false); box(.22, .06, .22, 0xf8fafc, 0, 2.7, 0, cant.g, false);
+  // prayer room
+  const mosq = cabin(-45, 1492, { w: 10, d: 6, face: 1, door: 0, roof: 0x15803d, col: 0xf8fafc, floor: 0xd6d3d1, wins: [-3, 3], sign: ['مُصلّى 🕌', 'Prayer room'], signBg: '#15803d' });
+  { const c = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 5.4), mat(0x166534)); c.rotation.x = -Math.PI / 2; c.position.set(0, .13, 0); mosq.g.add(c); for (let i = 0; i < 4; i++) box(9.2, .01, .05, 0xfacc15, 0, .14, -2 + i * 1.3, mosq.g, false); }
+  box(1.4, 2.2, .1, 0x15803d, 0, 1.1, -2.85, mosq.g); box(2, 1, .5, 0x92400e, 2.4, .5, 3.4, mosq.g); for (let i = 0; i < 4; i++) box(.25, .08, .35, [0x111827, 0x7c2d12, 0x334155, 0x111827][i], 1.8 + i * .4, 1.04, 3.4, mosq.g, false);
+  talkAt(sitter(mosq, -1, -1.4, Math.PI, { y: .1 }), chat('🤲', 'الحاج عبده', ['تقبل الله يا باشمهندس 🤲', 'ربنا يحفظ الكل ويرجعوا بيوتهم سالمين 🙏', 'الشغل عبادة… والسلامة أمانة 🙂']));
+  sitter(mosq, 1.5, -1.4, Math.PI, { y: .1 });
+  // camp toilets
+  const wc = cabin(-54, 1514, { w: 9, d: 5, face: -1, door: -3, roof: 0x0369a1, col: 0xe0f2fe, floor: 0xf1f5f9, wins: [2], sign: ['حمامات 🚻 WC', 'نظافة = صحة'], signBg: '#0369a1' });
+  for (let i = 0; i < 3; i++) { const x = .6 + i * 1.5; box(.06, 2, 1.7, 0x93c5fd, x - .75, 1, 1.6, wc.g); cyl(.22, .18, .45, 0xf8fafc, x, .25, 2.05, wc.g, 12); box(.4, .5, .18, 0xf8fafc, x, .6, 2.35, wc.g); const dr = box(.06, 1.9, 1.2, 0x60a5fa, x - .1, 1, .5, wc.g); dr.rotation.y = i === 1 ? 1.2 : Math.PI / 2; dr.position.x = x + (i === 1 ? -.3 : 0); box(.2, .08, .05, i === 2 ? 0xdc2626 : 0x16a34a, x + .3, 1.9, .75, wc.g, false); }
+  box(.06, 2, 1.7, 0x93c5fd, 4.35, 1, 1.6, wc.g);
+  for (const x of [-3.6, -2.4]) { box(.9, .8, .5, 0xf8fafc, x, .4, 2.2, wc.g); cyl(.2, .14, .12, 0xe2e8f0, x, .86, 2.2, wc.g, 10); box(.6, .7, .03, 0xbfdbfe, x, 1.6, 2.42, wc.g, false); box(.12, .18, .08, 0x16a34a, x + .35, 1.25, 2.38, wc.g, false); }
+  box(.4, .3, .2, 0xf8fafc, -4.38, 1.4, .8, wc.g); cyl(.2, .2, .5, 0x475569, -1.2, .25, 2.2, wc.g, 10);
+  { const sg = new THREE.Group(); sg.position.set(-1.6, 0, -1.4); wc.g.add(sg); for (const sd of [-1, 1]) { const b = box(.45, .8, .03, 0xfacc15, 0, .4, sd * .14, sg, false); b.rotation.x = sd * .3; } plate(['⚠️ أرض مبلولة', 'Wet floor'], '#facc15', '#111', .42, .3, 0, .45, -.2, Math.PI, sg); }
+  const cleaner = worker({ shirt: 0x0369a1, pants: 0x0369a1, vest: null, helmet: null, gloves: true }, wc.cx - .5, 0, wc.cz - .8, -.6, 'work'); cyl(.025, .025, 1.4, 0x92400e, wc.cx - .1, .7, wc.cz - .45, scene, 6).rotation.x = .4;
+  talkAt(cleaner, chat('🧹', 'عم فتحي (النظافة)', ['الحمامات بتتنضف كل ساعتين، والكشف متعلق على الباب 📋', 'لابس جوانتي ومستخدم مطهّر مخفف، متقلقش 🧤', 'لو صابونة خلصت قولّي على طول 🧼']));
+  cyl(.7, .7, 1.4, 0x0ea5e9, 2.6, 3.6, 0, wc.g, 14); cyl(.04, .04, 1.2, 0x64748b, 4.6, 3.4, -1.6, wc.g, 6);
+  // walkway, lamps, water cooler, smoking area, bins, walkers
+  { const w = new THREE.Mesh(new THREE.PlaneGeometry(64, 8), mat(0xcbd5e1)); w.rotation.x = -Math.PI / 2; w.position.set(-35, .02, 1503); scene.add(nc(w)); }
+  for (const x of [-10, -24, -38, -52, -64]) { box(.12, 4, .12, 0x475569, x, 2, 1499); box(.7, .12, .3, 0xfef9c3, x, 4, 1499); }
+  box(.5, 1.1, .5, 0x2563eb, -33, .55, 1500.2); cyl(.2, .2, .5, 0x93c5fd, -33, 1.35, 1500.2, scene, 10); plate(['مية باردة 💧', 'اشرب كل ربع ساعة'], '#0369a1', '#fff', 1, .45, -33, 1.85, 1499.9, Math.PI, scene);
+  for (const x of [-30, -36]) { box(1.6, .08, .45, 0x92400e, x, .45, 1506.5); box(.08, .45, .4, 0x475569, x - .7, .22, 1506.5); box(.08, .45, .4, 0x475569, x + .7, .22, 1506.5); }
+  box(3.4, .1, 2.6, 0x64748b, -66, 2.4, 1503); for (const [x, z] of [[-67.6, 1501.8], [-64.4, 1501.8], [-67.6, 1504.2], [-64.4, 1504.2]]) box(.1, 2.4, .1, 0x475569, x, 1.2, z);
+  board(['منطقة التدخين', 'ممنوع التدخين في أي مكان تاني'], '#475569', '#fff', -66, 1500.6, Math.PI, 2.6, 1); cyl(.3, .3, .5, 0xdc2626, -65, .25, 1503.6, scene, 10); worker({ shirt: 0x44403c, vest: null, helmet: null }, -66.4, 0, 1503.4, 1, 'smoke');
+  [[0x16a34a, -14], [0x2563eb, -13.3], [0xfacc15, -12.6]].forEach(([c, x]) => { box(.6, .9, .6, c, x, .45, 1499.6); });
+  walker({ shirt: 0x1e3a8a, vest: null, helmet: null }, [[-60, 1503], [-10, 1503]], 1.1); walker({ shirt: 0x7c2d12, vest: null, helmet: null }, [[-22, 1497], [-22, 1508]], .9);
+  // camp parking for the traffic vehicles
+  for (let k = 0; k <= 5; k++) nc(box(.14, .02, 6, 0xf8fafc, 8 + k * 4.6, .03, 1500, scene, false)); board(['باركينج الكامب', 'اركن بظهرك'], '#1e3a8a', '#fff', 22, 1504.6, Math.PI, 3, 1);
+  // site portable toilets: wash station + signs
+  for (const x of [-102, -105]) { plate(['WC 🚻', ''], '#0369a1', '#fff', .9, .35, x, 2.55, 191.85, Math.PI, scene); cyl(.06, .06, .9, 0x64748b, x + .7, 3.4, 193.6, scene, 6); box(.18, .06, .02, 0x16a34a, x + .5, 1.6, 191.86, scene, false); }
+  box(1.2, .9, .6, 0xf8fafc, -99, .45, 193); cyl(.35, .35, .7, 0x2563eb, -99, 1.25, 193.1, scene, 12); box(.12, .2, .1, 0x16a34a, -98.6, 1, 192.7, scene, false); cyl(.18, .18, .45, 0x475569, -97.8, .22, 192.6, scene, 10); board(['اغسل إيدك 🧼', 'قبل الأكل وبعد الحمام'], '#0369a1', '#fff', -99, 191.6, Math.PI, 1.8, .7, .9);
   const litterB = [[-85.5, 187.6, 1.5], [-86.4, 187, 1.1], [-84.6, 186.6, .4]].map(([x, z, r]) => { const b = cyl(.08, .08, .3, 0xbfdbfe, x, .08, z); b.rotation.z = Math.PI / 2; b.rotation.y = r; return b; }); litterB.push(box(.35, .02, .45, 0xf8fafc, -85, .02, 186.2));
   worker({ shirt: 0xb91c1c, vest: 0xd4f000 }, -87, .1, 193.6, Math.PI, 'sit');
   box(2, 3, 2.2, 0xf1f5f9, -102, 1.5, 193); box(2.1, .2, 2.3, 0x2563eb, -102, 3, 193); cyl(.7, .7, 1.1, 0xf8fafc, -102, 3.6, 193); box(2, 3, 2.2, 0xf1f5f9, -105, 1.5, 193); box(2.1, .2, 2.3, 0x2563eb, -105, 3, 193); addSolid(-103.5, 193, 2.4);
@@ -463,15 +577,21 @@ export async function startSolar(o) {
   [[() => tanker(0xe5e7eb, 'سولار'), 2.8], [() => pickup(0x9ca3af), 2.6], [() => tanker(0x3b82f6, 'مياه'), 2.8], [() => pickup(0xdc2626), 2.6], [() => pickup(0x1e3a8a), 2.6]].forEach(([mk, r], k) => {
     const g = mk(); const i0 = Math.min(lane.length - 2, Math.round(k * (lane.length - 1) / 5)); g.position.set(lane[i0][0], 0, lane[i0][1]);
     const hl = g.userData.hl || []; hl.forEach(h => h.material = basic(0xfff7c2)); if (!hl.length) for (const x of [-.7, .7]) box(.36, .2, .05, basic(0xfff7c2), x, 1.2, 3.52, g, false);
-    const v = { g, i: i0 + 1, sp: 0, hornCD: 0 }; v.solid = addSolid(g.position.x, g.position.z, r, g); v.solid.traffic = v; traffic.push(v); });
+    const v = { g, i: i0 + 1, sp: 0, hornCD: 0, k, half: r > 2.7 ? 4.4 : 2.7 }; v.solid = addSolid(g.position.x, g.position.z, 1.3, g); v.solid.traffic = v; traffic.push(v); });
   function updTraffic(dt) {
     for (const v of traffic) {
       const p = v.g.position; let want = zoneAt(p.z).lim / 3.6 * .9;
       const dx = car.position.x - p.x, dz = car.position.z - p.z, fx = Math.sin(v.g.rotation.y), fz = Math.cos(v.g.rotation.y), ahead = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
+      const pp = player.position, pdx = pp.x - p.x, pdz = pp.z - p.z, pa = pdx * fx + pdz * fz, pl = Math.abs(pdx * fz - pdz * fx);
+      if (!inCar && player.visible && pa > -v.half && pa < 16 && pl < 2.2) { want = 0; if (v.hornCD <= 0 && !paused && pa < 12) { v.hornCD = 4; tone(330, .3, 'square', .05); } }
+      for (const u of traffic) { if (u === v) continue; const ux = u.g.position.x - p.x, uz = u.g.position.z - p.z, ua = ux * fx + uz * fz; if (ua > 0 && ua < v.half + u.half + 4 && Math.abs(ux * fz - uz * fx) < 2) want = 0; }
+      if (inCar && Math.abs(ahead) < v.half + 2.3 && lat < 2.2 && !paused) { const kmh = Math.abs(speed) * 3.6 + v.sp * 3.6; if (kmh > 3) { hurt(Math.min(80, kmh * .7), '🚗💥 اتخبطت في عربية جاية قصادك!', 'خليك في حارتك اليمين، هدّي في الشبورة (40)، وسيب مسافة أمان 3 ثواني.'); } speed *= -.25; const sd = (dx * fz - dz * fx) > 0 ? 1 : -1; car.position.x += fz * sd * .6; car.position.z -= fx * sd * .6; }
+      if (!inCar && player.visible && Math.abs(pa) < v.half + .3 && pl < 1.35 && v.sp > 1.5 && !paused) { hurtCD = 0; hurt(100, '🚚💥 عربية خبطتك وإنت ماشي على الطريق!', 'ماتمشيش على الأسفلت. امشي على الجنب بعيد عن الطريق، وبُص قبل ما تعدّي.'); }
       if (ahead > 0 && ahead < 18 && lat < 2.8) { want = 0; if (v.hornCD <= 0 && inCar && !paused) { v.hornCD = 5; tone(330, .3, 'square', .05); setTimeout(() => tone(330, .3, 'square', .05), 380); say('📯 عربية جاية قصادك بتزمّر! خليك في حارتك اليمين.', 2600); } }
       v.hornCD -= dt; v.sp += (want - v.sp) * Math.min(1, dt * 1.2);
       if (v.i >= lane.length) { // reached the camp: wait, then come back out of the site gate when nobody is looking
-        if (Math.hypot(car.position.x - lane[0][0], car.position.z - lane[0][1]) > 150 && Math.hypot(car.position.x - p.x, car.position.z - p.z) > 150) { p.set(lane[0][0], 0, lane[0][1]); v.g.rotation.y = 0; v.i = 1; }
+        if (!v.parked) { const sx = 10.3 + v.k * 4.6, sz = 1500; if (Math.hypot(p.x - sx, p.z - (sz - 7)) > .6 && !v.bay) { driveTo(v.g, sx, sz - 7, 3, dt); } else { v.bay = true; const dz2 = sz - p.z; v.g.rotation.y += Math.atan2(Math.sin(Math.PI - v.g.rotation.y), Math.cos(Math.PI - v.g.rotation.y)) * Math.min(1, dt * 3); if (dz2 > .2) p.z += Math.min(dz2, 1.5 * dt); else { v.parked = true; v.sp = 0; } } }
+        else if (Math.hypot(refPos().x - lane[0][0], refPos().z - lane[0][1]) > 150 && Math.hypot(refPos().x - p.x, refPos().z - p.z) > 150) { p.set(lane[0][0], 0, lane[0][1]); v.g.rotation.y = 0; v.i = 1; v.parked = v.bay = false; }
       } else if (driveTo(v.g, lane[v.i][0], lane[v.i][1], v.sp, dt)) v.i++;
       v.g.children.forEach(ch => { if (ch.isGroup && ch.position.y < .7) ch.rotation.x += v.sp * dt / .5; });
       v.solid.x = p.x; v.solid.z = p.z;
@@ -578,6 +698,10 @@ export async function startSolar(o) {
   G('pair', 'عمال شايلين لوح في بلوك 4', pairN.g, 7, 3.2, 'المفروض يشيله واحد بس', 'لازم يشيلوه بالرافعة', 'شيل اللوح بشخصين وبجوانتي صح. اللوح كبير ومساحته بتمسك هوا، فاللي يشيله لوحده ممكن يتزق ويقع.');
   V('alone', 'عامل شايل لوح في بلوك 4', aloneN.g, 6, 3.4, 'شايل لوح لوحده فوق راسه وفيه هوا ومن غير جوانتي', 'ماشي ببطء', 'الألواح بتتشال بشخصين وبجوانتي، ويتوقف التركيب لو الهوا عالي (بُص على كُم الهوا Wind sock). اللوح بيمسك الهوا زي الشراع.', ACT);
   V('cardboard', 'كرتون التغليف في بلوك 4', { x: 164, z: -95 }, 9, 2, 'كرتون مرمي ومتطاير: خطر حريق وتلوث', 'الكرتون نضيف', 'كرتون الألواح يتلم أول بأول ويتربط في منطقة المخلفات. ده خطر حريق، ولو الهوا شاله ممكن يخبط حد أو يعطل سواق.', COND);
+  V('socket', 'وصلات كهربا في أوضة السكن 1', { x: -13, z: 1513.4 }, 2.6, 1, 'وصلات راكبة في بعض (Daisy chain) وعليها دفاية وكاتل: حمل زيادة', 'الأوضة مش متروّقة', 'الوصلات الراكبة في بعض بتسخن وبتولّع، وخصوصًا بالليل والناس نايمة. ممنوع الدفايات والسخانات في الأوض، وكل جهاز على بريزة ثابتة، وكاشف دخان في كل أوضة.', COND);
+  V('gascan', 'مطبخ الكانتين', { x: -28.6, z: 1489.7 }, 2.8, 1.5, 'أنبوبة الغاز جوه المطبخ جنب البوتاجاز', 'الأكل كتير', 'أنابيب الغاز تتحط برّه المطبخ في قفص حديد متهوّي ومقفول، وتتوصل بخرطوم معتمد ومحبس، وجنب المطبخ طفاية وبطانية حريق.', COND);
+  G('campfe', 'طفاية الكانتين', { x: -20.6, z: 1494.6 }, 2.4, 1.6, 'الطفاية مش في مكانها', 'لازم تتشال من على الحيطة', 'الطفاية متعلقة جنب الباب ومتفحصة، وفيه بطانية حريق وكاشف دخان في السقف. ده المطلوب في أي مطبخ.');
+  for (const id of ['socket', 'gascan', 'campfe']) items.find(i => i.id === id).free = true;
   V('drum', 'بكر كابلات في بلوك 5', { x: -109.5, z: -142 }, 6, 2.6, 'البكر واقفة من غير خوابير (Chocks)، ممكن تتدحرج بالهوا', 'لون البكر غامق', 'بكر الكابلات تقيلة جدًا. تتحط على أرض مستوية وتتسند بخوابير (Chocks) من الناحيتين، عشان الهوا أو الميل ميدحرجهاش وتفرم حد.', COND);
   V('trench', 'حفر خط الكابلات في بلوك 5', { x: -100, z: -176 }, 12, 1.8, 'حفرة مفتوحة طويلة من غير حواجز ولا علامات', 'الحفرة مستقيمة', 'حفر الكابلات لازمه حواجز أو شريط تحذير وعلامات، ومعابر آمنة، وسلم للنزول لو أعمق من 1.2 متر، والتربة الطالعة بعيد عن الحرف.', COND);
   V('opendoor', 'كشك كهربا في بلوك 6', { x: 70, z: -170 }, 9, 3.6, 'باب الكشك مفتوح وفيه كهربا، ومفيش عليه ورق فحص', 'الكشك لونه رمادي', 'الكشك لازم يفضل مقفول بالقفل، ومحدش يفتحه غير الكهربائي المختص بتصريح. وكمان لازم يكون عليه <b>ورق الفحص</b> (تاريخ آخر فحص والفحص الجاي) متعلق على الباب.', COND);
@@ -624,6 +748,8 @@ export async function startSolar(o) {
     smoke: { cq: 'حريق قريب من السولار والمعدات', cw: ['ريحة وحشة بس', 'العامل يكح شوية'], rk: HI, fx: 'طفّى السيجارة، والتدخين في المكان المخصص بس.', fix: () => { smokeOff = true; glow.visible = false; puffs.forEach(e => e.s.visible = false); npcOf(smoker).pose = 'idle'; } },
     alone: { cq: 'الهوا يزق اللوح فيقع عليه، أو يتكسر ويجرح إيده', cw: ['اللوح يتوسخ', 'الشغل يبطأ'], rk: MED, fx: 'جه زميله وشالوا اللوح اتنين بالجوانتي.', fix: () => { const x = aloneN.g.position.x; scene.remove(aloneN.g); npcs.splice(npcs.indexOf(aloneN), 1); const h = humans.find(h => h.p === aloneN.g); if (h) h.alive = false; const np = pairCarry([[104, -48], [138, -48]], .9); np.g.position.x = x; const it = items.find(i => i.id === 'alone'); if (it.badge) np.g.add(it.badge); it.at = np.g; } },
     cardboard: { cq: 'حريق، والكرتون يطير في وش سواق أو عامل', cw: ['الأرض شكلها وحش بس', 'الكرتون يتبل'], rk: MED, fx: 'الكرتون اتلم واتربط واتحط في حاوية المخلفات.', fix: () => { cardB.forEach(b => b.visible = false); box(1.6, .9, 1.1, 0xc8a26b, 163, .45, -95); box(1.62, .06, 1.12, 0x1e3a8a, 163, .7, -95, scene, false); box(3, 1.4, 1.8, 0x15803d, 167, .7, -95); } },
+    socket: { cq: 'حريق في السكن والعمال نايمين', cw: ['الكهربا تقطع شوية', 'الفاتورة تزيد'], rk: HI, fx: 'الوصلات والدفاية اتشالوا، واتركبت بريزة ثابتة في الحيطة.', fix: () => { sockG.visible = false; wallSock.visible = true; } },
+    gascan: { cq: 'تسريب غاز وانفجار أو حريق في المطبخ', cw: ['الأكل يتأخر', 'الأنبوبة تخلص بسرعة'], rk: HI, fx: 'الأنبوبة طلعت برّه في قفص حديد متهوّي، ومتوصلة بخرطوم معتمد ومحبس.', fix: () => { gasIn.visible = false; gasHose.visible = false; gasCage.visible = true; } },
     drum: { cq: 'البكرة تتدحرج وتفرم أو تخبط عامل', cw: ['الكابل يتوسخ', 'البكرة تبهت من الشمس'], rk: MED, fx: 'اتحطت خوابير (Chocks) من الناحيتين تحت كل بكرة.', fix: () => { chocks.visible = true; } },
     trench: { cq: 'حد يقع في الحفرة أو عربية تنزل فيها', cw: ['التراب يطير', 'الكابل يتأخر'], rk: HI, fx: 'اتحط حواجز وشريط تحذير ولوحة «خطر – حفر» حوالين الحفرة.', fix: () => { trenchFence.visible = true; trenchSafe = true; } },
     opendoor: { cq: 'حد يلمس أجزاء فيها كهربا ويتصعق، وتراب يدخل الكشك', cw: ['الكشك يبرد', 'الباب يتكسر'], rk: HI, fx: 'الكهربائي قفل باب الكشك بالقفل وعلّق ورق الفحص عليه.', fix: () => { st1Close = 1; } },
@@ -695,7 +821,7 @@ export async function startSolar(o) {
   }
   const HOWTO = `<ul class="w-how"><li>🚗 <b>السواقة:</b> دوس <b>بنزين</b> والسرعة تعلى، شيل إيدك والسرعة <b>تثبت</b> مكانها. عشان تهدّي أو تقف دوس <b>فرامل</b>. والجويستيك على الشمال للدركسيون.</li><li>🌫️ في الشبورة السرعة <b>40</b> والنور شغال، وخليك في حارتك اليمين: فيه عربيات جاية قصادك.</li><li>🔒 دوس على <b>علامة السرعة</b> تشغّل مثبّت السرعة (Speed limiter).</li><li>🚶 <b>انزل</b> من العربية عشان تفحص ورق المعدات أو تمشي. ولو بعدت عن العربية دوس <b>اركب</b>: هتكلّم السواق 📞 وتقوله إنت في أنهي بلوك ويجيلك.</li><li>📝 بعد كل مخالفة بتسجّل <b>Observation</b>: نوعها، ممكن تؤدي لإيه، ودرجة خطورتها. وبعدها تشوف الغلط بيتصلّح قدامك.</li><li>🎯 النجمة البنفسجي والسهم الأصفر بيودّوك للمهمة. دوس على الخريطة تكبر.</li><li>🔍 قرّب من أي حاجة عليها <b>؟</b> ودوس <b>افحص</b>. ولو عايز تبص تاني دوس <b>↩ ارجع بُص</b>.</li><li>⚠️ أسفلت 80 · مدق 60 · حرم الموقع 40 · جوه الموقع 20.</li></ul>`;
   function brief() {
-    const FIXN = { drum: 'بكر الكابلات اتسندت بخوابير', trench: 'الحفرة اتعمل حواليها حواجز', jerry: 'التموين بالجراكن اتمنع', litter: 'الزبالة اتلمّت', cardboard: 'الكرتون اتلم', opendoor: 'الكشك اتقفل', height: 'محدش بيطلع فوق الكونتينر', pile: 'عامل البايلات لابس واقي ودن', smoke: 'التدخين في مكانه' };
+    const FIXN = { socket: 'الوصلات اتشالت من السكن', gascan: 'أنبوبة الكانتين طلعت برّه في قفص', drum: 'بكر الكابلات اتسندت بخوابير', trench: 'الحفرة اتعمل حواليها حواجز', jerry: 'التموين بالجراكن اتمنع', litter: 'الزبالة اتلمّت', cardboard: 'الكرتون اتلم', opendoor: 'الكشك اتقفل', height: 'محدش بيطلع فوق الكونتينر', pile: 'عامل البايلات لابس واقي ودن', smoke: 'التدخين في مكانه' };
     showPanel(`<div class="w-badge">☀️</div><h3>موقع الطاقة الشمسية · اليوم ${DN}</h3>
       <div class="w-days">${[1, 2, 3].map(d => `<button class="btn ${d === DN ? '' : 'ghost'} w-sm" data-d="${d}">📅 اليوم ${d}</button>`).join('')}</div>
       <p class="w-today">🛠️ شغل النهارده: <b>${DAY.work}</b><br>${EQ.ic} معدة جديدة للفحص: <b>${EQ.name}</b>${DAY.fixed.length ? `<br>✅ من امبارح: ${DAY.fixed.map(k => FIXN[k]).join('، ')}` : ''}</p>
@@ -709,7 +835,7 @@ export async function startSolar(o) {
   // ---------------- missions ----------------
   const MIS_ALL = [
     { id: 'arrive', t: 'اوصل للموقع', d: 'سوق من الكامب لبوابة الموقع. فيه شبورة: شغّل النور 💡 والتزم بالسرعة.', at: { x: 0, z: 244 }, r: 16, auto: true },
-    { id: 'permit', t: 'الـ TBT والتصريح', d: 'روح مكتب التصاريح واعمل الـ TBT وجهّز تصريح العمل.', at: permitPos, r: 11, run: permitFlow, btn: '📝<span>التصريح</span>' },
+    { id: 'permit', t: 'الـ TBT والتصريح', d: 'روح تجمّع العمال جنب المكاتب، اعمل الـ TBT وجهّز تصريح العمل، وبعدين خد الإمضاءات من المكاتب.', at: TBTP, r: 11, run: permitFlow, btn: '📝<span>التصريح</span>' },
     { id: 'equip', t: `فحص ${EQ.name} جديد`, d: `${EQ.name} جديد واقف عند نقطة فحص المعدات جنب البوابة. انزل وافحصه.`, at: { x: 30, z: 224 }, r: 11, foot: true, run: equipFlow, btn: '📑<span>افحص</span>' },
     { id: 'patrol', t: 'جولة تفتيش', d: 'لف على البلوكات واصطاد 6 مخالفات على الأقل.', goal: 6 },
     { id: 'nearmiss', t: 'بلاغ من بلوك 4', d: '📻 «فيه حاجة وقعت جنب عامل في بلوك 4!» روح شوف إيه اللي حصل.', at: NM, r: 9, run: nearMissFlow, btn: '📻<span>شوف</span>' },
@@ -719,7 +845,7 @@ export async function startSolar(o) {
     { id: 'fire', t: 'حريقة في التشوين', d: '🔥 «فيه نار في الكرتون اللي في منطقة التشوين!» روح بسرعة.', at: { x: 203, z: 192 }, r: 8, foot: true, run: fireFlow, btn: '🧯<span>اطفي</span>' },
     { id: 'firstaid', t: 'عامل اتجرح', d: '📻 «عامل اتعوّر في إيده في بلوك 5 جنب الكابلات!» روحله.', at: FA, r: 6, foot: true, run: firstAidFlow, btn: '🩹<span>إسعاف</span>' },
     { id: 'storm', t: 'عاصفة ترابية', d: '🌪️ عاصفة رملية جاية! روح <b>مظلة الاستراحة</b> جنب المكاتب خلال دقيقتين، والشغل يقف.', at: { x: -88, z: 186 }, r: 10, auto: true, timed: 120 },
-    { id: 'close', t: 'قفل التصريح', d: 'آخر الوردية: ارجع مكتب التصاريح واقفل تصريح العمل.', at: permitPos, r: 11, run: closeFlow, btn: '📝<span>اقفل</span>' },
+    { id: 'close', t: 'قفل التصريح', d: 'آخر الوردية: ادخل مكتب مسؤول السلامة (المقاول الرئيسي) واقفل تصريح العمل.', at: permitPos, r: 7, run: closeFlow, btn: '📝<span>اقفل</span>' },
   ];
   const MIS = DAY.mis.map(id => MIS_ALL.find(m => m.id === id));
   let mi = 0; const misSc = {};
@@ -741,18 +867,32 @@ export async function startSolar(o) {
     if (mi >= MIS.length) { finishRound(false); return; }
     misDelay = 4;
   }
+  let sig = null;
+  function officeTalk(k) { const O = OFFS[k], m = curMis();
+    if (sig && m && m.id === 'permit') {
+      if (k !== sig.i) { sig.mist++; S('bad'); buzz(40); say(`${O.ic} <b>${O.who}:</b> «${k < sig.i ? 'أنا مضيت خلاص يا هندسة 😄 روح للي بعدي.' : `لأ يا هندسة، لازم إمضاء <b>${OFFS[sig.i].role}</b> الأول. الترتيب مهم!`}»`, 4800); return; }
+      paused = true; actBtn.classList.remove('on');
+      askOne(O.ic, `${O.who} · ${O.role}`, O.q[0], O.q[1], O.q[2], sc => { sig.sc.push(sc); sig.i++; tone(880, .08, 'sine', .05);
+        if (sig.i >= 4) { const all = sig.sc, mist = sig.mist; sig = null; permit = true; resume(); completeMission(Math.max(0, all.reduce((a, b) => a + b, 0) / all.length - mist * .1), '✅ <b>التصريح اتعتمد بالـ 4 إمضاءات</b> واتعلق في مكان الشغل. المعدات اشتغلت!'); }
+        else { resume(); say(`✍️ <b>${O.who}</b> مضى (${sig.i}/4). روح للإمضاء اللي بعده.`, 3200); } });
+      return; }
+    if (m && m.id === 'close' && k === 3) { closeFlow(); return; }
+    S('click'); O.ci = ((O.ci || 0) + 1) % O.chat.length; say(`${O.ic} <b>${O.who}:</b> «${O.chat[O.ci]}»`, 4200);
+  }
   function permitFlow() {
     paused = true; const sc = [];
-    const s1 = () => askOne('👷', '1/4 · محاضرة TBT', `📅 اليوم ${DN}. العمال متجمعين قبل الشغل. شغل النهارده: <b>${DAY.work}</b>. أنهي موضوع للـ TBT؟`, DAY.tbt,
+    const s1 = () => askOne('👷', '1/3 · محاضرة TBT', `📅 اليوم ${DN}. العمال متجمعين قبل الشغل. شغل النهارده: <b>${DAY.work}</b>. أنهي موضوع للـ TBT؟`, DAY.tbt,
       'الـ TBT لازم يكون عن مخاطر شغل النهارده نفسه، قصير (10–15 دقيقة)، وكل العمال يمضوا في كشف الحضور.', s => { sc.push(s); s2(); });
-    const s2 = () => askOne('⚖️', '2/4 · تقييم المخاطر (Risk Assessment)', DAY.q2[0], DAY.q2[1], DAY.q2[2], s => { sc.push(s); s3(); });
-    const s3 = () => askMulti('📎', '3/4 · مرفقات التصريح', 'إيه اللي لازم يتربط مع تصريح العمل (PTW)؟',
+    const s2 = () => askOne('⚖️', '2/3 · تقييم المخاطر (Risk Assessment)', DAY.q2[0], DAY.q2[1], DAY.q2[2], s => { sc.push(s); s3(); });
+    const s3 = () => askMulti('📎', '3/3 · مرفقات التصريح', 'إيه اللي لازم يتربط مع تصريح العمل (PTW)؟',
       [['تقييم المخاطر (Risk Assessment)', 1], ['طريقة العمل (Method Statement)', 1], ['محضر الـ TBT وكشف الحضور', 1], ['قوائم فحص المعدات وشهادات المعايرة', 1], ['شهادات كفاءة السواقين والعمال', 1], ...DAY.att, ['فاتورة السولار', 0], ['كشف المرتبات', 0]],
-      'التصريح بيترفق معاه: الـ Risk Assessment والـ Method Statement ومحضر الـ TBT وفحص المعدات وكفاءة الأفراد. والتصريح يتعلق في مكان الشغل طول اليوم.', s => { sc.push(s); s4(); });
+      'التصريح بيترفق معاه: الـ Risk Assessment والـ Method Statement ومحضر الـ TBT وفحص المعدات وكفاءة الأفراد. والتصريح يتعلق في مكان الشغل طول اليوم.', s => { sc.push(s); startSig(sc); });
     const s4 = () => askOrder('✍️', '4/4 · إمضاءات التصريح', 'دوس على الإمضاءات <b>بالترتيب الصح</b>:',
       ['مهندس التنفيذ – مقاول الباطن', 'مسؤول السلامة – مقاول الباطن', 'مهندس التنفيذ – المقاول الرئيسي', 'مسؤول السلامة – المقاول الرئيسي'],
       'مقاول الباطن بيطلب ويراجع (التنفيذ ثم السلامة)، وبعدين المقاول الرئيسي يصدّق (التنفيذ ثم السلامة تعتمد).', s => { sc.push(s); done(); });
     const done = () => { permit = true; resume(); completeMission(sc.reduce((a, b) => a + b, 0) / sc.length, '✅ <b>التصريح اتعتمد</b> والشغل بدأ في البلوكات. المعدات اشتغلت!'); };
+    const startSig = sc => { sig = { i: 0, sc, mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; m.d = 'التصريح جاهز. ادخل المكاتب وخد الـ 4 إمضاءات بالترتيب الصح.'; resume();
+      say('📝 <b>التصريح جاهز للإمضاء.</b> خده على <b>المكاتب</b> (جنب البوابة)، ادخل كل مكتب واتكلم مع المسؤول 💬 وخد إمضاءه <b>بالترتيب الصح</b>.', 6500); };
     s1();
   }
   const EQ_BAD = Math.random() < .3 ? null : shuffle(EQ.checks.filter(c => c[3]))[0][0];
@@ -913,6 +1053,12 @@ export async function startSolar(o) {
     say('🚨 <b>حادثة!</b> صدمت عامل… العمال بيتلمّوا.', 3000);
   }
   const nearFoot = (g, r) => !inCar && Math.hypot(player.position.x - g.position.x, player.position.z - g.position.z) < r;
+  function roomCollide(x0, z0) { const p = player.position; inRoom = null;
+    for (const r of rooms) { if (p.x < r.x1 - 1 || p.x > r.x2 + 1 || p.z < r.z1 - 1 || p.z > r.z2 + 1) continue;
+      const m = .38, inner = p.x > r.x1 + m && p.x < r.x2 - m && p.z > r.z1 + m && p.z < r.z2 - m, band = !inner && p.x > r.x1 - m && p.x < r.x2 + m && p.z > r.z1 - m && p.z < r.z2 + m;
+      if (band && !(Math.abs(p.x - r.dx) < .5 && Math.abs(p.z - r.fz) < m + .1)) { p.x = x0; p.z = z0; }
+      if (p.x > r.x1 && p.x < r.x2 && p.z > r.z1 && p.z < r.z2) inRoom = r; } }
+  function updDoors(dt) { for (const r of rooms) { r.roof.visible = r !== inRoom || inCar; const near = !inCar && Math.hypot(player.position.x - r.dx, player.position.z - r.fz) < 2.4, want = near ? 1 : 0; if (Math.abs(r.open - want) < .01) continue; r.open += (want - r.open) * Math.min(1, dt * 5); r.door.rotation.y = -r.f * r.open * 1.6; } }
   const mtrips = [];
   function mTrip(g, pts, sp, solid, done) { mtrips.push({ g, pts: pts.map(q => [...q]), sp, solid, done }); }
   function updMTrips(dt) { for (let i = mtrips.length - 1; i >= 0; i--) { const t = mtrips[i], q = t.pts[0], g = t.g;
@@ -964,30 +1110,37 @@ export async function startSolar(o) {
     if (paused) return;
     if (inCar) { if (Math.abs(speed) > 1.2) { say('🛑 وقّف العربية الأول عشان تنزل.'); return; } inCar = false; gas = brk = false; player.visible = true; const side = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); player.position.copy(car.position).addScaledVector(side, 2.2); player.rotation.y = heading; yaw = heading + Math.PI; S('click'); }
     else { const d = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
-      if (d > 5) { if (call) { say('📞 السواق في الطريق ليك… استنّاه على الطريق.'); return; } if (d < 30) { say('🚗 قرّب من العربية عشان تركب.'); return; } callFlow(); return; }
+      if (d > 5) { if (!call && d < 30) { say('🚗 قرّب من العربية عشان تركب.'); return; } callFlow(); return; }
       call = null; inCar = true; heading = car.rotation.y; player.visible = false; drv.visible = false; S('click'); }
     hud();
   }
   // ---- phone call: tell the driver which block you're in, he brings the car on the site roads at 20 km/h ----
-  function areaAt(x, z) { if (z > 165) return 'admin'; let best = null, bd = 1e9; for (const b of BLOCKS) { const dx = Math.max(b.x1 - x, 0, x - b.x2), dz = Math.max(b.z1 - z, 0, z - b.z2), d = Math.hypot(dx, dz); if (d < bd) { bd = d; best = b; } } return String(best.n); }
-  const areaName = k => k === 'admin' ? 'منطقة المكاتب' : `بلوك ${k}`;
+  function areaAt(x, z) { if (z > 262) return 'road'; if (z > 165) return 'admin'; let best = null, bd = 1e9; for (const b of BLOCKS) { const dx = Math.max(b.x1 - x, 0, x - b.x2), dz = Math.max(b.z1 - z, 0, z - b.z2), d = Math.hypot(dx, dz); if (d < bd) { bd = d; best = b; } } return String(best.n); }
+  const areaName = k => k === 'admin' ? 'منطقة المكاتب' : k === 'road' ? 'الطريق برّه الموقع' : `بلوك ${k}`;
   function roadPt(x, z) { let best = null, bd = 1e9; SITE_ROADS.forEach(([[x1, z1], [x2, z2]], i) => { const vx = x2 - x1, vz = z2 - z1, t = clamp(((x - x1) * vx + (z - z1) * vz) / (vx * vx + vz * vz), 0, 1), px = x1 + vx * t, pz = z1 + vz * t, d = Math.hypot(x - px, z - pz); if (d < bd) { bd = d; best = { x: px, z: pz, i }; } }); return best; }
   function route(fx, fz, tx, tz) { const a = roadPt(fx, fz), b = roadPt(tx, tz), pts = [[a.x, a.z]]; if (a.i !== b.i) { if (a.i) pts.push([0, a.z]); if (b.i) pts.push([0, b.z]); } pts.push([b.x, b.z]); return pts; }
+  const OUT = [[0, 250], ...ROUTE_TRACK.slice().reverse().slice(1), [0, 1505]];
+  function outIdx(x, z) { let bi = 0, bd = 1e9; OUT.forEach(([ox, oz], i) => { const d = Math.hypot(x - ox, z - oz); if (d < bd) { bd = d; bi = i; } }); return bi; }
+  function fullRoute(fx, fz, tx, tz) { const fo = fz > 262, to = tz > 262;
+    if (!fo && !to) return route(fx, fz, tx, tz);
+    if (fo && to) { const a = outIdx(fx, fz), b = outIdx(tx, tz), pts = []; if (a <= b) for (let i = a; i <= b; i++) pts.push(OUT[i]); else for (let i = a; i >= b; i--) pts.push(OUT[i]); pts.push([tx + 3, tz]); return pts; }
+    if (!fo && to) { const b = outIdx(tx, tz), pts = route(fx, fz, 0, 250); for (let i = 0; i <= b; i++) pts.push(OUT[i]); pts.push([tx + 3, tz]); return pts; }
+    const a = outIdx(fx, fz), pts = []; for (let i = a; i >= 0; i--) pts.push(OUT[i]); return pts.concat(route(0, 250, tx, tz)); }
   function callFlow() {
     paused = true; phoneT = 999; const here = areaAt(player.position.x, player.position.z); ring();
-    const opts = [...BLOCKS.map(b => [`بلوك ${b.n}<small>${b.t}</small>`, String(b.n)]), ['منطقة المكاتب<small>البوابة والتصاريح</small>', 'admin']];
-    showPanel(`<div class="w-badge">📞</div><h3>بتكلّم سواق العربية</h3><p>«ألو يا باشمهندس، إنت فين بالظبط عشان أجيلك؟»<br><small>بُص على الخريطة: إنت السهم الأصفر، والبلوكات مكتوبة B1…B6.</small></p><div class="w-opts w-chk">${opts.map(([t, k]) => `<button class="opt" data-k="${k}">${t}</button>`).join('')}</div>`, true);
+    const opts = [...BLOCKS.map(b => [`بلوك ${b.n}<small>${b.t}</small>`, String(b.n)]), ['منطقة المكاتب<small>البوابة والتصاريح</small>', 'admin'], ['الطريق برّه الموقع<small>الأسفلت أو المدق</small>', 'road']];
+    showPanel(`<div class="w-badge">📞</div><h3>بتكلّم سواق العربية</h3><p>${call ? '«أيوه يا باشمهندس، أنا في الطريق… أغيّر المكان؟»' : '«ألو يا باشمهندس، إنت فين بالظبط عشان أجيلك؟»'}<br><small>بُص على الخريطة: إنت السهم الأصفر، والبلوكات مكتوبة B1…B6.</small></p><div class="w-opts w-chk">${opts.map(([t, k]) => `<button class="opt" data-k="${k}">${t}</button>`).join('')}</div>`, true);
     $('#w-back').onclick = () => { phoneT = 0; resume(); };
     panel.querySelectorAll('.opt').forEach(b => b.onclick = () => { const k = b.dataset.k, right = k === here; phoneT = 2.5; resume();
-      let tx, tz; if (right) { tx = player.position.x; tz = player.position.z; } else if (k === 'admin') { tx = 0; tz = 200; } else { const bl = BLOCKS[+k - 1]; tx = (bl.x1 + bl.x2) / 2; tz = (bl.z1 + bl.z2) / 2; }
-      call = { pts: route(car.position.x, car.position.z, tx, tz), right, k, delay: 2 }; drv.visible = false;
+      let tx, tz; if (right) { tx = player.position.x; tz = player.position.z; } else if (k === 'admin') { tx = 0; tz = 200; } else if (k === 'road') { tx = 0; tz = 700; } else { const bl = BLOCKS[+k - 1]; tx = (bl.x1 + bl.x2) / 2; tz = (bl.z1 + bl.z2) / 2; }
+      call = { pts: fullRoute(car.position.x, car.position.z, tx, tz), right, k, delay: call ? .5 : 2 }; drv.visible = false;
       say(`📞 السواق: «تمام، جايلك على <b>${areaName(k)}</b>، وماشي بالسرعة المقررة 20.»`, 3500); });
   }
   function ring() { [0, 350].forEach(t => setTimeout(() => { tone(620, .12, 'sine', .05); setTimeout(() => tone(760, .12, 'sine', .05), 130); }, t)); }
   function updCall(dt) {
     if (Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z) < 7) { call = null; heading = car.rotation.y; say('🚗 السواق شافك جنب العربية ووقف. اركب.', 2500); return; }
     if (call.delay > 0) { call.delay -= dt; return; }
-    if (call.pts.length) { const [tx, tz] = call.pts[0]; if (driveTo(car, tx, tz, 5.5, dt)) call.pts.shift(); car.children.forEach(ch => { if (ch.isGroup && ch.position.y < .6) ch.rotation.x += 5.5 * dt / .46; }); return; }
+    if (call.pts.length) { const [tx, tz] = call.pts[0]; const csp = Math.max(5.5, zoneAt(car.position.z).lim / 3.6 * .85); if (driveTo(car, tx, tz, csp, dt)) call.pts.shift(); car.children.forEach(ch => { if (ch.isGroup && ch.position.y < .6) ch.rotation.x += csp * dt / .46; }); return; }
     const c = call; call = null; heading = car.rotation.y;
     const side = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); drv.position.copy(car.position).addScaledVector(side, 2); drv.visible = true; faceTo(drv, player.position.x, player.position.z);
     tone(392, .22, 'square', .05); setTimeout(() => tone(392, .3, 'square', .05), 320);
@@ -1010,6 +1163,7 @@ export async function startSolar(o) {
     line(ROUTE_ASPH, Math.max(2, 10 * s), '#4b5058'); line(ROUTE_TRACK, Math.max(2, 8 * s), '#a8875a'); SITE_ROADS.forEach(r => line(r, Math.max(2, 7 * s), '#f3e2bb'));
     c.strokeStyle = '#facc15'; c.lineWidth = 2; c.strokeRect(X(-200), Z(-240), 450 * s, 490 * s);
     c.fillStyle = 'rgba(30,64,175,.5)'; c.fillRect(X(48), Z(178), 70 * s, 28 * s);
+    c.fillStyle = '#64748b'; for (const r of rooms) c.fillRect(X(r.x1), Z(r.z1), r.W * s, r.D * s);
     const pin = (x, z, col, t) => { c.fillStyle = col; c.beginPath(); c.arc(X(x), Z(z), 6, 0, 7); c.fill(); c.fillStyle = '#fff'; c.font = '900 9px sans-serif'; c.fillText(t, X(x), Z(z) + 1); };
     pin(permitPos.x, permitPos.z, permit ? '#16a34a' : '#2563eb', 'P'); pin(-78, 230, '#dc2626', '+'); pin(ASSEMBLY.x, ASSEMBLY.z, '#16a34a', 'A');
     c.fillStyle = '#ef4444'; for (const n of [...movers, pkN]) { c.beginPath(); c.arc(X(n.g.position.x), Z(n.g.position.z), 3, 0, 7); c.fill(); }
@@ -1075,7 +1229,7 @@ export async function startSolar(o) {
     if (heightFix >= 0) { heightFix += dt; const k1 = clamp(heightFix, 0, 1), k2 = clamp(heightFix - 1, 0, 2.2) / 2.2; onTop.position.set(215 - 2.6 * k1, 2.6 * (1 - k2), 225 + .8 * k1 + 1.8 * k2); onTop.rotation.y = k2 > 0 ? Math.PI : Math.PI / 2 + Math.PI / 2 * (1 - k1); if (heightFix > 3.2) { heightFix = -1; npcOf(onTop).pose = 'idle'; } }
     if (permit && steelT < 0 && Math.hypot(refPos().x + 125, refPos().z + 21.5) < 45) { steelT = 0; steel.visible = true; }
     if (steelT >= 0 && steelT < 9) { steelT += dt; const y = 2.4 - 4.9 * steelT * steelT; if (y > .06) steel.position.y = y; else if (steelT < 5) { steel.position.y = .06; steel.rotation.y = .5; steelT = 9; tone(1800, .15, 'square', .06); setTimeout(() => tone(1400, .2, 'square', .05), 120); buzz(60); steelItem.hidden = false; say('🔊 <b>خبطة!</b> حديدة وقعت من على الهيكل في بلوك 3 جنب العمال… روح افحص.', 5000); } }
-    updTrips(dt); stopCD -= dt;
+    updTrips(dt); stopCD -= dt; updDoors(dt);
     if (!paused) updTraffic(dt);
     if (sparks.length && permit) for (const e of sparks) { e.t = (e.t + dt * 1.6) % 1; e.s.position.set(-107.2 + Math.cos(e.a) * e.t * 1.6, .85 + e.t * .5 - e.t * e.t * 1.2, -44 + Math.sin(e.a) * e.t * 1.6); }
     if (fireG.visible) { flames.forEach((f, i) => f.scale.y = .8 + Math.abs(Math.sin(T * 9 + i)) * .5); for (const e of smokes) { e.t = (e.t + dt * .3) % 1; e.s.position.set(Math.sin(e.t * 5) * .6, 1.5 + e.t * 6, e.t * 1.5); e.s.scale.setScalar(.6 + e.t * 2.5); e.s.material.opacity = (fireOut > 0 || flames[0].visible ? .5 : 0) * (1 - e.t); } if (fireOut > 0) { fireOut -= dt; if (fireOut <= 0) fireG.visible = false; } }
@@ -1107,6 +1261,7 @@ export async function startSolar(o) {
         { const cp = car.position, mg = 1.7; if (cp.x > TRENCH.x1 - mg - (trenchSafe ? 1.4 : 0) && cp.x < TRENCH.x2 + mg + (trenchSafe ? 3.6 : 0) && cp.z > TRENCH.z1 - mg && cp.z < TRENCH.z2 + mg) { cp.x = ox; cp.z = oz;
           if (trenchSafe) { if (Math.abs(speed) > 1 && hintCD <= 0) { hintCD = 4; say('🚧 الحفرة عليها حواجز، لف من على الطريق.'); } speed = 0; }
           else { const kmh = Math.abs(speed) * 3.6; speed = 0; hurtCD = 0; hurt(Math.max(25, Math.min(60, kmh * 2)), '🕳️ العربية وقعت بعجلها في حفرة الكابلات!', 'الحفرة مفتوحة من غير حواجز، وإنت كمان لازم تسوق على طرق الموقع بس، مش في نص البلوكات.'); } } }
+        for (const r of rooms) { const cp = car.position, mg = 1.6; if (cp.x > r.x1 - mg && cp.x < r.x2 + mg && cp.z > r.z1 - mg && cp.z < r.z2 + mg) { cp.x = ox; cp.z = oz; const kmh = Math.abs(speed) * 3.6; if (kmh > 12) hurt(Math.min(60, kmh * .9), `🚗💥 خبطت في مبنى بسرعة ${Math.round(kmh)} كم/س!`, 'جوه الكامب والمكاتب السرعة 20، وخلي بالك من المباني والناس.'); speed *= -.25; break; } }
         const hit = pushOut(car.position, carCol);
         if (hit && hit.traffic) { const kmh = Math.abs(speed) * 3.6 + hit.traffic.sp * 3.6; hurt(Math.min(80, kmh * .7), `🚗💥 اتخبطت في عربية جاية قصادك!`, 'خليك في حارتك اليمين، هدّي في الشبورة (40)، وسيب مسافة أمان 3 ثواني.'); speed *= -.25; }
         else if (hit) { const kmh = Math.abs(speed) * 3.6; if (kmh > 12) hurt(Math.min(60, kmh * .9), `🚗💥 خبطت بسرعة ${Math.round(kmh)} كم/س!`, 'جوه الموقع السرعة 20، وخلي مسافة أمان كبيرة من المعدات والعربيات.'); speed *= -.25; }
@@ -1123,11 +1278,12 @@ export async function startSolar(o) {
           if (d < 2.1 && Math.abs(kmh) > 7) { accident(h, Math.abs(kmh)); break; }
           if (d < 4.2 && Math.abs(kmh) > 12 && nmCD <= 0) { nmCD = 25; nearMissPlayer(); break; } }
       } else {
+        const px0 = player.position.x, pz0 = player.position.z;
         let iyy = iy; if (keys.KeyW || keys.ArrowUp) iyy = -1; if (keys.KeyS || keys.ArrowDown) iyy = 1; const m2 = Math.min(1, Math.hypot(ix, iyy));
         if (m2 > .08) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw); let vx = fx * -iyy + rx * ix, vz = fz * -iyy + rz * ix; const l = Math.hypot(vx, vz) || 1; vx /= l; vz /= l; const sp = (m2 > .85 ? 5.5 : 2.6 + m2 * 2) * dt;
           player.position.x += vx * sp; player.position.z += vz * sp; const ty = Math.atan2(vx, vz); player.rotation.y += Math.atan2(Math.sin(ty - player.rotation.y), Math.cos(ty - player.rotation.y)) * Math.min(1, dt * 12); walkAnim(model, dt, m2 > .85 ? 3 : 1.6); }
         else { model.userData.legs.forEach(l => l.rotation.x *= .8); model.userData.arms.forEach(a => a.rotation.x *= .8); }
-        const hit = pushOut(player.position, .4);
+        const hit = pushOut(player.position, .4); roomCollide(px0, pz0);
         if (hit && hit.g && (movers.some(n => n.g === hit.g && !n.held) || hit.g === pk)) hurt(35, '💥 المعدة خبطتك!', 'ماتمشيش جنب معدة شغالة ولا في النقط العميا. اتأكد إن السواق شايفك والفلاج مان مديك إشارة.');
         if (car.position.distanceTo(player.position) < 2.6) { const dx = player.position.x - car.position.x, dz = player.position.z - car.position.z, d = Math.hypot(dx, dz) || 1; player.position.x = car.position.x + dx / d * 2.6; player.position.z = car.position.z + dz / d * 2.6; }
         const pp = player.position;
@@ -1150,15 +1306,16 @@ export async function startSolar(o) {
       if (m && m.at && misDelay <= 0) { const d = Math.hypot(ref.x - m.at.x, ref.z - m.at.z);
         if (d < m.r) { if (m.id === 'storm') { const l = drill ? drill.left : 0; drill = null; stormAsk(clamp(l / m.timed + .5, 0, 1)); } else if (m.auto) { const sc = m.id === 'arrive' ? (mine.length ? .5 : 1) : clamp(drill ? drill.left / m.timed + .5 : 1, 0, 1); const note = m.id === 'drill' ? '✅ وصلت نقطة التجمع. هنا بيتعمل <b>عدّ للأفراد (Head count)</b> ومحدش يرجع غير بإذن.' : '✅ وصلت الموقع. روح مكتب التصاريح (علامة P).'; drill = null; completeMission(sc, note); }
           else if (slow) { if (m.foot && inCar) { if (hintCD <= 0) { hintCD = 5; say('🚶 <b>انزل من العربية</b> للمهمة دي.'); } } else { actFn = m.run; label = m.btn; } } } }
+      if (!actFn && !inCar) for (const t of talkers) { if (Math.hypot(ref.x - t.p.position.x, ref.z - t.p.position.z) < t.r) { actFn = t.fn; label = '💬<span>اتكلم</span>'; break; } }
       let near = null, best = 1e9;
-      if (!actFn && permit && slow) for (const it of items) { if (it.done || it.hidden) continue; const p = posOf(it), d = Math.hypot(ref.x - p.x, ref.z - p.z); if (d < it.r + (inCar ? 3 : 0) && d < best) { best = d; near = it; } }
+      if (!actFn && slow) for (const it of items) { if (it.done || it.hidden || !(permit || it.free)) continue; const p = posOf(it), d = Math.hypot(ref.x - p.x, ref.z - p.z); if (d < it.r + (inCar ? 3 : 0) && d < best) { best = d; near = it; } }
       if (actFn) qMark.visible = false;
       else if (near) { const p = posOf(near), it = near; qMark.position.set(p.x, near.y + (near.at.isObject3D ? 0 : 0) + Math.sin(T * 4) * .15, p.z); qMark.visible = true; actFn = () => inspect(it); label = near.kind === 'doc' ? '📑<span>الورق</span>' : '🔍<span>افحص</span>'; }
       else qMark.visible = false;
       if (label && actBtn.dataset.l !== label) { actBtn.innerHTML = label; actBtn.dataset.l = label; }
       actBtn.classList.toggle('on', !!actFn);
       const mm = misDelay > 0 ? null : curMis();
-      if (mm && mm.at) { misMark.visible = true; misMark.position.set(mm.at.x, 6 + Math.sin(T * 3) * .3, mm.at.z); const dx = mm.at.x - ref.x, dz = mm.at.z - ref.z, d = Math.hypot(dx, dz); arrow.visible = d > 14; const ux = dx / d, uz = dz / d, ah = inCar ? 3.3 : .35, aw = inCar ? 1.6 : 2.4; arrow.position.set(ref.x + ux * aw, ah + Math.sin(T * 4) * .12, ref.z + uz * aw); arrow.scale.setScalar(inCar ? 1.15 : .75); arrow.rotation.y = Math.atan2(dx, dz); }
+      if (mm && mm.at) { misMark.visible = true; misMark.position.set(mm.at.x, 6 + Math.sin(T * 3) * .3, mm.at.z); const dx = mm.at.x - ref.x, dz = mm.at.z - ref.z, d = Math.hypot(dx, dz); arrow.visible = d > 14; const ux = dx / d, uz = dz / d, ah = inCar ? 3.3 : .3, aw = inCar ? 1.6 : 3.6; if (arrow.userData.dt !== !inCar) { arrow.userData.dt = !inCar; arrow.children.forEach(c => c.material.depthTest = !inCar); } arrow.position.set(ref.x + ux * aw, ah + Math.sin(T * 4) * .12, ref.z + uz * aw); arrow.scale.setScalar(inCar ? 1.15 : .75); arrow.rotation.y = Math.atan2(dx, dz); }
       else { misMark.visible = false; arrow.visible = false; }
       if ((misT += dt) > .25) { misT = 0; $('.w-mis b').textContent = mm ? `🎯 ${mm.t}` : (curMis() ? '🎯 …' : '🎯 خلصت المهمات'); $('.w-mis small').textContent = !mm ? '' : mm.id === 'patrol' ? `${found}/${mm.goal} مخالفات` : mm.at ? `${Math.round(Math.hypot(ref.x - mm.at.x, ref.z - mm.at.z))} متر${drill && mm.timed ? ` · ⏱️ ${Math.ceil(drill.left)} ث` : ''}` : ''; }
       $('#w-time').textContent = new Date(performance.now() - t0).toISOString().substr(14, 5);
@@ -1168,6 +1325,7 @@ export async function startSolar(o) {
     // camera
     if (acc) { camT.copy(acc.h.p.position); camT.y = 1; yaw += dt * .3; pitch += (.5 - pitch) * Math.min(1, dt); camDist = 13; }
     else if (inCar) { if (lookT <= 0) { const want = heading + Math.PI; yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, dt * 2.5); pitch += (.28 - pitch) * Math.min(1, dt * 2); } camDist = 10.5; camT.set(car.position.x, 2.2, car.position.z); }
+    else if (inRoom) { camDist = 6.8; camT.set(player.position.x, 1.2, player.position.z); if (lookT <= 0) pitch += (1.05 - pitch) * Math.min(1, dt * 3); }
     else { camDist = 6.2; camT.set(player.position.x, 1.55, player.position.z); }
     const cd = camDist * Math.cos(pitch);
     camP.set(camT.x + Math.sin(yaw) * cd, camT.y + camDist * Math.sin(pitch), camT.z + Math.cos(yaw) * cd); if (camP.y < .5) camP.y = .5;
@@ -1189,6 +1347,6 @@ export async function startSolar(o) {
     root.remove(); document.body.classList.remove('in-world');
   }
   return {
-    _dbg: { car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
+    _dbg: { car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
     stop, back() { if (panel.classList.contains('on')) { const b = $('#w-back') || $('#w-res'); if (b && !over) b.click(); return true; } pauseMenu(); return true; } };
 }
