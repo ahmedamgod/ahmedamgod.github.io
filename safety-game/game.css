@@ -267,3 +267,5 @@ body.in-world{overflow:hidden}
 .w-obs{list-style:none;margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.07);border-radius:12px;text-align:right;font-size:14px;line-height:1.8}
 .w-fx{background:rgba(34,197,94,.14);border-radius:12px;padding:8px 10px}
 .solar .w-msg{top:auto;bottom:210px}
+.w-days{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}.w-days .btn{flex:1;padding:8px 4px;font-size:13.5px}
+.w-today{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.8}
