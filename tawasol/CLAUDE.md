@@ -44,3 +44,10 @@
   CRC) and sends it with sendVoice + duration. Playback: any OGG file (`isOgg`) is decoded by `OggOpus.Player`
   (Concentus → AudioTrack 24 kHz mono), so Ahmed's Telegram voice notes now play on the old phone too.
   Verified on desktop with stubbed android.media: ffprobe reads our files; a libopus 48 kHz file decodes right.
+- v3.4 **save photos + more people**. Received photos/videos are passed to MediaScanner (show in Gallery); long-press a
+  bubble → «💾 احفظ في المعرض» (copy to Pictures/Tawasol or Movies/Tawasol) / share / copy text.
+  Contacts: any other Telegram user who messages the bot becomes a pending contact (prefs `contacts` [{id,name,ok}]);
+  the phone shows an approve dialog (yes → bot tells them ✅, no → pref `blocked` ",id,"). Every message has `chat`
+  (0/absent = Ahmed's linked chat). Person chips under the header (only when >1 person) with unread counts
+  (`unread_<id>`), selected = pref `cur`. Only Ahmed's chat runs commands; `/people` lists contacts (cmds7).
+  SIM «📞 اتصال» only for Ahmed; video call goes to the selected person. Settings → «👥 الناس» to remove someone.
