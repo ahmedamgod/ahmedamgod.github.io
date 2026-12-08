@@ -558,6 +558,15 @@ mark { background: var(--yellow); color: inherit; border-radius: 4px; padding: 0
 .badge-dot.upd { background: #F6C94F; font-size: 11px; }
 .update-row { padding: 4px 0 10px; border-bottom: 1px dashed var(--line); margin-bottom: 10px; }
 
+/* ---------- forced update ---------- */
+#forced-update { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; background: radial-gradient(circle at 50% 38%, var(--bg), var(--bg2)); padding: 24px; overflow: auto; }
+.fu-in { max-width: 420px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.fu-in .splash-logo { width: min(190px, 48vw); height: auto; }
+.fu-in h2 { font-size: 1.4rem; color: var(--green-d); }
+.fu-in p { color: var(--ink2); line-height: 1.9; margin: 2px 0; }
+.fu-in .btn { margin-top: 8px; min-width: 200px; }
+.fu-note { font-size: .85rem; color: var(--muted) !important; }
+
 /* ---------- cropper ---------- */
 .cropper { position: relative; width: 100%; aspect-ratio: var(--ar, 1); max-height: 60vh; margin: 8px auto 4px; border-radius: 16px; overflow: hidden; background: #111; touch-action: none; user-select: none; }
 .crop-view { position: absolute; inset: 0; cursor: grab; touch-action: none; }

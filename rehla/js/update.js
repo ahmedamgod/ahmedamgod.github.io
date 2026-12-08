@@ -1,5 +1,6 @@
 // التحديثات: لما ينزل إصدار جديد بيظهر شريط "فيه تحديث جديد"، وتقدر كمان تدوّر يدوي من الإعدادات
-export const APP_VERSION = '1.6.5';
+// وفيه بوابة تحديث إجبارية: لو الإصدار أقدم من أقل إصدار مسموح (version.json)، بيتقفل بشاشة لطيفة
+export const APP_VERSION = '1.6.6';
 
 let reg = null;
 let waiting = null;
@@ -64,6 +65,50 @@ export async function checkNow() {
   }
   if (reg.waiting && navigator.serviceWorker.controller) { setWaiting(reg.waiting); return 'found'; }
   return waiting ? 'found' : 'latest';
+}
+
+// ===== بوابة التحديث الإجباري =====
+function cmpVer(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { const d = (pa[i] || 0) - (pb[i] || 0); if (d) return d; }
+  return 0;
+}
+
+export async function checkRequired() {
+  if (document.getElementById('forced-update')) return;
+  let data;
+  try {
+    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    data = await r.json();
+  } catch { return; } // أوفلاين أو مفيش رد — منحظرش
+  if (data && data.min && cmpVer(APP_VERSION, data.min) < 0) showForced();
+}
+
+function showForced() {
+  if (document.getElementById('forced-update')) return;
+  const d = document.createElement('div');
+  d.id = 'forced-update';
+  d.innerHTML = `<div class="fu-in">
+    <img src="icons/logo-full.png" width="190" height="190" alt="رحلة" class="splash-logo">
+    <h2>فيه إصدار جديد من رحلة 🌿</h2>
+    <p>نزّلنا تحديث جديد وفيه تحسينات. عشان تكمّل رحلتك، حدّث للإصدار الأخير — دقيقة واحدة وكل حاجة بياناتك زي ما هي.</p>
+    <button class="btn primary lg" id="fu-go">حدّث دلوقتي</button>
+    <p class="fu-note">بياناتك محفوظة ومش هتروح 🤍</p></div>`;
+  document.body.appendChild(d);
+  d.querySelector('#fu-go').onclick = hardReload;
+}
+
+async function hardReload() {
+  const btn = document.getElementById('fu-go');
+  if (btn) { btn.textContent = 'بيحدّث…'; btn.disabled = true; }
+  try {
+    const regs = (navigator.serviceWorker && (await navigator.serviceWorker.getRegistrations())) || [];
+    await Promise.all(regs.map((r) => r.unregister()));
+    const keys = await caches.keys();
+    await Promise.all(keys.filter((k) => k.startsWith('rehla')).map((k) => caches.delete(k)));
+  } catch {}
+  location.reload();
 }
 
 function showBar() {

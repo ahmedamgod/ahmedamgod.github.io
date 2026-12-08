@@ -5,7 +5,7 @@ import { solid, scene } from './art.js';
 import { toast, closeTopSheet } from './ui.js';
 import { startScheduler } from './notify.js';
 import { promptInstall, hideBanner, isStandalone } from './install.js';
-import { initUpdates, applyUpdate } from './update.js';
+import { initUpdates, applyUpdate, checkRequired } from './update.js';
 import * as cloud from './cloud.js';
 import { startSync, stopSync, flushSync } from './sync.js';
 import { consentBox, resetAuthMode } from './screens/auth.js';
@@ -300,6 +300,8 @@ window.addEventListener('pagehide', () => { store.flush(); flushSync(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else if (store.getState()?.onboarded) render({ keepScroll: true }); });
 
 initUpdates();
+checkRequired();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRequired(); });
 window.addEventListener('rehla:update', () => { if (store.getState()?.onboarded) render({ keepScroll: true }); });
 
 boot();

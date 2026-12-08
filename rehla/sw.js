@@ -1,6 +1,6 @@
 // Service worker: التطبيق يشتغل أوفلاين بالكامل
 // غيّر الرقم ده (ومعاه APP_VERSION في js/update.js) مع كل إصدار جديد
-const VERSION = 'rehla-v1.6.5';
+const VERSION = 'rehla-v1.6.6';
 const CORE = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/db.js', './js/store.js', './js/auth.js', './js/util.js', './js/ui.js', './js/art.js',
@@ -35,6 +35,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // version.json دايماً من النت (بوابة التحديث)، من غير أي تخزين
+  if (url.pathname.endsWith('/version.json')) { e.respondWith(fetch(req).catch(() => new Response('{}', { headers: { 'Content-Type': 'application/json' } }))); return; }
   // الخطوط: cache-first
   if (url.host.includes('fonts.g')) {
     e.respondWith(caches.open(VERSION + '-fonts').then(async (c) => {
