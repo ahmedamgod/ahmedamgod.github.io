@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.os.Environment;
 import android.os.Handler;
@@ -21,10 +22,21 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
+import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.HashMap;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
 /**
  * Full-screen WebView that plays the game bundled in assets/game (works with no internet).
@@ -35,6 +47,10 @@ public class MainActivity extends Activity {
     static final String START = "https://" + HOST + "/game/index.html";
     static final String SITE = "https://ahmedamgod.github.io/safety-game/";
     static final String APK = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk";
+    /** Game files only (HTML/JS/CSS...): downloaded for an internal update, no APK install needed. */
+    static final String ZIP = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHeroGame.zip";
+    /** Version of this Java code. version.json "native" > NATIVE means the update needs a new APK. */
+    static final int NATIVE = 4;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -44,6 +60,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        cleanBundle();
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B1736);
         WebSettings s = web.getSettings();
@@ -69,7 +87,8 @@ public class MainActivity extends Activity {
                 if (path == null || path.endsWith("/")) path = (path == null ? "/" : path) + "index.html";
                 String mime = mime(path);
                 try {
-                    InputStream in = getAssets().open(path.substring(1));
+                    File bf = bundleFile(path);
+                    InputStream in = bf != null ? new FileInputStream(bf) : getAssets().open(path.substring(1));
                     WebResourceResponse res = new WebResourceResponse(mime, mime.startsWith("font") || mime.startsWith("image/png") ? null : "utf-8", in);
                     HashMap<String, String> h = new HashMap<>();
                     h.put("Cache-Control", "no-cache");
@@ -85,6 +104,170 @@ public class MainActivity extends Activity {
         setContentView(web);
         if (saved != null) web.restoreState(saved);
         else web.loadUrl(START);
+    }
+
+    // ---------- internal (hot) update: newer game files in filesDir/web override the bundled assets ----------
+    private File webDir() { return new File(getFilesDir(), "web"); }
+
+    /** The downloaded copy of an asset path like /game/solar.js, or null to use the bundled one. */
+    private File bundleFile(String path) {
+        if (!path.startsWith("/game/")) return null;
+        File d = webDir();
+        if (!new File(d, "version.json").exists()) return null;
+        File f = new File(d, path.substring(6));
+        try { if (!f.getCanonicalPath().startsWith(d.getCanonicalPath() + File.separator)) return null; } catch (IOException e) { return null; }
+        return f.isFile() ? f : null;
+    }
+
+    static int verOf(InputStream in) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"))) {
+            StringBuilder b = new StringBuilder(); String l;
+            while ((l = r.readLine()) != null) b.append(l);
+            Matcher m = Pattern.compile("\"versionCode\"\\s*:\\s*(\\d+)").matcher(b);
+            return m.find() ? Integer.parseInt(m.group(1)) : 0;
+        } catch (Exception e) { return 0; }
+    }
+
+    private int assetVer() { try { return verOf(getAssets().open("game/version.json")); } catch (IOException e) { return 0; } }
+
+    private int bundleVer() {
+        File f = new File(webDir(), "version.json");
+        try { return f.exists() ? verOf(new FileInputStream(f)) : 0; } catch (IOException e) { return 0; }
+    }
+
+    /** After a new APK is installed its own files may be newer than the downloaded ones: drop the old download. */
+    private void cleanBundle() { if (bundleVer() <= assetVer()) delTree(webDir()); }
+
+    static void delTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] k = f.listFiles();
+        if (k != null) for (File c : k) delTree(c);
+        f.delete();
+    }
+
+    /** Game version now running (bundled or downloaded). */
+    private int webVersion() { return Math.max(assetVer(), bundleVer()); }
+
+    private boolean hotBusy = false;
+
+    private int hotWant = 0;
+    private long zipId = -1;
+
+    /** Internal update: download the game zip (DownloadManager, like the APK; plain HTTP as a fallback), unzip, swap. */
+    private void hotUpdate(final int want) {
+        if (hotBusy) return;
+        hotBusy = true; hotWant = want;
+        try {
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            File f = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "SafetyHero-game.zip");
+            if (f.exists()) f.delete();
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(ZIP + "?t=" + System.currentTimeMillis()))
+                    .setTitle("بطل السلامة – تحديث")
+                    .setDescription("جاري تحميل التحديث")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                    .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "SafetyHero-game.zip");
+            zipId = dm.enqueue(r);
+            ui.postDelayed(this::zipPoll, 300);
+        } catch (Exception e) {
+            httpThenInstall("dm: " + e);
+        }
+    }
+
+    private void zipPoll() {
+        DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(zipId))) {
+            if (c == null || !c.moveToFirst()) { httpThenInstall("dm: gone"); return; }
+            int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+            if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                final File f = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "SafetyHero-game.zip");
+                new Thread(() -> {
+                    try { installZip(f); } catch (Exception e) { fail("unzip: " + e); }
+                    f.delete();
+                }).start();
+                return;
+            }
+            if (st == DownloadManager.STATUS_FAILED) {
+                int why = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                httpThenInstall("dm reason " + why); return;
+            }
+            js("window.onUpdateProgress&&onUpdateProgress(" + (total > 0 ? (int) (done * 90 / total) : 0) + ")");
+        } catch (Exception e) { httpThenInstall("dm: " + e); return; }
+        ui.postDelayed(this::zipPoll, 300);
+    }
+
+    /** Fallback: download with plain HTTP in a background thread. */
+    private void httpThenInstall(final String why1) {
+        new Thread(() -> {
+            File zip = new File(getCacheDir(), "game.zip");
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(ZIP + "?t=" + System.currentTimeMillis()).openConnection();
+                c.setInstanceFollowRedirects(true);
+                c.setConnectTimeout(20000); c.setReadTimeout(30000);
+                if (c.getResponseCode() != 200) throw new IOException("http " + c.getResponseCode());
+                long total = c.getContentLengthLong(), done = 0; int last = -1;
+                try (InputStream in = c.getInputStream(); OutputStream out = new FileOutputStream(zip)) {
+                    byte[] buf = new byte[32768]; int n;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); done += n;
+                        int pct = total > 0 ? (int) (done * 90 / total) : 0;
+                        if (pct != last) { last = pct; js("window.onUpdateProgress&&onUpdateProgress(" + pct + ")"); }
+                    }
+                }
+                installZip(zip);
+            } catch (Exception e) {
+                fail(why1 + " | http: " + e);
+            }
+            zip.delete();
+        }).start();
+    }
+
+    private void fail(String why) {
+        hotBusy = false;
+        String w = why.replace("\\", "/").replace("'", " ").replace("\n", " ");
+        if (w.length() > 160) w = w.substring(0, 160);
+        js("window.onUpdateState&&onUpdateState('fail','" + w + "')");
+    }
+
+    /** Unzip into web_new, check its version, then swap it in as the game files. Runs off the UI thread. */
+    private void installZip(File zip) throws Exception {
+        File tmp = new File(getFilesDir(), "web_new");
+        delTree(tmp);
+        tmp.mkdirs();
+        String root = tmp.getCanonicalPath() + File.separator;
+        try (ZipInputStream z = new ZipInputStream(new FileInputStream(zip))) {
+            ZipEntry e; byte[] buf = new byte[32768];
+            while ((e = z.getNextEntry()) != null) {
+                File f = new File(tmp, e.getName());
+                if (!f.getCanonicalPath().startsWith(root)) throw new IOException("bad entry " + e.getName());
+                if (e.isDirectory()) { f.mkdirs(); continue; }
+                File par = f.getParentFile();
+                if (par != null) par.mkdirs();
+                try (OutputStream out = new FileOutputStream(f)) { int n; while ((n = z.read(buf)) > 0) out.write(buf, 0, n); }
+            }
+        }
+        File vf = new File(tmp, "version.json");
+        int got = vf.exists() ? verOf(new FileInputStream(vf)) : 0;
+        if (got < hotWant || !new File(tmp, "index.html").exists()) {
+            delTree(tmp); hotBusy = false;
+            js("window.onUpdateState&&onUpdateState('notyet')");
+            return;
+        }
+        File old = new File(getFilesDir(), "web_old");
+        delTree(old);
+        if (webDir().exists() && !webDir().renameTo(old)) delTree(webDir());
+        if (!tmp.renameTo(webDir())) throw new IOException("swap failed");
+        delTree(old);
+        hotBusy = false;
+        js("window.onUpdateProgress&&onUpdateProgress(100)");
+        js("window.onUpdateState&&onUpdateState('ready')");
+    }
+
+    /** Reload the game from scratch so the new files are used. */
+    private void restartGame() {
+        web.clearCache(true);
+        web.loadUrl(START);
     }
 
     static String mime(String p) {
@@ -138,7 +321,14 @@ public class MainActivity extends Activity {
 
     /** Called from the game page (window.Android). */
     class Bridge {
-        @JavascriptInterface public long versionCode() { return MainActivity.this.versionCode(); }
+        @JavascriptInterface public long versionCode() { return Math.max(MainActivity.this.versionCode(), webVersion()); }
+        @JavascriptInterface public int nativeCode() { return NATIVE; }
+        @JavascriptInterface public void hotUpdate(int want) { MainActivity.this.hotUpdate(want); }
+        /** "auto" = follows the phone sensor (3D games), anything else = portrait. */
+        @JavascriptInterface public void setOrientation(String m) {
+            ui.post(() -> setRequestedOrientation("auto".equals(m) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+        }
+        @JavascriptInterface public void restart() { ui.post(MainActivity.this::restartGame); }
         @JavascriptInterface public void downloadUpdate() { ui.post(MainActivity.this::startDownload); }
     }
 

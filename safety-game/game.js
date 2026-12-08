@@ -1,5 +1,6 @@
 // Safety Hero — game logic. Needs art.js loaded first.
 'use strict';
+const MASCOT = (document.querySelector('#splash .m-all') || {}).outerHTML || '';
 
 // ---------- content ----------
 const LEVELS = [
@@ -9,6 +10,16 @@ const LEVELS = [
   { id: 'signs', type: 'signs', title: 'علامات السلامة', sub: 'اعرف معنى كل علامة', c: ['#3b82f6', '#4f46e5'], icon: 'signs' },
   { id: 'tf', type: 'tf', title: 'صح ولا غلط؟', sub: 'تحدّي السرعة', c: ['#a855f7', '#7c3aed'], icon: 'tf' },
   { id: 'wh', type: 'hunt', scene: 'wh', title: 'صيّاد المخاطر 2', sub: 'المخزن', c: ['#06b6d4', '#0369a1'], icon: 'hunt2' },
+  { id: 'q-solar', type: 'quiz', bank: 'solar', emoji: '☀️', title: 'سلامة الطاقة الشمسية', sub: 'ألواح · DC · إنفرتر', c: ['#facc15', '#d97706'] },
+  { id: 'q-elec', type: 'quiz', bank: 'elec', emoji: '⚡', title: 'الكهربا و LOTO', sub: 'العزل والقفل والكارت', c: ['#eab308', '#a16207'] },
+  { id: 'q-height', type: 'quiz', bank: 'height', emoji: '🪜', title: 'الشغل على ارتفاع', sub: 'حزام · سقالات · سلالم', c: ['#f97316', '#c2410c'] },
+  { id: 'q-lift', type: 'quiz', bank: 'lift', emoji: '🏗️', title: 'الرفع والونش', sub: 'خطة الرفع والسلينج', c: ['#ef4444', '#991b1b'] },
+  { id: 'q-exc', type: 'quiz', bank: 'exc', emoji: '⛏️', title: 'الحفر', sub: 'الخنادق والكابلات المدفونة', c: ['#a16207', '#713f12'] },
+  { id: 'q-heat', type: 'quiz', bank: 'heat', emoji: '🥵', title: 'الحر والإسعافات', sub: 'إجهاد حراري · CPR', c: ['#ec4899', '#9d174d'] },
+  { id: 'q-ptw', type: 'quiz', bank: 'ptw', emoji: '📝', title: 'التصاريح والحوادث', sub: 'PTW · Near Miss · LTI', c: ['#6366f1', '#3730a3'] },
+  { id: 'q-chem', type: 'quiz', bank: 'chem', emoji: '🧪', title: 'الكيماويات والوقود', sub: 'SDS · GHS · تسريب', c: ['#14b8a6', '#0f766e'] },
+  { id: 'q-env', type: 'quiz', bank: 'env', emoji: '🌍', title: 'البيئة والمخلفات', sub: 'فرز · تراب · زيوت', c: ['#22c55e', '#166534'] },
+  { id: 'q-drive', type: 'quiz', bank: 'drive', emoji: '🚙', title: 'السواقة الآمنة', sub: 'شبورة · مسافة · موبايل', c: ['#0ea5e9', '#075985'] },
   { id: 'solar', type: 'solar', title: 'موقع الطاقة الشمسية 3D', sub: 'اركب العربية ولف الموقع', c: ['#f59e0b', '#b45309'], icon: 'solar', free: true },
   { id: 'world', type: 'world', title: 'موقع البناء 3D', sub: 'العب بشخصية مسؤول السلامة جوه موقع البناء', c: ['#16a34a', '#065f46'], icon: 'world', free: true },
 ];
@@ -62,6 +73,106 @@ const TF = [
   ['الشبشب مقبول في الموقع لو الجو حر.', false, 'غلط. السيفتي شوز إلزامي في الموقع: بيحمي من المسامير والحاجات اللي بتقع.'],
 ];
 
+// ---------- quiz banks (mode: quiz) — [question, right answer, [wrong answers], explanation] ----------
+const QUIZ = {
+  solar: [
+    ['ألواح الطاقة الشمسية بتطلع كهربا إمتى؟', 'طول ما فيه نور، حتى لو الإنفرتر مفصول', ['بس لما الإنفرتر يكون شغال ومتوصل', 'لما الشمس تكون عمودية وقت الضهر بس', 'بعد ما الـ Combiner box يتقفل'], 'اللوح بيطلع جهد DC أول ما النور يقع عليه، ومفيش مفتاح يطفّي الشمس! عشان كده الـ DC خطر حتى والمحطة مطفية.'],
+    ['قبل ما تفك كونكتور MC4 بين لوحين، لازم…', 'تفصل الحمل وتفتح مفتاح الـ DC وتقيس', ['تلبس جوانتي عازل وتفكه على طول', 'تفصل الإنفرتر بس من الشاشة بتاعته', 'تستنى الضل يغطي اللوحين وتفكه'], 'فك الكونكتور وفيه تيار بيعمل قوس كهربي (Arc) يحرق. افصل الحمل الأول، وافتح الـ DC isolator، وقيس.'],
+    ['نقطة العزل (LOTO) للكابينة اللي شغال فيها بتكون فين؟', 'على البريكر اللي بيغذيها والـ Combiner', ['على باب الكابينة نفسها بقفل وكارت باسمك', 'في غرفة التحكم على شاشة الـ SCADA', 'على أقرب لوح شمسي للكابينة'], 'القفل بيتحط على مصدر الطاقة. وكل واحد شغال بيحط قفله وكارته.'],
+    ['تنضيف الألواح بالمية يكون إمتى أحسن؟', 'الصبح بدري أو آخر النهار', ['الضهر عشان المية تنشف بسرعة', 'بعد الضهر على طول والشمس عالية', 'أي وقت طالما المية نضيفة'], 'المية الباردة على لوح سخن ممكن تشرخ الزجاج، والضهر فيه إجهاد حراري للعامل.'],
+    ['شيل لوح الطاقة الشمسية الصح يكون…', 'بشخصين وجوانتي، ويتوقف لو الهوا عالي', ['بشخص واحد بحزام ظهر وجوانتي عشان مايتلخبطوش', 'بشخصين حتى لو الهوا شديد', 'بالونش دايمًا حتى لو لوح واحد'], 'اللوح مساحته كبيرة وبيمسك الهوا زي الشراع، وحرفه ممكن يجرح.'],
+    ['الـ Wind sock (كُم الهوا) في الموقع فايدته إيه؟', 'يبين اتجاه وقوة الهوا', ['يقيس درجة الحرارة في الموقع', 'يبين اتجاه الشمس للألواح', 'يحدد مكان نقطة التجمع الثابتة'], 'بيساعد في قرارات الرفع وتركيب الألواح. ولو حصل تسريب غاز أو دخان، بتجري عكس اتجاه الهوا لنقطة التجمع.'],
+    ['أخطر حاجة في محطة الإنفرتر (Inverter station)…', 'الجهد العالي والقوس الكهربي (Arc flash)', ['الدوشة العالية والحرارة بس', 'الزيت اللي بيتسرب من المحول والأرضية الزلقة', 'إن بابها تقيل وممكن يقفل عليك'], 'الشغل فيها بتصريح كهربا، LOTO، مهمات Arc flash (بدلة، واقي وش، جوانتي عازل)، وكهربائي مؤهل.'],
+    ['الكرتون والبلاستيك بتاع تغليف الألواح…', 'يتلم أول بأول لمنطقة المخلفات', ['يتجمع جنب الألواح لآخر الأسبوع', 'يتدفن في الرمل جنب الصفوف', 'يتحرق بالليل في برميل بعيد'], 'خطر حريق، والهوا بيطيّره في وش السواقين. والحرق في الموقع ممنوع (تلوث).'],
+    ['الشغل على ألواح فوق سطح من غير سور محتاج…', 'حزام كامل متوصل بنقطة تثبيت أو Lifeline', ['حزام وسط (Belt) متربط في أي ماسورة', 'زميل واقف جنبك ماسك الحبل يمسكك لو اتزحلقت', 'شريط تحذير على حرف السطح'], 'أي شغل فوق 1.8 متر من غير حماية جماعية (سور) محتاج حماية من السقوط.'],
+    ['الـ Combiner box بيجمّع…', 'كابلات الـ DC من الـ Strings', ['كابلات الـ AC الطالعة من الإنفرتر', 'كابلات الأرضي بتاعة الشاسيهات', 'كابلات الاتصالات والكاميرات'], 'وجواه مفاتيح فصل وفيوزات DC، وهو نقطة عزل مهمة قبل أي شغل على الـ Strings.'],
+  ],
+  elec: [
+    ['حد اتكهرب ولسه ماسك السلك. أول حاجة تعملها؟', 'تفصل الكهربا أو تبعده بحاجة عازلة ناشفة', ['تشدّه من هدومه بسرعة', 'تشدّه بإيدك بسرعة وانت لابس جوانتي قطن ناشف', 'تطلب الإسعاف وتستنى جنبه'], 'لو لمسته هتتكهرب معاه. افصل المصدر، وبعدين إسعافات واطلب الإسعاف.'],
+    ['ترتيب خطوات LOTO الصح؟', 'بلّغ ← افصل ← اقفل وعلّق ← اتأكد', ['افصل ← اقفل ← اتأكد ← بلّغ', 'بلّغ ← اقفل وعلّق ← افصل ← اتأكد', 'اتأكد ← افصل ← بلّغ ← اقفل وعلّق'], 'وآخر خطوة (Try/Test) أهم واحدة: جرّب تشغّل أو قيس الجهد قبل ما تلمس.'],
+    ['الكارت (Tag) لوحده من غير قفل…', 'مش كفاية، لازم قفل معاه', ['كفاية لو مكتوب عليه اسمك', 'كفاية لو الشغل أقل من ساعة والكارت أحمر', 'كفاية لو المشرف مضى عليه'], 'Lock out + Tag out مع بعض. وكل واحد بقفله ومفتاحه معاه.'],
+    ['كابل كهربا متقشّر على الأرض في الموقع…', 'يتشال من الخدمة ويصلّحه كهربائي', ['تلفّه بشريط عازل كويس وتكمّل', 'ترفعه على خشبة عشان المية', 'تكمّل بيه لآخر الوردية وتبلّغ'], 'الكابلات تتفحص قبل الاستخدام، وتترفع عن الأرض بعيد عن المية والعربيات.'],
+    ['الـ RCD (قاطع التسريب الأرضي) فايدته؟', 'يفصل بسرعة لو فيه تسريب فيحمي من الصعق', ['يفصل لو الحمل زاد عشان الكابل مايسخنش', 'يثبّت الجهد لو الكهربا بتقطع وتيجي', 'يحمي الأجهزة من الصواعق والبرق'], 'أي لوحة مؤقتة في الموقع لازم فيها RCD 30mA وأرضي (Earthing).'],
+    ['المولد الكهربي في الموقع لازم…', 'يكون متأرّض وعليه طفاية وصينية تنقيط', ['يتحط جوه كونتينر مقفول من الشمس', 'يتموّن وهو شغال عشان النور مايقطعش', 'يتحط جنب الكرفانات عشان الكابل يقصر'], 'الأرضي بيمنع الصعق، والصينية بتمنع التلوث، والتموين والمولد مطفي.'],
+    ['طفاية حريق الكهربا المناسبة؟', 'CO₂ أو بودرة', ['رغوة (Foam)', 'مية مضغوطة', 'مية ورغوة مع بعض'], 'المية والرغوة بيوصّلوا الكهربا. والأفضل تفصل الكهربا الأول لو تقدر.'],
+    ['مين يشتغل في لوحة كهربا؟', 'كهربائي مؤهل معاه تصريح', ['أي فني معاه عدة معزولة', 'كهربائي مؤهل من غير تصريح لو شغل بسيط', 'المشرف لو الكهربائي مش موجود'], 'الكفاءة (Competency) وتصريح العمل أساس أي شغل خطر.'],
+  ],
+  height: [
+    ['الشغل على ارتفاع بيبدأ من كام متر في أغلب الأنظمة؟', '1.8 متر', ['3 متر', '2.5 متر', '1.2 متر'], 'من 1.8 متر (أو 2 متر حسب النظام) لازم حماية من السقوط.'],
+    ['حزام الأمان الكامل (Full body harness) يتشبك فين؟', 'نقطة تثبيت قوية أعلى من الكتف', ['أي حديدة قريبة تحت مستوى رجلك', 'درابزين السقالة حتى لو مش متثبت', 'حزام زميلك اللي شغال جنبك'], 'كل ما نقطة التثبيت أعلى، كل ما مسافة الوقعة أقل.'],
+    ['السقالة جاهزة للاستخدام لما…', 'يكون عليها كارت أخضر (Scaffold tag)', ['يكون عليها كارت أصفر من المقاول', 'المهندس يشوفها من تحت ويقول تمام', 'تكون متركبة من نفس اليوم'], 'الكارت الأخضر = مفحوصة وآمنة، الأحمر = ممنوع الطلوع.'],
+    ['السلم المتساند يتحط بزاوية…', '1 لـ 4 (حوالي 75 درجة)', ['1 لـ 2 (حوالي 60 درجة)', '1 لـ 1 (حوالي 45 درجة)', 'عمودي خالص لازق في الحيطة'], 'ويطلع متر فوق مكان النزول، وحد يمسكه أو يتربط، و3 نقط تلامس وانت طالع.'],
+    ['حزام الأمان بعد ما شال وقعة…', 'يتشال من الخدمة نهائي', ['يتفحص بالنظر ويرجع لو سليم', 'يتغير الـ Lanyard بس ويكمل', 'يتستخدم في شغل خفيف بس'], 'الـ Shock absorber اتفرد خلاص وقوته راحت، حتى لو شكله سليم.'],
+    ['أحسن طريقة تمنع الحاجات اللي بتقع من فوق؟', 'ربط العدد وToe board ومنطقة ممنوع الوقوف', ['الخوذة للي تحت والشغل بحرص', 'شبكة على الأرض تحت السقالة', 'إن العامل اللي فوق ينادي قبل ما حاجة تقع'], 'وأي حاجة وقعت من غير إصابة = Near Miss يتبلّغ.'],
+    ['حد وقع ومتعلّق بالحزام. لازم ننزله خلال…', 'دقايق قليلة', ['نص ساعة', 'ساعة لحد ما الدفاع المدني يوصل', 'أي وقت، الحزام شايله'], 'التعليق في الحزام بيعمل Suspension trauma ممكن يموّت. خطة الإنقاذ جزء من التصريح.'],
+    ['فتحة في الأرضية (Floor opening) لازم…', 'غطا متثبت ومكتوب عليه، أو سور', ['شريط تحذير أحمر وأبيض حواليها', 'لوح خشب محطوط عليها من غير تثبيت', 'لافتة «احترس» جنبها'], 'الشريط مابيمنعش الوقوع، واللوح السايب بيتزحلق أو يتشال.'],
+  ],
+  lift: [
+    ['قبل أي رفعة بالونش لازم يكون فيه…', 'خطة رفع وتصريح ومعدات مفحوصة', ['سواق ونش خبرته أكتر من 10 سنين', 'ونش قدرته ضعف الحمل وخلاص', 'Rigger واحد وحبل توجيه'], 'والرفعة الحرجة (Critical lift) خطتها تفصيلية ومعتمدة.'],
+    ['مين اللي يدي الإشارات للونش؟', 'Signal man واحد مؤهل', ['المشرف ومعاه الـ Rigger', 'أقرب عامل للحمل', 'سواق الونش بيقرر لوحده'], 'إشارة واحدة واضحة. أي حد يقدر يدي إشارة «وقف» بس.'],
+    ['الوقوف تحت حمل متعلق…', 'ممنوع نهائي', ['مسموح لثواني لتوجيه الحمل', 'مسموح لو الحمل خفيف', 'مسموح للـ Rigger بس'], 'لو الحمل وقع مفيش خوذة تحمي. ومحدش يمشي تحت الحمل ولا جوه منطقة الأقماع.'],
+    ['حبال التوجيه (Tag lines) فايدتها؟', 'التحكم في لف الحمل من بعيد', ['تشيل جزء من وزن الحمل', 'تربط الحمل في الخطاف أكتر', 'تثبّت الونش لو الهوا عالي'], 'وماتلفّش حبل التوجيه على إيدك أبدًا.'],
+    ['سلينج قماش فيه قطع صغير…', 'يتشال من الخدمة', ['يتستخدم لحمل أخف من نص الـ SWL', 'يتربط عُقدة مكان القطع', 'يتستخدم لآخر الشغلانة ويترمي'], 'كل معدات الرفع (سلينج، شاكل، خطاف) ليها شهادة فحص وكود لون للفترة.'],
+    ['الونش الموبايل لازم رجوله (Outriggers)…', 'مفرودة كلها وتحتها Pads على أرض ثابتة', ['مفرودة نص فرد لو المكان ضيق', 'مفرودة على الأسفلت من غير قواعد', 'مفرودة جنب حرف الحفرة عشان توصل للحمل أسهل'], 'الأرض الرخوة أو الحفر جنب الرجل بتقلب الونش.'],
+    ['أقصى سرعة هوا يوقف عندها الرفع غالبًا؟', 'حوالي 38 كم/س', ['حوالي 60 كم/س', 'حوالي 80 كم/س', 'حوالي 20 كم/س'], 'يعني حوالي 10–11 م/ث، وأول بالأول ارجع لجدول الشركة المصنّعة والـ Anemometer اللي على الونش.'],
+    ['الـ SWL المكتوب على الشاكل معناه؟', 'أقصى حمل آمن يشيله', ['الحمل اللي بيتقطع عنده', 'وزن الشاكل نفسه', 'الحمل اللي اتختبر بيه في المصنع'], 'Safe Working Load. ماتعدّيش الـ SWL أبدًا، وخد في اعتبارك زاوية السلينج.'],
+  ],
+  exc: [
+    ['قبل الحفر في موقع فيه كابلات، لازم…', 'رسومات وCable detector وتصريح حفر', ['تصريح حفر بس، الحفار هيحس بالكابل', 'تسأل أقدم عامل في الموقع', 'تحفر بالحفار ببطء في أول متر'], 'وقرب الكابلات يكون الحفر يدوي (Hand digging).'],
+    ['الحفرة الأعمق من 1.2 متر محتاجة…', 'تدعيم أو ميول (Shoring) وسلم', ['شريط تحذير وحواجز بس حوالين الحرف', 'عامل واقف فوق يراقب الجوانب', 'تدعيم بس لو التربة صخر'], 'انهيار الجوانب بيدفن العامل في ثواني، والتربة الرملية أخطر. وسلم كل 7.5 متر.'],
+    ['ناتج الحفر (التربة الطالعة) يتحط فين؟', 'متر على الأقل بعيد عن الحرف', ['على الحرف عشان يبقى ساتر', 'نص متر من الحرف', 'على الجهتين عشان يتوزن'], 'الوزن على الحرف بيوقّع الجوانب، والتراب ممكن يقع على اللي جوه.'],
+    ['الحفرة المفتوحة جنب طريق لازم…', 'حواجز وشريط وإضاءة تحذيرية بالليل', ['شريط تحذير بس طول النهار والليل', 'لوح خشب عليها وقت الراحة ولافتة تحذير', 'أقماع على الطريق من الصبح'], 'العربيات والناس ممكن يقعوا فيها خصوصًا بالليل.'],
+    ['ممنوع المعدة التقيلة تقف…', 'قريب من حرف الحفرة', ['بعيد عن الحفرة على أرض ثابتة', 'في الباركينج المحدد', 'عكس اتجاه الهوا'], 'وزن المعدة والاهتزاز بيهدّوا الجوانب.'],
+    ['عامل جوه حفرة والحفار بيشتغل جنبه…', 'ممنوع، يوقف واحد فيهم', ['عادي لو فيه Banksman', 'عادي لو السواق شايفه في المراية كويس', 'عادي لو لابس سترة عاكسة'], 'نطاق دوران الحفار (Swing radius) منطقة ممنوع الدخول.'],
+  ],
+  heat: [
+    ['عامل عرقان ودايخ ومصدّع في الحر. ده غالبًا…', 'إجهاد حراري (Heat exhaustion)', ['ضربة شمس (Heat stroke)', 'هبوط سكر', 'تقلصات حرارية (Heat cramps)'], 'انقله للضل، مية وأملاح، برّده، وراقبه. لو الوعي اتأثر = ضربة شمس وده طوارئ.'],
+    ['علامة ضربة الشمس الخطيرة؟', 'حرارة عالية ولخبطة في الكلام', ['عرق كتير جدًا وعطش جامد ورعشة', 'تقلصات في رجليه', 'صداع خفيف وتعب'], 'ضربة الشمس ممكن تموّت: إسعاف فورًا وتبريد سريع.'],
+    ['شرب المية في الحر يكون…', 'كوباية كل 15–20 دقيقة', ['لتر كامل كل ساعتين', 'لما تعطش بس', 'في البريك بس عشان الشغل'], 'العطش علامة متأخرة. ولون البول الغامق معناه جفاف.'],
+    ['أحسن طريقة لتنظيم الشغل التقيل في الصيف؟', 'بدري الصبح وراحة في الضل وقت الضهر', ['الضهر عشان نخلص بدري ونروّح قبل الزحمة', 'بالليل بس من غير إضاءة كفاية', 'نفس المواعيد مع مية زيادة'], 'وفي بلاد كتير فيه منع للشغل تحت الشمس وقت الضهر في الصيف.'],
+    ['عامل اتجرح جرح صغير في إيده. تعمل إيه؟', 'تغسله وتضغط وتغطيه وتسجله', ['تغطيه بلزقة وتكمّلوا شغل', 'تبعته المستشفى على طول', 'تحط عليه مطهر ومايتسجلش'], 'الإصابة اللي اتعالجت بإسعافات أولية بس اسمها First Aid Case، وبتتسجل.'],
+    ['حد مغمى عليه بس بيتنفس. تحطه إزاي؟', 'على جنبه (Recovery position)', ['على ضهره ورجله مرفوعة على حاجة', 'قاعد وضهره مسنود', 'على بطنه ووشه لتحت'], 'على الجنب عشان مايشرقش لو رجّع، ولحد ما الإسعاف توصل.'],
+    ['حد مش بيتنفس ومفيش نبض…', 'إسعاف + CPR: 30 ضغطة و2 نفس', ['إسعاف + CPR: 15 ضغطة و1 نفس', 'تحطه على جنبه وتستنى الإسعاف', 'تديله نفس صناعي بس'], 'كل دقيقة من غير CPR بتقلل فرصة النجاة.'],
+  ],
+  ptw: [
+    ['شفت خطر ومحدش بيتحرك. تبلّغ فين؟', 'خط شكاوى السلامة بتاع الموقع', ['المشرف بتاعك بس ولو مسمعش خلاص', 'تستنى الـ TBT بكرة وتقوله', 'جروب الواتساب بتاع العمال'], 'كل موقع لازم يبقى فيه رقم للإبلاغ عن المخاطر والشكاوى (مكتوب على اللوحات)، ومحدش يتعاقب على البلاغ. ولو الخطر وشيك من حقك توقف الشغل (Stop Work Authority).'],
+    ['منظومة الشكاوى الحكومية في مصر رقمها كام؟', '16528', ['19588', '15528', '16258'], 'منظومة الشكاوى الحكومية 16528 · حماية المستهلك 19588 · شكاوى الاتصالات 155 · الإسعاف 123 · المطافي 180 · الشرطة 122 · طوارئ الكهربا 121.'],
+    ['عامل اتعوّر ومقدرش يرجع شغله تاني يوم. الحالة دي اسمها؟', 'Lost Time Injury (LTI)', ['Medical Treatment Case (MTC)', 'Restricted Work Case (RWC)', 'First Aid Case (FAC)'], 'الـ LTI = إصابة خلّت العامل يغيب يوم شغل أو أكتر.'],
+    ['حاجة وقعت ومحدش اتعوّر ومفيش خساير…', 'Near Miss', ['Unsafe Condition', 'First Aid Case', 'Dangerous Occurrence'], 'الـ Near Miss لازم يتبلّغ ويتحقق فيه.'],
+    ['عامل ماشي من غير خوذة. التسجيل ده اسمه؟', 'تصرف غير آمن (Unsafe Act)', ['ظرف غير آمن (Unsafe Condition)', 'Near Miss', 'مخالفة بيئية'], 'التصرف = حاجة الشخص عملها، الظرف = حاجة في المكان.'],
+    ['هرم الحوادث (Heinrich/Bird) بيقول إيه؟', 'ورا كل حادثة كبيرة مئات الـ Near miss', ['الحوادث الكبيرة بتحصل من غير مقدمات', 'كل 10 حوادث صغيرة فيهم حادثة مميتة', 'الحوادث بتقل لوحدها مع الخبرة'], 'لو قللنا التصرفات الغلط والـ Near miss، الحوادث الكبيرة بتقل.'],
+    ['هدف تحقيق الحادثة؟', 'نوصل للسبب الجذري عشان متتكررش', ['نحدد مين الغلطان ونجازيه عشان الباقي يخاف', 'نكمّل ورق التأمين بسرعة', 'نعرف تكلفة الخساير'], 'أدوات زي 5 Whys و Fishbone بتساعد توصل للسبب الجذري (Root cause).'],
+    ['تصريح العمل (PTW) بيتعمل لإيه؟', 'للشغل الخطر زي الكهربا والحفر والرفع', ['لأي شغل في الموقع حتى النضافة والشاي', 'للشغل اللي بيتعمل بالليل بس', 'للمقاولين من برّه بس'], 'والتصريح صالح للوردية ويتقفل في آخرها.'],
+    ['تصريح الشغل الساخن (Hot work) محتاج…', 'إبعاد المشتعلات وطفاية وFire watch', ['طفاية بس جنب اللحام', 'نضارة لحام وجوانتي جلد وستارة حوالين اللحام', 'Fire watch بس من غير طفاية'], 'والمراقب يفضل بعد الشغل نص ساعة على الأقل.'],
+    ['مين ليه الحق يوقف شغل خطر (Stop Work Authority)؟', 'أي حد في الموقع', ['مسؤول السلامة بس', 'مدير المشروع والمشرفين', 'المقاول الرئيسي بس'], 'وماحدش يتعاقب لإنه وقف شغل عشان السلامة.'],
+    ['الـ TBT (Tool Box Talk) بيكون إمتى؟', 'قبل بداية الشغل كل يوم', ['أول يوم في الشهر', 'بعد أي حادثة بس', 'كل أسبوع يوم السبت'], 'قصير (10–15 دقيقة) عن مخاطر شغل النهارده، والعمال يمضوا حضور.'],
+  ],
+  chem: [
+    ['الـ SDS (صحيفة بيانات السلامة) فيها إيه؟', 'المخاطر والمهمات والإسعافات والتخزين', ['التركيبة الكاملة وطريقة التصنيع والتحليل', 'تاريخ الصلاحية وسعر المادة', 'اسم المورّد ورقم الشحنة بس'], 'لازم تكون موجودة في مكان التخزين وبلغة العمال يفهموها.'],
+    ['السولار والبنزين يتخزنوا…', 'مكان مهوّى فيه حوض احتواء وطفاية', ['جنب المولد عشان التموين يبقى أسرع', 'في كونتينر مقفول بعيد عن الشمس', 'في الجراكن تحت الشجر في الضل'], 'حوض الاحتواء (Bund) بيشيل 110% من أكبر خزان.'],
+    ['تسريب سولار على الأرض. أول حاجة؟', 'توقف المصدر وتحاصره بالـ Spill kit', ['تغطيه برمل وتكمّل الشغل', 'تغسله بمية كتير عشان يخف', 'تبلّغ وتستنى مسؤول البيئة يجي يتعامل معاه'], 'وابعد أي مصدر نار، والتربة الملوثة تتشال كمخلفات خطرة وتتبلّغ.'],
+    ['علامة الجمجمة في لوحات GHS معناها؟', 'مادة سامة جدًا', ['مادة كاوية', 'مادة قابلة للاشتعال', 'خطر على البيئة'], 'اللهب = قابلة للاشتعال، الأنبوبة المتآكلة = مادة كاوية، الأسطوانة = غاز مضغوط.'],
+    ['أسطوانات الغاز في الموقع لازم…', 'تتخزن واقفة ومتربطة وعليها الغطا', ['تتخزن نايمة عشان ماتقعش', 'تتخزن واقفة من غير ربط في الضل', 'الأكسجين جنب الأستيلين عشان اللحام'], 'الأكسجين بعيد عن الأستيلين على الأقل 6 متر أو حاجز.'],
+    ['مادة كيماوية جت في عين عامل…', 'يغسلها بمية نضيفة 15 دقيقة', ['يغسلها دقيقة ويحط قطرة', 'يغمّضها ويروح للمسعف على طول', 'يغسلها بلبن عشان يعادل المادة'], 'ويروح للمسعف بعدها. محطة غسيل العين (Eye wash) لازم تكون قريبة من أماكن الكيماويات.'],
+  ],
+  env: [
+    ['المخلفات في الموقع تتفصل لإيه؟', 'عادية، معاد تدويرها، وخطرة', ['عادية ومعاد تدويرها بس', 'صلبة وسايلة بس', 'كله في الحاوية الكبيرة والمقاول يفرز'], 'كرتون/حديد/بلاستيك للتدوير، وزيوت/كيماويات خطرة، وكل نوع في الصندوق بتاعه.'],
+    ['حرق المخلفات في الموقع…', 'ممنوع', ['مسموح للكرتون والخشب بس', 'مسموح بالليل بعيد عن الكامب', 'مسموح في برميل ومعاك طفاية'], 'بيلوّث الهوا وخطر حريق، والمخلفات تروح لمقاول معتمد.'],
+    ['رش المية على المدقات فايدته؟', 'يقلل التراب ويحسّن الرؤية', ['يبرّد الأسفلت للعربيات', 'يقوّي التربة تحت الألواح', 'يقلل استهلاك البنزين'], 'التراب بيأذي الصدر ويقلل الرؤية ويسبب حوادث.'],
+    ['الزيت المستعمل من المعدات…', 'براميل مقفولة على صينية لجهة معتمدة', ['براميل مفتوحة جنب الورشة', 'يتخلط بالسولار ويتستخدم تاني في المولدات', 'يترش على المدقات عشان التراب'], 'لتر زيت واحد بيلوّث كمية مية ضخمة.'],
+    ['عقرب أو تعبان في الموقع…', 'ماتقربش منه وبلّغ', ['تموّته بسرعة قبل ما يهرب', 'تمسكه بجوانتي جلد وتبعده برّه الموقع', 'ترش عليه مبيد وتكمّل'], 'والبس جزمة وجوانتي وانت بتشيل حاجات من الأرض في الصحرا.'],
+  ],
+  drive: [
+    ['السرعة في الشبورة تكون…', '40 كم/س أو أقل مع النور والفلاشر', ['60 كم/س مع الفلاشر شغالين', 'نفس السرعة مع الكشافات العالية', 'أسرع شوية عشان تطلع منها'], 'ولو الرؤية أقل من 50 متر: اقف في مكان آمن برّه الطريق. والكشافات العالية بتعكس على الشبورة وتعميك.'],
+    ['مسافة الأمان بينك وبين اللي قدامك؟', '3 ثواني على الأقل', ['ثانية واحدة', '10 متر ثابتة في أي سرعة', 'طول عربيتين'], 'اختار علامة على الطريق وعدّ 3 ثواني من وقت ما العربية اللي قدامك تعدّيها، وزوّدها في الشبورة والرمل.'],
+    ['استخدام الموبايل وانت سايق…', 'ممنوع، حتى في الموقع', ['مسموح بالسماعة', 'مسموح لو السرعة أقل من 20', 'مسموح للمكالمات المهمة بس'], 'لو لازم تتكلم: اقف في مكان آمن الأول.'],
+    ['الـ Journey Management Plan إيه؟', 'خطة الطريق والوقت والراحة والتواصل', ['تصريح دخول العربية للموقع وأوراقها', 'جدول صيانة العربية', 'كشف بأسماء الركاب وأرقام تليفوناتهم'], 'خصوصًا في الرحلات الطويلة والصحرا وبالليل.'],
+    ['قبل ما ترجع بالعربية في الموقع؟', 'تلف حواليها أو حد يوجّهك', ['تزمّر مرتين وترجع ببطء', 'تعتمد على الكاميرا الخلفية', 'تعتمد على المرايات وإنذار الرجوع'], 'أغلب حوادث الدهس في المواقع بتحصل والعربية راجعة.'],
+    ['حزام الأمان في الموقع…', 'إلزامي لكل اللي في العربية', ['للسواق واللي جنبه بس، مش الكنبة', 'على الطريق السريع بس', 'لو السرعة فوق 40 بس'], 'والركوب في صندوق البيك أب ممنوع.'],
+    ['حاسس بنوم وانت سايق…', 'تقف في مكان آمن وترتاح 15–20 دقيقة', ['تفتح الشباك وتعلّي الراديو', 'تشرب قهوة وتكمّل بشباك مفتوح', 'تسوق أبطأ لحد ما توصل'], 'النعاس بيعمل زي السكر: رد الفعل بيبطأ جدًا.'],
+  ],
+};
+
 const TIPS = [
   'وجّه الطفاية دايمًا على قاعدة النار مش على اللهب.',
   'قبل أي شغل اسأل نفسك: إيه اللي ممكن يغلط؟ وإزاي أمنعه؟',
@@ -87,6 +198,8 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const totalStars = () => LEVELS.reduce((a, l) => a + (S.stars[l.id] || 0), 0);
 
 let AC;
+const dayHi = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير ☀️' : h < 18 ? 'نهارك سعيد 🌤️' : 'مساء الخير 🌙'; };
+const HOME_TIPS = ['الخوذة مكانها على راسك، مش في إيدك 😄', 'اشرب مية كتير في الحر 💧', 'متقفش أبدًا في مسار المعدة 🚜', 'أي حاجة مش آمنة؟ وقّف الشغل وبلّغ ✋', 'اعرف أقرب طفاية حريق ليك فين 🧯', 'السلم لازم يتربط ويتمسك 🪜', 'الحزام قبل ما تدوّر العربية 🚗', 'قبل الحفر: اتأكد من الكابلات والمواسير تحت الأرض ⚡', 'نقطة التجمع: اعرف مكانها من أول يوم 🟢', 'ارفع الحاجة بركبك مش بضهرك 🏋️', 'ماتشتغلش على معدة من غير ما تعمل LOTO 🔒', 'الجوانتي المناسب للشغلانة مش أي جوانتي 🧤', 'لو مش متأكد… اسأل قبل ما تعمل 🙋', 'السترة العاكسة بتنقذك بالليل وفي الشبورة 🦺', 'خلي مخرج الطوارئ فاضي دايمًا 🚪'];
 function tone(f, d = .12, type = 'sine', v = .12, delay = 0) {
   if (!S.sound) return;
   try {
@@ -112,7 +225,10 @@ const every = (fn, ms) => { const t = setInterval(fn, ms); timers.push(t); retur
 const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
 const clearTimers = () => { timers.forEach(t => { clearInterval(t); clearTimeout(t); }); timers = []; };
 
+// 3D games can turn sideways (landscape) in the Android app; everything else stays portrait
+const orient = m => { try { window.Android && Android.setOrientation && Android.setOrientation(m); } catch (e) {} };
 function show(id) {
+  if (id !== 'play') orient('portrait');
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   window.scrollTo(0, 0);
 }
@@ -149,9 +265,9 @@ function home() {
   const t = totalStars(), max = LEVELS.length * 3, [r, n] = rankOf(t);
   const greet = t === 0 ? 'أهلًا يا بطل! 👷 يلا نبدأ أول مهمة ونتعلم السلامة بالمرح.' : t >= max ? 'إنت بطل السلامة رسمي! 🏆 العب تاني وحسّن سرعتك.' : 'شغل عالي! كمّل المراحل واجمع النجوم ⭐';
   $('#home').innerHTML = `
-  <header class="top"><div class="brand"><svg viewBox="0 0 100 100" class="logo">${LICON.shield}</svg><div><b>بطل السلامة</b><small>Safety Hero · HSE</small></div></div>
+  <header class="top"><div class="brand"><svg viewBox="0 0 100 100" class="logo mascot">${MASCOT}</svg><div><b>بطل السلامة</b><small>Safety Hero · HSE</small></div></div>
     <button class="ibtn" id="snd" aria-label="sound">${S.sound ? '🔊' : '🔇'}</button></header>
-  <section class="hero"><div class="mascot">${mascot()}</div><div class="bubble">${greet}</div></section>
+  <section class="hero"><div class="mascot">${mascot()}</div><div class="bubble"><span class="hi">${dayHi()}</span>${greet}<span class="tip">💡 ${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</span></div></section>
   <section class="card rank"><div class="row"><span class="mut">رتبتك</span><b class="rk">${r[1]}</b></div>
     <div class="bar"><i style="width:${(t / max) * 100}%"></i></div>
     <div class="row mut sm"><span>⭐ ${t} من ${max}</span><span>${n ? `فاضل ${n[0] - t} ⭐ لـ «${n[1]}»` : 'وصلت للقمة!'}</span></div></section>
@@ -168,9 +284,13 @@ function home() {
       <b>${l.title}</b><small>${l.sub}</small>
       <span class="stars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</span></button>`;
   }).join('')}</section>
-  <section class="card tip"><b>💡 معلومة سلامة</b><p>${TIPS[Math.random() * TIPS.length | 0]}</p></section>
+  <section class="card tip"><b>💡 معلومة سلامة</b><p>${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
-  <footer>لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
+  <div class="card dev"><div class="dev-h"><span class="dev-ic">👨‍💻</span><div><small>عمل التطبيق</small><b>أحمد أمجد</b><small>مشرف سلامة وصحة مهنية (HSE)</small></div></div>
+    <p>عندك اقتراح، أو لقيت مشكلة، أو محتاج مساعدة؟ كلّمني 👇</p>
+    <div class="dev-btns"><a class="btn dev-wa" href="https://wa.me/201098924433?text=${encodeURIComponent('أهلًا أحمد، بكلمك بخصوص تطبيق بطل السلامة')}" target="_blank" rel="noopener">💬 واتساب</a><a class="btn ghost" href="tel:+201098924433">📞 اتصال</a></div>
+    <p class="dev-num" dir="ltr">+20 109 892 4433</p></div>
+  <footer>صنع بواسطة <b>أحمد أمجد</b> · لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
   $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
   renderUpdate();
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
@@ -191,6 +311,7 @@ function toast(m) {
 let cur = 0;
 function startLevel(i) {
   clearTimers(); closeSheet(); cur = i;
+  orient(['world', 'solar'].includes(LEVELS[i].type) ? 'auto' : 'portrait');
   const l = LEVELS[i];
   $('#play').style.setProperty('--a', l.c[0]); $('#play').style.setProperty('--b', l.c[1]);
   $('#play .ptitle').innerHTML = `<b>${l.title}</b><small>${l.sub}</small>`;
@@ -198,33 +319,44 @@ function startLevel(i) {
   show('play');
   const area = $('#play .area');
   area.innerHTML = '';
-  MODES[l.type](l, { area, hud: h => $('#play .hud').innerHTML = h, end: (sc, learn) => finish(i, sc, learn) });
+  MODES[l.type](l, { area, hud: h => $('#play .hud').innerHTML = h, end: (sc, learn, x) => finish(i, sc, learn, x) });
 }
 
-function finish(i, score, learn = []) {
+function finish(i, score, learn = [], x = null) {
   clearTimers(); closeSheet();
-  const l = LEVELS[i], st = score >= .9 ? 3 : score >= .7 ? 2 : score >= .5 ? 1 : 0, pct = Math.round(score * 100);
+  const l = LEVELS[i], pct = Math.round(score * 100);
+  let st = score >= .9 ? 3 : score >= .7 ? 2 : score >= .5 ? 1 : 0, tierMsg = '', nextTier = null;
+  if (x && x.tier != null) { // quiz level: stars = level reached (easy 1, medium 2, hard 3)
+    const T = TIERS[x.tier], pass = score >= .7, was = qDone(l.id);
+    st = pass ? x.tier + 1 : Math.min(st, x.tier);
+    if (pass) { S.qd = S.qd || {}; S.qd[l.id] = Math.max(was, x.tier + 1); }
+    if (pass && x.tier < 2) nextTier = x.tier + 1;
+    tierMsg = pass ? (x.tier < 2 ? `<p class="tier-msg">✔ عدّيت المستوى «${T.n}»${was <= x.tier ? ` · 🔓 اتفتح «${TIERS[x.tier + 1].n}»` : ''}</p>` : '<p class="tier-msg">🏆 عدّيت المستوى الصعب!</p>')
+      : `<p class="tier-msg">محتاج 70% عشان تعدّي المستوى «${T.n}»</p>`;
+  }
   const prev = S.stars[l.id] || 0, newBest = st > prev;
   if (newBest) S.stars[l.id] = st;
   S.best[l.id] = Math.max(S.best[l.id] || 0, pct); save();
-  const msg = ['حاول تاني، إنت قدّها! 💪', 'كويس! تقدر تعمل أحسن 👍', 'ممتاز! شغل محترفين 👏', 'أسطوري! بطل سلامة حقيقي 🏆'][st];
+  let msg = ['حاول تاني، إنت قدّها! 💪', 'كويس! تقدر تعمل أحسن 👍', 'ممتاز! شغل محترفين 👏', 'أسطوري! بطل سلامة حقيقي 🏆'][st];
+  if (x && x.tier != null && score >= .7) msg = ['برافو! جرّب المتوسط دلوقتي 💪', 'ممتاز! فاضل الصعب 🔥', 'أسطوري! بطل سلامة حقيقي 🏆'][x.tier];
   const nextOk = i < LEVELS.length - 1 && unlocked(i + 1);
   $('#result').innerHTML = `
     <div class="card res" style="--a:${l.c[0]};--b:${l.c[1]}">
       <div class="res-stars">${[1, 2, 3].map(k => `<span class="st ${k <= st ? 'on' : ''}" style="animation-delay:${.15 + k * .25}s">★</span>`).join('')}</div>
-      <h2>${msg}</h2><div class="score">${pct}<small>%</small></div><p class="mut">${l.title} · ${l.sub}${newBest && st ? ' · <b class="gold">رقم قياسي جديد!</b>' : ''}</p>
+      <h2>${msg}</h2><div class="score">${pct}<small>%</small></div><p class="mut">${l.title} · ${l.sub}${newBest && st ? ' · <b class="gold">رقم قياسي جديد!</b>' : ''}</p>${tierMsg}
     </div>
     ${learn.length ? `<div class="card learn"><h4>📘 راجع اللي اتعلمته</h4><ul>${learn.map(x => `<li class="${x.ok ? 'ok' : 'no'}"><b>${x.ok ? '✔' : '✖'} ${x.t}</b><span>${x.tip}</span></li>`).join('')}</ul></div>` : ''}
     <div class="actions">
       <button class="btn ghost" id="r-home">🏠 الرئيسية</button>
       <button class="btn ghost" id="r-again">↻ تاني</button>
-      ${nextOk ? `<button class="btn" id="r-next">التالي ←</button>` : ''}
+      ${nextTier !== null ? `<button class="btn" id="r-tier">المستوى «${TIERS[nextTier].n}» ←</button>` : nextOk ? `<button class="btn" id="r-next">التالي ←</button>` : ''}
     </div>`;
   show('result');
   if (st) { sfx.win(); if (st >= 2) confetti(); } else sfx.bad();
   $('#r-home').onclick = () => { sfx.click(); home(); };
-  $('#r-again').onclick = () => { sfx.click(); startLevel(i); };
-  if (nextOk) $('#r-next').onclick = () => { sfx.click(); startLevel(i + 1); };
+  $('#r-again').onclick = () => { sfx.click(); if (x && x.tier != null) QNEXT = x.tier; startLevel(i); };
+  if ($('#r-next')) $('#r-next').onclick = () => { sfx.click(); startLevel(i + 1); };
+  if ($('#r-tier')) $('#r-tier').onclick = () => { sfx.click(); QNEXT = nextTier; startLevel(i); };
 }
 
 // ---------- mode: hazard hunt ----------
@@ -414,11 +546,58 @@ function tf(l, api) {
   round();
 }
 
+// ---------- mode: quiz (multiple choice per topic) ----------
+// 3 levels per topic: easy (3 choices) -> medium (4 choices, less time) -> hard (4 choices, 12 s). Passing (70%+) opens the next one.
+const TIERS = [{ n: 'سهل', ic: '🟢', o: 3, q: 6, lim: 30, d: '3 اختيارات · 6 أسئلة · 30 ثانية' },
+  { n: 'متوسط', ic: '🟡', o: 4, q: 8, lim: 20, d: '4 اختيارات · 8 أسئلة · 20 ثانية' },
+  { n: 'صعب', ic: '🔴', o: 4, q: 10, lim: 12, d: '4 اختيارات · كل الأسئلة · 12 ثانية بس!' }];
+const qDone = id => Math.max((S.qd || {})[id] || 0, (S.stars[id] || 0) >= 3 ? 1 : 0);
+let QNEXT = null;
+function quiz(l, api) {
+  if (QNEXT !== null) { const t = QNEXT; QNEXT = null; return quizGo(l, api, t); }
+  const done = qDone(l.id);
+  api.hud(`<span class="pill">${l.emoji} اختار المستوى</span>`);
+  api.area.innerHTML = `<div class="tiers">${TIERS.map((t, k) => { const open = k <= done, ok = k < done;
+    return `<button class="card tier ${open ? '' : 'locked'} ${ok ? 'passed' : ''}" data-k="${k}" ${open ? '' : 'disabled'}>
+      <span class="t-ic">${open ? t.ic : '🔒'}</span><div><b>المستوى ${k + 1}: ${t.n} ${ok ? '✔' : ''}</b><small>${t.d}</small>
+      <small class="t-st"><span class="gold">${'★'.repeat(k + 1)}</span>${'☆'.repeat(2 - k)} ${open ? 'أقصى نجوم المستوى ده' : `خلّص «${TIERS[k - 1].n}» بـ 70% عشان يتفتح`}</small></div></button>`; }).join('')}</div>`;
+  $$('.tier:not(.locked)', api.area).forEach(b => b.onclick = () => { sfx.click(); quizGo(l, api, +b.dataset.k); });
+}
+function quizGo(l, api, tier) {
+  const T = TIERS[tier];
+  const qs = shuffle(QUIZ[l.bank]).slice(0, T.q); let r = 0, pts = 0, streak = 0; const learn = [];
+  const LIM = T.lim;
+  function round() {
+    const [q, right, wrongs, why] = qs[r], opts = shuffle([right, ...shuffle(wrongs).slice(0, T.o - 1)]); let left = LIM, done = false;
+    const hud = () => api.hud(`<span class="pill">${T.ic} ${T.n}</span><span class="pill">${l.emoji} ${r + 1}/${qs.length}</span><span class="pill">✔ ${pts}</span>${streak >= 2 ? `<span class="pill fire">🔥×${streak}</span>` : ''}`);
+    hud();
+    api.area.innerHTML = `<div class="timer"><i id="tb"></i></div>
+      <div class="card tfq"><span class="qn">${r + 1}</span><p>${q}</p></div>
+      <div class="opts">${opts.map((o, i) => `<button class="opt" data-i="${i}">${o}</button>`).join('')}</div><div id="fb"></div>`;
+    const tb = $('#tb'); requestAnimationFrame(() => { tb.style.transition = `width ${LIM}s linear`; tb.style.width = '0%'; });
+    const answer = i => {
+      if (done) return; done = true; clearTimers(); tb.style.transition = 'none'; tb.style.width = getComputedStyle(tb).width;
+      const good = i !== null && opts[i] === right;
+      if (good) { pts++; streak++; sfx.ok(); buzz(20); } else { streak = 0; sfx.bad(); buzz([40, 30, 40]); }
+      hud();
+      $$('.opt').forEach(b => { if (opts[+b.dataset.i] === right) b.classList.add('right'); else if (+b.dataset.i === i) b.classList.add('wrong'); });
+      learn.push({ ok: good, t: q, tip: `${right}. ${why}` });
+      $('#fb').innerHTML = `<div class="card fb ${good ? 'ok' : 'no'}"><b>${i === null ? '⏰ الوقت خلص!' : good ? 'برافو! ✔' : 'للأسف ✖'}</b><p>${why}</p>
+        <button class="btn" id="nx">${r < qs.length - 1 ? 'السؤال الجاي ←' : 'النتيجة'}</button></div>`;
+      $('#nx').onclick = () => { sfx.click(); r++; r < qs.length ? round() : api.end(pts / qs.length, learn, { tier }); };
+      $('#fb').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    };
+    $$('.opt').forEach(b => b.onclick = () => answer(+b.dataset.i));
+    every(() => { left--; if (left <= 3 && left > 0) sfx.tick(); if (left <= 0) answer(null); }, 1000);
+  }
+  round();
+}
+
 // ---------- mode: 3D world (world.js, loaded on demand) ----------
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=6').then(m => m.startWorld({
+  import('./world.js?v=19').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -428,15 +607,19 @@ function world(l, api) {
 
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
-  import('./solar.js?v=6').then(m => m.startSolar({
-    tone, sfx, buzz,
+  let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
+  import('./solar.js?v=19').then(m => m.startSolar({
+    tone, sfx, buzz, day,
+    restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
   })).then(w => { if ($('#play').classList.contains('on')) WORLD = w; else w.stop(); })
     .catch(e => sheet({ ok: false, title: 'الجهاز ده مش قادر يشغّل الـ 3D', text: 'جرّب من موبايل أحدث أو حدّث Chrome / Android System WebView.<br><small>' + (e && e.message || e) + '</small>', btn: 'رجوع' }, home));
 }
 
-const MODES = { hunt, ppe, fire, signs, tf, world, solar };
+const MODES = { hunt, ppe, fire, signs, tf, world, solar, quiz };
+// emoji icons for the quiz levels
+LEVELS.forEach(l => { if (l.emoji && !l.icon) { l.icon = 'e-' + l.id; LICON[l.icon] = `<circle cx="50" cy="50" r="44" fill="rgba(255,255,255,.22)"/><text x="50" y="52" font-size="50" text-anchor="middle" dominant-baseline="central">${l.emoji}</text>`; } });
 
 // ---------- versions: what's new + in-app updates ----------
 let VER = null, REMOTE = null, UPD = { state: 'idle', pct: 0 };
@@ -448,20 +631,31 @@ function whatsNew(all) {
   sheet({ title: all ? '📋 سجل التحديثات' : `🎉 الجديد في الإصدار ${VER.versionName}`,
     text: list.map(x => `<div class="wn"><b>الإصدار ${x.v}${x.date ? ' · ' + x.date : ''}</b><ul>${x.notes.map(n => `<li>${n}</li>`).join('')}</ul></div>`).join(''), btn: 'تمام 👍' });
 }
+const nativeCode = () => { try { return window.Android && Android.nativeCode ? +Android.nativeCode() : 1; } catch (e) { return 1; } };
+// internal update = only the game files are downloaded (no APK install); a new APK is needed only when version.json "native" says so
+const hotOK = () => !!(REMOTE && window.Android && Android.hotUpdate && (REMOTE.native || 1) <= nativeCode());
 function renderUpdate() {
   const el = $('#upd'); if (!el) return;
   if (!REMOTE || !IN_APP || !(REMOTE.versionCode > appCode())) { el.innerHTML = ''; return; }
-  const busy = UPD.state === 'dl', perm = UPD.state === 'perm', fail = UPD.state === 'fail';
-  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">⬆️</span><div><b>فيه تحديث جديد! الإصدار ${REMOTE.versionName}</b><small>${REMOTE.date || ''}</small></div></div>
+  const st = UPD.state, busy = st === 'dl', perm = st === 'perm', fail = st === 'fail', ready = st === 'ready', notyet = st === 'notyet';
+  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">${ready ? '✅' : '⬆️'}</span><div><b>${ready ? 'التحديث نزل!' : 'فيه تحديث جديد! الإصدار ' + REMOTE.versionName}</b><small>${REMOTE.date || ''}${hotOK() ? ' · ⚡ تحديث داخلي (من غير تثبيت)' : ' · 📦 محتاج تثبيت مرة واحدة'}</small></div></div>
     <ul>${(REMOTE.notes || []).map(n => `<li>${n}</li>`).join('')}</ul>
-    ${busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">جاري التحميل… ${UPD.pct}%</p>`
+    ${ready ? `<div class="bar"><i style="width:100%"></i></div><p class="sm"><b>هيتم إعادة تشغيل التطبيق</b> عشان التحديث ينزل… <span id="upd-cd">3</span></p>`
+      : busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">${UPD.pct >= 90 && hotOK() ? 'بيجهّز الملفات…' : 'جاري التحميل…'} ${UPD.pct}%</p>`
       : perm ? `<p class="sm">اسمح للتطبيق بتثبيت التحديث: فعّل <b>Allow from this source</b> وارجع هنا.</p><button class="btn big" id="upd-go">ثبّت التحديث</button>`
-      : `${fail ? '<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
-  const b = $('#upd-go'); if (b) b.onclick = () => { sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate(); try { Android.downloadUpdate(); } catch (e) { location.href = APK_URL; } };
+      : `${fail ? `<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>${UPD.why ? `<p class="sm mut" dir="ltr" style="font-size:11px;word-break:break-all">${UPD.why}</p>` : ''}` : ''}${notyet ? '<p class="sm" style="color:#fde68a">التحديث لسه بيتجهز ⏳ جرّب كمان دقيقتين.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
+  const b = $('#upd-go'); if (b) b.onclick = () => {
+    sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate();
+    try { if (hotOK()) Android.hotUpdate(REMOTE.versionCode); else Android.downloadUpdate(); } catch (e) { location.href = APK_URL; }
+  };
+  if (ready && !UPD.t) {
+    let n = 3; UPD.t = setInterval(() => { n--; const c = $('#upd-cd'); if (c) c.textContent = n;
+      if (n <= 0) { clearInterval(UPD.t); $('#splash')?.classList.remove('gone'); setTimeout(() => { try { Android.restart(); } catch (e) { location.reload(); } }, 300); } }, 1000);
+  }
 }
 // called by the Android app while downloading/installing the update
-window.onUpdateProgress = p => { UPD = { state: 'dl', pct: p }; renderUpdate(); };
-window.onUpdateState = s => { UPD = { state: s, pct: UPD.pct }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
+window.onUpdateProgress = p => { if (UPD.state === 'ready') return; UPD = { state: 'dl', pct: p }; renderUpdate(); };
+window.onUpdateState = (s, why) => { UPD = { state: s, pct: UPD.pct, t: UPD.t, why: why || '' }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
 function loadVersions() {
   fetch('version.json?t=' + Date.now()).then(r => r.json()).then(v => {
     VER = v;
@@ -484,6 +678,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#back').onclick = () => { sfx.click(); home(); };
   home();
   loadVersions();
-  setTimeout(() => $('#splash').classList.add('gone'), 900);
+  setTimeout(() => $('#splash').classList.add('gone'), 2000);
   if (!IN_APP && location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 });

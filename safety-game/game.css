@@ -27,19 +27,44 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
 .ibtn{width:44px;height:44px;border-radius:14px;background:rgba(255,255,255,.1);border:1px solid var(--line);font-size:20px;display:grid;place-items:center;flex:none}
 /* splash */
 #splash{position:fixed;inset:0;z-index:50;background:#0b1736;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:opacity .5s,visibility .5s}
-#splash svg{width:110px;animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+#splash svg{width:150px;overflow:visible}
+.mascot g,.mascot circle,.mascot ellipse{transform-box:fill-box}
+#splash .m-all{transform-origin:50% 100%;animation:mIn .6s cubic-bezier(.2,1.5,.4,1) both,mBob 2.4s ease-in-out .9s infinite}
+#splash .m-hat{transform-origin:50% 100%;animation:hatDrop .75s cubic-bezier(.3,1.6,.5,1) .45s both}
+#splash .m-eyes,.brand .m-eyes{transform-origin:50% 50%;animation:blink 3.2s 1.2s infinite}
+#splash .m-badge{transform-origin:50% 50%;animation:pop .5s cubic-bezier(.2,1.8,.4,1) 1s both}
+#splash .m-spk path{transform-box:fill-box;transform-origin:50% 50%;animation:twk 1.4s ease-in-out infinite both}
+#splash .m-spk path:nth-child(2){animation-delay:.5s}#splash .m-spk path:nth-child(3){animation-delay:.9s}
+#splash .m-glow{transform-origin:50% 50%;animation:glow 2s ease-in-out infinite}
+#splash .m-shadow{transform-origin:50% 50%;animation:shd 2.4s ease-in-out .9s infinite}
+#splash .sp-t{animation:tIn .6s cubic-bezier(.2,1.6,.4,1) .7s both}#splash .sp-s{animation:tIn .6s ease .9s both}
+.sp-bar{width:120px;height:5px;border-radius:5px;background:rgba(255,255,255,.12);margin-top:14px;overflow:hidden}
+.sp-bar i{display:block;height:100%;width:100%;background:#ffc21a;border-radius:5px;transform-origin:100% 50%;animation:bar 1.9s ease-out both}
+.brand .logo .m-all{transform-origin:50% 100%;animation:mBob 2.6s ease-in-out infinite}
+.brand .logo .m-hat{transform-origin:50% 100%;animation:tip 5s ease-in-out 2s infinite}
+@keyframes mIn{from{transform:translateY(30px) scale(.4);opacity:0}to{transform:none;opacity:1}}
+@keyframes mBob{0%,100%{transform:translateY(0) rotate(0)}25%{transform:translateY(-2px) rotate(-2deg)}75%{transform:translateY(-2px) rotate(2deg)}}
+@keyframes hatDrop{0%{transform:translateY(-60px) rotate(-25deg);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes twk{0%,100%{transform:scale(.2) rotate(0);opacity:0}50%{transform:scale(1.2) rotate(45deg);opacity:1}}
+@keyframes glow{0%,100%{transform:scale(.92);opacity:.25}50%{transform:scale(1.05);opacity:.45}}
+@keyframes shd{0%,100%{transform:scaleX(1)}25%,75%{transform:scaleX(.88)}}
+@keyframes tIn{from{transform:translateY(16px);opacity:0}to{transform:none;opacity:1}}
+@keyframes bar{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes tip{0%,88%,100%{transform:none}92%{transform:translateY(-4px) rotate(-8deg)}96%{transform:rotate(4deg)}}
 #splash b{font-size:30px;font-weight:900;margin-top:10px}#splash small{color:var(--mut);letter-spacing:2px}
 #splash.gone{opacity:0;visibility:hidden}
 @keyframes pop{from{transform:scale(.2);opacity:0}to{transform:none;opacity:1}}
 /* home */
 .top{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.brand{display:flex;align-items:center;gap:10px}.brand .logo{width:42px;height:42px;filter:drop-shadow(0 4px 10px rgba(255,194,26,.35))}
+.brand{display:flex;align-items:center;gap:10px}.brand .logo{width:46px;height:46px;overflow:hidden;border-radius:14px;background:linear-gradient(#2563eb,#0b1736);box-shadow:0 4px 12px rgba(37,99,235,.45)}
 .brand b{display:block;font-size:22px;font-weight:900;line-height:1.1}.brand small{color:var(--mut);font-size:12px}
 .hero{display:flex;align-items:center;gap:6px;margin:4px 0 10px}
 .mascot{width:120px;flex:none;animation:bob 2.4s ease-in-out infinite}
 .mascot-svg{width:100%;display:block;filter:drop-shadow(0 10px 16px rgba(0,0,0,.4))}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 .bubble{position:relative;background:#fff;color:#14213d;font-weight:700;padding:12px 14px;border-radius:18px;font-size:15px;line-height:1.6;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.bubble .hi{display:block;color:#2563eb;font-size:13px;font-weight:900}.bubble .tip{display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;font-size:13px;color:#475569;font-weight:600}
 .bubble:after{content:"";position:absolute;right:-8px;top:50%;margin-top:-8px;border:8px solid transparent;border-left-color:#fff;border-right:0}
 .rank .rk{color:var(--acc);font-size:18px}
 .bar{height:12px;border-radius:99px;background:rgba(255,255,255,.1);margin:10px 0 6px;overflow:hidden}
@@ -267,3 +292,29 @@ body.in-world{overflow:hidden}
 .w-obs{list-style:none;margin:8px 0;padding:8px 10px;background:rgba(255,255,255,.07);border-radius:12px;text-align:right;font-size:14px;line-height:1.8}
 .w-fx{background:rgba(34,197,94,.14);border-radius:12px;padding:8px 10px}
 .solar .w-msg{top:auto;bottom:210px}
+.w-days{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}.w-days .btn{flex:1;padding:8px 4px;font-size:13.5px}
+.w-today{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.8}
+
+/* quiz levels */
+.tiers{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.tier{display:flex;align-items:center;gap:14px;text-align:right;width:100%;color:inherit;font:inherit;cursor:pointer;border:2px solid rgba(255,255,255,.14);transition:transform .15s}
+.tier:active{transform:scale(.97)}.tier .t-ic{font-size:34px}.tier b{display:block;font-size:18px}.tier small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.tier .t-st{color:#cbd5e1}.tier.passed{border-color:#22c55e}.tier.locked{opacity:.5;cursor:default}
+.tier-msg{margin-top:8px;font-weight:800;color:#fde68a}
+
+/* 3D games turned sideways: panels use the width, less scrolling */
+@media (orientation:landscape) and (max-height:520px){
+  .w-panel{padding:8px}
+  .w-card{max-width:640px;max-height:calc(100vh - 16px);padding:12px 18px;border-radius:18px}
+  .w-card h3{font-size:18px;margin:2px 0 4px}.w-card p{line-height:1.6;margin:4px 0}
+}
+
+/* developer card */
+.dev{margin-top:16px;border:1px solid rgba(255,194,26,.35)}
+.dev-h{display:flex;align-items:center;gap:12px}.dev-ic{font-size:34px}
+.dev-h b{display:block;font-size:20px;color:#ffc21a}.dev-h small{display:block;color:var(--mut);font-size:12px}
+.dev p{margin:10px 0 8px;line-height:1.7;font-size:14px}
+.dev-btns{display:flex;gap:10px}.dev-btns .btn{flex:1;text-align:center;text-decoration:none}
+.dev-wa{background:linear-gradient(#25d366,#128c7e)!important;color:#fff!important}
+.dev-num{text-align:center;color:var(--mut);font-size:13px;margin:8px 0 0;letter-spacing:1px}
+#splash .sp-by{font-size:11px;letter-spacing:1px;margin-top:2px;opacity:.8}

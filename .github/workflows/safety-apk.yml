@@ -34,6 +34,7 @@ jobs:
           D=android/app/src/main/assets/game
           rm -rf "$D" && mkdir -p "$D"
           cp -r index.html game.css art.js game.js world.js solar.js version.json icon.svg icon-192.png fonts lib "$D"/
+          (cd "$D" && zip -qr "$GITHUB_WORKSPACE/SafetyHeroGame.zip" .)
       - name: Build APK
         working-directory: safety-game/android
         run: gradle --no-daemon assembleRelease
@@ -48,5 +49,7 @@ jobs:
           tag_name: safety-latest
           name: Safety Hero (بطل السلامة)
           body: "حمّل SafetyHero.apk من تحت وثبّته على الموبايل."
-          files: SafetyHero.apk
+          files: |
+            SafetyHero.apk
+            SafetyHeroGame.zip
           make_latest: false
