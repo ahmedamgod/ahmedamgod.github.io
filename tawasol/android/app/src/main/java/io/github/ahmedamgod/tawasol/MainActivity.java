@@ -55,6 +55,9 @@ public class MainActivity extends Activity {
     private static final String[] QUICK = {"👍 تمام", "📞 كلمني", "حاضر", "أنا كويس", "❤️"};
 
     private ListView list;
+    private LinearLayout people;              // one chip per person (when there's more than one)
+    private final java.util.List<JSONObject> view = new java.util.ArrayList<>();
+    private boolean asking;
     private TextView status, title;
     private EditText input;
     private final Adapter adapter = new Adapter();
@@ -95,6 +98,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Store.setListener(this::refresh);
+        openChatFrom(getIntent());
         ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancelAll();
         if (Store.token(this) != null) ChatService.kick(this);
         refresh();
@@ -107,6 +111,14 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
+        openChatFrom(i);
+    }
+
+    /** A notification was tapped: show that person's chat. */
+    private void openChatFrom(Intent i) {
+        long id = i == null ? 0 : i.getLongExtra("chat", 0);
+        if (id != 0 && Store.approved(this, id)) Store.prefs(this).edit().putLong("cur", id).apply();
+        if (i != null) i.removeExtra("chat");
     }
 
     private boolean updateShown;
@@ -290,7 +302,7 @@ public class MainActivity extends Activity {
         videoBtn.setBackgroundDrawable(round(Color.WHITE, 20));
         videoBtn.setOnClickListener(v -> {
             if (Store.chat(this) == 0) { Toast.makeText(this, "لسه مفيش حد مربوط", Toast.LENGTH_LONG).show(); return; }
-            confirm("تكلّم " + (Store.chatName(this).isEmpty() ? "" : Store.chatName(this) + " ") + "فيديو؟",
+            confirm("تكلّم " + Store.nameOf(this, Store.cur(this)) + " فيديو؟",
                     () -> ChatService.startVideoCall(this));
         });
         LinearLayout.LayoutParams vl = new LinearLayout.LayoutParams(-2, -2);
@@ -298,6 +310,12 @@ public class MainActivity extends Activity {
         top.addView(videoBtn, vl);
         bar.addView(top);
         bar.addView(status);
+        HorizontalScrollView ps = new HorizontalScrollView(this);
+        ps.setHorizontalScrollBarEnabled(false);
+        people = new LinearLayout(this);
+        people.setPadding(0, dp(6), 0, 0);
+        ps.addView(people);
+        bar.addView(ps);
         bar.setOnLongClickListener(v -> { settings(); return true; });
         title.setOnLongClickListener(v -> { settings(); return true; });
         root.addView(bar);
@@ -313,6 +331,11 @@ public class MainActivity extends Activity {
         list.setOnItemClickListener((p, v, pos, id) -> {
             JSONObject m = (JSONObject) adapter.getItem(pos);
             if (m != null && !"text".equals(m.optString("kind", "text"))) open(m);
+        });
+        list.setOnItemLongClickListener((p, v, pos, id) -> {
+            JSONObject m = (JSONObject) adapter.getItem(pos);
+            if (m != null) messageMenu(m);
+            return true;
         });
         root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
 
@@ -387,8 +410,17 @@ public class MainActivity extends Activity {
 
     private void refresh() {
         if (list == null) return;
-        String who = Store.chatName(this);
-        title.setText(Store.chat(this) == 0 ? "💬 تواصل" : "💬 " + (who.isEmpty() ? "تواصل" : who));
+        long cur = Store.cur(this);
+        Store.clearUnread(this, cur);
+        title.setText(Store.chat(this) == 0 ? "💬 تواصل" : "💬 " + Store.nameOf(this, cur));
+        view.clear();
+        org.json.JSONArray all = Store.all(this);
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject m = all.optJSONObject(i);
+            if (m != null && Store.chatOf(this, m) == cur) view.add(m);
+        }
+        drawPeople(cur);
+        askApproval();
         String s = Store.status;
         if (s.isEmpty()) s = "⏳ بيتصل...";
         if (Store.chat(this) == 0 && Store.online) {
@@ -399,9 +431,158 @@ public class MainActivity extends Activity {
         adapter.notifyDataSetChanged();
     }
 
+    // ------------------------------------------------------------------ people (v3.4)
+
+    private void drawPeople(long cur) {
+        people.removeAllViews();
+        org.json.JSONArray cs = Store.contacts(this);
+        java.util.List<Long> ids = new java.util.ArrayList<>();
+        ids.add(Store.chat(this));
+        for (int i = 0; i < cs.length(); i++) if (cs.optJSONObject(i).optBoolean("ok")) ids.add(cs.optJSONObject(i).optLong("id"));
+        if (ids.size() < 2) { ((View) people.getParent()).setVisibility(View.GONE); return; }
+        ((View) people.getParent()).setVisibility(View.VISIBLE);
+        for (final long id : ids) {
+            int un = Store.unread(this, id);
+            TextView chip = new TextView(this);
+            chip.setText("👤 " + Store.nameOf(this, id) + (un > 0 ? "  🔴" + un : ""));
+            chip.setTextSize(17);
+            boolean on = id == cur;
+            chip.setTextColor(on ? TEAL_DARK : Color.WHITE);
+            chip.setPadding(dp(14), dp(6), dp(14), dp(6));
+            chip.setBackgroundDrawable(round(on ? Color.WHITE : 0x33FFFFFF, 18));
+            chip.setOnClickListener(v -> { Store.prefs(this).edit().putLong("cur", id).apply(); refresh(); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.rightMargin = dp(6);
+            people.addView(chip, lp);
+        }
+    }
+
+    /** Someone new messaged the bot: ask here if she may chat with this phone. */
+    private void askApproval() {
+        if (asking) return;
+        org.json.JSONArray cs = Store.contacts(this);
+        for (int i = 0; i < cs.length(); i++) {
+            final JSONObject o = cs.optJSONObject(i);
+            if (o.optBoolean("ok")) continue;
+            asking = true;
+            final long id = o.optLong("id");
+            final String name = o.optString("name");
+            new AlertDialog.Builder(this).setTitle("👤 " + name)
+                    .setMessage(name + " عايزة تكلّمك على «تواصل».\nتوافقي؟")
+                    .setCancelable(false)
+                    .setPositiveButton("✅ أيوه", (d, w) -> {
+                        asking = false;
+                        Store.putContact(this, id, name, true);
+                        Store.prefs(this).edit().putLong("cur", id).apply();
+                        tell(id, "✅ وافقت! اكتبي رسالتك هنا وهتوصلها على التليفون 💬");
+                        refresh();
+                    })
+                    .setNegativeButton("لأ", (d, w) -> {
+                        asking = false;
+                        Store.removeContact(this, id);
+                        String b = Store.prefs(this).getString("blocked", ",");
+                        Store.prefs(this).edit().putString("blocked", b + id + ",").apply();
+                        tell(id, "معلش، مش متاح دلوقتي.");
+                        refresh();
+                    }).show();
+            return;
+        }
+    }
+
+    private void tell(final long id, final String text) {
+        new Thread(() -> {
+            try { ChatService.call(this, "sendMessage", ChatService.f("chat_id", String.valueOf(id), "text", text), 20000); }
+            catch (Throwable ignored) { }
+        }).start();
+    }
+
+    private void peopleSettings() {
+        final org.json.JSONArray cs = Store.contacts(this);
+        if (cs.length() == 0) {
+            new AlertDialog.Builder(this).setTitle("👥 الناس")
+                    .setMessage("مفيش حد غير " + Store.nameOf(this, Store.chat(this)) + ".\n\nلو حد عايز يكلّمك: يفتح البوت ‎@"
+                            + Store.prefs(this).getString("botUser", "") + "‎ في تليجرام ويبعت أي رسالة، وهيظهرلك هنا طلب توافقي عليه.")
+                    .setPositiveButton("تمام", null).show();
+            return;
+        }
+        String[] names = new String[cs.length()];
+        for (int i = 0; i < cs.length(); i++) names[i] = "❌ شيل " + cs.optJSONObject(i).optString("name");
+        new AlertDialog.Builder(this).setTitle("👥 الناس (دوسي على حد تشيليه)").setItems(names, (d, w) -> {
+            final JSONObject o = cs.optJSONObject(w);
+            confirm("تشيلي " + o.optString("name") + "؟ مش هتقدر تكلّمك تاني.", () -> {
+                Store.removeContact(this, o.optLong("id"));
+                String b = Store.prefs(this).getString("blocked", ",");
+                Store.prefs(this).edit().putString("blocked", b + o.optLong("id") + ",").apply();
+                refresh();
+            });
+        }).setNegativeButton("رجوع", null).show();
+    }
+
+    // ------------------------------------------------------------------ save / share a received photo
+
+    private void messageMenu(final JSONObject m) {
+        String path = m.optString("path");
+        final File f = path.isEmpty() ? null : new File(path);
+        String kind = m.optString("kind", "text");
+        java.util.List<String> items = new java.util.ArrayList<>();
+        final java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        if (f != null && f.exists() && (kind.equals("photo") || kind.equals("video"))) {
+            items.add(kind.equals("photo") ? "💾 احفظ الصورة في المعرض" : "💾 احفظ الفيديو في المعرض");
+            acts.add(() -> saveToGallery(f, kind.equals("photo")));
+        }
+        if (f != null && f.exists()) {
+            items.add("📤 ابعتها لبرنامج تاني");
+            acts.add(() -> share(f, m.optString("mime", "*/*")));
+        }
+        if (kind.equals("text") && !m.optString("text").isEmpty()) {
+            items.add("📋 انسخ الكلام");
+            acts.add(() -> {
+                ((android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
+                        .setPrimaryClip(android.content.ClipData.newPlainText("msg", m.optString("text")));
+                Toast.makeText(this, "اتنسخ ✓", Toast.LENGTH_SHORT).show();
+            });
+        }
+        if (items.isEmpty()) return;
+        new AlertDialog.Builder(this).setItems(items.toArray(new String[0]), (d, w) -> acts.get(w).run()).show();
+    }
+
+    /** Copy to Pictures/Tawasol (or Movies/Tawasol) and tell the gallery about it. */
+    private void saveToGallery(File f, boolean photo) {
+        try {
+            File dir = new File(android.os.Environment.getExternalStoragePublicDirectory(
+                    photo ? android.os.Environment.DIRECTORY_PICTURES : android.os.Environment.DIRECTORY_MOVIES), "Tawasol");
+            dir.mkdirs();
+            File to = new File(dir, f.getName());
+            if (!to.exists()) {
+                java.io.InputStream in = new java.io.FileInputStream(f);
+                java.io.OutputStream out = new java.io.FileOutputStream(to);
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                out.close();
+            }
+            android.media.MediaScannerConnection.scanFile(this, new String[]{to.getPath()}, null, null);
+            Toast.makeText(this, "✅ اتحفظت في المعرض (Gallery) في فولدر Tawasol", Toast.LENGTH_LONG).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "⚠️ معرفش يحفظها", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void share(File f, String mime) {
+        try {
+            Intent i = new Intent(Intent.ACTION_SEND).setType(mime.isEmpty() ? "*/*" : mime)
+                    .putExtra(Intent.EXTRA_STREAM, Uri.fromFile(f));
+            startActivity(Intent.createChooser(i, "ابعتها بـ..."));
+        } catch (Throwable t) {
+            Toast.makeText(this, "⚠️ مفيش برنامج يستقبلها", Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void settings() {
-        final String[] items = {"🔠 تكبير الخط", "🔡 تصغير الخط", "🗑️ مسح الرسايل من الشاشة", "🔁 ربط بوت/شخص تاني", "📞 رقم الاتصال", "🔄 تحديث التطبيق (نسخة " + Updater.myName(this) + ")"};
+        final String[] items = {"🔠 تكبير الخط", "🔡 تصغير الخط", "🗑️ مسح الرسايل من الشاشة", "🔁 ربط بوت/شخص تاني", "📞 رقم الاتصال", "🔄 تحديث التطبيق (نسخة " + Updater.myName(this) + ")", "👥 الناس اللي بتكلّميهم"};
         new AlertDialog.Builder(this).setTitle("الإعدادات").setItems(items, (d, which) -> {
+            if (which == 6) { peopleSettings(); return; }
             if (which == 0 || which == 1) {
                 int f = Math.max(14, Math.min(34, sp() + (which == 0 ? 3 : -3)));
                 Store.prefs(this).edit().putInt("font", f).apply();
@@ -434,6 +615,10 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ call
 
     private void callPhone() {
+        if (Store.cur(this) != Store.chat(this)) {
+            Toast.makeText(this, "📞 الزرار ده بيتصل بـ" + Store.nameOf(this, Store.chat(this)) + " بس. اكتبيلها أو كلّميها 📹 فيديو.", Toast.LENGTH_LONG).show();
+            return;
+        }
         String num = Store.prefs(this).getString("phone", "");
         if (num.isEmpty()) { askPhone(); return; }
         Intent i = new Intent(Build.VERSION.SDK_INT >= 23 ? Intent.ACTION_DIAL : Intent.ACTION_CALL, Uri.parse("tel:" + num));
@@ -828,8 +1013,8 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ bubbles
 
     private class Adapter extends BaseAdapter {
-        @Override public int getCount() { return Store.all(MainActivity.this).length(); }
-        @Override public Object getItem(int i) { return Store.all(MainActivity.this).optJSONObject(i); }
+        @Override public int getCount() { return view.size(); }
+        @Override public Object getItem(int i) { return i < view.size() ? view.get(i) : null; }
         @Override public long getItemId(int i) { return i; }
 
         @Override

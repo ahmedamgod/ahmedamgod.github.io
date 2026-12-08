@@ -84,7 +84,7 @@ public class ChatService extends Service {
         return new JSONObject(Net.post(API + token + "/" + method, fields, readTimeoutMs));
     }
 
-    private static Map<String, String> f(String... kv) {
+    static Map<String, String> f(String... kv) {
         Map<String, String> m = new LinkedHashMap<>();
         for (int i = 0; i + 1 < kv.length; i += 2) m.put(kv[i], kv[i + 1]);
         return m;
@@ -118,14 +118,15 @@ public class ChatService extends Service {
                     continue;
                 }
                 backoff = 3;
-                if (!Store.prefs(this).getBoolean("cmds6", false)) {
+                if (!Store.prefs(this).getBoolean("cmds7", false)) {
                     call(this, "setMyCommands", f("commands",
                             "[{\"command\":\"call\",\"description\":\"خلّي التليفون يرن عشان يكلّمك\"},"
                             + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"},"
                             + "{\"command\":\"video\",\"description\":\"📹 مكالمة فيديو\"},"
                             + "{\"command\":\"install\",\"description\":\"ثبّت برنامج عندها: /install le3bna أو /install studio\"},"
+                            + "{\"command\":\"people\",\"description\":\"👥 مين تاني بيكلّمها على تواصل\"},"
                             + "{\"command\":\"update\",\"description\":\"حدّث التطبيق على التليفون التاني\"}]"), 20000);
-                    Store.prefs(this).edit().putBoolean("cmds6", true).apply();
+                    Store.prefs(this).edit().putBoolean("cmds7", true).apply();
                 }
                 if (System.currentTimeMillis() - Store.prefs(this).getLong("updChecked", 0) > 6 * 3600 * 1000L) {
                     new Thread(() -> Updater.check(this, false), "update").start();
@@ -168,15 +169,44 @@ public class ChatService extends Service {
             synchronized (lock) { lock.notifyAll(); }
             return;
         }
-        if (id != Store.chat(this)) {
-            call(this, "sendMessage", f("chat_id", String.valueOf(id), "text", "🔒 البوت ده خاص."), 20000);
-            return;
-        }
+        boolean owner = id == Store.chat(this);
         String text = m.optString("text", "");
         String sid = String.valueOf(id);
-        if (!name.isEmpty() && !name.equals(Store.chatName(this))) Store.prefs(this).edit().putString("chatName", name).apply();
+        if (!owner) {
+            // Someone else: they can chat too once the phone says yes (v3.4).
+            if (Store.prefs(this).getString("blocked", "").contains("," + id + ",")) {
+                call(this, "sendMessage", f("chat_id", sid, "text", "🔒 البوت ده خاص."), 20000);
+                return;
+            }
+            JSONObject ct = Store.contact(this, id);
+            if (ct == null) {
+                Store.putContact(this, id, name, false);
+                call(this, "sendMessage", f("chat_id", sid, "text",
+                        "📩 أهلاً " + name + "! اتبعت طلبك إنك تكلّميها على «تواصل».\nأول ما توافق من التليفون هيوصلك هنا ✅"), 20000);
+                notifyNew("👤 " + name + " عايزة تكلّمك على تواصل — افتحي التطبيق ووافقي", 0);
+                try { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Throwable ignored) { }
+                return;
+            }
+            if (!ct.optBoolean("ok")) {
+                call(this, "sendMessage", f("chat_id", sid, "text", "⏳ لسه مستنيين توافق على طلبك من التليفون."), 20000);
+                return;
+            }
+            if (!name.isEmpty() && !name.equals(ct.optString("name"))) Store.putContact(this, id, name, true);
+            if (text.startsWith("/")) return;     // bot commands are for the owner only
+        } else if (!name.isEmpty() && !name.equals(Store.chatName(this))) Store.prefs(this).edit().putString("chatName", name).apply();
 
         if (text.equals("/start")) return;
+        if (text.startsWith("/people")) {
+            JSONArray cs = Store.contacts(this);
+            StringBuilder sb = new StringBuilder("👥 الناس اللي بتكلّمها على تواصل غيرك:");
+            for (int i = 0; i < cs.length(); i++) {
+                JSONObject o = cs.optJSONObject(i);
+                sb.append("\n• ").append(o.optString("name")).append(o.optBoolean("ok") ? "" : " (مستنية موافقة)");
+            }
+            if (cs.length() == 0) sb.append("\nمفيش حد لسه.");
+            call(this, "sendMessage", f("chat_id", sid, "text", sb.toString()), 20000);
+            return;
+        }
         if (text.startsWith("/call")) { ring(); return; }
         if (text.startsWith("/video")) {
             if (CallActivity.active) {
@@ -218,7 +248,7 @@ public class ChatService extends Service {
                     java.io.File apk = new java.io.File(Store.mediaDir(this), apkName);
                     Net.download(fu, apk);
                     JSONObject m2 = new JSONObject();
-                    m2.put("who", Store.THEM); m2.put("state", Store.SENT); m2.put("kind", "file"); m2.put("text", "");
+                    m2.put("who", Store.THEM); m2.put("state", Store.SENT); m2.put("kind", "file"); m2.put("text", ""); m2.put("chat", Store.chat(this));
                     m2.put("name", apkName); m2.put("mime", Opener.APK); m2.put("size", apk.length());
                     m2.put("path", apk.getPath()); m2.put("dl", "ok");
                     Store.add(this, m2);
@@ -257,6 +287,7 @@ public class ChatService extends Service {
         JSONObject msg = new JSONObject();
         msg.put("who", Store.THEM);
         msg.put("state", Store.SENT);
+        msg.put("chat", id);
         String cap = m.optString("caption", "");
         JSONObject file = null;
         String kind = "text", label;
@@ -311,8 +342,10 @@ public class ChatService extends Service {
             msg.put("dl", "fail");
         }
         Store.add(this, msg);
+        if (!Store.screenOpen() || Store.cur(this) != id) Store.bumpUnread(this, id);
+        Store.changed();
         synchronized (lock) { lock.notifyAll(); }
-        notifyNew(label + (cap.isEmpty() || kind.equals("text") ? "" : "\n" + cap));
+        notifyNew(label + (cap.isEmpty() || kind.equals("text") ? "" : "\n" + cap), id);
     }
 
     /** Ahmed sent /call: ring loudly, show a "call him" bubble and bring the app to the front. */
@@ -322,9 +355,10 @@ public class ChatService extends Service {
         msg.put("who", Store.THEM);
         msg.put("state", Store.SENT);
         msg.put("kind", "ring");
+        msg.put("chat", Store.chat(this));
         msg.put("text", "📞 " + (who.isEmpty() ? "" : who + " ") + "عايزك تكلّمه — دوس هنا");
         Store.add(this, msg);
-        notifyNew(msg.optString("text"));
+        notifyNew(msg.optString("text"), Store.chat(this));
         try {
             final android.media.Ringtone r = android.media.RingtoneManager.getRingtone(this,
                     android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE));
@@ -372,6 +406,7 @@ public class ChatService extends Service {
                 m.put("path", to.getPath());
                 Store.update(this, id, "path", to.getPath());
                 Store.update(this, id, "dl", "ok");
+                try { android.media.MediaScannerConnection.scanFile(this, new String[]{to.getPath()}, null, null); } catch (Throwable ignored) { }
                 backoff = 5;
             } catch (Throwable t) {
                 int tries = m.optInt("tries") + 1;
@@ -389,7 +424,7 @@ public class ChatService extends Service {
         int backoff = 3;
         while (running && Store.token(this) != null) {
             JSONObject m = Store.nextPending(this);
-            long chat = Store.chat(this);
+            long chat = m == null ? Store.chat(this) : Store.chatOf(this, m);
             if (m == null || chat == 0) {
                 synchronized (lock) { try { lock.wait(60000); } catch (InterruptedException ignored) { } }
                 continue;
@@ -446,7 +481,7 @@ public class ChatService extends Service {
     /** This phone starts a video call: send Ahmed the link (background thread). */
     static void startVideoCall(final Context c) {
         final String topic = Signal.newTopic();
-        final long chat = Store.chat(c);
+        final long chat = Store.cur(c);
         new Thread(() -> {
             try {
                 call(c, "sendMessage", f("chat_id", String.valueOf(chat), "text",
@@ -476,15 +511,15 @@ public class ChatService extends Service {
         try { Thread.sleep(seconds * 1000L); } catch (InterruptedException ignored) { }
     }
 
-    private void notifyNew(String text) {
+    private void notifyNew(String text, long from) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26) {
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "الرسايل", NotificationManager.IMPORTANCE_HIGH));
         }
-        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("chat", from);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
-        String who = Store.chatName(this);
+        String who = from == 0 ? "" : Store.nameOf(this, from);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(R.drawable.ic_launcher)
          .setContentTitle(who.isEmpty() ? "رسالة جديدة" : "رسالة من " + who)

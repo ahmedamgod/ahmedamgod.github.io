@@ -34,6 +34,77 @@ final class Store {
     static long chat(Context c) { return prefs(c).getLong("chat", 0); }
     static String chatName(Context c) { return prefs(c).getString("chatName", ""); }
 
+    // ------------------------------------------------------------------ people (v3.4)
+    // The first person (Ahmed) is `chat`. Others ask by messaging the bot; this phone approves them.
+    // contacts = [{id, name, ok}] (ok false = waiting for approval). Every message has "chat" (0/absent = Ahmed).
+
+    static synchronized JSONArray contacts(Context c) {
+        try { return new JSONArray(prefs(c).getString("contacts", "[]")); } catch (Exception e) { return new JSONArray(); }
+    }
+
+    static synchronized void saveContacts(Context c, JSONArray a) { prefs(c).edit().putString("contacts", a.toString()).apply(); changed(); }
+
+    static synchronized JSONObject contact(Context c, long id) {
+        JSONArray a = contacts(c);
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optLong("id") == id) return a.optJSONObject(i);
+        return null;
+    }
+
+    static synchronized void putContact(Context c, long id, String name, boolean ok) {
+        JSONArray a = contacts(c), b = new JSONArray();
+        boolean found = false;
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o.optLong("id") == id) {
+                found = true;
+                try { o.put("ok", ok); if (!name.isEmpty()) o.put("name", name); } catch (Exception ignored) { }
+            }
+            b.put(o);
+        }
+        if (!found) {
+            JSONObject o = new JSONObject();
+            try { o.put("id", id); o.put("name", name.isEmpty() ? "صاحبة" : name); o.put("ok", ok); } catch (Exception ignored) { }
+            b.put(o);
+        }
+        saveContacts(c, b);
+    }
+
+    static synchronized void removeContact(Context c, long id) {
+        JSONArray a = contacts(c), b = new JSONArray();
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optLong("id") != id) b.put(a.optJSONObject(i));
+        saveContacts(c, b);
+        if (cur(c) == id) prefs(c).edit().remove("cur").apply();
+    }
+
+    static boolean approved(Context c, long id) {
+        if (id == chat(c)) return true;
+        JSONObject o = contact(c, id);
+        return o != null && o.optBoolean("ok");
+    }
+
+    static String nameOf(Context c, long id) {
+        if (id == 0 || id == chat(c)) { String n = chatName(c); return n.isEmpty() ? "صاحب البوت" : n; }
+        JSONObject o = contact(c, id);
+        return o == null ? "؟" : o.optString("name");
+    }
+
+    /** The person whose chat is on the screen. */
+    static long cur(Context c) {
+        long v = prefs(c).getLong("cur", 0);
+        return v != 0 && approved(c, v) ? v : chat(c);
+    }
+
+    static long chatOf(Context c, JSONObject m) {
+        long v = m.optLong("chat", 0);
+        return v == 0 ? chat(c) : v;
+    }
+
+    static int unread(Context c, long id) { return prefs(c).getInt("unread_" + id, 0); }
+
+    static void bumpUnread(Context c, long id) { prefs(c).edit().putInt("unread_" + id, unread(c, id) + 1).apply(); }
+
+    static void clearUnread(Context c, long id) { if (unread(c, id) > 0) prefs(c).edit().remove("unread_" + id).apply(); }
+
     // ------------------------------------------------------------------ status line
 
     static volatile String status = "";
@@ -80,6 +151,7 @@ final class Store {
     static synchronized JSONObject add(Context c, JSONObject m) {
         JSONArray a = all(c);
         try {
+            if (!m.has("chat")) m.put("chat", cur(c));
             m.put("id", System.currentTimeMillis() * 10 + (a.length() % 10));
             m.put("time", System.currentTimeMillis());
         } catch (Exception ignored) { }
