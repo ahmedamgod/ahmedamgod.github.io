@@ -301,3 +301,10 @@ body.in-world{overflow:hidden}
 .tier:active{transform:scale(.97)}.tier .t-ic{font-size:34px}.tier b{display:block;font-size:18px}.tier small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
 .tier .t-st{color:#cbd5e1}.tier.passed{border-color:#22c55e}.tier.locked{opacity:.5;cursor:default}
 .tier-msg{margin-top:8px;font-weight:800;color:#fde68a}
+
+/* 3D games turned sideways: panels use the width, less scrolling */
+@media (orientation:landscape) and (max-height:520px){
+  .w-panel{padding:8px}
+  .w-card{max-width:640px;max-height:calc(100vh - 16px);padding:12px 18px;border-radius:18px}
+  .w-card h3{font-size:18px;margin:2px 0 4px}.w-card p{line-height:1.6;margin:4px 0}
+}

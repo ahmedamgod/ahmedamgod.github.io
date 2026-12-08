@@ -225,7 +225,10 @@ const every = (fn, ms) => { const t = setInterval(fn, ms); timers.push(t); retur
 const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); return t; };
 const clearTimers = () => { timers.forEach(t => { clearInterval(t); clearTimeout(t); }); timers = []; };
 
+// 3D games can turn sideways (landscape) in the Android app; everything else stays portrait
+const orient = m => { try { window.Android && Android.setOrientation && Android.setOrientation(m); } catch (e) {} };
 function show(id) {
+  if (id !== 'play') orient('portrait');
   $$('.screen').forEach(s => s.classList.toggle('on', s.id === id));
   window.scrollTo(0, 0);
 }
@@ -304,6 +307,7 @@ function toast(m) {
 let cur = 0;
 function startLevel(i) {
   clearTimers(); closeSheet(); cur = i;
+  orient(['world', 'solar'].includes(LEVELS[i].type) ? 'auto' : 'portrait');
   const l = LEVELS[i];
   $('#play').style.setProperty('--a', l.c[0]); $('#play').style.setProperty('--b', l.c[1]);
   $('#play .ptitle').innerHTML = `<b>${l.title}</b><small>${l.sub}</small>`;
@@ -589,7 +593,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=17').then(m => m.startWorld({
+  import('./world.js?v=18').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -600,7 +604,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=17').then(m => m.startSolar({
+  import('./solar.js?v=18').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },

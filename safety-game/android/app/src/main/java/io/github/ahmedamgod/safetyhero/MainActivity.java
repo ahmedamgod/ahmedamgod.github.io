@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.database.Cursor;
 import android.os.Environment;
 import android.os.Handler;
@@ -49,7 +50,7 @@ public class MainActivity extends Activity {
     /** Game files only (HTML/JS/CSS...): downloaded for an internal update, no APK install needed. */
     static final String ZIP = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHeroGame.zip";
     /** Version of this Java code. version.json "native" > NATIVE means the update needs a new APK. */
-    static final int NATIVE = 3;
+    static final int NATIVE = 4;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -60,6 +61,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         cleanBundle();
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B1736);
         WebSettings s = web.getSettings();
@@ -322,6 +324,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface public long versionCode() { return Math.max(MainActivity.this.versionCode(), webVersion()); }
         @JavascriptInterface public int nativeCode() { return NATIVE; }
         @JavascriptInterface public void hotUpdate(int want) { MainActivity.this.hotUpdate(want); }
+        /** "auto" = follows the phone sensor (3D games), anything else = portrait. */
+        @JavascriptInterface public void setOrientation(String m) {
+            ui.post(() -> setRequestedOrientation("auto".equals(m) ? ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR : ActivityInfo.SCREEN_ORIENTATION_PORTRAIT));
+        }
         @JavascriptInterface public void restart() { ui.post(MainActivity.this::restartGame); }
         @JavascriptInterface public void downloadUpdate() { ui.post(MainActivity.this::startDownload); }
     }
