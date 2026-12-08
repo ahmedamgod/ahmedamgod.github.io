@@ -323,6 +323,16 @@ function render() {
         <div><label>مدة الفترة التجريبية بالأيام (للمستخدمين الجدد)</label><input id="s_trial_days" value="${esc(settings.trial_days)}"></div>
         <div><label>رقم واتساب للتواصل</label><input id="s_contact" value="${esc(settings.contact)}"></div>
       </div>
+      <div style="margin-top:12px;padding:10px;border-radius:10px;background:#f6f8fb">
+        <b>⬆️ إلزام التحديث</b>
+        <div class="muted" id="ver_info">جارٍ قراءة آخر إصدار…</div>
+        <div class="muted">الأجهزة التي إصدارها أقدم من «أقل إصدار مسموح» تظهر لها رسالة مهذبة تطلب التحديث ولا يفتح التطبيق قبله
+          (الحماية نفسها تستمر في الخلفية). ملاحظة: الإصدارات الأقدم من 6.3 لا تعرف هذه الرسالة، لكنها تُبلَّغ بالتحديث تلقائيًا.</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+          <label>أقل إصدار مسموح (رقم البناء)</label><input id="s_min_version" style="width:90px" value="${esc(settings.min_version || '')}">
+          <button class="btn ghost" id="min_latest">📌 إلزام الجميع بآخر إصدار</button>
+        </div>
+      </div>
       <label class="muted" style="display:block;margin:10px 0 4px">تعليمات الدفع (أرقام InstaPay / Vodafone Cash)</label>
       <textarea id="s_pay_text">${esc(settings.pay_text)}</textarea>
       <div style="margin-top:10px"><button class="btn" id="save">حفظ الإعدادات</button> <span id="saved" class="muted"></span></div>
@@ -338,10 +348,19 @@ function render() {
   document.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => pay(devices.find((d) => d.id === b.dataset.pay)));
   document.querySelectorAll('[data-more]').forEach((b) => b.onclick = () => more(devices.find((d) => d.id === b.dataset.more)));
   document.getElementById('save').onclick = saveSettings;
+  fetch(CFG.url + '/storage/v1/object/public/app/version.json?t=' + Date.now()).then((r) => r.json()).then((v) => {
+    document.getElementById('ver_info').textContent = `آخر إصدار للعملاء: ${v.versionName} (رقم البناء ${v.versionCode})` +
+      (settings.min_version ? ` — الإلزام الحالي: ${settings.min_version}` : ' — لا يوجد إلزام حاليًا');
+    document.getElementById('min_latest').onclick = async () => {
+      if (!confirm(`سيُطلب من كل من لديه إصدار أقدم من ${v.versionName} التحديث قبل فتح التطبيق. متابعة؟`)) return;
+      document.getElementById('s_min_version').value = v.versionCode;
+      await saveSettings();
+    };
+  }).catch(() => { document.getElementById('ver_info').textContent = 'تعذّر قراءة آخر إصدار'; });
 }
 
 async function saveSettings() {
-  const keys = ['price', 'currency', 'trial_days', 'contact', 'pay_text'];
+  const keys = ['price', 'currency', 'trial_days', 'contact', 'pay_text', 'min_version'];
   const rows = keys.map((k) => ({ key: k, value: document.getElementById('s_' + k).value.trim() }));
   const { error } = await sb.from('settings').upsert(rows);
   document.getElementById('saved').textContent = error ? '⚠️ ' + error.message : '✅ تم الحفظ';
