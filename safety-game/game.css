@@ -294,3 +294,10 @@ body.in-world{overflow:hidden}
 .solar .w-msg{top:auto;bottom:210px}
 .w-days{display:flex;gap:6px;justify-content:center;margin:6px 0 4px}.w-days .btn{flex:1;padding:8px 4px;font-size:13.5px}
 .w-today{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 10px;font-size:14px;line-height:1.8}
+
+/* quiz levels */
+.tiers{display:flex;flex-direction:column;gap:12px;margin-top:6px}
+.tier{display:flex;align-items:center;gap:14px;text-align:right;width:100%;color:inherit;font:inherit;cursor:pointer;border:2px solid rgba(255,255,255,.14);transition:transform .15s}
+.tier:active{transform:scale(.97)}.tier .t-ic{font-size:34px}.tier b{display:block;font-size:18px}.tier small{display:block;color:var(--mut);font-size:13px;margin-top:2px}
+.tier .t-st{color:#cbd5e1}.tier.passed{border-color:#22c55e}.tier.locked{opacity:.5;cursor:default}
+.tier-msg{margin-top:8px;font-weight:800;color:#fde68a}
