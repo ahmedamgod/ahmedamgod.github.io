@@ -1,6 +1,6 @@
 // Network-first for the game files (newest when online), cache fallback offline.
-const CACHE = "safety-hero-v15";
-const SHELL = ["./", "index.html", "game.css?v=15", "art.js?v=15", "game.js?v=15", "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "world.js?v=15", "solar.js?v=15", "lib/three.module.min.js", "version.json", "icon.svg", "icon-192.png"];
+const CACHE = "safety-hero-v16";
+const SHELL = ["./", "index.html", "game.css?v=16", "art.js?v=16", "game.js?v=16", "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "world.js?v=16", "solar.js?v=16", "lib/three.module.min.js", "version.json", "icon.svg", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
