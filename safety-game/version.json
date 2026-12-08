@@ -1,14 +1,24 @@
 {
-  "versionCode": 19,
-  "versionName": "7.3",
+  "versionCode": 20,
+  "versionName": "7.4",
   "native": 4,
   "date": "2026-12-08",
   "notes": [
     "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-    "🔒 الإصدارات القديمة اتقفلت بشكل لطيف: لو حد عنده إصدار قديم هتطلعله شاشة «يوجد تحديث جديد» ويحدّث الأول قبل ما يلعب.",
-    "🛟 لو التحديث فشل، فيه زرار يكلّم أحمد على واتساب أو ينزّل التطبيق من النت."
+    "🍎 اللعبة بقت جاهزة للأيفون: تتفتح من Safari وتتركّب على الشاشة الرئيسية كتطبيق بأيقونة البطل.",
+    "🔊 الصوت بقى شغال على الأيفون، والشاشة مبقتش بتعمل Zoom لوحدها وانت بتلعب."
   ],
   "history": [
+    {
+      "versionCode": 19,
+      "versionName": "7.3",
+      "date": "2026-12-08",
+      "notes": [
+        "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
+        "🔒 الإصدارات القديمة اتقفلت بشكل لطيف: لو حد عنده إصدار قديم هتطلعله شاشة «يوجد تحديث جديد» ويحدّث الأول قبل ما يلعب.",
+        "🛟 لو التحديث فشل، فيه زرار يكلّم أحمد على واتساب أو ينزّل التطبيق من النت."
+      ]
+    },
     {
       "versionCode": 18,
       "versionName": "7.2",
