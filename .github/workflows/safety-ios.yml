@@ -1,0 +1,48 @@
+name: Safety Hero iOS
+on:
+  push:
+    branches: [main]
+    paths: ['safety-game/**', '.github/workflows/safety-ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: safety-ios
+  cancel-in-progress: true
+jobs:
+  ipa:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy the game into the app
+        working-directory: safety-game
+        run: |
+          D=ios/game
+          rm -rf "$D" && mkdir -p "$D"
+          cp -r index.html game.css art.js game.js world.js solar.js version.json icon.svg icon-192.png apple-touch-icon.png manifest.webmanifest fonts lib "$D"/
+      - name: Build unsigned IPA
+        working-directory: safety-game/ios
+        run: |
+          brew install xcodegen
+          xcodegen generate
+          VN=$(python3 -c "import json;print(json.load(open('../version.json'))['versionName'])")
+          VC=$(python3 -c "import json;print(json.load(open('../version.json'))['versionCode'])")
+          xcodebuild -project SafetyHero.xcodeproj -scheme SafetyHero -configuration Release -sdk iphoneos \
+            -derivedDataPath build MARKETING_VERSION="$VN" CURRENT_PROJECT_VERSION="$VC" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -30
+          rm -rf Payload && mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/SafetyHero.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/SafetyHero.ipa" Payload
+          ls -la "$GITHUB_WORKSPACE/SafetyHero.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SafetyHero-iOS
+          path: SafetyHero.ipa
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: safety-ios
+          name: Safety Hero iPhone (بطل السلامة للأيفون)
+          body: "SafetyHero.ipa (unsigned): installs on iPhone with Sideloadly / AltStore using an Apple ID."
+          files: SafetyHero.ipa
+          make_latest: false

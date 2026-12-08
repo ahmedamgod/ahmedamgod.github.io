@@ -190,7 +190,7 @@ const RANKS = [[0, 'متدرّب جديد'], [3, 'ملاحظ سلامة'], [7, '
 const KEY = 'safetyhero_v1';
 const IN_APP = /SafetyHeroApp/.test(navigator.userAgent);
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true || /SafetyHeroIOS/.test(navigator.userAgent);
 // iPhone Safari ignores user-scalable=no: stop pinch zoom (double-tap zoom is off via touch-action in CSS)
 if (IOS) { ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false })); }
 const APK_URL = 'https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk';
@@ -605,7 +605,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=21').then(m => m.startWorld({
+  import('./world.js?v=22').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -616,7 +616,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=21').then(m => m.startSolar({
+  import('./solar.js?v=22').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
