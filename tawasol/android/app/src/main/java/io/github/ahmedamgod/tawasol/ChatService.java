@@ -429,6 +429,7 @@ public class ChatService extends Service {
         Map<String, String> fields = f("chat_id", sid);
         if (!m.optString("text").isEmpty()) fields.put("caption", m.optString("text"));
         if (kind.equals("video")) fields.put("supports_streaming", "true");
+        if (kind.equals("voice") && m.optInt("secs") > 0) fields.put("duration", String.valueOf(m.optInt("secs")));
         String url = API + Store.token(this) + "/" + method;
         JSONObject r = new JSONObject(Net.postFile(url, fields, field, file, m.optString("name", file.getName()),
                 m.optString("mime", "application/octet-stream")));

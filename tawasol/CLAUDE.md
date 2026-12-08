@@ -15,7 +15,7 @@
   gallery/video/any file via GET_CONTENT, copied into `Store.mediaDir` = Download/Tawasol). Photos shrunk to 1600 px.
   🎤 voice = MediaRecorder AAC .m4a → sendVoice. Upload = `Net.postFile` multipart (≤49 MB; 400 → retry as document).
   Received photo/video/file/audio/voice: getFile + download thread (≤20 MB bot limit), thumbnails in bubbles,
-  tap = open with ACTION_VIEW / play in-app. Telegram voice notes are OGG Opus → KitKat can't play them (toast says so).
+  tap = open with ACTION_VIEW / play in-app. Telegram voice notes are OGG Opus → KitKat can't play them natively (fixed in v3.2, see below).
 - Calls (SIM): bot can't call. Also: header «📞 اتصال» = normal SIM call to
   pref `phone` (set in settings or Ahmed sends `/phone 010...`); Ahmed sends `/call` → ringtone 25 s + orange
   bubble + app brought to front. Bot command menu set once via setMyCommands (pref `cmdsN`, bump N when commands change).
@@ -38,3 +38,9 @@
 - v3.1 `Opener`: received files get their type from the name when Telegram says octet-stream (that caused
   «مفيش برنامج يفتح الملف ده»), chooser fallback. `.apk` bubbles say «دوس تثبّته» → confirm → install screen.
   Bot `/install le3bna` or `/install https://….apk` → phone downloads and opens the install screen (cmds5).
+- v3.2 voice notes (Ahmed: her voice notes didn't open in Telegram — they were AAC .m4a sent with sendVoice).
+  `OggOpus.java` + `io.github.jaredmdobson:concentus:1.0.2` (pure-Java Opus, Maven Central): 🎤 records raw 16 kHz
+  PCM (AudioRecord) to cache, then encodes to a real OGG Opus voice note (24 kbps, complexity 1, own OGG writer +
+  CRC) and sends it with sendVoice + duration. Playback: any OGG file (`isOgg`) is decoded by `OggOpus.Player`
+  (Concentus → AudioTrack 24 kHz mono), so Ahmed's Telegram voice notes now play on the old phone too.
+  Verified on desktop with stubbed android.media: ffprobe reads our files; a libopus 48 kHz file decodes right.

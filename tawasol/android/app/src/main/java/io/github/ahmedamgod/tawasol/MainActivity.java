@@ -3,6 +3,7 @@ package io.github.ahmedamgod.tawasol;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
     private final Adapter adapter = new Adapter();
     private File capture;              // where the camera writes the photo/video we asked for
     private MediaPlayer player;
+    private OggOpus.Player oggPlayer;
     private long playingId;
     private final LruCache<String, Bitmap> thumbs = new LruCache<>(24);
     private final java.util.Set<String> loading = new java.util.HashSet<>();
@@ -625,19 +627,14 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 2);
             return;
         }
-        final File f = new File(Store.mediaDir(this), "voice_" + System.currentTimeMillis() + ".m4a");
-        final MediaRecorder rec = new MediaRecorder();
+        // Record raw sound, then turn it into a real Telegram voice note (OGG Opus) — m4a "voice" messages
+        // don't play in Telegram.
+        final File f = new File(getCacheDir(), "rec_" + System.currentTimeMillis() + ".pcm");
+        final OggOpus.Rec rec = new OggOpus.Rec(f);
         try {
-            rec.setAudioSource(MediaRecorder.AudioSource.MIC);
-            rec.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
-            rec.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
-            rec.setAudioSamplingRate(22050);
-            rec.setAudioEncodingBitRate(48000);
-            rec.setOutputFile(f.getPath());
-            rec.prepare();
             rec.start();
         } catch (Throwable t) {
-            rec.release();
+            f.delete();
             Toast.makeText(this, "❌ الميكروفون مش شغال", Toast.LENGTH_LONG).show();
             return;
         }
@@ -670,34 +667,44 @@ public class MainActivity extends Activity {
         dlg.show();
     }
 
-    private void finishVoice(AlertDialog dlg, MediaRecorder rec, File f, long start, boolean send,
+    private void finishVoice(AlertDialog dlg, OggOpus.Rec rec, File f, long start, boolean send,
                              boolean[] done, android.os.Handler h, Runnable tick) {
         if (done[0]) return;
         done[0] = true;
         h.removeCallbacks(tick);
         dlg.dismiss();
-        boolean ok = true;
-        try { rec.stop(); } catch (Throwable t) { ok = false; }
-        rec.release();
-        if (!send || !ok || System.currentTimeMillis() - start < 800) {
+        rec.stop();
+        if (!send || System.currentTimeMillis() - start < 800 || f.length() < 8000) {
             f.delete();
             if (send) Toast.makeText(this, "التسجيل قصير أوي", Toast.LENGTH_SHORT).show();
             return;
         }
-        try {
-            JSONObject m = new JSONObject();
-            m.put("who", Store.ME);
-            m.put("kind", "voice");
-            m.put("text", "");
-            m.put("state", Store.PENDING);
-            m.put("path", f.getPath());
-            m.put("name", f.getName());
-            m.put("mime", "audio/mp4");
-            m.put("size", f.length());
-            m.put("secs", (System.currentTimeMillis() - start) / 1000);
-            Store.add(this, m);
-            ChatService.kick(this);
-        } catch (Throwable ignored) { }
+        final Context app = getApplicationContext();
+        Toast.makeText(this, "⏳ بيجهّز الرسالة الصوتية...", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            File ogg = new File(Store.mediaDir(app), "voice_" + System.currentTimeMillis() + ".ogg");
+            try {
+                int secs = OggOpus.encode(f, ogg);
+                JSONObject m = new JSONObject();
+                m.put("who", Store.ME);
+                m.put("kind", "voice");
+                m.put("text", "");
+                m.put("state", Store.PENDING);
+                m.put("path", ogg.getPath());
+                m.put("name", ogg.getName());
+                m.put("mime", "audio/ogg");
+                m.put("size", ogg.length());
+                m.put("secs", secs);
+                Store.add(app, m);
+                ChatService.kick(app);
+            } catch (Throwable t) {
+                ogg.delete();
+                runOnUiThread(() -> Toast.makeText(app, "❌ معرفش يجهّز الصوت", Toast.LENGTH_LONG).show());
+            } finally {
+                f.delete();
+            }
+            runOnUiThread(() -> { if (adapter != null) adapter.notifyDataSetChanged(); });
+        }).start();
     }
 
     @Override
@@ -733,9 +740,20 @@ public class MainActivity extends Activity {
 
     private void play(JSONObject m, File f) {
         long id = m.optLong("id");
-        boolean same = player != null && playingId == id;
+        boolean same = (player != null || oggPlayer != null) && playingId == id;
         stopPlayer();
         if (same) return;
+        if (OggOpus.isOgg(f)) {
+            // Telegram voice notes (OGG Opus): Android 4.4 can't play them itself, so we decode them.
+            final OggOpus.Player[] me = new OggOpus.Player[1];
+            me[0] = oggPlayer = new OggOpus.Player(f, ok -> runOnUiThread(() -> {
+                if (oggPlayer == me[0]) stopPlayer();
+                if (!ok) Toast.makeText(this, "❌ مش قادر يشغّل الصوت", Toast.LENGTH_LONG).show();
+            }));
+            playingId = id;
+            adapter.notifyDataSetChanged();
+            return;
+        }
         try {
             player = new MediaPlayer();
             player.setDataSource(f.getPath());
@@ -746,8 +764,7 @@ public class MainActivity extends Activity {
             adapter.notifyDataSetChanged();
         } catch (Throwable t) {
             stopPlayer();
-            Toast.makeText(this, m.optString("name").endsWith(".ogg")
-                    ? "التليفون ده قديم ومبيشغّلش رسايل تليجرام الصوتية 😕" : "❌ مش قادر يشغّل الصوت", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "❌ مش قادر يشغّل الصوت", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -755,6 +772,10 @@ public class MainActivity extends Activity {
         if (player != null) {
             try { player.release(); } catch (Throwable ignored) { }
             player = null;
+        }
+        if (oggPlayer != null) {
+            oggPlayer.stop();
+            oggPlayer = null;
         }
         playingId = 0;
         adapter.notifyDataSetChanged();
