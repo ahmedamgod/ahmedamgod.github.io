@@ -559,7 +559,7 @@ function quiz(l, api) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=11').then(m => m.startWorld({
+  import('./world.js?v=12').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -570,7 +570,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=11').then(m => m.startSolar({
+  import('./solar.js?v=12').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
@@ -593,20 +593,31 @@ function whatsNew(all) {
   sheet({ title: all ? '📋 سجل التحديثات' : `🎉 الجديد في الإصدار ${VER.versionName}`,
     text: list.map(x => `<div class="wn"><b>الإصدار ${x.v}${x.date ? ' · ' + x.date : ''}</b><ul>${x.notes.map(n => `<li>${n}</li>`).join('')}</ul></div>`).join(''), btn: 'تمام 👍' });
 }
+const nativeCode = () => { try { return window.Android && Android.nativeCode ? +Android.nativeCode() : 1; } catch (e) { return 1; } };
+// internal update = only the game files are downloaded (no APK install); a new APK is needed only when version.json "native" says so
+const hotOK = () => !!(REMOTE && window.Android && Android.hotUpdate && (REMOTE.native || 1) <= nativeCode());
 function renderUpdate() {
   const el = $('#upd'); if (!el) return;
   if (!REMOTE || !IN_APP || !(REMOTE.versionCode > appCode())) { el.innerHTML = ''; return; }
-  const busy = UPD.state === 'dl', perm = UPD.state === 'perm', fail = UPD.state === 'fail';
-  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">⬆️</span><div><b>فيه تحديث جديد! الإصدار ${REMOTE.versionName}</b><small>${REMOTE.date || ''}</small></div></div>
+  const st = UPD.state, busy = st === 'dl', perm = st === 'perm', fail = st === 'fail', ready = st === 'ready', notyet = st === 'notyet';
+  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">${ready ? '✅' : '⬆️'}</span><div><b>${ready ? 'التحديث نزل!' : 'فيه تحديث جديد! الإصدار ' + REMOTE.versionName}</b><small>${REMOTE.date || ''}</small></div></div>
     <ul>${(REMOTE.notes || []).map(n => `<li>${n}</li>`).join('')}</ul>
-    ${busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">جاري التحميل… ${UPD.pct}%</p>`
+    ${ready ? `<div class="bar"><i style="width:100%"></i></div><p class="sm"><b>هيتم إعادة تشغيل التطبيق</b> عشان التحديث ينزل… <span id="upd-cd">3</span></p>`
+      : busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">${UPD.pct >= 90 && hotOK() ? 'بيجهّز الملفات…' : 'جاري التحميل…'} ${UPD.pct}%</p>`
       : perm ? `<p class="sm">اسمح للتطبيق بتثبيت التحديث: فعّل <b>Allow from this source</b> وارجع هنا.</p><button class="btn big" id="upd-go">ثبّت التحديث</button>`
-      : `${fail ? '<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
-  const b = $('#upd-go'); if (b) b.onclick = () => { sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate(); try { Android.downloadUpdate(); } catch (e) { location.href = APK_URL; } };
+      : `${fail ? '<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>' : ''}${notyet ? '<p class="sm" style="color:#fde68a">التحديث لسه بيتجهز ⏳ جرّب كمان دقيقتين.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
+  const b = $('#upd-go'); if (b) b.onclick = () => {
+    sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate();
+    try { if (hotOK()) Android.hotUpdate(REMOTE.versionCode); else Android.downloadUpdate(); } catch (e) { location.href = APK_URL; }
+  };
+  if (ready && !UPD.t) {
+    let n = 3; UPD.t = setInterval(() => { n--; const c = $('#upd-cd'); if (c) c.textContent = n;
+      if (n <= 0) { clearInterval(UPD.t); $('#splash')?.classList.remove('gone'); setTimeout(() => { try { Android.restart(); } catch (e) { location.reload(); } }, 300); } }, 1000);
+  }
 }
 // called by the Android app while downloading/installing the update
-window.onUpdateProgress = p => { UPD = { state: 'dl', pct: p }; renderUpdate(); };
-window.onUpdateState = s => { UPD = { state: s, pct: UPD.pct }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
+window.onUpdateProgress = p => { if (UPD.state === 'ready') return; UPD = { state: 'dl', pct: p }; renderUpdate(); };
+window.onUpdateState = s => { UPD = { state: s, pct: UPD.pct, t: UPD.t }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
 function loadVersions() {
   fetch('version.json?t=' + Date.now()).then(r => r.json()).then(v => {
     VER = v;
