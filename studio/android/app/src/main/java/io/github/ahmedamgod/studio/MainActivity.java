@@ -508,7 +508,7 @@ public class MainActivity extends Activity {
                     row.addView(b, lp);
                     presets.add(b);
                 }
-                box.addView(label("🎚 أو ظبطه بإيدك (الصوت التخين ← الرفيع):"));
+                box.addView(label("🎵 أو ظبطه بإيدك (الصوت التخين ← الرفيع):"));
                 final short lo = eq.getBandLevelRange()[0], hi = eq.getBandLevelRange()[1];
                 for (short b = 0; b < eq.getNumberOfBands(); b++) {
                     final short bb = b;
