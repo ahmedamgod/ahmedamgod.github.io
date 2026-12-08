@@ -19,3 +19,15 @@
   notifies invites / "دورك". Self-update like Tawasol (`Updater`, release `le3bna-latest`; on Android 7+ it
   opens the APK link in the browser). Always bump `le3bna/version.json` versionCode.
 - Local test: serve le3bna/www, two Playwright contexts with a fake `window.Android` relaying `send` to both pages.
+- v1.1 (she reported a game froze): `replay` is now incremental (old version replayed the whole game per move —
+  ~100 ms per move at 6x CPU throttle, far worse on the real KitKat phone); chess/dama memoize legal moves,
+  chess copies boards with slice. Simultaneous games (rps) used to DEADLOCK (both sent move n=0, each ignored
+  the other's) → moves carry `id`, simultaneous games accept n < length. Lost moves: `sq` answered both ways,
+  auto `sq` after 60 s waiting (≤10×), 🔄 button (also `Android.reconnect()`), Java retries a send ~5 min.
+  Errors caught + logged (settings → «📋 سجل المشاكل»). Chat: 💬 button (lobby + game), msg `ch{tx,cid,nm}`,
+  quick phrases, pop-up + unread badge, notification when the app is closed.
+- v1.2 (Ahmed: «النت ضعيف... بيحاول يبعت» on good internet, Android 16): likely ntfy.sh per-IP rate/daily limit
+  (429) exhausted by our own traffic: every `send` had its own 14× retry thread, catch-up replays of old `hi`/`sq`
+  were each answered (yo/sq/multi-part sy). Now `Sender.java` = ONE queue + ONE thread (in order, 250 ms apart,
+  backoff ≥30 s on 429, drops hi/yo/sq/e when piled up); JS `gap(key,ms)` throttles auto replies and ignores
+  hi > 10 min / sq > 15 min old. Java reports the failure text via `NET_err` → «📋 سجل المشاكل» (ask for it if it recurs).

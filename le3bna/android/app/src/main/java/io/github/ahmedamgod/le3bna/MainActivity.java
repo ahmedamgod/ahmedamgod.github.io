@@ -80,9 +80,19 @@ public class MainActivity extends Activity {
 
     /** Hand one ntfy message to the page (any thread). */
     void deliver(final String id, final String msg) {
+        prefs(this).edit().putString("jsSince", id).apply();
         runOnUiThread(() -> {
             if (web != null) web.evaluateJavascript("window.NET_recv&&NET_recv(" + JSONObject.quote(id) + "," + JSONObject.quote(msg) + ")", null);
         });
+    }
+
+    /** Tell the page why sending failed (shown in «سجل المشاكل»). */
+    void netError(final String why) {
+        runOnUiThread(() -> { if (web != null && pageReady) web.evaluateJavascript("window.NET_err&&NET_err(" + JSONObject.quote(why) + ")", null); });
+    }
+
+    void toast(final String t, final boolean longer) {
+        runOnUiThread(() -> Toast.makeText(this, t, longer ? Toast.LENGTH_LONG : Toast.LENGTH_SHORT).show());
     }
 
     void status(final boolean ok) {
@@ -113,22 +123,21 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface public void start(String room, String me, String since) {
             String old = prefs(MainActivity.this).getString("room", "");
-            prefs(MainActivity.this).edit().putString("room", room).putString("me", me).apply();
+            prefs(MainActivity.this).edit().putString("room", room).putString("me", me).putString("jsSince", since).apply();
             if (!old.equals(room)) GameService.restart(MainActivity.this); else GameService.start(MainActivity.this);
             catchUp("le3bna_" + room, since);
         }
 
         @JavascriptInterface public void send(final String raw) {
-            final String room = prefs(MainActivity.this).getString("room", null);
-            if (room == null) return;
-            new Thread(() -> {
-                for (int i = 0; i < 4; i++) {
-                    try { Net.postRaw(GameService.NTFY + "le3bna_" + room, raw); status(true); return; }
-                    catch (Throwable t) { try { Thread.sleep(1500L * (i + 1)); } catch (InterruptedException ignored) { } }
-                }
-                status(false);
-                runOnUiThread(() -> Toast.makeText(MainActivity.this, "📵 مفيش نت — الحركة متبعتتش", Toast.LENGTH_LONG).show());
-            }).start();
+            if (prefs(MainActivity.this).getString("room", null) == null) return;
+            Sender.add(MainActivity.this, raw);
+        }
+
+        @JavascriptInterface public void reconnect() {
+            GameService.restart(MainActivity.this);
+            String room = prefs(MainActivity.this).getString("room", null);
+            String since = prefs(MainActivity.this).getString("jsSince", "");
+            if (room != null) catchUp("le3bna_" + room, since.isEmpty() ? "10m" : since);
         }
 
         @JavascriptInterface public void vibrate(int ms) {

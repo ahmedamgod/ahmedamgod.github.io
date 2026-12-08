@@ -118,13 +118,14 @@ public class ChatService extends Service {
                     continue;
                 }
                 backoff = 3;
-                if (!Store.prefs(this).getBoolean("cmds4", false)) {
+                if (!Store.prefs(this).getBoolean("cmds5", false)) {
                     call(this, "setMyCommands", f("commands",
                             "[{\"command\":\"call\",\"description\":\"خلّي التليفون يرن عشان يكلّمك\"},"
                             + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"},"
                             + "{\"command\":\"video\",\"description\":\"📹 مكالمة فيديو\"},"
+                            + "{\"command\":\"install\",\"description\":\"ثبّت برنامج عندها: /install le3bna\"},"
                             + "{\"command\":\"update\",\"description\":\"حدّث التطبيق على التليفون التاني\"}]"), 20000);
-                    Store.prefs(this).edit().putBoolean("cmds4", true).apply();
+                    Store.prefs(this).edit().putBoolean("cmds5", true).apply();
                 }
                 if (System.currentTimeMillis() - Store.prefs(this).getLong("updChecked", 0) > 6 * 3600 * 1000L) {
                     new Thread(() -> Updater.check(this, false), "update").start();
@@ -194,6 +195,38 @@ public class ChatService extends Service {
             if (a.length == 4) Store.prefs(this).edit().putString("turn", a[1] + "|" + a[2] + "|" + a[3]).apply();
             else Store.prefs(this).edit().remove("turn").apply();
             call(this, "sendMessage", f("chat_id", sid, "text", a.length == 4 ? "✅ اتحفظ سيرفر TURN" : "🗑️ اتشال سيرفر TURN"), 20000);
+            return;
+        }
+        if (text.startsWith("/install")) {
+            // /install le3bna  |  /install https://.../something.apk  → download, then the install screen opens.
+            String arg = text.substring(8).trim();
+            String url = arg.equalsIgnoreCase("le3bna") || arg.equals("لعبنا")
+                    ? "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk" : arg;
+            if (!url.startsWith("https://")) {
+                call(this, "sendMessage", f("chat_id", sid, "text", "اكتبها كده:\n/install le3bna\nأو\n/install https://لينك-البرنامج.apk\n\nأو ابعتلها ملف الـ APK نفسه هنا وهي تدوس عليه."), 20000);
+                return;
+            }
+            call(this, "sendMessage", f("chat_id", sid, "text", "⬇️ بينزّل البرنامج على التليفون التاني..."), 20000);
+            final String fu = url;
+            new Thread(() -> {
+                String msg;
+                try {
+                    String apkName = fu.substring(fu.lastIndexOf('/') + 1).replaceAll("[?#].*", "");
+                    if (!Opener.isApk(apkName)) apkName = "app_" + System.currentTimeMillis() + ".apk";
+                    java.io.File apk = new java.io.File(Store.mediaDir(this), apkName);
+                    Net.download(fu, apk);
+                    JSONObject m2 = new JSONObject();
+                    m2.put("who", Store.THEM); m2.put("state", Store.SENT); m2.put("kind", "file"); m2.put("text", "");
+                    m2.put("name", apkName); m2.put("mime", Opener.APK); m2.put("size", apk.length());
+                    m2.put("path", apk.getPath()); m2.put("dl", "ok");
+                    Store.add(this, m2);
+                    Opener.install(this, apk);
+                    msg = "📲 " + apkName + " نزل (" + (apk.length() / 1024) + " ك.ب) وظهرلها شاشة التثبيت — لازم تدوس «Install».\nولو الشاشة مظهرتش، تدوس على البرنامج في الشات.";
+                } catch (Throwable t) {
+                    msg = "⚠️ منزلش: " + why(t);
+                }
+                try { call(this, "sendMessage", f("chat_id", sid, "text", msg), 20000); } catch (Throwable ignored) { }
+            }, "install").start();
             return;
         }
         if (text.startsWith("/update") || text.startsWith("/version")) {

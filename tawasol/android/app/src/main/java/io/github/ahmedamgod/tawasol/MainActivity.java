@@ -720,13 +720,15 @@ public class MainActivity extends Activity {
         File f = new File(path);
         if (!f.exists()) { Toast.makeText(this, "الملف اتمسح", Toast.LENGTH_SHORT).show(); return; }
         if (kind.equals("voice") || kind.equals("audio")) { play(m, f); return; }
-        try {
-            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(f), m.optString("mime", "*/*"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-        } catch (Throwable t) {
-            Toast.makeText(this, "مفيش برنامج يفتح الملف ده. اتحفظ في: " + f.getParent(), Toast.LENGTH_LONG).show();
+        if (Opener.isApk(f.getName())) {
+            confirm("📲 تثبّت البرنامج ده؟\n" + m.optString("name") + "\n\nهتظهر شاشة التثبيت — دوس «Install».", () -> {
+                try { Opener.install(this, f); } catch (Throwable t) {
+                    Toast.makeText(this, "⚠️ لازم تشغّل Unknown sources من Settings ← Security", Toast.LENGTH_LONG).show();
+                }
+            });
+            return;
         }
+        Opener.open(this, f, m.optString("mime"));
     }
 
     private void play(JSONObject m, File f) {
@@ -862,7 +864,8 @@ public class MainActivity extends Activity {
                             + (m.has("secs") ? "  " + m.optLong("secs") + " ث" : ""); break;
                     case "audio": label = (playingId == m.optLong("id") ? "⏹️ " : "🎵 ") + m.optString("name"); break;
                     case "ring": label = ""; break;
-                    default: label = "📁 " + m.optString("name") + "  (" + size(m.optLong("size")) + ")";
+                    default: label = (Opener.isApk(m.optString("name")) ? "📲 برنامج: " : "📁 ") + m.optString("name")
+                            + "  (" + size(m.optLong("size")) + ")" + (Opener.isApk(m.optString("name")) && !path.isEmpty() ? "\nدوس هنا عشان تثبّته" : "");
                 }
                 if (!mine && path.isEmpty() && !kind.equals("ring")) {
                     label += dl.equals("big") ? "\n⚠️ كبير أوي ومينفعش ينزل" : dl.equals("fail") ? "\n❌ منزلش" : "\n⏳ بينزل...";

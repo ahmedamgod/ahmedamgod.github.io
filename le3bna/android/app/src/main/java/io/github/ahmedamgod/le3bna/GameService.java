@@ -116,6 +116,7 @@ public class GameService extends Service {
             String t = m.optString("t"), who = m.optString("nm", "صاحبك"), title, text;
             if ("inv".equals(t)) { title = "🎮 " + who + " عايز يلعب معاك"; text = m.optString("gn") + " — دوس عشان تلعب"; }
             else if ("mv".equals(t)) { title = "🎮 دورك!"; text = "في " + m.optString("gn"); }
+            else if ("ch".equals(t)) { title = "💬 " + who; text = m.optString("tx"); }
             else return;
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (Build.VERSION.SDK_INT >= 26) {
@@ -128,7 +129,7 @@ public class GameService extends Service {
             b.setSmallIcon(R.drawable.ic_launcher).setContentTitle(title).setContentText(text)
                     .setContentIntent(pi).setAutoCancel(true)
                     .setDefaults(Notification.DEFAULT_ALL).setPriority(Notification.PRIORITY_HIGH);
-            nm.notify("inv".equals(t) ? 3 : 4, b.build());
+            nm.notify("inv".equals(t) ? 3 : "ch".equals(t) ? 5 : 4, b.build());
         } catch (Throwable ignored) { }
     }
 }
