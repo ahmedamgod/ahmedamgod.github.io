@@ -589,7 +589,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=14').then(m => m.startWorld({
+  import('./world.js?v=15').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -600,7 +600,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=14').then(m => m.startSolar({
+  import('./solar.js?v=15').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
@@ -630,7 +630,7 @@ function renderUpdate() {
   const el = $('#upd'); if (!el) return;
   if (!REMOTE || !IN_APP || !(REMOTE.versionCode > appCode())) { el.innerHTML = ''; return; }
   const st = UPD.state, busy = st === 'dl', perm = st === 'perm', fail = st === 'fail', ready = st === 'ready', notyet = st === 'notyet';
-  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">${ready ? '✅' : '⬆️'}</span><div><b>${ready ? 'التحديث نزل!' : 'فيه تحديث جديد! الإصدار ' + REMOTE.versionName}</b><small>${REMOTE.date || ''}</small></div></div>
+  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">${ready ? '✅' : '⬆️'}</span><div><b>${ready ? 'التحديث نزل!' : 'فيه تحديث جديد! الإصدار ' + REMOTE.versionName}</b><small>${REMOTE.date || ''}${hotOK() ? ' · ⚡ تحديث داخلي (من غير تثبيت)' : ' · 📦 محتاج تثبيت مرة واحدة'}</small></div></div>
     <ul>${(REMOTE.notes || []).map(n => `<li>${n}</li>`).join('')}</ul>
     ${ready ? `<div class="bar"><i style="width:100%"></i></div><p class="sm"><b>هيتم إعادة تشغيل التطبيق</b> عشان التحديث ينزل… <span id="upd-cd">3</span></p>`
       : busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">${UPD.pct >= 90 && hotOK() ? 'بيجهّز الملفات…' : 'جاري التحميل…'} ${UPD.pct}%</p>`
