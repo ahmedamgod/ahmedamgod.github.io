@@ -310,6 +310,7 @@ function toast(m) {
 // ---------- play shell ----------
 let cur = 0;
 function startLevel(i) {
+  if (IN_APP && REMOTE && REMOTE.versionCode > appCode()) { home(); return; }
   clearTimers(); closeSheet(); cur = i;
   orient(['world', 'solar'].includes(LEVELS[i].type) ? 'auto' : 'portrait');
   const l = LEVELS[i];
@@ -597,7 +598,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=19').then(m => m.startWorld({
+  import('./world.js?v=20').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -608,7 +609,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=19').then(m => m.startSolar({
+  import('./solar.js?v=20').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
@@ -629,21 +630,24 @@ function whatsNew(all) {
   if (!VER) return;
   const list = all ? [{ v: VER.versionName, date: VER.date, notes: VER.notes }, ...(VER.history || [])] : [{ v: VER.versionName, date: VER.date, notes: VER.notes }];
   sheet({ title: all ? '📋 سجل التحديثات' : `🎉 الجديد في الإصدار ${VER.versionName}`,
-    text: list.map(x => `<div class="wn"><b>الإصدار ${x.v}${x.date ? ' · ' + x.date : ''}</b><ul>${x.notes.map(n => `<li>${n}</li>`).join('')}</ul></div>`).join(''), btn: 'تمام 👍' });
+    text: list.map(x => `<div class="wn"><b>الإصدار ${x.v}${x.date ? ' · ' + x.date : ''}</b><ul>${cleanNotes(x.notes).map(n => `<li>${n}</li>`).join('')}</ul></div>`).join(''), btn: 'تمام 👍' });
 }
 const nativeCode = () => { try { return window.Android && Android.nativeCode ? +Android.nativeCode() : 1; } catch (e) { return 1; } };
 // internal update = only the game files are downloaded (no APK install); a new APK is needed only when version.json "native" says so
 const hotOK = () => !!(REMOTE && window.Android && Android.hotUpdate && (REMOTE.native || 1) <= nativeCode());
+const cleanNotes = n => (n || []).filter(x => !/^<img/.test(x));
 function renderUpdate() {
   const el = $('#upd'); if (!el) return;
   if (!REMOTE || !IN_APP || !(REMOTE.versionCode > appCode())) { el.innerHTML = ''; return; }
   const st = UPD.state, busy = st === 'dl', perm = st === 'perm', fail = st === 'fail', ready = st === 'ready', notyet = st === 'notyet';
-  el.innerHTML = `<div class="upd card"><div class="upd-h"><span class="upd-ic">${ready ? '✅' : '⬆️'}</span><div><b>${ready ? 'التحديث نزل!' : 'فيه تحديث جديد! الإصدار ' + REMOTE.versionName}</b><small>${REMOTE.date || ''}${hotOK() ? ' · ⚡ تحديث داخلي (من غير تثبيت)' : ' · 📦 محتاج تثبيت مرة واحدة'}</small></div></div>
-    <ul>${(REMOTE.notes || []).map(n => `<li>${n}</li>`).join('')}</ul>
+  const myVer = (VER && VER.versionName) || '';
+  const gate = ready ? '' : `<p class="gate-msg">🙏 الإصدار اللي عندك${myVer ? ` (${myVer})` : ''} مبقاش متاح للعب. حدّث للإصدار الجديد عشان تكمّل، التحديث سريع وتقدّمك ونجومك محفوظين ⭐</p>`;
+  el.innerHTML = `<div class="upd card gate"><div class="gate-m"><svg viewBox="0 0 100 100" class="mascot">${MASCOT}</svg></div><div class="upd-h"><span class="upd-ic">${ready ? '✅' : '⬆️'}</span><div><b>${ready ? 'التحديث نزل!' : 'يوجد تحديث جديد 🎉 الإصدار ' + REMOTE.versionName}</b><small>${REMOTE.date || ''}${hotOK() ? ' · ⚡ تحديث داخلي (من غير تثبيت)' : ' · 📦 محتاج تثبيت مرة واحدة'}</small></div></div>
+    ${gate}<ul>${cleanNotes(REMOTE.notes).map(n => `<li>${n}</li>`).join('')}</ul>
     ${ready ? `<div class="bar"><i style="width:100%"></i></div><p class="sm"><b>هيتم إعادة تشغيل التطبيق</b> عشان التحديث ينزل… <span id="upd-cd">3</span></p>`
       : busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">${UPD.pct >= 90 && hotOK() ? 'بيجهّز الملفات…' : 'جاري التحميل…'} ${UPD.pct}%</p>`
       : perm ? `<p class="sm">اسمح للتطبيق بتثبيت التحديث: فعّل <b>Allow from this source</b> وارجع هنا.</p><button class="btn big" id="upd-go">ثبّت التحديث</button>`
-      : `${fail ? `<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>${UPD.why ? `<p class="sm mut" dir="ltr" style="font-size:11px;word-break:break-all">${UPD.why}</p>` : ''}` : ''}${notyet ? '<p class="sm" style="color:#fde68a">التحديث لسه بيتجهز ⏳ جرّب كمان دقيقتين.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
+      : `${fail ? `<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني. ولو فضل يفشل <a href="https://wa.me/201098924433?text=${encodeURIComponent('التحديث مش راضي ينزل في بطل السلامة')}" style="color:#86efac">كلّم أحمد على واتساب</a> أو <a href="${APK_URL}" style="color:#93c5fd">نزّل التطبيق من هنا</a>.</p>${UPD.why ? `<p class="sm mut" dir="ltr" style="font-size:11px;word-break:break-all">${UPD.why}</p>` : ''}` : ''}${notyet ? '<p class="sm" style="color:#fde68a">التحديث لسه بيتجهز ⏳ جرّب كمان دقيقتين.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
   const b = $('#upd-go'); if (b) b.onclick = () => {
     sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate();
     try { if (hotOK()) Android.hotUpdate(REMOTE.versionCode); else Android.downloadUpdate(); } catch (e) { location.href = APK_URL; }

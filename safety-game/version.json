@@ -1,14 +1,24 @@
 {
-  "versionCode": 18,
-  "versionName": "7.2",
+  "versionCode": 19,
+  "versionName": "7.3",
   "native": 4,
   "date": "2026-12-08",
   "notes": [
-    "👨‍💻 كارت جديد في آخر الصفحة الرئيسية: التطبيق من عمل أحمد أمجد، وفيه زرار واتساب واتصال لو عندك اقتراح أو مشكلة أو محتاج مساعدة.",
-    "✨ اسم أحمد أمجد بقى في شاشة البداية وتحت في آخر الصفحة.",
-    "⚡ ده تحديث داخلي: المفروض ينزل جوه التطبيق من غير شاشة Update."
+    "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
+    "🔒 الإصدارات القديمة اتقفلت بشكل لطيف: لو حد عنده إصدار قديم هتطلعله شاشة «يوجد تحديث جديد» ويحدّث الأول قبل ما يلعب.",
+    "🛟 لو التحديث فشل، فيه زرار يكلّم أحمد على واتساب أو ينزّل التطبيق من النت."
   ],
   "history": [
+    {
+      "versionCode": 18,
+      "versionName": "7.2",
+      "date": "2026-12-08",
+      "notes": [
+        "👨‍💻 كارت جديد في آخر الصفحة الرئيسية: التطبيق من عمل أحمد أمجد، وفيه زرار واتساب واتصال لو عندك اقتراح أو مشكلة أو محتاج مساعدة.",
+        "✨ اسم أحمد أمجد بقى في شاشة البداية وتحت في آخر الصفحة.",
+        "⚡ ده تحديث داخلي: المفروض ينزل جوه التطبيق من غير شاشة Update."
+      ]
+    },
     {
       "versionCode": 17,
       "versionName": "7.1",
