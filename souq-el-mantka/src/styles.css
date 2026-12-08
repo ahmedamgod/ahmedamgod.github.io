@@ -445,6 +445,15 @@ table.table { width: 100%; border-collapse: collapse; font-size: .88rem; }
 }
 .update-bar span { flex: 1; }
 @media (min-width: 900px) { html:not(.phone) .update-bar { bottom: 1rem; } }
+/* older version than the published one: polite full-screen "please update" */
+.update-gate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 1rem;
+  background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.update-gate-card { background: var(--card); color: var(--ink); border-radius: 20px; padding: 1.6rem 1.3rem; max-width: 400px; width: 100%;
+  text-align: center; box-shadow: var(--shadow-lg); border: 2px solid var(--orange); }
+.update-gate-card h2 { margin: .3rem 0 .6rem; font-size: 1.25rem; }
+.update-gate-card p { margin: 0 0 .8rem; line-height: 1.7; }
+.update-gate-ic { font-size: 2.8rem; line-height: 1; }
+
 
 /* ------------------------------------------------------------- phones in "desktop site" mode
    html.phone is set in index.html on touch phones. Mobile rules always apply there,
