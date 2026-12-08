@@ -21,10 +21,10 @@ addGame({
     for (var j = 0; j < 9; j++) if (s.b[j] === -1) return null;
     return {winner: -1};
   },
-  view: function (box, s, me, act) {
+  view: function (box, s, me, act, info) {
     var size = Math.min(U.boardSize(), 420), cs = Math.floor(size / 3) - 8;
     var res = this.result(s), win = res && res.line ? res.line : [];
-    box.appendChild(U.el('div', 'players', 'انت ' + (me === 0 ? '❌' : '⭕')));
+    box.appendChild(U.el('div', 'players', info.you + ' ' + (me === 0 ? '❌' : '⭕')));
     for (var r = 0; r < 3; r++) {
       var row = U.el('div', 'row');
       for (var c = 0; c < 3; c++) {

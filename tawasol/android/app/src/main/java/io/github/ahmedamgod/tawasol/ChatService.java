@@ -118,14 +118,14 @@ public class ChatService extends Service {
                     continue;
                 }
                 backoff = 3;
-                if (!Store.prefs(this).getBoolean("cmds5", false)) {
+                if (!Store.prefs(this).getBoolean("cmds6", false)) {
                     call(this, "setMyCommands", f("commands",
                             "[{\"command\":\"call\",\"description\":\"خلّي التليفون يرن عشان يكلّمك\"},"
                             + "{\"command\":\"phone\",\"description\":\"رقمك لزرار الاتصال: /phone 010...\"},"
                             + "{\"command\":\"video\",\"description\":\"📹 مكالمة فيديو\"},"
-                            + "{\"command\":\"install\",\"description\":\"ثبّت برنامج عندها: /install le3bna\"},"
+                            + "{\"command\":\"install\",\"description\":\"ثبّت برنامج عندها: /install le3bna أو /install studio\"},"
                             + "{\"command\":\"update\",\"description\":\"حدّث التطبيق على التليفون التاني\"}]"), 20000);
-                    Store.prefs(this).edit().putBoolean("cmds5", true).apply();
+                    Store.prefs(this).edit().putBoolean("cmds6", true).apply();
                 }
                 if (System.currentTimeMillis() - Store.prefs(this).getLong("updChecked", 0) > 6 * 3600 * 1000L) {
                     new Thread(() -> Updater.check(this, false), "update").start();
@@ -201,9 +201,11 @@ public class ChatService extends Service {
             // /install le3bna  |  /install https://.../something.apk  → download, then the install screen opens.
             String arg = text.substring(8).trim();
             String url = arg.equalsIgnoreCase("le3bna") || arg.equals("لعبنا")
-                    ? "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk" : arg;
+                    ? "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk"
+                    : arg.equalsIgnoreCase("studio") || arg.equals("ستوديو") || arg.equals("اغاني") || arg.equals("أغاني")
+                    ? "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/studio-latest/Studio.apk" : arg;
             if (!url.startsWith("https://")) {
-                call(this, "sendMessage", f("chat_id", sid, "text", "اكتبها كده:\n/install le3bna\nأو\n/install https://لينك-البرنامج.apk\n\nأو ابعتلها ملف الـ APK نفسه هنا وهي تدوس عليه."), 20000);
+                call(this, "sendMessage", f("chat_id", sid, "text", "اكتبها كده:\n/install le3bna\nأو\n/install studio\nأو\n/install https://لينك-البرنامج.apk\n\nأو ابعتلها ملف الـ APK نفسه هنا وهي تدوس عليه."), 20000);
                 return;
             }
             call(this, "sendMessage", f("chat_id", sid, "text", "⬇️ بينزّل البرنامج على التليفون التاني..."), 20000);
@@ -429,6 +431,7 @@ public class ChatService extends Service {
         Map<String, String> fields = f("chat_id", sid);
         if (!m.optString("text").isEmpty()) fields.put("caption", m.optString("text"));
         if (kind.equals("video")) fields.put("supports_streaming", "true");
+        if (kind.equals("voice") && m.optInt("secs") > 0) fields.put("duration", String.valueOf(m.optInt("secs")));
         String url = API + Store.token(this) + "/" + method;
         JSONObject r = new JSONObject(Net.postFile(url, fields, field, file, m.optString("name", file.getName()),
                 m.optString("mime", "application/octet-stream")));

@@ -165,7 +165,7 @@ addGame({
     var key = JSON.stringify(s.last) + s.t;
     if (key !== this.selKey) { this.sel = -1; this.selKey = key; }
     var L = act ? this.legal(s, me) : [];
-    box.appendChild(U.el('div', 'players', 'انت ' + (me === 0 ? 'الأبيض ⚪' : 'الأسود ⚫') + ' — ' + info.names[them] + ' ' + (them === 0 ? 'الأبيض' : 'الأسود')));
+    box.appendChild(U.el('div', 'players', info.you + ' ' + (me === 0 ? 'الأبيض ⚪' : 'الأسود ⚫') + ' — ' + info.names[them] + ' ' + (them === 0 ? 'الأبيض' : 'الأسود')));
     var holder = U.el('div');
     box.appendChild(holder);
     var checkSq = this.inCheck(s, s.t) ? this.kingSq(s.b, s.t) : -1;

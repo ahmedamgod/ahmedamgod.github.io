@@ -43,4 +43,7 @@ dependencies {
     implementation 'org.conscrypt:conscrypt-android:2.5.3'
     // Video calls. 1.0.30039 (Dec 2019) is the last WebRTC build with minSdk 16; 1.0.32006 needs Android 5.
     implementation 'org.webrtc:google-webrtc:1.0.30039'
+    // Opus in plain Java: make real Telegram voice notes (OGG Opus) and play the ones Ahmed sends — Android 4.4
+    // can do neither by itself.
+    implementation 'io.github.jaredmdobson:concentus:1.0.2'
 }

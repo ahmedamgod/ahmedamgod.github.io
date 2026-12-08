@@ -36,10 +36,10 @@ addGame({
     for (var j = 0; j < 7; j++) if (s.b[j] === -1) return null;
     return {winner: -1};
   },
-  view: function (box, s, me, act) {
+  view: function (box, s, me, act, info) {
     var size = U.boardSize(6 / 7), cs = Math.floor(size / 7) - 4;
     var res = this.result(s), win = res && res.line ? res.line : [];
-    box.appendChild(U.el('div', 'players', 'انت ' + (me === 0 ? 'باللون الأحمر 🔴' : 'باللون الأصفر')));
+    box.appendChild(U.el('div', 'players', info.you + ' ' + (me === 0 ? 'باللون الأحمر 🔴' : 'باللون الأصفر')));
     var frame = U.el('div');
     frame.style.cssText = 'display:inline-block;background:#1565c0;padding:6px;border-radius:14px';
     for (var r = 0; r < 6; r++) {

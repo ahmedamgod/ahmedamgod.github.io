@@ -7,7 +7,8 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `powerlock/` — **Aman أمان** (was Power Lock) Android anti-theft app (power menu needs PIN, intruder photos, Telegram, tracking; APK built by CI). Read `powerlock/CLAUDE.md` first.
 - `tawasol/` — **Tawasol تواصل** chat app for an old Android 4.4.4 phone via Ahmed's Telegram bot (APK built by CI). Read `tawasol/CLAUDE.md` first.
 - `safety-game/` — **Safety Hero بطل السلامة** HSE learning game (PWA). Read `safety-game/CLAUDE.md` first.
-- `le3bna/` — **Le3bna لعبنا** 10 two-player online games (web games in a KitKat-friendly app, ntfy.sh room; APK by CI). Read `le3bna/CLAUDE.md` first.
+- `le3bna/` — **Le3bna لعبنا** 16 two-player games (online, vs computer, or two on one phone) (web games in a KitKat-friendly app, ntfy.sh room; APK by CI). Read `le3bna/CLAUDE.md` first.
+- `studio/` — **Studio ستوديو الأغاني** music player for the same KitKat phone (APK by CI, sent via the Tawasol bot `/install studio`). Read `studio/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
