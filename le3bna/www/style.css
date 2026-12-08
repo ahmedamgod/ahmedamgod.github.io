@@ -102,3 +102,8 @@ input.code { text-align: center; letter-spacing: 3px; font-family: monospace; }
 #chatPop { position: fixed; top: 58px; left: 8px; right: 8px; background: #fff; color: #222; border-radius: 16px;
   padding: 12px 14px; font-size: 18px; box-shadow: 0 4px 14px rgba(0,0,0,.4); z-index: 58; display: none; }
 #chatPop.show { display: block; }
+
+/* two on one phone: hide secrets while the phone changes hands */
+.cover { background: rgba(0,0,0,.3); border-radius: 22px; margin: 20px 16px; padding: 24px 16px; }
+.cover h2 { margin: 6px 0; font-size: 26px; }
+.cover p { font-size: 18px; color: #e8eaf6; }

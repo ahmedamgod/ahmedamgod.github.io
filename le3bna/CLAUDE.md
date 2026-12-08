@@ -14,7 +14,9 @@
   (`replay`, cached); a game = {id,name,icon,color,rules,init(rng),turn,apply(s,m,p)→new state|null,result,view,
   [status],[canAct]}. Seeded RNG (mulberry32) for shuffles; dice rolled by the mover and sent in the move.
 - Games: xo, c4 (connect four), snk (snakes & ladders), dama (Egyptian/Turkish orthogonal draughts, forced max
-  capture, flying kings), chess (full rules + promotion choice), rev (reversi), dots, man (Kalah), mem, rps.
+  capture, flying kings), chess (full rules + promotion choice), rev (reversi), dots, man (Kalah), mem, rps,
+  + v1.3: dom (domino, draw pile), tawla (backgammon, a whole turn = one move {d,s}), five (gomoku 11x11),
+  bulls (bulls & cows), nim (misère, 1-3-5-7), pig (dice to 50).
 - `GameService`: streams the room (foreground service on Android 8+), forwards to the open WebView, else
   notifies invites / "دورك". Self-update like Tawasol (`Updater`, release `le3bna-latest`; on Android 7+ it
   opens the APK link in the browser). Always bump `le3bna/version.json` versionCode.
@@ -31,3 +33,10 @@
   were each answered (yo/sq/multi-part sy). Now `Sender.java` = ONE queue + ONE thread (in order, 250 ms apart,
   backoff ≥30 s on 429, drops hi/yo/sq/e when piled up); JS `gap(key,ms)` throttles auto replies and ignores
   hi > 10 min / sq > 15 min old. Java reports the failure text via `NET_err` → «📋 سجل المشاكل» (ask for it if it recurs).
+- v1.3 modes: `CUR.mode` = 'net' (default/old saves) | 'ai' (p = [me,'cpu'], `CUR.lv` 1-3) | 'local' (p = ['p1','p2'],
+  two on one phone; `actorIdx` = whoever can act; games with `secret: true` (dom, bulls) show a
+  «ادّي التليفون لـ X» cover when the actor changes). Only net mode sends anything. `ai.js`: game's own
+  `ai(s,p,lv)` or `AI.plans[id]` {moves, eval, depth[3], apply?, end?} → alpha-beta, iterative deepening, time
+  limit 0.9 s / 2.2 s (hard). `observe(s,sid)` lets mem's AI remember only cards it saw. Views get
+  `info.you` ('انت' or the local player's name) — use it instead of hard-coded 'انت'. Setup: empty room code
+  = offline (`lb_offline`). Test: scratch bots.js-style loop (AI vs AI on every game, CPU throttle 6x).

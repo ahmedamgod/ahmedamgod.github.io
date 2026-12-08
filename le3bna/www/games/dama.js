@@ -125,7 +125,7 @@ addGame({
     var cnt = [0, 0];
     for (var q = 0; q < 64; q++) if (s.b[q] >= 0) cnt[s.b[q] % 2]++;
     var pl = U.el('div', 'players');
-    pl.appendChild(U.el('span', s.t === me ? 'on' : '', (me === 0 ? '⚪' : '⚫') + ' انت: ' + cnt[me]));
+    pl.appendChild(U.el('span', s.t === me ? 'on' : '', (me === 0 ? '⚪' : '⚫') + ' ' + info.you + ': ' + cnt[me]));
     pl.appendChild(U.el('span', s.t === them ? 'on' : '', (them === 0 ? '⚪' : '⚫') + ' ' + info.names[them] + ': ' + cnt[them]));
     box.appendChild(pl);
     if (act && L.length && L[0].length > 2 || (act && L.length && this.isCapture(s, L[0]))) {

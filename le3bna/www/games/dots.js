@@ -33,7 +33,7 @@ addGame({
   view: function (box, s, me, act, info) {
     var them = 1 - me, sc = this.score(s), COL = ['#ff7043', '#42a5f5'];
     var pl = U.el('div', 'players');
-    var a = U.el('span', s.t === me ? 'on' : '', 'انت: ' + sc[me]); a.style.borderBottom = '4px solid ' + COL[me];
+    var a = U.el('span', s.t === me ? 'on' : '', info.you + ': ' + sc[me]); a.style.borderBottom = '4px solid ' + COL[me];
     var b = U.el('span', s.t === them ? 'on' : '', info.names[them] + ': ' + sc[them]); b.style.borderBottom = '4px solid ' + COL[them];
     pl.appendChild(a); pl.appendChild(b);
     box.appendChild(pl);

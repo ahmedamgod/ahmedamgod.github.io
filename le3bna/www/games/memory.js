@@ -31,7 +31,7 @@ addGame({
   view: function (box, s, me, act, info) {
     var them = 1 - me;
     var sc = U.el('div', 'players');
-    sc.appendChild(U.el('span', s.t === me ? 'on' : '', 'انت: ' + s.sc[me]));
+    sc.appendChild(U.el('span', s.t === me ? 'on' : '', info.you + ': ' + s.sc[me]));
     sc.appendChild(U.el('span', s.t === them ? 'on' : '', info.names[them] + ': ' + s.sc[them]));
     box.appendChild(sc);
     var size = U.boardSize(5 / 4), cs = Math.floor(size / 4) - 8;

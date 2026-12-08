@@ -201,6 +201,37 @@ function replay(ses) {
 
 function myIdx(ses) { return ses.p[0] === ME.id ? 0 : 1; }
 
+// Three ways to play: 'net' (each on their phone), 'ai' (against the computer), 'local' (two on this phone).
+function modeOf(ses) { return (ses && ses.mode) || 'net'; }
+function isNet(ses) { return modeOf(ses) === 'net'; }
+function cpuIdx(ses) { return ses.p[0] === 'cpu' ? 0 : 1; }
+// Whose hands are on the screen now.
+function actorIdx(ses, gm, s) {
+  if (modeOf(ses) !== 'local') return myIdx(ses);
+  if (gm.canAct) { for (var i = 0; i < 2; i++) if (!gm.result(s) && gm.canAct(s, i)) return i; return 0; }
+  return gm.turn(s);
+}
+function sesNames(ses) { return [ses.n[ses.p[0]] || '?', ses.n[ses.p[1]] || '?']; }
+
+function startOffline(g, mode, lv, first) {
+  var n = {}, p;
+  if (mode === 'ai') {
+    p = first ? [ME.id, 'cpu'] : ['cpu', ME.id];
+    n[ME.id] = ME.name || 'انت';
+    n.cpu = '🤖 الكمبيوتر';
+  } else {
+    p = first ? ['p1', 'p2'] : ['p2', 'p1'];
+    n.p1 = ME.name || 'لاعب 1';
+    n.p2 = U.load('p2', 'صاحبي');
+  }
+  CUR = {sid: U.rid(10), g: g, seed: Math.floor(Math.random() * 2147483647), p: p, n: n, moves: [], over: false,
+         ts: Date.now(), mode: mode, lv: lv || 0, first: first};
+  saveCur();
+  WAITING = null;
+  closeModal();
+  openGame();
+}
+
 function canAct(gm, s, idx) {
   if (gm.result(s)) return false;
   if (gm.canAct) return gm.canAct(s, idx);
@@ -208,6 +239,7 @@ function canAct(gm, s, idx) {
 }
 
 function invite(g, rematch) {
+  if (!ROOM) { toast('عشان تلعب أونلاين لازم كود أوضة: ⚙️ ← غيّر الاسم أو الكود'); return; }
   if (!PARTNER) { toast('لسه ' + 'الطرف التاني مدخلش الكود'); return; }
   var first = rematch && CUR && CUR.g === g ? (CUR.p[0] === ME.id ? 'you' : 'me') : 'me';
   WAITING = {sid: U.rid(10), g: g, seed: Math.floor(Math.random() * 2147483647), first: first, ts: Date.now()};
@@ -228,15 +260,30 @@ function startSession(sid, g, seed, firstId, secondId) {
 
 function sendMove(m) {
   if (!CUR) return;
-  var gm = GAMES[CUR.g], s = replay(CUR), idx = myIdx(CUR);
+  var gm = GAMES[CUR.g], s = replay(CUR), idx = actorIdx(CUR, gm, s);
   if (!canAct(gm, s, idx)) { toast('استنى دورك ⏳'); return; }
   var ns = gm.apply(s, m, idx);
   if (!ns) return;
   var id = ME.id + ':' + CUR.moves.length + ':' + Date.now();
   CUR.moves.push({m: m, p: idx, id: id});
   saveCur();
-  NET.send({t: 'mv', sid: CUR.sid, n: CUR.moves.length - 1, m: m, p: idx, id: id, gn: gm.name});
+  if (isNet(CUR)) NET.send({t: 'mv', sid: CUR.sid, n: CUR.moves.length - 1, m: m, p: idx, id: id, gn: gm.name});
   LAST_ACT = Date.now();
+  renderGame();
+}
+
+var CPU_T = null;
+function scheduleCpu() { if (!CPU_T) CPU_T = setTimeout(cpuMove, 700); }
+function cpuMove() {
+  CPU_T = null;
+  if (!CUR || modeOf(CUR) !== 'ai' || CUR.over || SCREEN !== 'game') return;
+  var gm = GAMES[CUR.g], s = replay(CUR), ci = cpuIdx(CUR), m = null;
+  if (!canAct(gm, s, ci)) return;
+  try { m = AI.choose(gm, s, ci, CUR.lv || 2); } catch (e) { logErr('ai ' + CUR.g + ': ' + e.message); }
+  if (m === null || m === undefined || !gm.apply(s, m, ci)) { logErr('ai ' + CUR.g + ': no move ' + JSON.stringify(m)); return; }
+  CUR.moves.push({m: m, p: ci, id: 'cpu:' + CUR.moves.length});
+  saveCur();
+  U.vibrate(40);
   renderGame();
 }
 
@@ -254,7 +301,7 @@ function onMessage(m) {
     case 'hi':
       if (Date.now() - (m.ts || 0) > 600000) break;           // old message from the catch-up: don't answer
       if (gap('yo', 20000)) NET.send({t: 'yo', nm: ME.name});
-      if (CUR && !CUR.over && gap('sq', 10000)) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length, nm: ME.name});
+      if (CUR && !CUR.over && isNet(CUR) && gap('sq', 10000)) NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length, nm: ME.name});
       break;
     case 'inv':
       if (!fresh || !GAMES[m.g]) return;
@@ -340,10 +387,12 @@ var SCREEN = 'setup';
 
 function boot() {
   if (!ME) ME = {id: U.rid(10), name: ''};
-  if (!ME.name || !ROOM) { setupScreen(); return; }
+  if (!ME.name || ROOM === null && !U.load('offline', false)) { setupScreen(); return; }
   if (window.Android && Android.version) U.$('ver').textContent = 'نسخة ' + Android.version();
-  NET.start();
-  NET.send({t: 'hi', nm: ME.name});
+  if (ROOM) {
+    NET.start();
+    NET.send({t: 'hi', nm: ME.name});
+  }
   if (CUR && !CUR.over && GAMES[CUR.g]) openGame(); else lobby();
 }
 
@@ -353,7 +402,7 @@ function setupScreen() {
   box.innerHTML = '';
   box.appendChild(U.el('div', 'logo', '🎮'));
   box.appendChild(U.el('h1', null, 'لعبنا'));
-  box.appendChild(U.el('p', 'sub', 'ألعاب أونلاين لاتنين، كل واحد من تليفونه.'));
+  box.appendChild(U.el('p', 'sub', 'ألعاب لاتنين: أونلاين كل واحد من تليفونه، أو مع الكمبيوتر، أو اتنين على نفس التليفون.'));
 
   box.appendChild(U.el('label', null, 'اسمك:'));
   var name = U.el('input');
@@ -362,7 +411,7 @@ function setupScreen() {
   name.maxLength = 20;
   box.appendChild(name);
 
-  box.appendChild(U.el('label', null, 'كود الأوضة (نفس الكود على التليفونين):'));
+  box.appendChild(U.el('label', null, 'كود الأوضة (نفس الكود على التليفونين) — سيبه فاضي لو هتلعب من غير نت:'));
   var code = U.el('input', 'code');
   code.value = ROOM ? fmtCode(ROOM) : '';
   code.placeholder = 'abcd-2345';
@@ -379,7 +428,9 @@ function setupScreen() {
     var n = name.value.replace(/^\s+|\s+$/g, '');
     var c = code.value.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (!n) { toast('اكتب اسمك'); return; }
-    if (c.length !== 8) { toast('الكود لازم يبقى 8 حروف/أرقام. لو مش معاك، دوس «اعمل كود جديد»'); return; }
+    if (c.length && c.length !== 8) { toast('الكود لازم يبقى 8 حروف/أرقام. لو مش معاك، دوس «اعمل كود جديد»'); return; }
+    if (!c) c = null;
+    U.save('offline', !c);
     if (c !== ROOM) { NET.lastId = null; U.save('lastId', null); PARTNER = null; U.save('partner', null); }
     ME.name = n;
     ROOM = c;
@@ -393,6 +444,7 @@ function setupScreen() {
 function renderPresence() {
   var p = U.$('presence');
   if (!p) return;
+  if (!ROOM) { p.textContent = '📴 من غير نت: العب مع الكمبيوتر 🤖 أو مع حد جنبك 👥 (عشان أونلاين حط كود من ⚙️)'; return; }
   if (!PARTNER) { p.textContent = '⏳ مستني الطرف التاني يدخل بنفس الكود ' + fmtCode(ROOM); return; }
   var ago = Date.now() - (PARTNER.seen || 0);
   p.textContent = (ago < 3 * 60 * 1000 ? '✅ ' : '⚪ ') + 'بتلعب مع ' + PARTNER.name +
@@ -411,7 +463,7 @@ function lobby() {
       c.appendChild(U.el('div', 'icon', gm.icon));
       c.appendChild(U.el('div', 'name', gm.name));
       var sc = SCORE[g];
-      if (sc) c.appendChild(U.el('div', 'score', 'انت ' + sc[0] + ' — ' + sc[1] + ' ' + partnerName()));
+      if (sc && ROOM) c.appendChild(U.el('div', 'score', 'انت ' + sc[0] + ' — ' + sc[1] + ' ' + partnerName()));
       c.onclick = function () { gameInfo(g); };
       grid.appendChild(c);
     })(GAME_ORDER[i]);
@@ -425,11 +477,65 @@ function gameInfo(g) {
   box.appendChild(U.el('div', 'mIcon', gm.icon));
   box.appendChild(U.el('h2', null, gm.name));
   box.appendChild(U.el('p', 'rules', gm.rules));
-  var b = U.el('button', 'btn big', '📨 ادعي ' + partnerName() + ' يلعب');
+  var b = U.el('button', 'btn big', '📨 ادعي ' + partnerName() + ' (أونلاين)');
   b.onclick = function () { invite(g, false); };
+  if (!ROOM) b.style.opacity = '.55';
   box.appendChild(b);
+  var ai = U.el('button', 'btn', '🤖 العب مع الكمبيوتر');
+  ai.style.background = '#1e88e5';
+  ai.style.boxShadow = '0 4px 0 #0d47a1';
+  ai.onclick = function () { chooseLevel(g); };
+  box.appendChild(ai);
+  var lo = U.el('button', 'btn', '👥 اتنين على نفس التليفون');
+  lo.style.background = '#fb8c00';
+  lo.style.boxShadow = '0 4px 0 #b35c00';
+  lo.onclick = function () { localNames(g); };
+  box.appendChild(lo);
   var c = U.el('button', 'btn ghost', 'رجوع');
   c.onclick = closeModal;
+  box.appendChild(c);
+}
+
+function chooseLevel(g) {
+  var box = modal(), gm = GAMES[g];
+  box.appendChild(U.el('div', 'mIcon', '🤖'));
+  box.appendChild(U.el('h2', null, gm.name + ' مع الكمبيوتر'));
+  box.appendChild(U.el('p', 'rules', 'اختار المستوى:'));
+  var L = [['😊 سهل', 1, '#43a047'], ['😐 متوسط', 2, '#fb8c00'], ['😈 صعب', 3, '#e53935']];
+  for (var i = 0; i < 3; i++) {
+    (function (l) {
+      var b = U.el('button', 'btn', l[0]);
+      b.style.background = l[2];
+      b.style.boxShadow = 'none';
+      var sc = SCORE['cpu' + l[1] + ':' + g];
+      if (sc) b.textContent += '   (انت ' + sc[0] + ' — ' + sc[1] + ')';
+      b.onclick = function () { U.save('lv', l[1]); startOffline(g, 'ai', l[1], true); };
+      box.appendChild(b);
+    })(L[i]);
+  }
+  var c = U.el('button', 'btn ghost', 'رجوع');
+  c.onclick = function () { gameInfo(g); };
+  box.appendChild(c);
+}
+
+function localNames(g) {
+  var box = modal();
+  box.appendChild(U.el('div', 'mIcon', '👥'));
+  box.appendChild(U.el('h2', null, 'اتنين على نفس التليفون'));
+  box.appendChild(U.el('p', 'rules', 'كل واحد يلعب في دوره وتدّوا التليفون لبعض.\nاسم اللاعب التاني:'));
+  var inp = U.el('input');
+  inp.value = U.load('p2', 'صاحبي');
+  inp.maxLength = 20;
+  box.appendChild(inp);
+  var go = U.el('button', 'btn big', 'يلا ▶');
+  go.onclick = function () {
+    var v = inp.value.replace(/^\s+|\s+$/g, '') || 'صاحبي';
+    U.save('p2', v);
+    startOffline(g, 'local', 0, true);
+  };
+  box.appendChild(go);
+  var c = U.el('button', 'btn ghost', 'رجوع');
+  c.onclick = function () { gameInfo(g); };
   box.appendChild(c);
 }
 
@@ -476,20 +582,23 @@ function closeModal() { U.$('modal').style.display = 'none'; }
 // ------------------------------------------------------------------ game screen
 function openGame() {
   show('game');
+  var net = isNet(CUR);
+  U.$('syncBtn').style.display = net ? '' : 'none';
+  U.$('reactions').style.display = net ? '' : 'none';
   renderGame();
-  syncNow(false);
+  if (net) syncNow(false);
   renderChatBadge();
 }
 
 // Ask the other phone for moves we might have missed (lost message, app was closed, no internet...).
 var LAST_ACT = Date.now(), SYNC_TRIES = 0;
 function syncNow(manual) {
-  if (!CUR) return;
+  if (!CUR || !isNet(CUR)) return;
   NET.send({t: 'sq', sid: CUR.sid, n: CUR.moves.length, nm: ME.name});
   if (manual) { toast('🔄 بيتأكد من آخر حركة...'); if (window.Android && Android.reconnect) Android.reconnect(); }
 }
 setInterval(function () {
-  if (SCREEN !== 'game' || !CUR || CUR.over) { SYNC_TRIES = 0; return; }
+  if (SCREEN !== 'game' || !CUR || CUR.over || !isNet(CUR)) { SYNC_TRIES = 0; return; }
   var gm = GAMES[CUR.g], s = replay(CUR);
   if (canAct(gm, s, myIdx(CUR))) { SYNC_TRIES = 0; return; }
   // Waiting for them for a while with no news: check once a minute (at most 10 times, to save messages).
@@ -505,33 +614,43 @@ function renderGame() {
 
 function renderGame0() {
   if (SCREEN !== 'game' || !CUR) return;
-  var gm = GAMES[CUR.g], s = replay(CUR), idx = myIdx(CUR);
+  var gm = GAMES[CUR.g], s = replay(CUR), mode = modeOf(CUR), idx = actorIdx(CUR, gm, s), names = sesNames(CUR);
   var res = gm.result(s);
-  U.$('gTitle').textContent = gm.icon + ' ' + gm.name;
+  if (gm.observe) gm.observe(s, CUR.sid);
+  U.$('gTitle').textContent = gm.icon + ' ' + gm.name + (mode === 'ai' ? ' 🤖' : mode === 'local' ? ' 👥' : '');
   var st = U.$('gStatus'), over = U.$('gOver');
   over.innerHTML = '';
   over.style.display = 'none';
+  var other = mode === 'ai' ? '🤖 الكمبيوتر' : partnerName();
 
   if (res || CUR.res === 'quit') {
     if (!CUR.over || !CUR.counted) {
       CUR.over = true;
       if (res && !CUR.counted) {
-        var sc = SCORE[CUR.g] || [0, 0, 0];
-        if (res.winner === idx) sc[0]++; else if (res.winner === 1 - idx) sc[1]++; else sc[2]++;
-        SCORE[CUR.g] = sc;
-        U.save('score', SCORE);
+        var key = mode === 'ai' ? 'cpu' + (CUR.lv || 2) + ':' + CUR.g : CUR.g;
+        if (mode !== 'local') {
+          var sc = SCORE[key] || [0, 0, 0];
+          if (res.winner === idx) sc[0]++; else if (res.winner === 1 - idx) sc[1]++; else sc[2]++;
+          SCORE[key] = sc;
+          U.save('score', SCORE);
+        }
         CUR.counted = true;
-        if (res.winner === idx) celebrate();
+        if (res.winner === idx || (mode === 'local' && res.winner >= 0)) celebrate();
       }
       saveCur();
     }
-    var txt = CUR.res === 'quit' && !res ? '🚪 اللعبة اتقفلت'
-      : res.winner === idx ? '🏆 انت كسبت!' : res.winner === 1 - idx ? '😅 ' + partnerName() + ' كسب' : '🙌 تعادل';
+    var txt;
+    if (CUR.res === 'quit' && !res) txt = '🚪 اللعبة اتقفلت';
+    else if (res.winner === -1) txt = '🙌 تعادل';
+    else if (mode === 'local') txt = '🏆 ' + names[res.winner] + ' كسب!';
+    else txt = res.winner === idx ? '🏆 انت كسبت!' : '😅 ' + other + ' كسب';
     st.textContent = txt + (res && res.text ? ' — ' + res.text : '');
     st.className = 'status over';
     over.style.display = '';
     var again = U.el('button', 'btn', '🔁 دور تاني');
-    again.onclick = function () { invite(CUR.g, true); };
+    again.onclick = function () {
+      if (mode === 'net') invite(CUR.g, true); else startOffline(CUR.g, mode, CUR.lv, !CUR.first);
+    };
     var home = U.el('button', 'btn ghost', '🏠 الألعاب');
     home.onclick = function () { CUR = null; saveCur(); lobby(); };
     over.appendChild(again);
@@ -539,24 +658,42 @@ function renderGame0() {
   } else {
     var mine = canAct(gm, s, idx);
     var extra = gm.status ? gm.status(s, idx) : '';
-    st.textContent = (mine ? '👉 دورك' : '⏳ دور ' + partnerName()) + (extra ? ' — ' + extra : '');
+    if (mode === 'local') st.textContent = '👉 دور ' + names[idx] + (extra ? ' — ' + extra : '');
+    else if (mode === 'ai' && !mine) st.textContent = '🤖 الكمبيوتر بيفكر...';
+    else st.textContent = (mine ? '👉 دورك' : '⏳ دور ' + other) + (extra ? ' — ' + extra : '');
     st.className = 'status' + (mine ? ' mine' : '');
   }
   var board = U.$('board');
   board.innerHTML = '';
-  gm.view(board, s, idx, !res && CUR.res !== 'quit' && canAct(gm, s, idx) ? sendMove : null, {
-    names: [CUR.n[CUR.p[0]] || '?', CUR.n[CUR.p[1]] || '?'],
-    me: idx
+  // Two on one phone + a game with secrets (hands, hidden picks): hide the screen while the phone changes hands.
+  if (mode === 'local' && gm.secret && !res && CUR.shownFor !== idx) {
+    var cv = U.el('div', 'cover');
+    cv.appendChild(U.el('div', 'mIcon', '📱'));
+    cv.appendChild(U.el('h2', null, 'ادّي التليفون لـ ' + names[idx]));
+    cv.appendChild(U.el('p', null, 'من غير ما ' + names[1 - idx] + ' يبص 🙈'));
+    var ok = U.el('button', 'btn big', 'أنا ' + names[idx] + ' — وريني');
+    ok.onclick = function () { CUR.shownFor = idx; renderGame(); };
+    cv.appendChild(ok);
+    board.appendChild(cv);
+    return;
+  }
+  var canMove = !res && CUR.res !== 'quit' && canAct(gm, s, idx) && !(mode === 'ai' && idx === cpuIdx(CUR));
+  gm.view(board, s, idx, canMove ? sendMove : null, {
+    names: names,
+    me: idx,
+    you: mode === 'local' ? names[idx] : 'انت',
+    mode: mode
   });
+  if (mode === 'ai' && !res && canAct(gm, s, cpuIdx(CUR))) scheduleCpu();
 }
 
 function quitGame() {
   if (!CUR) { lobby(); return; }
-  if (CUR.over) { CUR = null; saveCur(); lobby(); return; }
+  if (CUR.over || !isNet(CUR) && !CUR.moves.length) { CUR = null; saveCur(); lobby(); return; }
   var box = modal();
   box.appendChild(U.el('h2', null, 'تخرج من اللعبة؟'));
   var y = U.el('button', 'btn big', 'أيوه، اخرج');
-  y.onclick = function () { NET.send({t: 'q', sid: CUR.sid}); CUR = null; saveCur(); closeModal(); lobby(); };
+  y.onclick = function () { if (isNet(CUR)) NET.send({t: 'q', sid: CUR.sid}); CUR = null; saveCur(); closeModal(); lobby(); };
   var n = U.el('button', 'btn ghost', 'لأ، كمّل');
   n.onclick = closeModal;
   box.appendChild(y);
@@ -690,7 +827,7 @@ function celebrate() {
 function settings() {
   var box = modal();
   box.appendChild(U.el('h2', null, '⚙️ الإعدادات'));
-  box.appendChild(U.el('p', 'rules', 'اسمك: ' + ME.name + '\nكود الأوضة: ' + fmtCode(ROOM)));
+  box.appendChild(U.el('p', 'rules', 'اسمك: ' + ME.name + '\nكود الأوضة: ' + (ROOM ? fmtCode(ROOM) : 'مفيش (من غير نت)')));
   var ch = U.el('button', 'btn', '✏️ غيّر الاسم أو الكود');
   ch.onclick = function () { closeModal(); setupScreen(); };
   box.appendChild(ch);
@@ -740,6 +877,7 @@ window.onload = function () {
   renderChatBadge();
   U.$('modal').onclick = function (e) { if (e.target === U.$('modal') && !PENDING) closeModal(); };
   buildReactions();
+  AI.attach();
   boot();
   setInterval(renderPresence, 30000);
   window.onresize = function () { if (SCREEN === 'game') renderGame(); };

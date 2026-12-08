@@ -25,7 +25,7 @@ addGame({
   view: function (box, s, me, act, info) {
     var them = 1 - me, self = this, DICE = ['', '⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
     var pl = U.el('div', 'players');
-    pl.appendChild(U.el('span', s.t === me ? 'on' : '', '🔴 انت: ' + s.pos[me]));
+    pl.appendChild(U.el('span', s.t === me ? 'on' : '', '🔴 ' + info.you + ': ' + s.pos[me]));
     pl.appendChild(U.el('span', s.t === them ? 'on' : '', '🔵 ' + info.names[them] + ': ' + s.pos[them]));
     box.appendChild(pl);
     var size = U.boardSize(1.12), cs = Math.floor(size / 10);
@@ -61,7 +61,7 @@ addGame({
     }
     var info2 = U.el('div', 'status');
     if (s.last) {
-      var who = s.last.p === me ? 'انت' : info.names[them];
+      var who = s.last.p === me ? info.you : info.names[them];
       info2.textContent = who + ' جاب ' + DICE[s.last.d] + ' ' + s.last.d +
         (s.last.via ? (s.last.to > s.last.via ? ' وطلع السلم ⬆ لـ ' : ' والتعبان أكله 🐍 لـ ') + s.last.to : '') +
         (s.last.d === 6 && s.last.to !== 100 ? ' — يلعب تاني' : '');

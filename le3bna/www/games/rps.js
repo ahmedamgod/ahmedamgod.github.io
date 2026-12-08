@@ -28,7 +28,7 @@ addGame({
   status: function (s, me) { return s.cur[me] !== null ? 'اخترت، مستني اختياره' : 'اختار!'; },
   view: function (box, s, me, act, info) {
     var them = 1 - me, self = this;
-    var sc = U.el('div', null, 'انت ' + s.sc[me] + '  —  ' + s.sc[them] + ' ' + info.names[them]);
+    var sc = U.el('div', null, info.you + ' ' + s.sc[me] + '  —  ' + s.sc[them] + ' ' + info.names[them]);
     sc.style.cssText = 'font-size:26px;font-weight:bold;margin:10px';
     box.appendChild(sc);
     var last = s.rounds[s.rounds.length - 1];
