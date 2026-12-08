@@ -64,6 +64,7 @@ button{font-family:inherit;color:inherit;cursor:pointer;border:0;background:none
 .mascot-svg{width:100%;display:block;filter:drop-shadow(0 10px 16px rgba(0,0,0,.4))}
 @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 .bubble{position:relative;background:#fff;color:#14213d;font-weight:700;padding:12px 14px;border-radius:18px;font-size:15px;line-height:1.6;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+.bubble .hi{display:block;color:#2563eb;font-size:13px;font-weight:900}.bubble .tip{display:block;margin-top:6px;padding-top:6px;border-top:1px dashed #cbd5e1;font-size:13px;color:#475569;font-weight:600}
 .bubble:after{content:"";position:absolute;right:-8px;top:50%;margin-top:-8px;border:8px solid transparent;border-left-color:#fff;border-right:0}
 .rank .rk{color:var(--acc);font-size:18px}
 .bar{height:12px;border-radius:99px;background:rgba(255,255,255,.1);margin:10px 0 6px;overflow:hidden}

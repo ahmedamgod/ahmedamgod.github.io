@@ -198,6 +198,8 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const totalStars = () => LEVELS.reduce((a, l) => a + (S.stars[l.id] || 0), 0);
 
 let AC;
+const dayHi = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير ☀️' : h < 18 ? 'نهارك سعيد 🌤️' : 'مساء الخير 🌙'; };
+const HOME_TIPS = ['الخوذة مكانها على راسك، مش في إيدك 😄', 'اشرب مية كتير في الحر 💧', 'متقفش أبدًا في مسار المعدة 🚜', 'أي حاجة مش آمنة؟ وقّف الشغل وبلّغ ✋', 'اعرف أقرب طفاية حريق ليك فين 🧯', 'السلم لازم يتربط ويتمسك 🪜', 'الحزام قبل ما تدوّر العربية 🚗', 'قبل الحفر: اتأكد من الكابلات والمواسير تحت الأرض ⚡', 'نقطة التجمع: اعرف مكانها من أول يوم 🟢', 'ارفع الحاجة بركبك مش بضهرك 🏋️'];
 function tone(f, d = .12, type = 'sine', v = .12, delay = 0) {
   if (!S.sound) return;
   try {
@@ -262,7 +264,7 @@ function home() {
   $('#home').innerHTML = `
   <header class="top"><div class="brand"><svg viewBox="0 0 100 100" class="logo mascot">${MASCOT}</svg><div><b>بطل السلامة</b><small>Safety Hero · HSE</small></div></div>
     <button class="ibtn" id="snd" aria-label="sound">${S.sound ? '🔊' : '🔇'}</button></header>
-  <section class="hero"><div class="mascot">${mascot()}</div><div class="bubble">${greet}</div></section>
+  <section class="hero"><div class="mascot">${mascot()}</div><div class="bubble"><span class="hi">${dayHi()}</span>${greet}<span class="tip">💡 ${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</span></div></section>
   <section class="card rank"><div class="row"><span class="mut">رتبتك</span><b class="rk">${r[1]}</b></div>
     <div class="bar"><i style="width:${(t / max) * 100}%"></i></div>
     <div class="row mut sm"><span>⭐ ${t} من ${max}</span><span>${n ? `فاضل ${n[0] - t} ⭐ لـ «${n[1]}»` : 'وصلت للقمة!'}</span></div></section>
@@ -279,7 +281,7 @@ function home() {
       <b>${l.title}</b><small>${l.sub}</small>
       <span class="stars">${[1, 2, 3].map(k => `<i class="${k <= st ? 'on' : ''}">★</i>`).join('')}</span></button>`;
   }).join('')}</section>
-  <section class="card tip"><b>💡 معلومة سلامة</b><p>${TIPS[Math.random() * TIPS.length | 0]}</p></section>
+  <section class="card tip"><b>💡 معلومة سلامة</b><p>${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
   <footer>لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
   $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
@@ -559,7 +561,7 @@ function quiz(l, api) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=12').then(m => m.startWorld({
+  import('./world.js?v=13').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -570,7 +572,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=12').then(m => m.startSolar({
+  import('./solar.js?v=13').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
