@@ -1,5 +1,6 @@
 // Safety Hero — game logic. Needs art.js loaded first.
 'use strict';
+const MASCOT = (document.querySelector('#splash .m-all') || {}).outerHTML || '';
 
 // ---------- content ----------
 const LEVELS = [
@@ -259,7 +260,7 @@ function home() {
   const t = totalStars(), max = LEVELS.length * 3, [r, n] = rankOf(t);
   const greet = t === 0 ? 'أهلًا يا بطل! 👷 يلا نبدأ أول مهمة ونتعلم السلامة بالمرح.' : t >= max ? 'إنت بطل السلامة رسمي! 🏆 العب تاني وحسّن سرعتك.' : 'شغل عالي! كمّل المراحل واجمع النجوم ⭐';
   $('#home').innerHTML = `
-  <header class="top"><div class="brand"><svg viewBox="0 0 100 100" class="logo">${LICON.shield}</svg><div><b>بطل السلامة</b><small>Safety Hero · HSE</small></div></div>
+  <header class="top"><div class="brand"><svg viewBox="0 0 100 100" class="logo mascot">${MASCOT}</svg><div><b>بطل السلامة</b><small>Safety Hero · HSE</small></div></div>
     <button class="ibtn" id="snd" aria-label="sound">${S.sound ? '🔊' : '🔇'}</button></header>
   <section class="hero"><div class="mascot">${mascot()}</div><div class="bubble">${greet}</div></section>
   <section class="card rank"><div class="row"><span class="mut">رتبتك</span><b class="rk">${r[1]}</b></div>
@@ -558,7 +559,7 @@ function quiz(l, api) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=10').then(m => m.startWorld({
+  import('./world.js?v=11').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -569,7 +570,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=10').then(m => m.startSolar({
+  import('./solar.js?v=11').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
@@ -628,6 +629,6 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#back').onclick = () => { sfx.click(); home(); };
   home();
   loadVersions();
-  setTimeout(() => $('#splash').classList.add('gone'), 900);
+  setTimeout(() => $('#splash').classList.add('gone'), 2000);
   if (!IN_APP && location.protocol.startsWith('http') && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 });
