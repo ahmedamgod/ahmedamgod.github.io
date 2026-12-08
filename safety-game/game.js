@@ -189,6 +189,10 @@ const RANKS = [[0, 'متدرّب جديد'], [3, 'ملاحظ سلامة'], [7, '
 // ---------- state / helpers ----------
 const KEY = 'safetyhero_v1';
 const IN_APP = /SafetyHeroApp/.test(navigator.userAgent);
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+// iPhone Safari ignores user-scalable=no: stop pinch zoom (double-tap zoom is off via touch-action in CSS)
+if (IOS) { ['gesturestart', 'gesturechange'].forEach(t => document.addEventListener(t, e => e.preventDefault(), { passive: false })); }
 const APK_URL = 'https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk';
 let S = { stars: {}, best: {}, sound: true };
 try { Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
@@ -200,6 +204,8 @@ const totalStars = () => LEVELS.reduce((a, l) => a + (S.stars[l.id] || 0), 0);
 let AC;
 const dayHi = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير ☀️' : h < 18 ? 'نهارك سعيد 🌤️' : 'مساء الخير 🌙'; };
 const HOME_TIPS = ['الخوذة مكانها على راسك، مش في إيدك 😄', 'اشرب مية كتير في الحر 💧', 'متقفش أبدًا في مسار المعدة 🚜', 'أي حاجة مش آمنة؟ وقّف الشغل وبلّغ ✋', 'اعرف أقرب طفاية حريق ليك فين 🧯', 'السلم لازم يتربط ويتمسك 🪜', 'الحزام قبل ما تدوّر العربية 🚗', 'قبل الحفر: اتأكد من الكابلات والمواسير تحت الأرض ⚡', 'نقطة التجمع: اعرف مكانها من أول يوم 🟢', 'ارفع الحاجة بركبك مش بضهرك 🏋️', 'ماتشتغلش على معدة من غير ما تعمل LOTO 🔒', 'الجوانتي المناسب للشغلانة مش أي جوانتي 🧤', 'لو مش متأكد… اسأل قبل ما تعمل 🙋', 'السترة العاكسة بتنقذك بالليل وفي الشبورة 🦺', 'خلي مخرج الطوارئ فاضي دايمًا 🚪'];
+// iPhone: sound only starts after a touch, so wake the audio on the first touches
+['touchend', 'pointerup'].forEach(t => document.addEventListener(t, () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) {} }, { passive: true }));
 function tone(f, d = .12, type = 'sine', v = .12, delay = 0) {
   if (!S.sound) return;
   try {
@@ -286,6 +292,7 @@ function home() {
   }).join('')}</section>
   <section class="card tip"><b>💡 معلومة سلامة</b><p>${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
+  ${IOS && !STANDALONE ? `<div class="card ios-tip"><b>📲 نزّل اللعبة على الأيفون كتطبيق</b><ol><li>افتح الصفحة دي من <b>Safari</b>.</li><li>دوس زرار المشاركة <b>Share</b> <span class="ios-share">⬆️</span> اللي تحت.</li><li>انزل واختار <b>Add to Home Screen</b> وبعدين <b>Add</b>.</li></ol><small>هتلاقي أيقونة «بطل السلامة» على الشاشة، تفتحها زي أي تطبيق وتشتغل حتى من غير نت ✈️</small></div>` : ''}
   <div class="card dev"><div class="dev-h"><span class="dev-ic">👨‍💻</span><div><small>عمل التطبيق</small><b>أحمد أمجد</b><small>مشرف سلامة وصحة مهنية (HSE)</small></div></div>
     <p>عندك اقتراح، أو لقيت مشكلة، أو محتاج مساعدة؟ كلّمني 👇</p>
     <div class="dev-btns"><a class="btn dev-wa" href="https://wa.me/201098924433?text=${encodeURIComponent('أهلًا أحمد، بكلمك بخصوص تطبيق بطل السلامة')}" target="_blank" rel="noopener">💬 واتساب</a><a class="btn ghost" href="tel:+201098924433">📞 اتصال</a></div>
@@ -598,7 +605,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=20').then(m => m.startWorld({
+  import('./world.js?v=21').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -609,7 +616,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=20').then(m => m.startSolar({
+  import('./solar.js?v=21').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
