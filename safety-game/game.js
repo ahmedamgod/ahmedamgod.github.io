@@ -589,7 +589,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=16').then(m => m.startWorld({
+  import('./world.js?v=17').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -600,7 +600,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=16').then(m => m.startSolar({
+  import('./solar.js?v=17').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
@@ -635,7 +635,7 @@ function renderUpdate() {
     ${ready ? `<div class="bar"><i style="width:100%"></i></div><p class="sm"><b>هيتم إعادة تشغيل التطبيق</b> عشان التحديث ينزل… <span id="upd-cd">3</span></p>`
       : busy ? `<div class="bar"><i style="width:${UPD.pct}%"></i></div><p class="mut sm">${UPD.pct >= 90 && hotOK() ? 'بيجهّز الملفات…' : 'جاري التحميل…'} ${UPD.pct}%</p>`
       : perm ? `<p class="sm">اسمح للتطبيق بتثبيت التحديث: فعّل <b>Allow from this source</b> وارجع هنا.</p><button class="btn big" id="upd-go">ثبّت التحديث</button>`
-      : `${fail ? '<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>' : ''}${notyet ? '<p class="sm" style="color:#fde68a">التحديث لسه بيتجهز ⏳ جرّب كمان دقيقتين.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
+      : `${fail ? `<p class="sm" style="color:#fca5a5">التحميل فشل، اتأكد من النت وجرّب تاني.</p>${UPD.why ? `<p class="sm mut" dir="ltr" style="font-size:11px;word-break:break-all">${UPD.why}</p>` : ''}` : ''}${notyet ? '<p class="sm" style="color:#fde68a">التحديث لسه بيتجهز ⏳ جرّب كمان دقيقتين.</p>' : ''}<button class="btn big" id="upd-go">حدّث دلوقتي ⬇️</button>`}</div>`;
   const b = $('#upd-go'); if (b) b.onclick = () => {
     sfx.click(); UPD = { state: 'dl', pct: 0 }; renderUpdate();
     try { if (hotOK()) Android.hotUpdate(REMOTE.versionCode); else Android.downloadUpdate(); } catch (e) { location.href = APK_URL; }
@@ -647,7 +647,7 @@ function renderUpdate() {
 }
 // called by the Android app while downloading/installing the update
 window.onUpdateProgress = p => { if (UPD.state === 'ready') return; UPD = { state: 'dl', pct: p }; renderUpdate(); };
-window.onUpdateState = s => { UPD = { state: s, pct: UPD.pct, t: UPD.t }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
+window.onUpdateState = (s, why) => { UPD = { state: s, pct: UPD.pct, t: UPD.t, why: why || '' }; renderUpdate(); if (s === 'fail') toast('التحميل فشل ❌'); };
 function loadVersions() {
   fetch('version.json?t=' + Date.now()).then(r => r.json()).then(v => {
     VER = v;

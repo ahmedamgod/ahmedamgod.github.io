@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
     /** Game files only (HTML/JS/CSS...): downloaded for an internal update, no APK install needed. */
     static final String ZIP = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHeroGame.zip";
     /** Version of this Java code. version.json "native" > NATIVE means the update needs a new APK. */
-    static final int NATIVE = 2;
+    static final int NATIVE = 3;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -148,13 +148,58 @@ public class MainActivity extends Activity {
 
     private boolean hotBusy = false;
 
+    private int hotWant = 0;
+    private long zipId = -1;
+
+    /** Internal update: download the game zip (DownloadManager, like the APK; plain HTTP as a fallback), unzip, swap. */
     private void hotUpdate(final int want) {
         if (hotBusy) return;
-        hotBusy = true;
+        hotBusy = true; hotWant = want;
+        try {
+            DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+            File f = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "SafetyHero-game.zip");
+            if (f.exists()) f.delete();
+            DownloadManager.Request r = new DownloadManager.Request(Uri.parse(ZIP + "?t=" + System.currentTimeMillis()))
+                    .setTitle("بطل السلامة – تحديث")
+                    .setDescription("جاري تحميل التحديث")
+                    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
+                    .setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, "SafetyHero-game.zip");
+            zipId = dm.enqueue(r);
+            ui.postDelayed(this::zipPoll, 300);
+        } catch (Exception e) {
+            httpThenInstall("dm: " + e);
+        }
+    }
+
+    private void zipPoll() {
+        DownloadManager dm = (DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+        try (Cursor c = dm.query(new DownloadManager.Query().setFilterById(zipId))) {
+            if (c == null || !c.moveToFirst()) { httpThenInstall("dm: gone"); return; }
+            int st = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+            long done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            long total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+            if (st == DownloadManager.STATUS_SUCCESSFUL) {
+                final File f = new File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "SafetyHero-game.zip");
+                new Thread(() -> {
+                    try { installZip(f); } catch (Exception e) { fail("unzip: " + e); }
+                    f.delete();
+                }).start();
+                return;
+            }
+            if (st == DownloadManager.STATUS_FAILED) {
+                int why = c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                httpThenInstall("dm reason " + why); return;
+            }
+            js("window.onUpdateProgress&&onUpdateProgress(" + (total > 0 ? (int) (done * 90 / total) : 0) + ")");
+        } catch (Exception e) { httpThenInstall("dm: " + e); return; }
+        ui.postDelayed(this::zipPoll, 300);
+    }
+
+    /** Fallback: download with plain HTTP in a background thread. */
+    private void httpThenInstall(final String why1) {
         new Thread(() -> {
-            File tmp = new File(getFilesDir(), "web_new"), zip = new File(getCacheDir(), "game.zip");
+            File zip = new File(getCacheDir(), "game.zip");
             try {
-                delTree(tmp);
                 HttpURLConnection c = (HttpURLConnection) new URL(ZIP + "?t=" + System.currentTimeMillis()).openConnection();
                 c.setInstanceFollowRedirects(true);
                 c.setConnectTimeout(20000); c.setReadTimeout(30000);
@@ -168,35 +213,53 @@ public class MainActivity extends Activity {
                         if (pct != last) { last = pct; js("window.onUpdateProgress&&onUpdateProgress(" + pct + ")"); }
                     }
                 }
-                tmp.mkdirs();
-                String root = tmp.getCanonicalPath() + File.separator;
-                try (ZipInputStream z = new ZipInputStream(new FileInputStream(zip))) {
-                    ZipEntry e; byte[] buf = new byte[32768];
-                    while ((e = z.getNextEntry()) != null) {
-                        File f = new File(tmp, e.getName());
-                        if (!f.getCanonicalPath().startsWith(root)) throw new IOException("bad entry");
-                        if (e.isDirectory()) { f.mkdirs(); continue; }
-                        f.getParentFile().mkdirs();
-                        try (OutputStream out = new FileOutputStream(f)) { int n; while ((n = z.read(buf)) > 0) out.write(buf, 0, n); }
-                    }
-                }
-                zip.delete();
-                File vf = new File(tmp, "version.json");
-                int got = vf.exists() ? verOf(new FileInputStream(vf)) : 0;
-                if (got < want || !new File(tmp, "index.html").exists()) { delTree(tmp); hotBusy = false; js("window.onUpdateState&&onUpdateState('notyet')"); return; }
-                File old = new File(getFilesDir(), "web_old");
-                delTree(old);
-                if (webDir().exists() && !webDir().renameTo(old)) delTree(webDir());
-                if (!tmp.renameTo(webDir())) throw new IOException("swap");
-                delTree(old);
-                js("window.onUpdateProgress&&onUpdateProgress(100)");
-                js("window.onUpdateState&&onUpdateState('ready')");
-            } catch (Exception ex) {
-                delTree(tmp); zip.delete();
-                js("window.onUpdateState&&onUpdateState('fail')");
+                installZip(zip);
+            } catch (Exception e) {
+                fail(why1 + " | http: " + e);
             }
-            hotBusy = false;
+            zip.delete();
         }).start();
+    }
+
+    private void fail(String why) {
+        hotBusy = false;
+        String w = why.replace("\\", "/").replace("'", " ").replace("\n", " ");
+        if (w.length() > 160) w = w.substring(0, 160);
+        js("window.onUpdateState&&onUpdateState('fail','" + w + "')");
+    }
+
+    /** Unzip into web_new, check its version, then swap it in as the game files. Runs off the UI thread. */
+    private void installZip(File zip) throws Exception {
+        File tmp = new File(getFilesDir(), "web_new");
+        delTree(tmp);
+        tmp.mkdirs();
+        String root = tmp.getCanonicalPath() + File.separator;
+        try (ZipInputStream z = new ZipInputStream(new FileInputStream(zip))) {
+            ZipEntry e; byte[] buf = new byte[32768];
+            while ((e = z.getNextEntry()) != null) {
+                File f = new File(tmp, e.getName());
+                if (!f.getCanonicalPath().startsWith(root)) throw new IOException("bad entry " + e.getName());
+                if (e.isDirectory()) { f.mkdirs(); continue; }
+                File par = f.getParentFile();
+                if (par != null) par.mkdirs();
+                try (OutputStream out = new FileOutputStream(f)) { int n; while ((n = z.read(buf)) > 0) out.write(buf, 0, n); }
+            }
+        }
+        File vf = new File(tmp, "version.json");
+        int got = vf.exists() ? verOf(new FileInputStream(vf)) : 0;
+        if (got < hotWant || !new File(tmp, "index.html").exists()) {
+            delTree(tmp); hotBusy = false;
+            js("window.onUpdateState&&onUpdateState('notyet')");
+            return;
+        }
+        File old = new File(getFilesDir(), "web_old");
+        delTree(old);
+        if (webDir().exists() && !webDir().renameTo(old)) delTree(webDir());
+        if (!tmp.renameTo(webDir())) throw new IOException("swap failed");
+        delTree(old);
+        hotBusy = false;
+        js("window.onUpdateProgress&&onUpdateProgress(100)");
+        js("window.onUpdateState&&onUpdateState('ready')");
     }
 
     /** Reload the game from scratch so the new files are used. */
