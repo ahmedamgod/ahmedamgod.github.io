@@ -134,6 +134,8 @@ const QUIZ = {
     ['حد مش بيتنفس ومفيش نبض…', 'تطلب الإسعاف وتبدأ إنعاش قلبي (CPR) 30 ضغطة و2 نفس', ['تديله مية', 'تستنى يفوق'], 'كل دقيقة من غير CPR بتقلل فرصة النجاة.'],
   ],
   ptw: [
+    ['شفت خطر في الموقع ومحدش بيتحرك، أو عندك شكوى سلامة. تبلّغ فين؟', 'خط السلامة والشكاوى بتاع الموقع أو مسؤول السلامة، وممكن من غير اسم', ['متبلّغش عشان متتعاقبش', 'تكتبها على الفيسبوك'], 'كل موقع لازم يبقى فيه رقم للإبلاغ عن المخاطر والشكاوى (مكتوب على اللوحات)، ومحدش يتعاقب على البلاغ. ولو الخطر وشيك من حقك توقف الشغل (Stop Work Authority).'],
+    ['منظومة الشكاوى الحكومية في مصر رقمها كام؟', '16528', ['19588', '123'], 'منظومة الشكاوى الحكومية 16528 · حماية المستهلك 19588 · شكاوى الاتصالات 155 · الإسعاف 123 · المطافي 180 · الشرطة 122 · طوارئ الكهربا 121.'],
     ['عامل اتعوّر ومقدرش يرجع شغله تاني يوم. الحالة دي اسمها؟', 'Lost Time Injury (LTI)', ['Near Miss', 'First Aid Case'], 'الـ LTI = إصابة خلّت العامل يغيب يوم شغل أو أكتر.'],
     ['حاجة وقعت ومحدش اتعوّر ومفيش خساير…', 'Near Miss', ['Accident', 'LTI'], 'الـ Near Miss لازم يتبلّغ ويتحقق فيه.'],
     ['عامل ماشي من غير خوذة. التسجيل ده اسمه؟', 'Observation – تصرف غير آمن (Unsafe Act)', ['Accident', 'ظرف غير آمن'], 'التصرف = حاجة الشخص عملها، الظرف = حاجة في المكان.'],
@@ -556,7 +558,7 @@ function quiz(l, api) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=8').then(m => m.startWorld({
+  import('./world.js?v=9').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -567,7 +569,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=8').then(m => m.startSolar({
+  import('./solar.js?v=9').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
