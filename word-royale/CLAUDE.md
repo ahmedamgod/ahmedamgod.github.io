@@ -1,26 +1,29 @@
 # Word Royale (word-royale/) — handoff notes
 
-- Unity C# vocabulary battle-royale for Ahmed (beginner; wants step-by-step: file paths, which object, LINE NUMBERS for edits).
-  Must run on the old **Android 4.4.4 KitKat** phone AND his Xiaomi Android 16 → **Unity 2019.4 LTS** (2021.2+ needs API 22),
-  minSdk 19, IL2CPP ARMv7+ARM64, OpenGLES2 only, Gamma, landscape. Settings applied by menu `Word Royale > 1. Setup Android`.
-- This folder is NOT a Unity project: it holds `Assets/` that Ahmed copies into his own project (`README.md` = his guide).
-  No CI build (Unity needs a license); he builds the APK on his PC.
-- Phases (his plan): 1 = setup + words.json + Mission + MiniQuiz (DONE, v0.1) · 2 = 3D map, player, word crates + question popup ·
-  3 = bots, shooting, safe zone, airdrop, Results · 4 = levels/boss (spelling)/notebook/rewards/leaderboard.
-- UI is built from code (`UIFactory`) with legacy `UnityEngine.UI.Text` + `ArabicFixer` (own shaper: presentation forms + RTL runs;
-  Amiri font has FE70–FEFC). Keep Arabic strings one line. No emoji in UI (font lacks them).
-- Audio: `WordSpeaker` = Resources audio clip, else Android TextToSpeech via AndroidJavaObject (speak(String,int,HashMap) works API 19–36).
-  In Editor no TTS → `QuestionGenerator.MakePossible` swaps Audio questions for Meaning.
-- Data: `Resources/Data/words.json` {words:[{id,word,arabic,sentence,imagePath,audioPath,category,level,round}]}. Level 1 = 50 words
-  (r1 colors, r2 numbers, r3 animals, r4 food, r5 animals+food). Images: OpenMoji CC BY-SA (animals/food) + generated (colors/numbers),
-  256px, generator script was ad-hoc (PIL) — not in repo.
-- Save: `ProgressManager` → persistentDataPath/progress.json (PlayerData: level, round 1..6, pendingReview ids, WordStat{seen,correct,wrong,box 0..5,learned}).
-  `GameSession.PrepareRound` = new words of (level,round) + up to 6 pendingReview (lowest box first); round 6 = boss = whole level.
-  MiniQuiz pass = ceil(0.7*n). Without a "Match" scene in Build Settings the quiz shows "Test: finish round" → `ProgressManager.CompleteRound`.
-- Compile check used in the container: dotnet 8 + nuget `UnityEngine.Modules` 2021.3.33 + uGUI 2018.4 source built to UnityEngine.UI.dll
-  (Editor/ script not compile-checked: no UnityEditor.dll). C# 7.3 only (no `new()`, no records, no `using var`).
-- **Preview APK** (Ahmed wanted something to try now; Unity can't build here without his license): `preview-android/` = plain Java
-  WebView app (minSdk 19, Android TTS bridge `Android.speak/ttsState/readAsset/openTtsSettings/exit`) whose page
-  `app/src/main/assets/www/index.html` (ES5!) ports Phase 1 (Mission, MiniQuiz, "Next round"); assets srcDirs also include
-  `../../Assets/Resources` (words.json + WordImages shared with Unity). Progress in localStorage. CI: `.github/workflows/wordroyale-apk.yml`
-  → release `wordroyale-latest/WordRoyale.apk`. Keystore `preview-android/app/wordroyale.jks` (pass wordroyale1). Not the real game.
+- Vocabulary battle-royale for Ahmed (beginner, Egyptian Arabic; phone steps with English menu names). Must run on his old
+  **Android 4.4.4 KitKat** phone AND his Xiaomi Android 16.
+- **The real game is now Godot: `game/`** (Godot **3.6.1** exactly: last 3.x with minSdk 19; GLES2; 1280x720 landscape).
+  Ahmed chose "Godot + you send me the APK". CI `.github/workflows/wordroyale-apk.yml` exports it with the headless editor +
+  templates (non-gradle export, so minSdk 19 comes from the template) → release `wordroyale-latest/WordRoyale.apk`.
+  Package `io.github.ahmedamgod.wordroyale`, keystore `keystore/wordroyale.jks` (alias/pass wordroyale / wordroyale1).
+  Bump `version/code` in `game/export_presets.cfg` on every release.
+- Older, obsolete: `Assets/` = Unity 2019.4 Phase 1 (C#, README.md guide) and `preview-android/` (Java WebView preview,
+  package ...wordroyale.preview). Kept for reference only; CI no longer builds them.
+
+## Godot game layout (`game/`)
+- Autoloads: `UI` (theme, fonts Lilita One + Lalezar fallback, own Arabic shaper/bidi `UI.ar()` — Godot 3 has no shaping;
+  digits keep order inside Arabic runs; `UI.go(scene)` fade), `Words` (data/words.json, images, audio), `Progress`
+  (user://progress.json: level, round, pending, stats box/learned, coins, wins, kills), `Session` (round words = new + ≤6 review,
+  asked/right counts per round incl. mini quiz, practice after match so each word ≥4 times, capped 16), `Sound` (sfx/voice),
+  `Quiz` (types meaning/image/audio/fill/reverse/spell, `pick_word()` = least asked).
+- Flow: Menu → Mission (flashcards) → QuizScreen (10 q, pass 7) → Lobby (Players x/N bots join, countdown) → Match → Results
+  (practice + summary + coins, `Progress.complete_round`).
+- Match (`scripts/match/`): procedural Island (themes per level, towns, houses, trees, AStar nav), Fighter (player+bots,
+  plane/fall/chute/ground), Bot AI (loot, zone, cover, chase, answer accuracy by level), Crate/Airdrop (questions → loot),
+  Zone (6 phases), Hud (custom multi-touch joystick/buttons, minimap, feed), Match.gd director
+  (combat question → lock-on 15 s / jam 3 s, revive = 3 correct in a row, teleport ×2, airdrop spell question at 140 s).
+- No Godot TTS (its Android call needs API 21): word audio = pre-generated Kokoro OGG in data/audio, sfx by tools/make_sfx.py.
+- Tests (excluded from export): `tests/Tour.tscn` (all screens + a match, screenshots in tests/shots/),
+  `tests/BotMatch.tscn` (player immortal, bots must finish the match). Run with Godot 3.6.1 under xvfb-run:
+  `godot --path game res://tests/Tour.tscn`. GDScript gotchas: no `String.repeat`, `len`/`get` are reserved-ish names, `rand_range`.
+- Later stages not done: boss round (spelling), notebook, skins/rewards shop, leaderboard, words for levels 2–5.

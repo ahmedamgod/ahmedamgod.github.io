@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/brown.ogg-3b36a9ee1cdc9fecaaa055660e84cb61.oggstr"
+
+[deps]
+
+source_file="res://data/audio/brown.ogg"
+dest_files=[ "res://.import/brown.ogg-3b36a9ee1cdc9fecaaa055660e84cb61.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

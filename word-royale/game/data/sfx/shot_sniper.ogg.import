@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/shot_sniper.ogg-9e68a38d0d24a9e0d51bda9d9b45fb24.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/shot_sniper.ogg"
+dest_files=[ "res://.import/shot_sniper.ogg-9e68a38d0d24a9e0d51bda9d9b45fb24.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

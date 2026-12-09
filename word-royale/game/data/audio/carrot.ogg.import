@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/carrot.ogg-225a3db48979b7174fd24c15746d76ff.oggstr"
+
+[deps]
+
+source_file="res://data/audio/carrot.ogg"
+dest_files=[ "res://.import/carrot.ogg-225a3db48979b7174fd24c15746d76ff.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

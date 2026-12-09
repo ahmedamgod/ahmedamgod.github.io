@@ -1,0 +1,4 @@
+.import/
+tests/shots/
+tests/out_*.png
+tests/out_*.png.import

@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/seven.ogg-99fef984fec743adceec2b52395328ad.oggstr"
+
+[deps]
+
+source_file="res://data/audio/seven.ogg"
+dest_files=[ "res://.import/seven.ogg-99fef984fec743adceec2b52395328ad.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/camel.ogg-c7dd687777726872156a17b6c1f1c0d1.oggstr"
+
+[deps]
+
+source_file="res://data/audio/camel.ogg"
+dest_files=[ "res://.import/camel.ogg-c7dd687777726872156a17b6c1f1c0d1.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

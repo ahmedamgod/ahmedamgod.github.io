@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/purple.ogg-821a322c57296b95a406013ea1e14b27.oggstr"
+
+[deps]
+
+source_file="res://data/audio/purple.ogg"
+dest_files=[ "res://.import/purple.ogg-821a322c57296b95a406013ea1e14b27.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

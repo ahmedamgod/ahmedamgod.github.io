@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/plane_loop.ogg-e20abc43bb2a58cbadb6c9c8816c9b80.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/plane_loop.ogg"
+dest_files=[ "res://.import/plane_loop.ogg-e20abc43bb2a58cbadb6c9c8816c9b80.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

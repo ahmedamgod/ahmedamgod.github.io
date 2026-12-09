@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/orange.ogg-1787824c9812766e1d36c71eb69b0cce.oggstr"
+
+[deps]
+
+source_file="res://data/audio/orange.ogg"
+dest_files=[ "res://.import/orange.ogg-1787824c9812766e1d36c71eb69b0cce.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

@@ -10,7 +10,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `le3bna/` — **Le3bna لعبنا** 16 two-player games (online, vs computer, or two on one phone) (web games in a KitKat-friendly app, ntfy.sh room; APK by CI). Read `le3bna/CLAUDE.md` first.
 - `studio/` — **Studio ستوديو الأغاني** music player for the same KitKat phone (APK by CI, sent via the Tawasol bot `/install studio`). Read `studio/CLAUDE.md` first.
 - `haram/` — **ابني الهرم (Haram Stack)** one-tap stacking game with ads (rewarded + interstitial, `ads.js`). Read `haram/CLAUDE.md` first.
-- `word-royale/` — **Word Royale معركة الكلمات** Unity (2019.4 LTS, KitKat-compatible) vocabulary battle-royale; folder holds `Assets/` + beginner guide `README.md`, built in phases. Read `word-royale/CLAUDE.md` first.
+- `word-royale/` — **Word Royale معركة الكلمات** vocabulary battle-royale vs bots, now a **Godot 3.6.1** game in `word-royale/game` (KitKat-compatible, APK by CI). Read `word-royale/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)

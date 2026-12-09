@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/water.ogg-49b4549105e6c6d6f6f9e963e07865a9.oggstr"
+
+[deps]
+
+source_file="res://data/audio/water.ogg"
+dest_files=[ "res://.import/water.ogg-49b4549105e6c6d6f6f9e963e07865a9.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

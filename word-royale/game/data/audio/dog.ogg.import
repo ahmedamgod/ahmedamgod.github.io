@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/dog.ogg-5f07006f6e9a0210a3430b7a62d7182e.oggstr"
+
+[deps]
+
+source_file="res://data/audio/dog.ogg"
+dest_files=[ "res://.import/dog.ogg-5f07006f6e9a0210a3430b7a62d7182e.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

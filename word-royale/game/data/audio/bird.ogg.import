@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/bird.ogg-b8571c3db30de70f7a8c87bbfa08795f.oggstr"
+
+[deps]
+
+source_file="res://data/audio/bird.ogg"
+dest_files=[ "res://.import/bird.ogg-b8571c3db30de70f7a8c87bbfa08795f.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

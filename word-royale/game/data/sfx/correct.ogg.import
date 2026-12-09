@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/correct.ogg-d3d09d50eee5adae0164559089512243.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/correct.ogg"
+dest_files=[ "res://.import/correct.ogg-d3d09d50eee5adae0164559089512243.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

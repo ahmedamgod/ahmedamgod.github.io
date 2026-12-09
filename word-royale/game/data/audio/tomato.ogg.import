@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/tomato.ogg-564baaa73cceb3590b696cf99f1e9a08.oggstr"
+
+[deps]
+
+source_file="res://data/audio/tomato.ogg"
+dest_files=[ "res://.import/tomato.ogg-564baaa73cceb3590b696cf99f1e9a08.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

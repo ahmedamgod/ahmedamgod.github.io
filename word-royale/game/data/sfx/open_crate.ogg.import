@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/open_crate.ogg-0397e40c806557d8d333dd82375d7df7.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/open_crate.ogg"
+dest_files=[ "res://.import/open_crate.ogg-0397e40c806557d8d333dd82375d7df7.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

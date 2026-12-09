@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/countdown.ogg-ef8899ca535a5b84ba74425d77dda46d.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/countdown.ogg"
+dest_files=[ "res://.import/countdown.ogg-ef8899ca535a5b84ba74425d77dda46d.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

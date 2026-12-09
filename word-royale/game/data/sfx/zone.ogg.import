@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/zone.ogg-4b5d1199f41e960d5b059f123804a210.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/zone.ogg"
+dest_files=[ "res://.import/zone.ogg-4b5d1199f41e960d5b059f123804a210.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

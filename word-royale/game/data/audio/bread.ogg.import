@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/bread.ogg-b127147e4330bbde1ce34c701b1e4ba7.oggstr"
+
+[deps]
+
+source_file="res://data/audio/bread.ogg"
+dest_files=[ "res://.import/bread.ogg-b127147e4330bbde1ce34c701b1e4ba7.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

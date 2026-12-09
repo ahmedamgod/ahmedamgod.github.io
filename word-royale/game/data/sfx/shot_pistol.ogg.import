@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/shot_pistol.ogg-47db09685e230bce106347bb26ebf7de.oggstr"
+
+[deps]
+
+source_file="res://data/sfx/shot_pistol.ogg"
+dest_files=[ "res://.import/shot_pistol.ogg-47db09685e230bce106347bb26ebf7de.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0

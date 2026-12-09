@@ -1,0 +1,15 @@
+[remap]
+
+importer="ogg_vorbis"
+type="AudioStreamOGGVorbis"
+path="res://.import/banana.ogg-c98990600e90b17a078acceaa218cf7d.oggstr"
+
+[deps]
+
+source_file="res://data/audio/banana.ogg"
+dest_files=[ "res://.import/banana.ogg-c98990600e90b17a078acceaa218cf7d.oggstr" ]
+
+[params]
+
+loop=true
+loop_offset=0
