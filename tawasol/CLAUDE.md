@@ -49,5 +49,5 @@
   Contacts: any other Telegram user who messages the bot becomes a pending contact (prefs `contacts` [{id,name,ok}]);
   the phone shows an approve dialog (yes → bot tells them ✅, no → pref `blocked` ",id,"). Every message has `chat`
   (0/absent = Ahmed's linked chat). Person chips under the header (only when >1 person) with unread counts
-  (`unread_<id>`), selected = pref `cur`. Only Ahmed's chat runs commands; `/people` lists contacts (cmds7).
+  (`unread_<id>`), selected = pref `cur`. Only Ahmed's chat runs commands; `/people` lists contacts + the invite link t.me/<botUser> (v3.5) (cmds7).
   SIM «📞 اتصال» only for Ahmed; video call goes to the selected person. Settings → «👥 الناس» to remove someone.

@@ -204,6 +204,8 @@ public class ChatService extends Service {
                 sb.append("\n• ").append(o.optString("name")).append(o.optBoolean("ok") ? "" : " (مستنية موافقة)");
             }
             if (cs.length() == 0) sb.append("\nمفيش حد لسه.");
+            String bu = Store.prefs(this).getString("botUser", "");
+            if (!bu.isEmpty()) sb.append("\n\n➕ عشان حد تاني يكلّمها: ابعتله اللينك ده، يفتحه ويدوس Start، وهي توافق من التليفون:\nhttps://t.me/").append(bu);
             call(this, "sendMessage", f("chat_id", sid, "text", sb.toString()), 20000);
             return;
         }
