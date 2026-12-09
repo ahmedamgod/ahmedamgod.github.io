@@ -6,6 +6,7 @@ import { useLang } from './i18n';
 import { browserNotify, chime, startAlarm } from './sound';
 import { useToast } from '../components/ui';
 import { pushActiveHere, refreshPush } from './push';
+import { guardAlarmOwner, isApp } from './native';
 import type { Notification } from './types';
 
 interface Ctx {
@@ -23,7 +24,7 @@ const NCtx = createContext<Ctx>({ items: [], unread: 0, markAllRead: async () =>
 const ALARM_TYPES = new Set(['new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'courier_assigned']);
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const { session } = useAuth();
+  const { session, ready } = useAuth();
   const { lang } = useLang();
   const toast = useToast();
   const [items, setItems] = useState<Notification[]>([]);
@@ -42,8 +43,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   useRefreshable(reload);
   // keep this phone's push subscription linked to whoever is signed in
+  useEffect(() => { if (ready && isApp()) guardAlarmOwner(uid ?? null); }, [ready, uid]);
   useEffect(() => {
     if (!uid) return;
+    if (isApp()) return;   // the Android app uses its own alarm, not web push
     refreshPush();
     const onMsg = (e: MessageEvent) => { if (e.data?.type === 'souq-push-resubscribe') refreshPush(); };
     navigator.serviceWorker?.addEventListener('message', onMsg);
@@ -60,7 +63,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         const title = langRef.current === 'en' && typeof n.data?.title_en === 'string' ? (n.data.title_en as string) : n.title;
         toast(title, n.priority === 'critical' ? 'danger' : 'info');
         if (ALARM_TYPES.has(n.type)) startAlarm(); else if (n.priority !== 'normal') chime();
-        if (!pushActiveHere()) browserNotify(title, n.body);   // the phone notification already shows it
+        if (!pushActiveHere() && !isApp()) browserNotify(title, n.body);   // the phone notification already shows it
       })
       .subscribe();
     // safety net if the realtime socket drops: poll every 20 s
