@@ -26,10 +26,11 @@ var engaged = null
 
 func set_level(level, rng):
 	var l = clamp(level - 1, 0, 6)
-	aim_skill = 0.26 + 0.05 * l + rng.randf_range(-0.05, 0.05)
-	answer_acc = clamp(0.58 + 0.06 * l + rng.randf_range(-0.1, 0.1), 0.3, 0.95)
-	reaction = max(0.35, 0.95 - 0.1 * l + rng.randf_range(-0.15, 0.15))
-	detect = 40.0 + 6.0 * l
+	# level 1 bots are easy (the player is still learning), they get sharper every level
+	aim_skill = 0.2 + 0.05 * l + rng.randf_range(-0.04, 0.04)
+	answer_acc = clamp(0.55 + 0.06 * l + rng.randf_range(-0.1, 0.1), 0.3, 0.95)
+	reaction = max(0.35, 1.4 - 0.15 * l + rng.randf_range(-0.2, 0.2))
+	detect = 30.0 + 6.0 * l
 	jump_at = rng.randf_range(0.12, 0.88)
 
 func _physics_process(delta):
@@ -218,6 +219,8 @@ func _fight(delta):
 		chance *= clamp(1.25 - d / weapon()["range"], 0.35, 1.0)
 		if target.knocked:
 			chance = 0.9
+		elif target != game.player:
+			chance *= 0.55      # bot vs bot fights last longer, so the match is not over too soon
 	shoot(target, chance)
 
 func is_aiming():

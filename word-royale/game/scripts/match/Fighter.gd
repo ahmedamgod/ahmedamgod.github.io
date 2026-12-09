@@ -132,7 +132,10 @@ func _physics_process(delta):
 		"fall", "chute":
 			visible = true
 			var hsp = 22.0 if state == "fall" else 9.0
-			var v = move_dir * hsp
+			var md = move_dir
+			if md.length() < 0.1 and island.height(p.x, p.z) < 0.6:
+				md = Vector3(-p.x, 0, -p.z).normalized()   # nobody steering over the sea: glide to the island
+			var v = md * hsp
 			v.y = -FALL_SPEED if state == "fall" else -CHUTE_SPEED
 			p += v * delta
 			p.x = clamp(p.x, -175, 175)
