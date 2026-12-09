@@ -64,8 +64,11 @@ jobs:
         working-directory: word-royale/game
         run: |
           mkdir -p ../build
-          ~/godot --path . --editor --quit || true
-          ~/godot --path . --export "Android" ../build/WordRoyale.apk
+          # adb's daemon would keep Godot's pipe open forever: start it before Godot does
+          $ANDROID_SDK_ROOT/platform-tools/adb start-server
+          timeout 300 ~/godot --path . --editor --quit > ../build/import.log 2>&1 || true
+          tail -5 ../build/import.log
+          timeout 600 ~/godot --path . --export "Android" ../build/WordRoyale.apk 2>&1 | grep -v "free a NULL RID\|at: free\|Cannot open file 'res://.import\|at: get_dependencies" | tail -40
           ls -la ../build
           test -s ../build/WordRoyale.apk
           $ANDROID_SDK_ROOT/build-tools/$(ls $ANDROID_SDK_ROOT/build-tools | sort -V | tail -1)/apksigner verify --verbose ../build/WordRoyale.apk | head -5
