@@ -19,3 +19,8 @@
   MiniQuiz pass = ceil(0.7*n). Without a "Match" scene in Build Settings the quiz shows "Test: finish round" → `ProgressManager.CompleteRound`.
 - Compile check used in the container: dotnet 8 + nuget `UnityEngine.Modules` 2021.3.33 + uGUI 2018.4 source built to UnityEngine.UI.dll
   (Editor/ script not compile-checked: no UnityEditor.dll). C# 7.3 only (no `new()`, no records, no `using var`).
+- **Preview APK** (Ahmed wanted something to try now; Unity can't build here without his license): `preview-android/` = plain Java
+  WebView app (minSdk 19, Android TTS bridge `Android.speak/ttsState/readAsset/openTtsSettings/exit`) whose page
+  `app/src/main/assets/www/index.html` (ES5!) ports Phase 1 (Mission, MiniQuiz, "Next round"); assets srcDirs also include
+  `../../Assets/Resources` (words.json + WordImages shared with Unity). Progress in localStorage. CI: `.github/workflows/wordroyale-apk.yml`
+  → release `wordroyale-latest/WordRoyale.apk`. Keystore `preview-android/app/wordroyale.jks` (pass wordroyale1). Not the real game.

@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Word Royale</title>
+<!-- Word Royale PREVIEW (Phase 1: Mission + Mini quiz). ES5 only: the KitKat WebView is Chrome 30. -->
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: rgba(0,0,0,0); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1B263B; color: #F5F5F5;
+  font-family: "Roboto", "Droid Sans", Arial, sans-serif; -webkit-user-select: none; user-select: none; }
+.screen { position: absolute; left: 0; top: 0; right: 0; bottom: 0; display: none; }
+.screen.on { display: block; }
+.ar { direction: rtl; unicode-bidi: embed; }
+.header { position: absolute; left: 2vw; right: 2vw; top: 1.5vh; height: 13vh; }
+.h-left { position: absolute; left: 0; top: 0; font-weight: bold; color: #FFB300; font-size: 4.2vh; line-height: 6vh; }
+.h-mid { position: absolute; left: 22%; right: 22%; top: 0; text-align: center; }
+.h-mid b { display: block; font-size: 4.4vh; line-height: 6vh; }
+.h-mid span { display: block; color: #FFB300; font-size: 3.4vh; line-height: 5vh; }
+.h-right { position: absolute; right: 0; top: 0; font-weight: bold; font-size: 4.4vh; line-height: 6vh; text-align: right; }
+.small-btn { position: absolute; right: 0; top: 6.5vh; font-size: 2.6vh; color: #9E9E9E; padding: 0.5vh 1vw;
+  border: 1px solid #415a77; border-radius: 1vh; }
+.btn { display: inline-block; position: absolute; border-radius: 2vh; color: #fff; font-weight: bold;
+  text-align: center; background: #1E88E5; border-bottom: 0.7vh solid rgba(0,0,0,0.25); }
+.btn.pressed { -webkit-transform: translateY(0.4vh); transform: translateY(0.4vh); }
+.btn.off { opacity: 0.45; }
+.btn .t { position: absolute; left: 0; right: 0; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%);
+  padding: 0 1vw; }
+.green { background: #43A047; } .red { background: #E53935; } .gray { background: #9E9E9E; } .gold { background: #FFB300; }
+
+/* Mission card */
+#card { position: absolute; left: 11%; right: 11%; top: 15vh; bottom: 18vh; background: #fff; border-radius: 3vh;
+  color: #212121; -webkit-transition: -webkit-transform 0.12s linear; transition: transform 0.12s linear; }
+#card.squash { -webkit-transform: scaleX(0); transform: scaleX(0); }
+#badge { position: absolute; left: 2%; top: 2.5vh; padding: 0.6vh 1.5vw; border-radius: 1.5vh; color: #fff;
+  font-weight: bold; font-size: 2.8vh; background: #1E88E5; }
+#pic { position: absolute; left: 4%; width: 36%; top: 9vh; bottom: 4vh; text-align: center; }
+#pic img { max-width: 100%; max-height: 100%; position: relative; top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); }
+#cword { position: absolute; left: 44%; right: 2%; top: 4vh; height: 16vh; line-height: 16vh; text-align: center;
+  font-weight: bold; font-size: 13vh; white-space: nowrap; overflow: hidden; }
+#clisten { left: 56%; width: 30%; top: 22vh; height: 8vh; font-size: 3.4vh; }
+#cback { position: absolute; left: 44%; right: 2%; top: 32vh; bottom: 2vh; text-align: center; }
+#car { color: #BF360C; font-weight: bold; font-size: 8.5vh; line-height: 12vh; }
+#csen { font-size: 4vh; line-height: 5.5vh; padding: 0 1vw; }
+#csen b { color: #1E88E5; }
+#chint { position: absolute; left: 44%; right: 2%; top: 36vh; text-align: center; color: #9E9E9E; font-size: 3.6vh; line-height: 5.5vh; }
+#prev { left: 1.5%; width: 8%; top: 40vh; height: 18vh; font-size: 8vh; }
+#next { right: 1.5%; width: 8%; top: 40vh; height: 18vh; font-size: 8vh; }
+#seen { position: absolute; left: 3%; bottom: 4vh; font-size: 3.6vh; }
+#flip { left: 38%; width: 22%; bottom: 2.5vh; height: 11vh; font-size: 4.2vh; }
+#startq { left: 66%; width: 31%; bottom: 2.5vh; height: 11vh; font-size: 4.2vh; }
+
+/* Quiz */
+#qcard { position: absolute; left: 4%; right: 4%; top: 14vh; height: 43vh; background: #fff; border-radius: 3vh; color: #212121; }
+#qins { position: absolute; left: 2%; right: 2%; top: 1.5vh; text-align: center; color: #757575; font-size: 3.6vh; }
+#qprompt { position: absolute; left: 3%; right: 22%; top: 8vh; bottom: 3vh; text-align: center; font-weight: bold;
+  font-size: 10vh; line-height: 32vh; white-space: nowrap; overflow: hidden; }
+#qprompt.sentence { white-space: normal; font-size: 6vh; line-height: 8vh; padding-top: 8vh; }
+#qpic { position: absolute; left: 30%; width: 25%; top: 7vh; bottom: 2vh; text-align: center; }
+#qpic img { max-width: 100%; max-height: 100%; }
+#qlisten { right: 2%; width: 19%; bottom: 3vh; height: 10vh; font-size: 3.4vh; }
+#qfeed { position: absolute; right: 2%; width: 30%; top: 12vh; text-align: center; font-weight: bold; font-size: 5vh; }
+.opt { width: 45%; height: 16vh; font-size: 5.2vh; }
+#o0 { left: 4%; top: 60vh; } #o1 { left: 51%; top: 60vh; } #o2 { left: 4%; top: 79vh; } #o3 { left: 51%; top: 79vh; }
+
+/* Result */
+#rpanel { position: absolute; left: 12%; right: 12%; top: 5vh; bottom: 5vh; background: #fff; border-radius: 3vh; color: #212121; text-align: center; }
+#rhead { font-weight: bold; font-size: 8vh; margin-top: 3vh; }
+#rscore { font-weight: bold; font-size: 6vh; }
+#rlist { font-size: 4vh; line-height: 5.6vh; margin-top: 1.5vh; height: 34vh; overflow: auto; }
+#rnote { color: #757575; font-size: 3.4vh; position: absolute; left: 0; right: 0; bottom: 19vh; }
+#rb1, #rb2 { bottom: 3vh; height: 13vh; font-size: 4.2vh; }
+
+#toast { position: absolute; left: 20%; right: 20%; bottom: 20vh; background: rgba(0,0,0,0.8); color: #fff; padding: 2vh;
+  border-radius: 2vh; text-align: center; font-size: 3.6vh; display: none; }
+</style>
+</head>
+<body>
+
+<div id="mission" class="screen">
+  <div class="header">
+    <div class="h-left" id="mlevel"></div>
+    <div class="h-mid"><b id="mtitle">MISSION: memorize these words</b><span class="ar">احفظ الكلمات دي قبل المعركة</span></div>
+    <div class="h-right" id="mcount"></div>
+    <div class="small-btn" id="reset">Reset</div>
+  </div>
+  <div id="card">
+    <div id="badge"></div>
+    <div id="pic"><img id="cimg" alt=""></div>
+    <div id="cword"></div>
+    <div class="btn" id="clisten"><span class="t">Listen &nbsp;<span class="ar">اسمع</span></span></div>
+    <div id="cback"><div id="car" class="ar"></div><div id="csen"></div></div>
+    <div id="chint">Tap the card to see the meaning<br><span class="ar">دوس على الكارت عشان تشوف المعنى</span></div>
+  </div>
+  <div class="btn" id="prev"><span class="t">&lsaquo;</span></div>
+  <div class="btn" id="next"><span class="t">&rsaquo;</span></div>
+  <div id="seen"></div>
+  <div class="btn gold" id="flip"><span class="t">Flip &nbsp;<span class="ar">اقلب</span></span></div>
+  <div class="btn green" id="startq"><span class="t" id="startqt">Start Quiz</span></div>
+</div>
+
+<div id="quiz" class="screen">
+  <div class="header">
+    <div class="h-left">MINI QUIZ</div>
+    <div class="h-mid"><b id="qprog"></b><span class="ar" id="qrule"></span></div>
+    <div class="h-right" id="qscore"></div>
+  </div>
+  <div id="qcard">
+    <div id="qins"></div>
+    <div id="qprompt"></div>
+    <div id="qpic"><img id="qimg" alt=""></div>
+    <div id="qfeed"></div>
+    <div class="btn" id="qlisten"><span class="t">Listen &nbsp;<span class="ar">اسمع</span></span></div>
+  </div>
+  <div class="btn opt" id="o0"><span class="t"></span></div>
+  <div class="btn opt" id="o1"><span class="t"></span></div>
+  <div class="btn opt" id="o2"><span class="t"></span></div>
+  <div class="btn opt" id="o3"><span class="t"></span></div>
+</div>
+
+<div id="result" class="screen">
+  <div id="rpanel">
+    <div id="rhead"></div>
+    <div id="rscore"></div>
+    <div id="rlist"></div>
+    <div id="rnote"></div>
+    <div class="btn" id="rb1"><span class="t" id="rb1t"></span></div>
+    <div class="btn" id="rb2"><span class="t" id="rb2t"></span></div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+(function () {
+  'use strict';
+  var hasAndroid = typeof window.Android !== 'undefined';
+  var QUIZ_QUESTIONS = 10, PASS_RATIO = 0.7, MAX_REVIEW = 6, MAX_BOX = 5;
+  var SAVE_KEY = 'wordroyale_progress_v1';
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function hasArabic(s) { return /[؀-ۿ]/.test(s); }
+  function setText(el, s) { el.innerHTML = hasArabic(s) ? '<span class="ar">' + esc(s) + '</span>' : esc(s); }
+  function shuffle(a) {
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function toast(msg, ms) {
+    var t = $('toast'); t.innerHTML = msg; t.style.display = 'block';
+    clearTimeout(toast.timer); toast.timer = setTimeout(function () { t.style.display = 'none'; }, ms || 2500);
+  }
+
+  // ---------- data ----------
+  var WORDS = [], BY_ID = {};
+  function loadWords() {
+    var text = '';
+    if (hasAndroid) text = window.Android.readAsset('Data/words.json');
+    else {
+      var x = new XMLHttpRequest(); x.open('GET', '../Data/words.json', false); x.send(null); text = x.responseText;
+    }
+    var list = JSON.parse(text).words;
+    for (var i = 0; i < list.length; i++) {
+      var w = list[i];
+      if (!w.word) continue;
+      if (!w.id) w.id = 'L' + w.level + '_' + w.word.toLowerCase();
+      if (BY_ID[w.id]) continue;
+      BY_ID[w.id] = w; WORDS.push(w);
+    }
+  }
+  function wordsWhere(f) { var r = []; for (var i = 0; i < WORDS.length; i++) if (f(WORDS[i])) r.push(WORDS[i]); return r; }
+  function maxLevel() { var m = 1; for (var i = 0; i < WORDS.length; i++) if (WORDS[i].level > m) m = WORDS[i].level; return m; }
+  function imgSrc(w) { return w.imagePath ? '../' + w.imagePath + '.png' : ''; }
+
+  // ---------- progress (same idea as ProgressManager.cs) ----------
+  var P;
+  function load() {
+    try { P = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { P = null; }
+    if (!P || !P.level) P = { level: 1, round: 1, pendingReview: [], stats: {}, roundsPlayed: 0 };
+  }
+  function save() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(P)); } catch (e) {} }
+  function stat(id) { if (!P.stats[id]) P.stats[id] = { seen: 0, correct: 0, wrong: 0, box: 0, learned: false }; return P.stats[id]; }
+  function recordAnswer(id, ok) {
+    var s = stat(id); s.seen++;
+    if (ok) { s.correct++; if (s.box < MAX_BOX) s.box++; } else { s.wrong++; s.box = 0; }
+  }
+  function completeRound(learned, missed) {
+    var i;
+    for (i = 0; i < learned.length; i++) {
+      stat(learned[i]).learned = true;
+      var k = P.pendingReview.indexOf(learned[i]); if (k >= 0) P.pendingReview.splice(k, 1);
+    }
+    for (i = 0; i < missed.length; i++) if (P.pendingReview.indexOf(missed[i]) < 0) P.pendingReview.push(missed[i]);
+    P.roundsPlayed++; P.round++;
+    if (P.round > 6) { P.round = 1; if (P.level < maxLevel()) P.level++; }
+    save();
+  }
+
+  // ---------- session (same idea as GameSession.cs) ----------
+  var S = { level: 0, round: 0, newWords: [], review: [], words: [], boss: false };
+  function prepareRound() {
+    S.level = P.level; S.round = P.round; S.boss = S.round === 6;
+    S.newWords = S.boss ? wordsWhere(function (w) { return w.level === S.level; })
+                        : wordsWhere(function (w) { return w.level === S.level && w.round === S.round; });
+    if (!S.newWords.length) {
+      P.level = 1; P.round = 1; S.level = 1; S.round = 1; S.boss = false;
+      S.newWords = wordsWhere(function (w) { return w.level === 1 && w.round === 1; });
+    }
+    S.review = [];
+    if (!S.boss) {
+      var missed = [];
+      for (var i = 0; i < P.pendingReview.length; i++) {
+        var w = BY_ID[P.pendingReview[i]];
+        if (w && S.newWords.indexOf(w) < 0) missed.push(w);
+      }
+      missed.sort(function (a, b) { return stat(a.id).box - stat(b.id).box; });
+      S.review = missed.slice(0, MAX_REVIEW);
+    }
+    S.words = S.review.concat(S.newWords);
+  }
+
+  // ---------- speech ----------
+  function ttsState() { // 0 starting, 1 ready, 2 not available
+    if (hasAndroid) return window.Android.ttsState();
+    return window.speechSynthesis ? 1 : 2;
+  }
+  function speak(w) {
+    if (!w) return;
+    if (hasAndroid) { window.Android.speak(w.word); return; }
+    if (window.speechSynthesis && window.SpeechSynthesisUtterance) {
+      var u = new SpeechSynthesisUtterance(w.word); u.lang = 'en-US'; u.rate = 0.8;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    }
+  }
+  function listenPressed(w) {
+    var st = ttsState();
+    if (st === 2) {
+      toast('No English voice on this phone.<br><span class="ar">نزّل الصوت الإنجليزي من الإعدادات</span>', 4000);
+      if (hasAndroid) setTimeout(function () { window.Android.openTtsSettings(); }, 1500);
+      return;
+    }
+    if (st === 0) { toast('Voice is starting...'); return; }
+    speak(w);
+  }
+
+  // ---------- buttons (touch-friendly on old WebViews) ----------
+  function tap(el, fn) {
+    var down = false;
+    function start(e) { down = true; el.className += ' pressed'; if (e.stopPropagation) e.stopPropagation(); }
+    function end(e) {
+      el.className = el.className.replace(/ pressed/g, '');
+      if (!down) return; down = false;
+      if (e.stopPropagation) e.stopPropagation();
+      if (e.preventDefault) e.preventDefault();
+      if (el.className.indexOf(' off') >= 0) return;
+      fn();
+    }
+    el.addEventListener('touchstart', start, false);
+    el.addEventListener('touchend', end, false);
+    el.addEventListener('touchcancel', function () { down = false; el.className = el.className.replace(/ pressed/g, ''); }, false);
+    el.addEventListener('mousedown', start, false);
+    el.addEventListener('mouseup', end, false);
+  }
+  function enable(el, on) {
+    el.className = el.className.replace(/ off/g, '') + (on ? '' : ' off');
+  }
+  function show(id) {
+    var s = ['mission', 'quiz', 'result'];
+    for (var i = 0; i < s.length; i++) $(s[i]).className = 'screen' + (s[i] === id ? ' on' : '');
+    current = id;
+  }
+  var current = '';
+
+  // ---------- MISSION ----------
+  var M = { index: 0, back: false, seen: [], flipping: false };
+  function startMission() {
+    prepareRound();
+    M.index = 0; M.seen = []; for (var i = 0; i < S.words.length; i++) M.seen.push(false);
+    $('mtitle').innerHTML = S.boss ? 'BOSS ROUND: review all the words' : 'MISSION: memorize these words';
+    show('mission');
+    showCard(0);
+  }
+  function showCard(i) {
+    var n = S.words.length; if (!n) return;
+    M.index = Math.max(0, Math.min(n - 1, i)); M.seen[M.index] = true; M.back = false;
+    var w = S.words[M.index];
+    $('mlevel').innerHTML = 'LEVEL ' + S.level + ' &nbsp;-&nbsp; ROUND ' + S.round;
+    $('mcount').innerHTML = (M.index + 1) + ' / ' + n;
+    $('cword').innerHTML = esc(w.word);
+    $('cword').style.fontSize = w.word.length > 7 ? '9vh' : '13vh';
+    $('car').innerHTML = esc(w.arabic);
+    var re = new RegExp('\\b(' + w.word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')\\b', 'ig');
+    $('csen').innerHTML = esc(w.sentence || '').replace(re, '<b>$1</b>');
+    var review = S.review.indexOf(w) >= 0;
+    $('badge').innerHTML = review ? 'REVIEW' : esc((w.category || 'new').toUpperCase());
+    $('badge').style.background = review ? '#E53935' : '#1E88E5';
+    $('cimg').src = imgSrc(w);
+    applySide();
+    enable($('prev'), M.index > 0);
+    enable($('next'), M.index < n - 1);
+    var seen = 0; for (var k = 0; k < M.seen.length; k++) if (M.seen[k]) seen++;
+    $('seen').innerHTML = 'Seen ' + seen + ' / ' + n;
+    var all = seen === n;
+    enable($('startq'), all);
+    $('startqt').innerHTML = all ? 'Start Quiz &nbsp;&rsaquo;' : 'See all words first';
+    clearTimeout(showCard.t); showCard.t = setTimeout(function () { if (ttsState() === 1) speak(w); }, 300);
+  }
+  function applySide() {
+    $('cback').style.display = M.back ? 'block' : 'none';
+    $('chint').style.display = M.back ? 'none' : 'block';
+  }
+  function move(step) {
+    var t = M.index + step;
+    if (t < 0 || t >= S.words.length || M.flipping) return;
+    showCard(t);
+  }
+  function flip() {
+    if (M.flipping) return;
+    M.flipping = true;
+    var c = $('card');
+    c.className = 'squash';
+    setTimeout(function () {
+      M.back = !M.back; applySide(); c.className = '';
+      setTimeout(function () { M.flipping = false; }, 130);
+    }, 130);
+  }
+  (function cardGestures() {
+    var c = $('card'), x0 = 0, y0 = 0, active = false;
+    function pt(e) { return e.changedTouches ? e.changedTouches[0] : e; }
+    function start(e) { var p = pt(e); x0 = p.clientX; y0 = p.clientY; active = true; }
+    function end(e) {
+      if (!active) return; active = false;
+      var p = pt(e), dx = p.clientX - x0, dy = p.clientY - y0;
+      if (e.preventDefault) e.preventDefault();
+      if (Math.abs(dx) > window.innerWidth * 0.08 && Math.abs(dx) > Math.abs(dy) * 1.5) move(dx < 0 ? 1 : -1);
+      else if (Math.abs(dx) < window.innerWidth * 0.04 && Math.abs(dy) < window.innerWidth * 0.04) flip();
+    }
+    c.addEventListener('touchstart', start, false);
+    c.addEventListener('touchend', end, false);
+    c.addEventListener('mousedown', start, false);
+    c.addEventListener('mouseup', end, false);
+  })();
+
+  // ---------- QUESTIONS (same as QuestionGenerator.cs) ----------
+  var ROTATION = ['meaning', 'image', 'audio', 'fill', 'reverse'];
+  function escRe(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function sentenceWithBlank(w) {
+    if (!w.sentence) return null;
+    var re = new RegExp('\\b' + escRe(w.word) + '\\b', 'i');
+    if (!re.test(w.sentence)) return null;
+    return w.sentence.replace(new RegExp('\\b' + escRe(w.word) + '\\b', 'ig'), '_____');
+  }
+  function possible(w, t) {
+    if (t === 'image' && !w.imagePath) t = 'fill';
+    if (t === 'fill' && !sentenceWithBlank(w)) t = 'reverse';
+    if (t === 'audio' && ttsState() === 2) t = 'meaning';
+    return t;
+  }
+  function distractors(target, pool, n, arabic) {
+    var res = [], texts = {}, i, j;
+    texts[arabic ? target.arabic : target.word] = true;
+    var sources = [shuffle(pool.slice()), shuffle(wordsWhere(function (w) { return w.level === target.level; })), shuffle(WORDS.slice())];
+    for (i = 0; i < sources.length; i++) for (j = 0; j < sources[i].length; j++) {
+      if (res.length >= n) return res;
+      var w = sources[i][j], tx = arabic ? w.arabic : w.word;
+      if (w === target || texts[tx]) continue;
+      texts[tx] = true; res.push(w);
+    }
+    return res;
+  }
+  function makeQuestion(target, type, pool) {
+    type = possible(target, type);
+    var q = { type: type, target: target, prompt: '', ins: '', options: [], correct: 0, image: false, audio: false };
+    var arabic = false;
+    if (type === 'meaning') { q.prompt = target.word; q.ins = 'What does it mean? &nbsp;<span class="ar">ما معناها؟</span>'; q.audio = true; arabic = true; }
+    else if (type === 'reverse') { q.prompt = target.arabic; q.ins = 'Choose the English word &nbsp;<span class="ar">اختار الكلمة</span>'; }
+    else if (type === 'audio') { q.prompt = 'Listen!'; q.ins = 'Listen, then choose the word you hear &nbsp;<span class="ar">اسمع واختار</span>'; q.audio = true; }
+    else if (type === 'image') { q.ins = 'What is this? &nbsp;<span class="ar">إيه ده؟</span>'; q.image = true; }
+    else if (type === 'fill') { q.prompt = sentenceWithBlank(target); q.ins = 'Fill the missing word &nbsp;<span class="ar">كمّل الجملة</span>'; }
+    var all = distractors(target, pool, 3, arabic); all.push(target); shuffle(all);
+    for (var i = 0; i < all.length; i++) q.options.push(arabic ? all[i].arabic : all[i].word);
+    q.correct = all.indexOf(target);
+    return q;
+  }
+  function makeQuiz(review, fresh, count) {
+    var r = shuffle(review.slice()), f = shuffle(fresh.slice()), picked = [], i;
+    for (i = 0; i < r.length && picked.length < Math.floor(count / 2); i++) picked.push(r[i]);
+    for (i = 0; i < f.length && picked.length < count; i++) picked.push(f[i]);
+    for (i = 0; i < r.length && picked.length < count; i++) if (picked.indexOf(r[i]) < 0) picked.push(r[i]);
+    shuffle(picked);
+    var pool = review.concat(fresh), list = [], start = Math.floor(Math.random() * ROTATION.length);
+    for (i = 0; i < picked.length; i++) list.push(makeQuestion(picked[i], ROTATION[(start + i) % ROTATION.length], pool));
+    return list;
+  }
+
+  // ---------- QUIZ ----------
+  var Q = { list: [], i: 0, score: 0, answered: false, right: [], wrong: [] };
+  function passScore() { return Math.ceil(Q.list.length * PASS_RATIO); }
+  function startQuiz() {
+    save();
+    Q.list = makeQuiz(S.review, S.newWords, QUIZ_QUESTIONS);
+    Q.i = 0; Q.score = 0; Q.right = []; Q.wrong = [];
+    $('qrule').innerHTML = 'لازم ' + passScore() + ' من ' + Q.list.length + ' عشان تدخل المعركة';
+    show('quiz');
+    showQuestion(0);
+  }
+  function showQuestion(i) {
+    Q.i = i; Q.answered = false;
+    var q = Q.list[i];
+    $('qprog').innerHTML = 'Question ' + (i + 1) + ' / ' + Q.list.length;
+    $('qscore').innerHTML = 'Score ' + Q.score;
+    $('qins').innerHTML = q.ins;
+    setText($('qprompt'), q.prompt);
+    $('qprompt').className = q.type === 'fill' ? 'sentence' : '';
+    $('qprompt').style.display = q.image ? 'none' : 'block';
+    $('qpic').style.display = q.image ? 'block' : 'none';
+    if (q.image) $('qimg').src = imgSrc(q.target);
+    $('qfeed').innerHTML = '';
+    $('qlisten').style.display = q.audio ? 'block' : 'none';
+    if (q.audio) speak(q.target);
+    for (var k = 0; k < 4; k++) {
+      var b = $('o' + k);
+      b.style.display = k < q.options.length ? 'block' : 'none';
+      b.className = 'btn opt';
+      if (k < q.options.length) setText(b.firstChild, q.options[k]);
+    }
+  }
+  function answer(k) {
+    if (Q.answered || current !== 'quiz') return;
+    var q = Q.list[Q.i]; if (k >= q.options.length) return;
+    Q.answered = true;
+    var ok = k === q.correct;
+    recordAnswer(q.target.id, ok);
+    if (ok) { Q.score++; Q.right.push(q.target); } else Q.wrong.push(q.target);
+    for (var j = 0; j < q.options.length; j++)
+      $('o' + j).className = 'btn opt ' + (j === q.correct ? 'green' : (j === k ? 'red' : 'gray'));
+    $('qfeed').innerHTML = ok ? '<span style="color:#43A047">Correct! &nbsp;<span class="ar">صح</span></span>'
+                              : '<span style="color:#E53935">Wrong! &nbsp;<span class="ar">غلط</span></span>';
+    $('qscore').innerHTML = 'Score ' + Q.score;
+    if (!ok || q.type === 'fill' || q.type === 'audio' || q.type === 'image') {
+      $('qprompt').innerHTML = esc(q.target.word); $('qprompt').className = '';
+      $('qprompt').style.display = 'block'; $('qpic').style.display = 'none';
+    }
+    speak(q.target);
+    setTimeout(function () {
+      if (Q.i + 1 < Q.list.length) showQuestion(Q.i + 1); else showResult();
+    }, ok ? 1200 : 2200);
+  }
+
+  // ---------- RESULT ----------
+  var R = { b1: null, b2: null };
+  function showResult() {
+    save();
+    var passed = Q.score >= passScore();
+    $('rhead').innerHTML = passed ? '<span style="color:#43A047">PASSED! &nbsp;<span class="ar">نجحت</span></span>'
+                                  : '<span style="color:#E53935">NOT YET &nbsp;<span class="ar">لسه</span></span>';
+    $('rscore').innerHTML = 'Score: ' + Q.score + ' / ' + Q.list.length;
+    var html = '';
+    if (!Q.wrong.length) html = 'Perfect! You know all the words.';
+    else {
+      html = 'Words to practice:';
+      for (var i = 0; i < Q.wrong.length; i++)
+        html += '<br><b>' + esc(Q.wrong[i].word) + '</b> &nbsp;=&nbsp; <span class="ar">' + esc(Q.wrong[i].arabic) + '</span>';
+    }
+    $('rlist').innerHTML = html;
+    var b1 = $('rb1'), b2 = $('rb2');
+    if (passed) {
+      $('rnote').innerHTML = 'The 3D match comes in Phase 2 &nbsp;<span class="ar">المعركة جاية في المرحلة الجاية</span>';
+      b1.style.display = 'block'; b1.className = 'btn'; b1.style.left = '5%'; b1.style.width = '42%';
+      $('rb1t').innerHTML = 'Back to words';
+      R.b1 = function () { show('mission'); showCard(0); };
+      b2.style.display = 'block'; b2.className = 'btn green'; b2.style.left = '53%'; b2.style.width = '42%';
+      $('rb2t').innerHTML = 'Next round &nbsp;&rsaquo;';
+      R.b2 = finishRound;
+    } else {
+      $('rnote').innerHTML = 'You need ' + passScore() + ' / ' + Q.list.length + '. Study the words again!';
+      b1.style.display = 'block'; b1.className = 'btn gold'; b1.style.left = '22%'; b1.style.width = '56%';
+      $('rb1t').innerHTML = '&lsaquo; &nbsp;Back to the Mission';
+      R.b1 = function () { show('mission'); showCard(0); };
+      b2.style.display = 'none'; R.b2 = null;
+    }
+    show('result');
+  }
+  function finishRound() {
+    var learned = [], missed = [], i;
+    for (i = 0; i < Q.right.length; i++) learned.push(Q.right[i].id);
+    for (i = 0; i < Q.wrong.length; i++) missed.push(Q.wrong[i].id);
+    completeRound(learned, missed);
+    startMission();
+  }
+
+  // ---------- wiring ----------
+  tap($('prev'), function () { move(-1); });
+  tap($('next'), function () { move(1); });
+  tap($('flip'), flip);
+  tap($('clisten'), function () { listenPressed(S.words[M.index]); });
+  tap($('startq'), startQuiz);
+  tap($('qlisten'), function () { listenPressed(Q.list[Q.i].target); });
+  tap($('o0'), function () { answer(0); });
+  tap($('o1'), function () { answer(1); });
+  tap($('o2'), function () { answer(2); });
+  tap($('o3'), function () { answer(3); });
+  tap($('rb1'), function () { if (R.b1) R.b1(); });
+  tap($('rb2'), function () { if (R.b2) R.b2(); });
+  tap($('reset'), function () {
+    if (confirm('Start again from Level 1 Round 1?')) { localStorage.removeItem(SAVE_KEY); load(); startMission(); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (current !== 'mission') return;
+    if (e.keyCode === 39) move(1); else if (e.keyCode === 37) move(-1); else if (e.keyCode === 32) flip();
+  }, false);
+  window.onBack = function () {
+    if (current === 'mission') { if (hasAndroid) window.Android.exit(); }
+    else { show('mission'); showCard(M.index); }
+  };
+
+  try {
+    loadWords(); load(); startMission();
+  } catch (e) {
+    document.body.innerHTML = '<p style="padding:20px">Error: ' + esc(e.message) + '</p>';
+  }
+})();
+</script>
+</body>
+</html>

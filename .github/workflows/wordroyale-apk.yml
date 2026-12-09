@@ -1,0 +1,46 @@
+# Word Royale PREVIEW (Phase 1 screens in a light Android app, Android 4.4+): builds the APK and
+# publishes it to the "wordroyale-latest" release. The real game is the Unity project in word-royale/Assets.
+name: Word Royale APK
+
+on:
+  push:
+    branches: [main, ccr-b2c9a598-mnhckb]
+    paths: ['word-royale/preview-android/**', 'word-royale/Assets/Resources/**', '.github/workflows/wordroyale-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wordroyale-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: word-royale/preview-android
+        run: gradle --no-daemon assembleRelease
+      - run: cp word-royale/preview-android/app/build/outputs/apk/release/app-release.apk WordRoyale.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WordRoyale
+          path: WordRoyale.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: wordroyale-latest
+          name: Word Royale (معركة الكلمات) - preview
+          body: "حمّل WordRoyale.apk من تحت وثبّته على الموبايل (أندرويد 4.4 وأحدث)."
+          files: WordRoyale.apk
+          make_latest: false

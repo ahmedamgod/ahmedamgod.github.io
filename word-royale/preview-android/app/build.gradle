@@ -1,0 +1,40 @@
+plugins { id 'com.android.application' }
+
+// Word Royale PREVIEW: a light Android app (not Unity) to try Phase 1 on the phones.
+// It reuses the Unity project's words, pictures (word-royale/Assets/Resources) directly.
+android {
+    namespace 'io.github.ahmedamgod.wordroyale'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.wordroyale.preview'
+        minSdk 19          // Android 4.4 KitKat
+        targetSdk 34
+        versionCode 1
+        versionName '0.1-preview'
+    }
+    sourceSets {
+        main.assets.srcDirs = ['src/main/assets', '../../Assets/Resources']
+    }
+    androidResources {
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*.ttf:!*.txt'
+    }
+    signingConfigs {
+        release {
+            storeFile file('wordroyale.jks')
+            storePassword 'wordroyale1'
+            keyAlias 'wordroyale'
+            keyPassword 'wordroyale1'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
