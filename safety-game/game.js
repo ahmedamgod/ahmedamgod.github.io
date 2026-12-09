@@ -288,7 +288,6 @@ function home() {
     <div class="bar"><i style="width:${(t / max) * 100}%"></i></div>
     <div class="row mut sm"><span>⭐ ${t} من ${max}</span><span>${n ? `فاضل ${n[0] - t} ⭐ لـ «${n[1]}»` : 'وصلت للقمة!'}</span></div></section>
   <div id="upd"></div>
-  ${!S.ttsTold && ttsMissing() ? `<div class="card tts-tip"><b>🔊 علشان تسمع كلام العمال والمهندسين</b><p>الموبايل محتاج الصوت العربي: <b dir="ltr">Settings › Additional settings › Languages &amp; input › Text-to-speech output</b> وبعدين ⚙️ <b dir="ltr">Install voice data</b> واختار <b>العربية</b>.</p><div class="row gap">${window.Android && Android.ttsSettings ? '<button class="btn sm" id="tts-open">افتح الإعدادات</button>' : ''}<button class="btn ghost sm" id="tts-ok">تمام</button></div></div>` : ''}
   ${[['solar', 'سوق البيك أب من الكامب للموقع، التزم بالسرعة، اعمل التصريح والـ TBT، وافحص المعدات واصطاد المخالفات', 'solar'], ['world', 'ادخل من البوابة، امشي وسط العمال والعربيات، واكتشف المخاطر بنفسك', '']].map(([id, more, cls]) => { const i = LEVELS.findIndex(l => l.id === id), l = LEVELS[i], st = S.stars[id] || 0;
     return `<button class="feat ${cls}" data-i="${i}"><span class="feat-new">${id === 'solar' ? 'جديد 🔥' : '3D'}</span><svg viewBox="0 0 100 100" class="feat-ic">${LICON[l.icon]}</svg>
       <span class="feat-tx"><b>${l.title}</b><small>${more}</small>
@@ -310,7 +309,6 @@ function home() {
     <p class="dev-num" dir="ltr">+20 109 892 4433</p></div>
   <footer>صنع بواسطة <b>أحمد أمجد</b> · لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
   $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
-  if ($('#tts-ok')) { $('#tts-ok').onclick = () => { S.ttsTold = 1; save(); home(); }; if ($('#tts-open')) $('#tts-open').onclick = () => { S.ttsTold = 1; save(); Android.ttsSettings(); }; }
   renderUpdate();
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
   $$('.lv, .feat').forEach(b => b.onclick = () => {
@@ -859,25 +857,11 @@ function quizGo(l, api, tier) {
   round();
 }
 
-// ---------- spoken lines (phone text-to-speech, Egyptian Arabic when available) ----------
-let VOICES = null;
-if (window.speechSynthesis) speechSynthesis.onvoiceschanged = () => { VOICES = null; };
-const ttsText = t => String(t).replace(/<[^>]+>/g, '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}«»]/gu, '').replace(/\s+/g, ' ').trim();
-function voice(text, { pitch = 1, rate = 1 } = {}) {
-  if (!S.sound) return; const t = ttsText(text); if (!t) return;
-  if (window.Android && Android.speak) { try { Android.speak(t, pitch, rate); } catch (e) {} return; }
-  const ss = window.speechSynthesis; if (!ss) return;
-  const vs = VOICES || (VOICES = ss.getVoices()), v = vs.find(x => /^ar[-_]EG/i.test(x.lang)) || vs.find(x => /^ar/i.test(x.lang));
-  if (!v) return; const u = new SpeechSynthesisUtterance(t); u.voice = v; u.lang = v.lang; u.pitch = pitch; u.rate = rate; ss.speak(u);
-}
-function hush() { try { if (window.Android && Android.hush) Android.hush(); else if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {} }
-const ttsMissing = () => { try { return window.Android && Android.ttsState ? /nolang|missing/.test(Android.ttsState()) : !!(window.speechSynthesis && speechSynthesis.getVoices().length && !speechSynthesis.getVoices().some(x => /^ar/i.test(x.lang))); } catch (e) { return false; } };
-
 // ---------- mode: 3D world (world.js, loaded on demand) ----------
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=24').then(m => m.startWorld({
+  import('./world.js?v=25').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -888,8 +872,8 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=24').then(m => m.startSolar({
-    tone, sfx, buzz, day, voice, hush,
+  import('./solar.js?v=25').then(m => m.startSolar({
+    tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },

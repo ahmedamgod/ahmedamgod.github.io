@@ -358,10 +358,3 @@ body{-webkit-touch-callout:none}
 #more.on{display:flex}#more i{font-style:normal;font-size:22px;line-height:.8}
 @keyframes moreB{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-8px)}}
 
-/* 3D site: comic speech bubbles over heads */
-.w-bubs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
-.w-bub{position:absolute;left:0;top:0;max-width:min(62vw,250px);background:#fff;color:#111827;border:2.5px solid #111827;border-radius:16px;padding:6px 11px 7px;font-weight:800;font-size:13.5px;line-height:1.55;text-align:center;box-shadow:3px 3px 0 rgba(17,24,39,.85);animation:bubIn .25s cubic-bezier(.2,1.6,.4,1)}
-.w-bub small{display:block;font-size:11px;color:#b45309;font-weight:900;margin-bottom:1px}
-.w-bub:after{content:"";position:absolute;bottom:-11px;left:50%;margin-left:-8px;border:8px solid transparent;border-top:11px solid #111827;border-bottom:0}
-@keyframes bubIn{from{opacity:0;margin-top:8px}to{opacity:1;margin-top:0}}
-.tts-tip{border:1px solid rgba(96,165,250,.45)}.tts-tip p{font-size:13.5px;line-height:1.8;margin:6px 0 8px}
