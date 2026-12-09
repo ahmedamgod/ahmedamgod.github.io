@@ -1,0 +1,8 @@
+Word Royale - free assets used
+
+Pictures of animals and food: OpenMoji (https://openmoji.org)
+  License: CC BY-SA 4.0 - https://creativecommons.org/licenses/by-sa/4.0/
+  You must keep this credit (show it in a Credits screen in the game).
+Color and number pictures: made for this project (free to use).
+Font: Amiri by Khaled Hosny (https://github.com/aliftype/amiri)
+  License: SIL Open Font License 1.1 (see Resources/Fonts/Amiri-OFL.txt)
