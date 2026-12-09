@@ -12,7 +12,7 @@ const ACT = 'تصرف غير آمن (Unsafe Act)', COND = 'ظرف غير آمن 
 
 export async function startSolar(o) {
   try { await document.fonts.load('800 40px Cairo'); } catch (e) {}
-  const { tone = () => {}, sfx = {}, buzz = () => {}, onEnd = () => {}, onExit = () => {} } = o;
+  const { tone = () => {}, sfx = {}, buzz = () => {}, onEnd = () => {}, onExit = () => {}, voice = () => {}, hush = () => {} } = o;
   const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const S = k => sfx[k] && sfx[k]();
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -43,7 +43,7 @@ export async function startSolar(o) {
     <canvas class="w-map" width="260" height="260"></canvas>
     <button class="w-pause" aria-label="pause">II</button>
     <div class="w-speed"><button class="w-lim" aria-label="limiter"><b>80</b></button><div class="w-kmh"><b>0</b><small>km/h</small></div><div class="w-zone"></div></div>
-    <div class="w-warn"></div><div class="w-msg"></div>
+    <div class="w-warn"></div><div class="w-msg"></div><div class="w-bubs"></div>
     <div class="w-joy"><i></i></div>
     <button class="w-act">🔍<span>افحص</span></button>
     <button class="w-car">🚗<span>انزل</span></button>
@@ -151,7 +151,8 @@ export async function startSolar(o) {
   // ---------------- people ----------------
   function person({ shirt = 0x3b6ea8, pants = 0x2b3546, skin = 0xb57a52, helmet = 0xffc21a, vest = 0xd4f000, mask = false, ear = false, gloves = false } = {}) {
     const g = new THREE.Group(), legs = [], arms = [];
-    for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * .12, .92, 0); g.add(p); box(.17, .86, .2, pants, 0, -.43, 0, p); box(.2, .13, .32, 0x2b1d12, 0, -.86, .05, p); legs.push(p); }
+    const knees = [];
+    for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * .12, .92, 0); g.add(p); box(.17, .46, .2, pants, 0, -.23, 0, p); const k = new THREE.Group(); k.position.set(0, -.44, 0); p.add(k); box(.165, .44, .19, pants, 0, -.2, 0, k); box(.2, .13, .32, 0x2b1d12, 0, -.42, .05, k); legs.push(p); knees.push(k); }
     box(.46, .62, .26, shirt, 0, 1.24, 0, g); box(.44, .08, .27, 0x1f2937, 0, .95, 0, g);
     if (vest) { box(.48, .46, .28, vest, 0, 1.26, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.18, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.33, 0, g); box(.05, .44, .29, 0xe5e7eb, -.13, 1.26, 0, g, false); box(.05, .44, .29, 0xe5e7eb, .13, 1.26, 0, g, false); }
     for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * .31, 1.5, 0); g.add(p); box(.13, .58, .15, shirt, 0, -.29, 0, p); mesh(new THREE.SphereGeometry(.078, 8, 6), gloves ? 0xf59e0b : skin, 0, -.62, 0, p); arms.push(p); }
@@ -164,11 +165,11 @@ export async function startSolar(o) {
     if (helmet != null) { mesh(new THREE.SphereGeometry(.195, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.25, .25, .03, helmet, 0, .05, .02, head, 16); box(.04, .09, .3, helmet, 0, .2, 0, head, false); }
     const hair = helmet == null ? mesh(new THREE.SphereGeometry(.176, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), 0x1c140c, 0, .02, -.01, head) : null;
     if (ear) addEar(head);
-    g.userData = { legs, arms, head, hair, ph: Math.random() * 6 }; scene.add(g); return g;
+    g.userData = { legs, knees, arms, head, hair, ph: Math.random() * 6 }; scene.add(g); return g;
   }
   function addEar(head) { for (const s of [-1, 1]) { const e = cyl(.075, .075, .07, 0xdc2626, s * .18, 0, 0, head, 10); e.rotation.z = Math.PI / 2; } const b = box(.4, .04, .05, 0xdc2626, 0, .17, 0, head, false); return b; }
   function addHelmet(p, helmet = 0xffc21a) { const head = p.userData.head; if (p.userData.hair) p.userData.hair.visible = false; mesh(new THREE.SphereGeometry(.195, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.25, .25, .03, helmet, 0, .05, .02, head, 16); box(.04, .09, .3, helmet, 0, .2, 0, head, false); }
-  function walkAnim(p, dt, spd) { const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6); u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; if (!u.carry) { u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; } }
+  function walkAnim(p, dt, spd) { const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6); u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; if (u.knees) { u.knees[0].rotation.x = Math.max(0, a) * .9; u.knees[1].rotation.x = Math.max(0, -a) * .9; } if (!u.carry) { u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; } }
   const poses = {
     idle: (p, t) => { p.userData.arms[0].rotation.x = Math.sin(t * 1.3 + p.userData.ph) * .06; },
     talk: (p, t) => { const u = p.userData; u.arms[1].rotation.x = -.8 + Math.sin(t * 3 + u.ph) * .4; u.arms[1].rotation.z = .2; },
@@ -179,12 +180,13 @@ export async function startSolar(o) {
     work: (p, t) => { const u = p.userData; u.arms[0].rotation.x = -1.3 + Math.sin(t * 4 + u.ph) * .15; u.arms[1].rotation.x = -1.3 + Math.cos(t * 4 + u.ph) * .15; },
     pour: (p, t) => { const u = p.userData; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.1 + Math.sin(t) * .1; },
     rope: (p, t) => { const u = p.userData; u.arms[0].rotation.x = u.arms[1].rotation.x = -1.5 + Math.sin(t * 1.4) * .1; },
-    sit: (p) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.45); u.head.rotation.z = 0; u.arms.forEach(a => { a.rotation.x = 0; a.rotation.z = 0; }); },
-    dizzy: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.45); u.head.rotation.z = Math.sin(t * 1.2) * .25; u.arms[1].rotation.x = -2.6; u.arms[1].rotation.z = .5; },
+    sit: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.5); u.knees.forEach(k => k.rotation.x = 1.5); u.head.rotation.z = Math.sin(t * .7 + u.ph) * .06; u.arms.forEach((a, i) => { a.rotation.x = -.55; a.rotation.z = i ? .12 : -.12; }); },
+    dizzy: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.5); u.knees.forEach((k, i) => k.rotation.x = i ? 1.9 : 1.2); u.head.rotation.z = Math.sin(t * 1.2) * .25; u.arms[1].rotation.x = -2.6; u.arms[1].rotation.z = .5; },
     lie: () => {},
-    eat: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.45); u.arms[1].rotation.x = -1.3 + Math.max(0, Math.sin(t * 2.5 + u.ph)) * .5; u.arms[0].rotation.x = -.9; },
+    eat: (p, t) => { const u = p.userData; u.legs.forEach(l => l.rotation.x = -1.5); u.knees.forEach(k => k.rotation.x = 1.5); u.arms[1].rotation.x = -1.3 + Math.max(0, Math.sin(t * 2.5 + u.ph)) * .5; u.arms[0].rotation.x = -.9; },
     scared: (p) => { const u = p.userData; u.arms[0].rotation.x = u.arms[1].rotation.x = -2.4; u.arms[0].rotation.z = -.4; u.arms[1].rotation.z = .4; },
   };
+  const SEATED = { sit: 1, dizzy: 1, eat: 1 };
   const npcs = [];   // {p, pose, kind:'pose'} or walkers {g, ps, path, i, dir, speed, kind:'walk'}
   const humans = []; // hittable people standing in the scene: {p, n, alive}
   const worker = (opts, x, y, z, ry, pose, hit = true) => { const p = person(opts); p.position.set(x, y, z); p.rotation.y = ry; const n = { p, pose, kind: 'pose' }; npcs.push(n); if (hit) humans.push({ p, n, alive: true }); return p; };
@@ -196,7 +198,7 @@ export async function startSolar(o) {
   function goTo(p, pts, sp = 1.8, cb) { const n = npcOf(p); if (n) n.walking = true; trips.push({ p, pts: pts.slice(), sp, cb, n }); }
   function updTrips(dt) {
     for (let i = trips.length - 1; i >= 0; i--) { const t = trips[i], p = t.p.position, [tx, tz] = t.pts[0], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      if (d < .15) { t.pts.shift(); if (!t.pts.length) { trips.splice(i, 1); if (t.n) t.n.walking = false; t.p.userData.legs.forEach(l => l.rotation.x = 0); t.cb && t.cb(); } continue; }
+      if (d < .15) { t.pts.shift(); if (!t.pts.length) { trips.splice(i, 1); if (t.n) t.n.walking = false; t.p.userData.legs.forEach(l => l.rotation.x = 0); if (t.p.userData.knees) t.p.userData.knees.forEach(k => k.rotation.x = 0); t.cb && t.cb(); } continue; }
       const s = Math.min(d, t.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); t.p.rotation.y += Math.atan2(Math.sin(ty - t.p.rotation.y), Math.cos(ty - t.p.rotation.y)) * Math.min(1, dt * 8); walkAnim(t.p, dt, t.sp); }
   }
 
@@ -522,6 +524,7 @@ export async function startSolar(o) {
   for (let i = 0; i < 5; i++) { const p = panelGrp(); p.position.set((i - 2) * .7, .06 + i * .02, (Math.random() - .5) * .8); p.rotation.y = (Math.random() - .5) * .8; nmFall.add(p); }
   const nmW = worker({ shirt: 0x334155, vest: 0xd4f000 }, NM.x + 2.4, 0, NM.z - 1.2, -1.2, 'idle');
   const HEAT = { x: 96, z: -92 }; const heatW = worker({ shirt: 0x7c3aed, vest: 0xd4f000 }, HEAT.x, 0, HEAT.z, 0, 'work');
+  const heatB = worker({ shirt: 0x0e7490, vest: 0xd4f000 }, HEAT.x + 1.1, 0, HEAT.z + .5, -2.3, 'talk', false); heatB.visible = false; // buddy: a sick worker is never left alone
   const cardB = []; for (let i = 0; i < 16; i++) { const b = box(1 + Math.random(), .05, .8 + Math.random() * .6, 0xc8a26b, 160 + Math.random() * 9, .05 + Math.random() * .35, -98 + Math.random() * 6); b.rotation.set(Math.random() * .3, Math.random() * 3, Math.random() * .3); cardB.push(b); }
   walker({ shirt: 0x0f766e, vest: 0xd4f000, gloves: true }, [[40, -66], [150, -66]], 1.1);
   // Block 5: cables
@@ -859,11 +862,13 @@ export async function startSolar(o) {
     if (m.id === 'fire') fireG.visible = true;
     if (m.id === 'firstaid') { npcOf(faW).pose = 'sit'; faW.position.y = -.45; faBlood.visible = true; faW.userData.arms[0].rotation.x = -1.2; }
     if (m.id === 'nearmiss') { nmFall.visible = true; nmCrate.rotation.z = .5; nmCrate.position.y = .3; npcOf(nmW).pose = 'scared'; }
-    if (m.id === 'heat') { npcOf(heatW).pose = 'dizzy'; heatW.position.y = -.45; }
+    if (m.id === 'heat') { npcOf(heatW).pose = 'dizzy'; heatW.position.y = -.45; heatB.visible = true; }
+    if (m.id === 'drill') evacAll();
   }
   function completeMission(sc, note) {
     const m = curMis(); if (!m) return; misSc[m.id] = sc; mi++; S('win'); buzz(30);
     if (note) say(note, 4500);
+    if (m.id === 'drill') setTimeout(evacBack, 6000);
     if (mi >= MIS.length) { finishRound(false); return; }
     misDelay = 4;
   }
@@ -877,7 +882,7 @@ export async function startSolar(o) {
         else { resume(); say(`✍️ <b>${O.who}</b> مضى (${sig.i}/4). روح للإمضاء اللي بعده.`, 3200); } });
       return; }
     if (m && m.id === 'close' && k === 3) { closeFlow(); return; }
-    S('click'); O.ci = ((O.ci || 0) + 1) % O.chat.length; say(`${O.ic} <b>${O.who}:</b> «${O.chat[O.ci]}»`, 4200);
+    S('click'); O.ci = ((O.ci || 0) + 1) % O.chat.length; say(`${O.ic} <b>${O.who}:</b> «${O.chat[O.ci]}»`, 4200); bubble(O.p, O.chat[O.ci], O.who, 4200, { pitch: k % 2 ? 1.2 : .9 });
   }
   function permitFlow() {
     paused = true; const sc = [];
@@ -945,7 +950,89 @@ export async function startSolar(o) {
   function heatFlow() {
     paused = true;
     askMulti('🥵', 'عامل دايخ من الحر', 'العامل عرقان ودايخ ومصدّع. تعمل إيه؟', [['أنقله للضل فورًا', 1], ['أديله مية وأملاح (ORS) لو واعي', 1], ['أبرّد جسمه بمية وأفك هدومه', 1], ['أكلم المسعف وأفضل جنبه', 1], ['أخليه يكمل شغل', 0], ['أديله شاي سخن', 0]],
-      'دي علامات <b>إجهاد حراري</b>. لو فقد الوعي أو حرارته عالية جدًا يبقى <b>ضربة شمس</b> وده طوارئ. الوقاية: مية كل 15–20 دقيقة، راحة في الضل، والشغل التقيل بدري الصبح.', s => { npcOf(heatW).pose = 'sit'; resume(); completeMission(s, '🚑 العامل اتنقل للضل والمسعف معاه.'); });
+      'دي علامات <b>إجهاد حراري</b>. لو فقد الوعي أو حرارته عالية جدًا يبقى <b>ضربة شمس</b> وده طوارئ. الوقاية: مية كل 15–20 دقيقة، راحة في الضل، والشغل التقيل بدري الصبح.', s => { npcOf(heatW).pose = 'sit'; resume(); heatPickup(); completeMission(s, '🚑 زميله معاه، والإسعاف جاية تاخده لمظلة الاستراحة والعيادة.'); });
+  }
+  // the dizzy worker: ambulance drives the site roads to him, the buddy helps him walk to it, both go to the rest shelter
+  function heatPickup() {
+    const hn = npcOf(heatW), bn = npcOf(heatB);
+    const toShelter = () => { heatW.position.set(-86.6, .1, 191.2); heatW.rotation.y = Math.PI; hn.pose = 'sit'; heatW.visible = true;
+      heatB.position.set(-85.2, 0, 190.2); heatB.rotation.y = -2.4; bn.pose = 'talk'; heatB.visible = true; };
+    if (acc || rescue) { toShelter(); return; }
+    const rp = roadPt(HEAT.x, HEAT.z), go = route(AMB_HOME.x, AMB_HOME.z, rp.x, rp.z);
+    mTrip(amb, go, 22, ambSolid, () => {
+      heatW.position.y = 0; hn.pose = 'idle';
+      const ax = amb.position.x, az = amb.position.z;
+      goTo(heatW, [[ax + 1.6, az + 1.2]], 1.4); goTo(heatB, [[ax + 2.4, az + 1.6]], 1.4, () => {
+        heatW.visible = heatB.visible = false;
+        setTimeout(() => mTrip(amb, route(ax, az, AMB_HOME.x, AMB_HOME.z), 22, ambSolid, () => {
+          amb.position.set(AMB_HOME.x, 0, AMB_HOME.z); amb.rotation.y = Math.PI / 2; toShelter();
+          say('🧃 العامل قاعد في الضل تحت المظلة بيشرب مية وأملاح، وزميله معاه والمسعف بيتابعه.', 3500); }), 1500);
+      });
+    });
+  }
+  // evacuation drill: every worker on the site walks the site roads to the assembly point, then goes back after the head count
+  let evac = null;
+  function evacAll() {
+    const list = [];
+    for (const n of npcs) { if (n.kind !== 'pose' || n.walking || !n.p.visible || n.p === heatW || n.p === heatB) continue;
+      const p = n.p.position; if (p.z > 240 || p.z < -240 || Math.abs(p.x) > 240) continue;
+      list.push(n); if (list.length >= 40) break; }
+    evac = list.map((n, k) => ({ n, x: n.p.position.x, y: n.p.position.y, z: n.p.position.z, ry: n.p.rotation.y, pose: n.pose }));
+    evac.forEach((e, k) => { const p = e.n.p; p.position.y = 0; const tx = ASSEMBLY.x - 6 + (k % 8) * 1.5, tz = ASSEMBLY.z - 4 + Math.floor(k / 8) * 1.6;
+      const d = Math.hypot(p.position.x - tx, p.position.z - tz), far = d > 150;
+      if (far) { p.position.set(tx + 14 + (k % 5) * 3, 0, tz - 12 - (k % 3) * 3); } // far blocks: already on their way
+      const pts = far || d < 110 ? [[tx, tz]] : [...route(p.position.x, p.position.z, tx, tz), [tx, tz]];
+      e.n.pose = 'idle'; goTo(p, pts, 4, () => { faceTo(p, ASSEMBLY.x, ASSEMBLY.z - 10); e.n.pose = 'idle'; }); });
+    if (evac.length) say(`🚨 <b>كل العمال</b> سابوا الشغل وماشيين على الطرق لنقطة التجمع (${evac.length} عامل).`, 3500);
+  }
+  function evacBack() { if (!evac) return; const list = evac; evac = null;
+    list.forEach(e => { const p = e.n.p; goTo(p, Math.hypot(p.position.x - e.x, p.position.z - e.z) < 110 ? [[e.x, e.z]] : [...route(p.position.x, p.position.z, e.x, e.z), [e.x, e.z]], 3.2, () => { p.position.y = e.y; p.rotation.y = e.ry; e.n.pose = e.pose; }); }); }
+  // ---- comic talk: speech bubbles over people's heads + phone voice (Egyptian Arabic) ----
+  const bubEl = root.querySelector('.w-bubs'), bubs = [], V3 = new THREE.Vector3();
+  function bubble(g, text, who, ms = 3000, v = {}) {
+    if (!g) return; const el = document.createElement('div'); el.className = 'w-bub'; el.innerHTML = `${who ? `<small>${who}</small>` : ''}${text}`;
+    bubEl.appendChild(el); bubs.push({ g, el, t: ms / 1000 }); voice(text, v);
+  }
+  function updBubs(dt) { const W = root.clientWidth, H = root.clientHeight;
+    for (let i = bubs.length - 1; i >= 0; i--) { const b = bubs[i]; b.t -= dt;
+      if (b.t <= 0 || !b.g.parent) { b.el.remove(); bubs.splice(i, 1); continue; }
+      b.g.getWorldPosition(V3); V3.y += 2.35; V3.project(camera);
+      const off = V3.z > 1 || Math.abs(V3.x) > 1.1 || Math.abs(V3.y) > 1.1;
+      b.el.style.display = off ? 'none' : ''; if (!off) b.el.style.transform = `translate(${(V3.x + 1) / 2 * W}px, ${(1 - V3.y) / 2 * H}px) translate(-50%, -100%)`; } }
+  // workers' small talk, arguments and engineering jokes (A = first worker, B = second)
+  const BANTER = [
+    [['A', 'يا هندسة، الخرسانة هتتصب إمتى؟'], ['B', 'لما الاستشاري يرد على الإيميل… يعني السنة الجاية 😂']],
+    [['A', 'المهندس قال الشغلانة دي ساعتين بس!'], ['B', 'ساعتين بتوقيت المهندسين… يعني يومين 😅']],
+    [['A', 'مين اللي رسم الرسومات دي؟'], ['B', 'اللي رسمها عمره ما نزل موقع 😂'], ['A', 'اسكت لا يسمعك 🤫']],
+    [['A', 'الرسمة دي Revision كام؟'], ['B', 'ريفيجن سبعة… والموقع شغال على تلاتة 🙃']],
+    [['A', 'السلم ده مينفعش يا عم!'], ['B', 'ده أنا طالع عليه من عشر سنين!'], ['A', 'وعشان كده لازم يتغير 😅']],
+    [['A', 'انت لابس الخوذة وانت قاعد ليه؟'], ['B', 'عشان أفكاري تقيلة وممكن تقع 😎']],
+    [['A', 'مين شرب مية الكولمان كلها؟'], ['B', 'الحر يا معلم! والسيفتي قال كوباية كل ربع ساعة 💧']],
+    [['A', 'عندك مفتاح تلتاشر؟'], ['B', 'عندي اتناشر وأربعتاشر… التلتاشر دايمًا مسافر 😂']],
+    [['A', 'هو احنا بنمضي على الـ TBT كل يوم ليه؟'], ['B', 'عشان لو نسيت، الورقة تفتكر 📝']],
+    [['A', 'الونش واقف ليه؟'], ['B', 'الهوا عالي، والسواق قال ده حد الأمان'], ['A', 'برافو عليه، كده الصح 👏']],
+    [['A', 'يعني إيه As-built؟'], ['B', 'نرسم اللي عملناه… مش اللي كان المفروض نعمله 😂']],
+    [['A', 'الشاي فين يا ريس؟'], ['B', 'الشاي بعد الـ TBT… والـ TBT بعد الشاي 🔁']],
+    [['A', 'السيفتي جاي! 👀'], ['B', 'اربط الحزام بسرعة!'], ['A', 'لأ يا عم، نربطه عشان نفسنا مش عشانه 😇']],
+    [['A', 'الجوانتي ده تقيل أوي'], ['B', 'أخف من الغرز في إيدك يا حبيبي 🧤']],
+  ];
+  const HELLO = ['صباح الخيييير يا هندسة! ☀️', 'أهلًا يا سيفتي! نوّرت المكتب 😄', 'صباح الفل يا باشمهندس! الشاي جاي ☕'];
+  let talkCD = 6, convo = null; const officeHi = new Set();
+  const npcVoice = n => n.vp || (n.vp = { pitch: .75 + Math.random() * .6, rate: .95 + Math.random() * .2 });
+  function updTalk(dt, ref) {
+    updBubs(dt);
+    if (inRoom && !officeHi.has(inRoom.name)) { const k = OFFS.findIndex(O => O.role === inRoom.name);
+      if (k >= 0) { officeHi.add(inRoom.name); const O = OFFS[k]; bubble(O.p, HELLO[k % HELLO.length], O.who, 3500, { pitch: k % 2 ? 1.25 : .85, rate: k ? 1 : .8 }); } }
+    if (convo) { convo.t -= dt; if (convo.t <= 0) { const [who, line] = convo.lines[convo.i], n = convo[who];
+        bubble(n.p, line, '', 3200, npcVoice(n)); convo.i++; convo.t = 2.9;
+        if (convo.i >= convo.lines.length) convo = null; } return; }
+    if ((talkCD -= dt) > 0 || paused || (inCar && Math.abs(speed) * 3.6 > 25)) return;
+    talkCD = 3;
+    const near = npcs.filter(n => n.kind === 'pose' && n.p.visible && !n.walking && n.p.parent === scene && Math.hypot(n.p.position.x - ref.x, n.p.position.z - ref.z) < 16);
+    for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) {
+      const a = near[i], b = near[j]; if (Math.hypot(a.p.position.x - b.p.position.x, a.p.position.z - b.p.position.z) > 6) continue;
+      const lines = BANTER[Math.random() * BANTER.length | 0];
+      convo = { A: a, B: b, lines, i: 0, t: 0 }; talkCD = 26; faceTo(a.p, b.p.position.x, b.p.position.z); faceTo(b.p, a.p.position.x, a.p.position.z); return; }
   }
   function closeFlow() {
     paused = true;
@@ -1195,7 +1282,7 @@ export async function startSolar(o) {
     // world life
     for (const n of npcs) {
       if (n.kind === 'down' || n.walking) continue;
-      if (n.kind === 'pose') { poses[n.pose](n.p, T); continue; }
+      if (n.kind === 'pose') { if (n.p.userData.knees && !SEATED[n.pose]) n.p.userData.knees.forEach(k => k.rotation.x = 0); poses[n.pose](n.p, T); continue; }
       const [tx, tz] = n.path[n.i], p = n.g.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       if (d < .2) { if (n.i + n.dir >= n.path.length || n.i + n.dir < 0) n.dir *= -1; n.i += n.dir; }
       else { const s = Math.min(d, n.speed * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); n.g.rotation.y += Math.atan2(Math.sin(ty - n.g.rotation.y), Math.cos(ty - n.g.rotation.y)) * Math.min(1, dt * 8); n.ps.forEach(pp => walkAnim(pp, dt, n.speed)); }
@@ -1293,7 +1380,8 @@ export async function startSolar(o) {
         if (Math.hypot(pp.x - rig.position.x, pp.z - rig.position.z) < 7 && permit) { warnEl.textContent = '⚠️ إنت جوه منطقة ماكينة البايلات!'; warnEl.classList.add('on'); if (Math.random() < dt * .7) hurt(25, '🔨 حاجة طارت من ماكينة البايلات!', 'منطقة الأقماع ممنوع الدخول فيها (Exclusion zone).'); } else warnEl.classList.remove('on');
         $('.w-kmh b').textContent = '🚶'; $('.w-zone').textContent = zn.n; $('.w-speed').classList.remove('over');
       }
-      if (!greeted && ref.z < 262 && ref.z > 240 && Math.abs(ref.x) < 12) { greeted = true; say('👮 الأمن: <b>أهلًا!</b> اتفضل، وخلي بالك السرعة جوه 20.', 3200); }
+      if (!greeted && ref.z < 262 && ref.z > 240 && Math.abs(ref.x) < 12) { greeted = true; say('👮 الأمن: <b>أهلًا!</b> اتفضل، وخلي بالك السرعة جوه 20.', 3200); voice('أهلا يا هندسة! اتفضل، وخلي بالك، السرعة جوه عشرين.', { pitch: .8, rate: 1 }); }
+      updTalk(dt, ref);
       // missions
       if (misDelay > 0) { misDelay -= dt; if (misDelay <= 0) startMission(); }
       const m = misDelay > 0 ? null : curMis();
@@ -1338,7 +1426,7 @@ export async function startSolar(o) {
   hud(); brief(); raf = requestAnimationFrame(frame);
 
   function stop() {
-    if (stopped) return; stopped = true;
+    if (stopped) return; stopped = true; hush();
     cancelAnimationFrame(raf);
     stage.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu);
     window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', resize);
@@ -1347,6 +1435,6 @@ export async function startSolar(o) {
     root.remove(); document.body.classList.remove('in-world');
   }
   return {
-    _dbg: { car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
+    _dbg: { talk: () => { talkCD = 0; }, heat: () => heatPickup(), get evac() { return evac ? evac.length : 0; }, ev: () => evac && evac.map(e => [Math.round(e.n.p.position.x), Math.round(e.n.p.position.z), !!e.n.walking, Math.round(e.x), Math.round(e.z)]), pair: () => { const v = npcs.filter(n => n.kind === 'pose' && n.p.visible && n.p.parent === scene && Math.abs(n.p.position.z) < 240); for (const a of v) for (const b of v) if (a !== b && a.p.position.distanceTo(b.p.position) < 5) return [a.p.position.x, a.p.position.z]; return null; }, amb: () => [amb.position.x, amb.position.z], near: (x, z, r) => npcs.filter(n => n.p && n.p.visible && Math.hypot(n.p.position.x - x, n.p.position.z - z) < r).length, hw: () => [heatW, heatB].map(g => [Math.round(g.position.x), Math.round(g.position.z), g.visible, npcOf(g).pose]), get bubs() { return bubs.length; },  car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
     stop, back() { if (panel.classList.contains('on')) { const b = $('#w-back') || $('#w-res'); if (b && !over) b.click(); return true; } pauseMenu(); return true; } };
 }

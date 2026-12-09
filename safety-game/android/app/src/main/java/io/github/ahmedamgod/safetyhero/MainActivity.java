@@ -11,6 +11,8 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import java.util.Locale;
 import android.webkit.JavascriptInterface;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
@@ -50,17 +52,32 @@ public class MainActivity extends Activity {
     /** Game files only (HTML/JS/CSS...): downloaded for an internal update, no APK install needed. */
     static final String ZIP = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHeroGame.zip";
     /** Version of this Java code. version.json "native" > NATIVE means the update needs a new APK. */
-    static final int NATIVE = 4;
+    static final int NATIVE = 5;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long dlId = -1;
     private Uri pendingApk = null;
+    /** Phone text-to-speech for the game's spoken lines (Egyptian Arabic if the phone has it). */
+    private TextToSpeech tts;
+    private volatile String ttsState = "init";
+
+    private void initTts() {
+        try {
+            tts = new TextToSpeech(this, st -> {
+                if (st != TextToSpeech.SUCCESS) { ttsState = "missing"; return; }
+                int r = tts.setLanguage(new Locale("ar", "EG"));
+                if (r < 0) r = tts.setLanguage(new Locale("ar"));
+                ttsState = r < 0 ? "nolang" : "ok";
+            });
+        } catch (Throwable t) { ttsState = "missing"; }
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         cleanBundle();
+        initTts();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         web = new WebView(this);
         web.setBackgroundColor(0xFF0B1736);
@@ -297,7 +314,10 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    protected void onPause() { super.onPause(); web.onPause(); }
+    protected void onPause() { super.onPause(); web.onPause(); if (tts != null) tts.stop(); }
+
+    @Override
+    protected void onDestroy() { if (tts != null) tts.shutdown(); super.onDestroy(); }
 
     @Override
     protected void onResume() {
@@ -330,6 +350,20 @@ public class MainActivity extends Activity {
         }
         @JavascriptInterface public void restart() { ui.post(MainActivity.this::restartGame); }
         @JavascriptInterface public void downloadUpdate() { ui.post(MainActivity.this::startDownload); }
+        /** "ok" | "nolang" (no Arabic voice installed) | "missing" | "init". */
+        @JavascriptInterface public String ttsState() { return ttsState; }
+        @JavascriptInterface public void speak(String text, float pitch, float rate) {
+            if (tts == null || !"ok".equals(ttsState)) return;
+            tts.setPitch(Math.max(.5f, Math.min(2f, pitch)));
+            tts.setSpeechRate(Math.max(.5f, Math.min(2f, rate)));
+            tts.speak(text, TextToSpeech.QUEUE_ADD, null, "sh" + System.nanoTime());
+        }
+        @JavascriptInterface public void hush() { if (tts != null) tts.stop(); }
+        /** Opens the phone's TTS settings so the user can install the Arabic voice. */
+        @JavascriptInterface public void ttsSettings() {
+            ui.post(() -> { try { startActivity(new Intent("com.android.settings.TTS_SETTINGS")); } catch (Exception e) {
+                try { startActivity(new Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)); } catch (Exception ignored) { } } });
+        }
     }
 
     private void js(String code) { ui.post(() -> web.evaluateJavascript(code, null)); }

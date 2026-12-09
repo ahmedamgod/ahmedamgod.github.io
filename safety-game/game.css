@@ -307,6 +307,15 @@ body.in-world{overflow:hidden}
   .w-panel{padding:8px}
   .w-card{max-width:640px;max-height:calc(100vh - 16px);padding:12px 18px;border-radius:18px}
   .w-card h3{font-size:18px;margin:2px 0 4px}.w-card p{line-height:1.6;margin:4px 0}
+  /* HUD sideways: pause sits beside the minimap, light/car stack under it without touching it or each other */
+  .solar .w-map{width:92px;height:92px}
+  .solar .w-map.big{width:min(70vh,280px);height:min(70vh,280px)}
+  .w-pause{top:max(10px,env(safe-area-inset-top));right:calc(10px + 92px + 10px)}
+  .w-car,.w-light{width:54px;height:54px;font-size:20px;right:max(24px,env(safe-area-inset-right))}
+  .solar .w-car,.solar.driving .w-car{bottom:calc(152px + env(safe-area-inset-bottom))}
+  .solar.driving .w-light{bottom:calc(214px + env(safe-area-inset-bottom))}
+  .solar.driving .w-act{bottom:calc(20px + env(safe-area-inset-bottom));right:206px}
+  .solar .w-msg{bottom:auto;top:12px;left:50%;right:auto;transform:translateX(-50%);max-width:46vw}
 }
 
 /* developer card */
@@ -332,3 +341,27 @@ body{-webkit-touch-callout:none}
 .ios-tip{margin-top:16px;border:1px solid rgba(147,197,253,.4);background:rgba(37,99,235,.15)}
 .ios-tip ol{margin:8px 0;padding-right:20px;line-height:1.9;font-size:14px}.ios-tip small{color:var(--mut);line-height:1.6;display:block}
 .ios-share{display:inline-block;background:#fff;border-radius:6px;padding:0 4px;font-size:13px}
+
+/* hazard hunt: living people + feedback line under the picture */
+.scene .idle{animation:idleB 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+.scene .idle.wob{animation:wob 1.1s ease-in-out infinite}
+.scene .walk{animation:stepB .45s ease-in-out infinite alternate}
+@keyframes idleB{0%,100%{transform:scale(1,1)}50%{transform:scale(1.015,1.035) translateY(-.5px)}}
+@keyframes wob{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
+@keyframes stepB{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
+.h-fb{min-height:22px;margin:8px auto 0;padding:8px 12px;border-radius:12px;text-align:center;font-weight:800;font-size:14.5px;line-height:1.6;opacity:0;transform:translateY(6px);transition:.25s}
+.h-fb.on{opacity:1;transform:none}.h-fb.ok{background:rgba(34,197,94,.18);color:#86efac}.h-fb.bad{background:rgba(239,68,68,.16);color:#fca5a5}
+@media (prefers-reduced-motion:reduce){.scene .idle,.scene .walk{animation:none}}
+
+/* home: scroll-down hint for new players */
+#more{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;display:none;flex-direction:column;align-items:center;gap:0;border:0;border-radius:99px;padding:8px 18px 4px;background:linear-gradient(#ffc21a,#f59e0b);color:#1b1300;font:inherit;font-weight:900;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.4),0 0 0 4px rgba(255,194,26,.25);animation:moreB 1.2s ease-in-out infinite}
+#more.on{display:flex}#more i{font-style:normal;font-size:22px;line-height:.8}
+@keyframes moreB{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-8px)}}
+
+/* 3D site: comic speech bubbles over heads */
+.w-bubs{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}
+.w-bub{position:absolute;left:0;top:0;max-width:min(62vw,250px);background:#fff;color:#111827;border:2.5px solid #111827;border-radius:16px;padding:6px 11px 7px;font-weight:800;font-size:13.5px;line-height:1.55;text-align:center;box-shadow:3px 3px 0 rgba(17,24,39,.85);animation:bubIn .25s cubic-bezier(.2,1.6,.4,1)}
+.w-bub small{display:block;font-size:11px;color:#b45309;font-weight:900;margin-bottom:1px}
+.w-bub:after{content:"";position:absolute;bottom:-11px;left:50%;margin-left:-8px;border:8px solid transparent;border-top:11px solid #111827;border-bottom:0}
+@keyframes bubIn{from{opacity:0;margin-top:8px}to{opacity:1;margin-top:0}}
+.tts-tip{border:1px solid rgba(96,165,250,.45)}.tts-tip p{font-size:13.5px;line-height:1.8;margin:6px 0 8px}
