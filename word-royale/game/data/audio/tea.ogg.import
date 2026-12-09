@@ -11,5 +11,5 @@ dest_files=[ "res://.import/tea.ogg-c86ffa2aacdd141c3a6a8ef965718664.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

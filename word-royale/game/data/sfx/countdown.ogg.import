@@ -11,5 +11,5 @@ dest_files=[ "res://.import/countdown.ogg-ef8899ca535a5b84ba74425d77dda46d.oggst
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

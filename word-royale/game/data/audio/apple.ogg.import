@@ -11,5 +11,5 @@ dest_files=[ "res://.import/apple.ogg-5e60cfe58be1a7df57bbfb710c97d7ed.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

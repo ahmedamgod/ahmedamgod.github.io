@@ -11,5 +11,5 @@ dest_files=[ "res://.import/honey.ogg-72de83972d41816a9cf7efc9cf21112d.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

@@ -11,5 +11,5 @@ dest_files=[ "res://.import/go.ogg-f37277d4e633c0570933117122238d18.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

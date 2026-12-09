@@ -11,5 +11,5 @@ dest_files=[ "res://.import/sheep.ogg-a5cf5cb044e6c294a6e20e72d79bd282.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

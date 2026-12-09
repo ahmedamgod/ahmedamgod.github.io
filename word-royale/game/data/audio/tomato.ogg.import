@@ -11,5 +11,5 @@ dest_files=[ "res://.import/tomato.ogg-564baaa73cceb3590b696cf99f1e9a08.oggstr" 
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

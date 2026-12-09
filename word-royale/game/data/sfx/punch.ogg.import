@@ -11,5 +11,5 @@ dest_files=[ "res://.import/punch.ogg-2d17e94dd4c49903e3a206e953eb434c.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

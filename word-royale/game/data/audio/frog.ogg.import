@@ -11,5 +11,5 @@ dest_files=[ "res://.import/frog.ogg-26a790383f2b59ae6ac2e60ac79eb662.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

@@ -11,5 +11,5 @@ dest_files=[ "res://.import/rice.ogg-0189d74b0437154810617ca5a5ef3292.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

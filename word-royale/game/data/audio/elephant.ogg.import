@@ -11,5 +11,5 @@ dest_files=[ "res://.import/elephant.ogg-b28f0577ba54e32903e82c6f90ff5512.oggstr
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

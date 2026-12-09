@@ -11,5 +11,5 @@ dest_files=[ "res://.import/airdrop.ogg-96628f8e128af39d53b491a97849a21f.oggstr"
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

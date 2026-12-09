@@ -11,5 +11,5 @@ dest_files=[ "res://.import/knock.ogg-99cb136e09fc83556819b35d5c04992d.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

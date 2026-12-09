@@ -11,5 +11,5 @@ dest_files=[ "res://.import/monkey.ogg-4fe400174e71d094cb0e670b9ea57de0.oggstr" 
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

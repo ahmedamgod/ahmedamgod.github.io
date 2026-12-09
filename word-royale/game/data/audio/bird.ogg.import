@@ -11,5 +11,5 @@ dest_files=[ "res://.import/bird.ogg-b8571c3db30de70f7a8c87bbfa08795f.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

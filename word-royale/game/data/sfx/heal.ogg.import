@@ -11,5 +11,5 @@ dest_files=[ "res://.import/heal.ogg-118c4ea3c73643cbde49afb3444cae00.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

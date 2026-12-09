@@ -11,5 +11,5 @@ dest_files=[ "res://.import/juice.ogg-8206ced788fb4ed4082329ddc0f3f209.oggstr" ]
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

@@ -11,5 +11,5 @@ dest_files=[ "res://.import/grapes.ogg-a1c4647d627bfb0d6865ba4ec9e723ca.oggstr" 
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

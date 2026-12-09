@@ -11,5 +11,5 @@ dest_files=[ "res://.import/open_crate.ogg-0397e40c806557d8d333dd82375d7df7.oggs
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

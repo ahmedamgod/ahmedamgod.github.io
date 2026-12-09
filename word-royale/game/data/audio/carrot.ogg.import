@@ -11,5 +11,5 @@ dest_files=[ "res://.import/carrot.ogg-225a3db48979b7174fd24c15746d76ff.oggstr" 
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

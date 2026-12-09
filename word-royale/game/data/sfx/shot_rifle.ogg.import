@@ -11,5 +11,5 @@ dest_files=[ "res://.import/shot_rifle.ogg-e1dadbd61722320603683971d0bc2092.oggs
 
 [params]
 
-loop=true
+loop=false
 loop_offset=0

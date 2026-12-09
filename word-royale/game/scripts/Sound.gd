@@ -5,6 +5,7 @@ var _players = []
 var _voice : AudioStreamPlayer
 var _cache = {}
 var _loops = {}
+const SFX_DB = -5.0      # effects a bit lower so the word voice is always clear
 
 func _ready():
 	pause_mode = Node.PAUSE_MODE_PROCESS
@@ -19,22 +20,25 @@ func _ready():
 func _stream(name):
 	if not _cache.has(name):
 		var path = "res://data/sfx/" + name + ".ogg"
-		_cache[name] = load(path) if ResourceLoader.exists(path) else null
+		var st = load(path) if ResourceLoader.exists(path) else null
+		if st != null:
+			st.loop = false   # one-shot; loop() makes its own looping copy
+		_cache[name] = st
 	return _cache[name]
 
 func play(name, volume_db = 0.0, pitch = 1.0):
 	var s = _stream(name)
 	if s == null:
 		return
+	var player = _players[0]
 	for p in _players:
 		if not p.playing:
-			p.stream = s
-			p.volume_db = volume_db
-			p.pitch_scale = pitch
-			p.play()
-			return
-	_players[0].stream = s
-	_players[0].play()
+			player = p
+			break
+	player.stream = s
+	player.volume_db = volume_db + SFX_DB
+	player.pitch_scale = pitch
+	player.play()
 
 # Positional sound in the 3D world (gunshots of bots etc.).
 func play_at(name, parent, pos, unit_db = 6.0):
@@ -43,7 +47,7 @@ func play_at(name, parent, pos, unit_db = 6.0):
 		return
 	var p = AudioStreamPlayer3D.new()
 	p.stream = s
-	p.unit_db = unit_db
+	p.unit_db = unit_db + SFX_DB
 	p.unit_size = 12
 	p.max_distance = 140
 	p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE
@@ -57,6 +61,7 @@ func say(w):
 		return
 	var s = Words.audio(w)
 	if s != null:
+		s.loop = false
 		_voice.stream = s
 		_voice.play()
 
