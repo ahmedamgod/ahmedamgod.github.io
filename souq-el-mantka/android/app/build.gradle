@@ -1,0 +1,41 @@
+plugins { id 'com.android.application' }
+
+// Version of the Android shell lives in public/apk.json (published as souq/apk.json):
+// the app compares it with the live copy to offer an update. The pages themselves
+// come live from the website, so most updates need no new APK.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../public/apk.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.souq'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.souq'
+        minSdk 26
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('souq.jks')
+            storePassword 'souqapp'
+            keyAlias 'souq'
+            keyPassword 'souqapp'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

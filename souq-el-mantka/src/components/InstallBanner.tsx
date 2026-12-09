@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 import { useInstall } from '../lib/install';
+import { APK_URL, isAndroidBrowser, isApp } from '../lib/native';
 
 const KEY = 'souq.installDismissed';
 
@@ -11,7 +12,8 @@ export function InstallBanner({ force }: { force?: boolean }) {
   const inst = useInstall();
   const [hidden, setHidden] = useState(() => { try { return !force && localStorage.getItem(KEY) === '1'; } catch { return false; } });
   const [iosHelp, setIosHelp] = useState(false);
-  if (inst.installed || hidden || (!inst.canPrompt && !inst.ios)) return null;
+  const android = isAndroidBrowser();
+  if (isApp() || hidden || (inst.installed && !android) || (!inst.canPrompt && !inst.ios && !android)) return null;
   const close = () => { setHidden(true); try { localStorage.setItem(KEY, '1'); } catch { /* ignore */ } };
   return (
     <div className="card install-card">
@@ -23,7 +25,11 @@ export function InstallBanner({ force }: { force?: boolean }) {
         </div>
         {!force && <button className="icon-btn" onClick={close} aria-label={tr('إغلاق', 'Close')}><X size={18} /></button>}
       </div>
-      {inst.canPrompt ? (
+      {android ? (<>
+        <a className="btn btn-orange btn-block" style={{ marginTop: '.6rem' }} href={APK_URL}><Download size={18} /> {tr('حمّل تطبيق أندرويد', 'Download the Android app')}</a>
+        <small className="muted" style={{ display: 'block', marginTop: '.4rem' }}>{tr('بعد التحميل افتح الملف ودوس "تثبيت". لو طلب إذن "تثبيت تطبيقات من مصادر غير معروفة" اسمح بيه.', 'Open the file and tap Install; allow "install unknown apps" if asked.')}</small>
+        {inst.canPrompt && !inst.installed && <button className="btn btn-ghost btn-sm" style={{ marginTop: '.3rem' }} onClick={() => inst.install()}>{tr('أو ثبّته كاختصار من المتصفح', 'or install as a browser shortcut')}</button>}
+      </>) : inst.canPrompt ? (
         <button className="btn btn-orange btn-block" style={{ marginTop: '.6rem' }} onClick={() => inst.install()}><Download size={18} /> {tr('تثبيت التطبيق', 'Install app')}</button>
       ) : (
         <>

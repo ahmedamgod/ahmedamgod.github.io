@@ -2,10 +2,67 @@ import { useEffect, useState } from 'react';
 import { BellRing } from 'lucide-react';
 import { useLang } from '../lib/i18n';
 import { useToast } from './ui';
+import { rpc } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { alarmState, disableAlarm, enableAlarm, isApp, openAppSettings, type AlarmState } from '../lib/native';
 import { disablePush, enablePush, isIOS, pushState, sendTestPush, type PushState } from '../lib/push';
 
 /** "turn on order alerts on this phone" — shown on the shop and courier dashboards */
 export function PushCard({ who = 'merchant' }: { who?: 'merchant' | 'courier' }) {
+  return isApp() ? <AppAlarmCard who={who} /> : <WebPushCard who={who} />;
+}
+
+/** Android app: loud alarm (alarm volume, over the lock screen) for new orders, even when the app is closed */
+function AppAlarmCard({ who }: { who: 'merchant' | 'courier' }) {
+  const { tr } = useLang();
+  const toast = useToast();
+  const { session } = useAuth();
+  const [st, setSt] = useState<AlarmState | null>(alarmState);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {   // permissions change in Android settings while we're away
+    const f = () => { if (document.visibilityState === 'visible') setSt(alarmState()); };
+    document.addEventListener('visibilitychange', f); const t = setInterval(f, 3000);
+    return () => { document.removeEventListener('visibilitychange', f); clearInterval(t); };
+  }, []);
+  if (!st || !session) return null;
+  const what = who === 'courier' ? tr('الأوردرات اللي بتتسند لك', 'orders assigned to you') : tr('الأوردرات الجديدة', 'new orders');
+  const act = (f: () => Promise<unknown>, ok?: string) => async () => {
+    setBusy(true);
+    try { await f(); setSt(alarmState()); if (ok) toast(ok, 'info'); } catch (e) { toast((e as Error).message, 'danger'); } finally { setBusy(false); }
+  };
+  const on = st.on && st.uid === session.user.id;
+  const fixes: [boolean, string, Parameters<typeof openAppSettings>[0]][] = [
+    [st.notifications, tr('اسمح بالإشعارات', 'Allow notifications'), 'notifications'],
+    [st.fullScreen, tr('اسمح بالظهور فوق شاشة القفل', 'Allow full-screen alerts'), 'fullscreen'],
+    [st.battery, tr('شيل توفير البطارية عن التطبيق', 'Battery: No restrictions'), 'battery'],
+  ];
+  const missing = fixes.filter(([ok]) => !ok);
+  return (
+    <div className={`push-card ${on && !missing.length ? 'on' : ''}`}>
+      {on ? <>
+        <span>{missing.length ? '⚠️' : '✅'} {tr(`منبّه ${what} شغال — هيرن بصوت المنبّه حتى والتطبيق مقفول والموبايل صامت`, `Alarm for ${what} is on — rings at alarm volume even when closed or silent`)}</span>
+        <span className="row" style={{ gap: '.4rem' }}>
+          <button className="btn btn-soft btn-sm" disabled={busy} onClick={act(() => rpc('send_test_push'), tr('هيرن خلال ثواني — جرّب تقفل التطبيق', 'It will ring in a few seconds — try closing the app'))}>{tr('جرّب', 'Test')}</button>
+          <button className="btn btn-ghost btn-sm" disabled={busy} onClick={act(disableAlarm)}>{tr('إيقاف', 'Turn off')}</button>
+        </span>
+      </> : <div className="row" style={{ gap: '.6rem', alignItems: 'flex-start' }}>
+        <BellRing size={28} className="push-ic" />
+        <div style={{ flex: 1 }}>
+          <b>{tr(`شغّل منبّه ${what}`, `Turn on the alarm for ${what}`)}</b>
+          <small style={{ display: 'block' }}>{tr('الموبايل هيرن بصوت عالي زي المنبّه ويفتح الشاشة أول ما ييجي أوردر — حتى لو التطبيق مقفول.', 'The phone rings like an alarm and lights up for every order — even with the app closed.')}</small>
+        </div>
+      </div>}
+      {(on ? missing : []).map(([, label, w]) => (
+        <button key={w} className="btn btn-orange btn-sm" style={{ width: '100%', marginTop: '.4rem', whiteSpace: 'normal' }} onClick={() => openAppSettings(w)}>⚙️ {label}</button>))}
+      {on && st.xiaomi && <small className="muted" style={{ display: 'block', width: '100%', marginTop: '.3rem' }}>
+        {tr('موبايل شاومي: كمان شغّل Autostart للتطبيق علشان يفضل شغال بعد ما تقفله.', 'Xiaomi: also turn on Autostart so it keeps running.')}{' '}
+        <button className="btn btn-ghost btn-sm" onClick={() => openAppSettings('autostart')}>Autostart</button></small>}
+      {!on && <button className="btn btn-lg" style={{ width: '100%', marginTop: '.7rem' }} disabled={busy}
+        onClick={act(() => enableAlarm(session.user.id), tr('المنبّه اشتغل', 'Alarm is on'))}>🔔 {tr('شغّل المنبّه', 'Turn on the alarm')}</button>}
+    </div>);
+}
+
+function WebPushCard({ who }: { who: 'merchant' | 'courier' }) {
   const { tr } = useLang();
   const toast = useToast();
   const [st, setSt] = useState<PushState | null>(null);
