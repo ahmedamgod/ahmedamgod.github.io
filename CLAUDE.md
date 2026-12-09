@@ -9,6 +9,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `safety-game/` — **Safety Hero بطل السلامة** HSE learning game (PWA). Read `safety-game/CLAUDE.md` first.
 - `le3bna/` — **Le3bna لعبنا** 16 two-player games (online, vs computer, or two on one phone) (web games in a KitKat-friendly app, ntfy.sh room; APK by CI). Read `le3bna/CLAUDE.md` first.
 - `studio/` — **Studio ستوديو الأغاني** music player for the same KitKat phone (APK by CI, sent via the Tawasol bot `/install studio`). Read `studio/CLAUDE.md` first.
+- `haram/` — **ابني الهرم (Haram Stack)** one-tap stacking game with ads (rewarded + interstitial, `ads.js`). Read `haram/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)

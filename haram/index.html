@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>ابني الهرم 🔺 لعبة</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="ابني الهرم: لعبة بضغطة واحدة. نزّل الحجارة فوق بعض وابني أعلى هرم. تحدّى صحابك!">
+<meta name="theme-color" content="#f6c66b">
+<meta property="og:title" content="ابني الهرم 🔺 تقدر تبني أعلى مني؟">
+<meta property="og:description" content="لعبة بضغطة واحدة. نزّل الحجر في مكانه بالظبط وابني أعلى هرم.">
+<meta property="og:image" content="https://ahmedamgod.github.io/haram/icon-512.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ابني الهرم">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud" class="hide">
+  <div id="score">0</div>
+  <div id="combo"></div>
+  <div id="mile"></div>
+</div>
+<div id="coinbar"><span class="coin"></span><b id="coins">0</b></div>
+<div id="hint" class="hide">اضغط في أي حتة عشان تنزّل الحجر</div>
+
+<section id="home" class="screen">
+  <div class="logo">
+    <div class="tri"></div>
+    <h1>ابني الهرم</h1>
+    <p>ضغطة واحدة.. وهرم مالوش آخر</p>
+  </div>
+  <div class="best">أعلى هرم: <b id="bestH">0</b></div>
+  <button id="play" class="big">▶ العب</button>
+  <div class="row">
+    <button id="btnShop" class="pill">🎨 الحجارة</button>
+    <button id="btnGift" class="pill">🎁 هدية اليوم</button>
+    <button id="btnSnd" class="pill sq">🔊</button>
+  </div>
+  <button id="btnShareHome" class="link">📤 ابعت اللعبة لصحابك</button>
+</section>
+
+<section id="over" class="screen hide">
+  <div class="card">
+    <div id="newBest" class="hide">🏆 رقم قياسي جديد!</div>
+    <div class="lbl">بنيت</div>
+    <div id="oScore">0</div>
+    <div class="lbl">دور</div>
+    <div id="oTitle"></div>
+    <div class="stats"><span>أعلى هرم: <b id="oBest">0</b></span><span>كسبت: <span class="coin"></span><b id="oCoins">0</b></span></div>
+    <button id="btnCont" class="ad">🎬 كمّل من مكانك</button>
+    <button id="btnDouble" class="ad gold">🎬 ضاعف العملات ×2</button>
+    <button id="again" class="big">↻ العب تاني</button>
+    <div class="row">
+      <button id="btnShare" class="pill">📤 تحدّى صحابك</button>
+      <button id="btnHome" class="pill">🏠</button>
+    </div>
+  </div>
+</section>
+
+<section id="shop" class="sheet hide">
+  <div class="sheet-in">
+    <div class="sheet-h"><b>اختار شكل الحجارة</b><button id="shopX" class="pill sq">✕</button></div>
+    <div id="skins"></div>
+    <button id="btnFree" class="ad gold">🎬 شوف إعلان وخد 30 عملة</button>
+  </div>
+</section>
+
+<div id="toast"></div>
+
+<script src="ads.js?v=1"></script>
+<script src="game.js?v=1"></script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</html>
