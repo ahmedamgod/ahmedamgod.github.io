@@ -1,0 +1,46 @@
+# Souq El Mantka (Android): builds the app shell (the pages come live from the website)
+# and publishes it to the "souq-latest" release, so the download link is always the newest.
+name: Souq APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['souq-el-mantka/android/**', 'souq-el-mantka/public/apk.json', '.github/workflows/souq-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: souq-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: souq-el-mantka/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp souq-el-mantka/android/app/build/outputs/apk/release/app-release.apk SouqElMantka.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SouqElMantka
+          path: SouqElMantka.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: souq-latest
+          name: سوق المنطقة (Android)
+          body: "حمّل SouqElMantka.apk من تحت وثبّته على الموبايل."
+          files: SouqElMantka.apk
+          make_latest: false

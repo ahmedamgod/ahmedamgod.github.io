@@ -5,6 +5,7 @@ import { useLang } from '../../lib/i18n';
 import { errorMessage, money } from '../../lib/format';
 import type { MenuSection, Product } from '../../lib/types';
 import { Modal, useToast } from '../../components/ui';
+import { isApp, saveBlob } from '../../lib/native';
 
 /**
  * Bulk products through an Excel sheet: download a ready sheet (current products, or
@@ -106,11 +107,9 @@ export function ProductSheet({ shopId, products, sections, onDone }: {
         { sheet: tr('المنتجات', 'Products'), data: [header, ...body.map((r) => r.map(cell))], columns: COLS.map((c) => ({ width: c.width })), rightToLeft: lang !== 'en', stickyRowsCount: 1 },
         { sheet: tr('طريقة الملء', 'How to'), data: help, columns: [{ width: 90 }], rightToLeft: lang !== 'en' },
       ]).toBlob();
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `souq-products-${new Date().toISOString().slice(0, 10)}.xlsx`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      await saveBlob(new Blob([blob], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        `souq-products-${new Date().toISOString().slice(0, 10)}.xlsx`);
+      if (isApp()) toast(tr('الشيت اتحفظ في مجلد التنزيلات (Download)', 'Saved to the Download folder'), 'info');
     } catch (e) { toast(errorMessage(e, tr), 'danger'); }
     finally { setBusy(''); }
   }
