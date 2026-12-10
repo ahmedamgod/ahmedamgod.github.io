@@ -10,6 +10,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const pick = (a, n) => shuffle(a).slice(0, n);
+const P = e => e && e.startsWith('<svg') ? `<span class="svgpic">${e}</span>` : e;
 const W = r => ({ w: r[0], ar: r[1], ex: r[2], e: r[3], l: r[4] });
 const unitBy = id => UNITS.find(u => u.id == id);
 const allWords = () => UNITS.flatMap(u => u.words.map(r => Object.assign(W(r), { u: u.id })));
@@ -68,6 +69,16 @@ function say(t, rate = .9) {
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = rate; speechSynthesis.speak(u);
 }
 
+/* ---------- spoken feedback: Correct / Wrong ---------- */
+const GOOD = ['Correct!', 'Great job!', 'Excellent!', 'Well done!', 'Perfect!', 'Yes! Correct!'];
+function judge(ok, answer, wait) {
+  const st = document.createElement('div'); st.className = 'stamp ' + (ok ? 'ok' : 'bad'); st.textContent = ok ? '✅ صح' : '❌ غلط';
+  document.body.appendChild(st); setTimeout(() => st.remove(), 900);
+  if (!S.sound) return;
+  const t = ok ? GOOD[Math.random() * GOOD.length | 0] : 'Wrong!' + (answer ? ' The answer is: ' + answer + '.' : '');
+  later(() => say(t, 1), wait || 0);
+}
+
 /* ---------- confetti ---------- */
 const cv = document.getElementById('fx'), cx = cv.getContext('2d'); let parts = [], raf;
 function confetti() {
@@ -83,13 +94,16 @@ function confetti() {
 }
 
 /* ---------- routing ---------- */
-let lessonFilter = 0, cleanup = null, inApp = false;
+let lessonFilter = 0, cleanup = null, inApp = false, gen = 0;
+/* setTimeout that is dropped if the screen changed meanwhile (no stale draws over a new page) */
+function later(fn, ms) { const g = gen; return setTimeout(() => { if (g === gen) fn(); }, ms); }
 function go(h) { location.hash = h; }
 function route() {
+  gen++;
   if (cleanup) { cleanup(); cleanup = null; }
   if (APP) { try { APP.hush(); } catch (e) {} } else if ('speechSynthesis' in window) speechSynthesis.cancel();
   const p = location.hash.replace(/^#\/?/, '').split('/');
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); document.querySelectorAll('.stamp').forEach(x => x.remove());
   if (p[0] === 'u' && unitBy(p[1])) {
     const u = unitBy(p[1]); document.documentElement.style.setProperty('--uc', u.color);
     const m = p[2];
@@ -121,7 +135,7 @@ function home() {
     <div class="stats"><span>⚡ ${S.xp} XP</span><span>🔥 ${S.streak.n || 0} يوم</span><span>🧠 ${learned}/${words.length} كلمة</span>${nx ? `<span>الرتبة الجاية: ${nx[2]} بعد ${nx[0] - S.xp} XP</span>` : ''}</div>
   </div>
   <div id="upd"></div>
-  <div class="wod" id="wod"><div class="em">${wod.e}</div><div style="flex:1"><p>كلمة النهارده 🔊</p><b class="en">${esc(wod.w)}</b><p>${esc(wod.ar)}</p></div></div>
+  <div class="wod" id="wod"><div class="em">${P(wod.e)}</div><div style="flex:1"><p>كلمة النهارده 🔊</p><b class="en">${esc(wod.w)}</b><p>${esc(wod.ar)}</p></div></div>
   <div class="sec">🗺️ الوحدات <small>اختار وحدة وابدأ</small></div>
   <div class="units">
     ${UNITS.map(u => { const pc = unitPct(u); return `
@@ -202,7 +216,7 @@ function results(u, key, correct, total, xp, review, again) {
     <h2>${msg}</h2>
     <div>${correct} من ${total} صح</div>
     <div class="xp">+${xp + stars * 10} XP ⚡</div>
-    ${review.length ? `<div class="review"><b>راجع دول 👇</b>${review.slice(0, 12).map(r => `<div><span class="e">${r.e || '✏️'}</span><span style="flex:1"><b class="en">${esc(r.a)}</b><br><small>${esc(r.b || '')}</small></span></div>`).join('')}</div>` : ''}
+    ${review.length ? `<div class="review"><b>راجع دول 👇</b>${review.slice(0, 12).map(r => `<div><span class="e">${P(r.e || '✏️')}</span><span style="flex:1"><b class="en">${esc(r.a)}</b><br><small>${esc(r.b || '')}</small></span></div>`).join('')}</div>` : ''}
     <div class="rbtns"><button class="btn full" id="again">🔁 العب تاني</button><button class="btn ghost full" id="bk">${u ? 'رجوع للوحدة' : 'الرئيسية'}</button></div>
   </div>`;
   if (stars === 3) { confetti(); sfx('win'); } else if (stars) sfx('ok');
@@ -223,11 +237,11 @@ function flashMode(u) {
     $app.innerHTML = `${top('🃏 فلاش كارد', `#u/${u.id}`, `<span class="pill">${Math.min(i + 1, deck.length)}/${deck.length}</span>`)}
     <div class="deckinfo"><span>اضغط على الكارت عشان تقلبه</span><span>✅ ${known} حافظها</span></div>
     <div class="stage"><div class="fc popin" id="fc">
-      <div class="face front"><button class="say" data-s="1">🔊</button><span class="lsn">L${w.l}${w.retry ? ' · مراجعة' : ''}</span><div class="pic">${w.e}</div><div class="w en">${esc(w.w)}</div><div class="hint">اقلب وشوف المعنى 👆</div></div>
-      <div class="face rear"><button class="say" data-s="2">🔊</button><div style="font-size:54px">${w.e}</div><div class="w en" style="font-size:26px;margin-top:4px">${esc(w.w)}</div><div class="ar">${esc(w.ar)}</div><div class="ex en">${mark(w.ex, w.w)}</div></div>
+      <div class="face front"><button class="say" data-s="1">🔊</button><span class="lsn">L${w.l}${w.retry ? ' · مراجعة' : ''}</span><div class="pic">${P(w.e)}</div><div class="w en">${esc(w.w)}</div><div class="hint">اقلب وشوف المعنى 👆</div></div>
+      <div class="face rear"><button class="say" data-s="2">🔊</button><div style="font-size:54px">${P(w.e)}</div><div class="w en" style="font-size:26px;margin-top:4px">${esc(w.w)}</div><div class="ar">${esc(w.ar)}</div><div class="ex en">${mark(w.ex, w.w)}</div></div>
     </div></div>
-    <div class="fcbtns"><button class="btn no" id="no">🤔 لسه</button><button class="btn yes" id="yes">✅ حافظها</button></div>
-    <div class="deckinfo" style="justify-content:center;margin-top:10px">اسحب الكارت يمين ✅ أو شمال 🤔</div>`;
+    <div class="fcbtns"><button class="btn yes" id="yes">✅ حافظها</button><button class="btn no" id="no">🤔 لسه</button></div>
+    <div class="deckinfo" style="justify-content:center;margin-top:10px">اسحب الكارت 👉 يمين = حافظها ✅ · 👈 شمال = لسه 🤔</div>`;
     const fc = document.getElementById('fc');
     $app.querySelectorAll('.say').forEach(b => b.onclick = e => { e.stopPropagation(); b.dataset.s === '1' ? say(w.w) : say(w.ex); });
     let sx = null, dx = 0;
@@ -235,7 +249,7 @@ function flashMode(u) {
     fc.onpointermove = e => { if (sx === null) return; dx = e.clientX - sx; if (Math.abs(dx) > 8) { fc.style.transition = 'none'; fc.style.transform = `translateX(${dx}px) rotate(${dx / 18}deg)`; } };
     function flip() {
       fc.classList.remove('popin'); fc.classList.add('turn'); sfx('flip');
-      setTimeout(() => { flipped = !flipped; fc.classList.toggle('flip', flipped); fc.classList.remove('turn'); if (flipped) say(w.w); }, 160);
+      later(() => { flipped = !flipped; fc.classList.toggle('flip', flipped); fc.classList.remove('turn'); if (flipped) say(w.w); }, 160);
     }
     fc.onpointerup = fc.onpointercancel = () => {
       if (sx === null) return; sx = null; fc.style.transition = '';
@@ -248,7 +262,7 @@ function flashMode(u) {
     function answer(ok) {
       fc.style.transform = ''; fc.classList.remove('popin'); fc.classList.add(ok ? 'swipe-r' : 'swipe-l');
       if (ok) { if (!w.retry) known++; master(w.w, 1); sfx('ok'); } else { again.push(w); sfx('tick'); }
-      save(); i++; setTimeout(draw, 300);
+      save(); i++; later(draw, 300);
     }
   }
   draw();
@@ -256,7 +270,7 @@ function flashMode(u) {
 
 /* ---------- generic quiz engine ---------- */
 function quiz(u, key, title, qs, opt = {}) {
-  let i = 0, ok = 0, combo = 0, xp = 0, hearts = opt.hearts || 3; const review = [];
+  let i = 0, ok = 0, combo = 0, xp = 0, hearts = opt.hearts === 0 ? Infinity : (opt.hearts || 3); const review = [];
   function draw() {
     if (i >= qs.length || hearts <= 0) {
       if (hearts <= 0) toast('💔 خلصت القلوب!');
@@ -264,8 +278,8 @@ function quiz(u, key, title, qs, opt = {}) {
     }
     const q = qs[i]; const opts = shuffle(q.opts);
     $app.innerHTML = `${top(title, u ? `#u/${u.id}` : '#')}
-    <div class="qtop"><span class="hearts">${'❤️'.repeat(hearts)}${'🤍'.repeat(Math.max(0, (opt.hearts || 3) - hearts))}</span><div class="bar"><i style="width:${100 * i / qs.length}%"></i></div><span class="combo">${combo >= 3 ? '🔥x' + (combo >= 6 ? 3 : 2) : ''}</span></div>
-    <div class="qcard popin">${q.lbl ? `<div class="lbl">${q.lbl}</div>` : ''}${q.pic ? `<div class="pic">${q.pic}</div>` : ''}${q.q ? `<div class="q ${q.qEn ? 'en' : ''}">${q.q}</div>` : ''}${q.speak ? `<button class="btn ghost" style="margin-top:10px;padding:8px 16px" id="sp">🔊 اسمع</button>` : ''}</div>
+    <div class="qtop"><span class="hearts">${hearts === Infinity ? '❤️♾️' : '❤️'.repeat(hearts) + '🤍'.repeat(Math.max(0, (opt.hearts || 3) - hearts))}</span><span class="pill" style="font-size:12px">${i + 1}/${qs.length}</span><div class="bar"><i style="width:${100 * i / qs.length}%"></i></div><span class="combo">${combo >= 3 ? '🔥x' + (combo >= 6 ? 3 : 2) : ''}</span></div>
+    <div class="qcard popin">${q.lbl ? `<div class="lbl">${q.lbl}</div>` : ''}${q.pic ? `<div class="pic">${P(q.pic)}</div>` : ''}${q.q ? `<div class="q ${q.qEn ? 'en' : ''}">${q.q}</div>` : ''}${q.speak ? `<button class="btn ghost" style="margin-top:10px;padding:8px 16px" id="sp">🔊 اسمع</button>` : ''}</div>
     <div class="opts">${opts.map(o => `<button class="opt ${q.oEn ? 'en' : ''}">${esc(o)}</button>`).join('')}</div>
     <div class="why" id="why"></div>
     <button class="btn full next" id="nx">التالي ⬅</button>`;
@@ -276,34 +290,47 @@ function quiz(u, key, title, qs, opt = {}) {
       btns.forEach(x => { x.onclick = null; if (x.textContent === q.a) x.classList.add('ok'); else if (x !== b) x.classList.add('dim'); });
       const why = document.getElementById('why');
       if (right) {
-        ok++; combo++; const g = 10 * (combo >= 6 ? 3 : combo >= 3 ? 2 : 1); xp += g; sfx('ok');
+        ok++; combo++; const g = 10 * (combo >= 6 ? 3 : combo >= 3 ? 2 : 1); xp += g; sfx('ok'); judge(true, '', 120);
         why.className = 'why ok on'; why.innerHTML = `✅ صح! +${g} ${q.why ? '· ' + esc(q.why) : ''}`;
         if (q.word) master(q.word, 1);
         if (combo === 3 || combo === 6) toast(combo === 3 ? '🔥 كومبو! النقط ×2' : '🔥🔥 سوبر كومبو! ×3');
       } else {
-        b.classList.add('bad'); combo = 0; hearts--; sfx('bad'); if (navigator.vibrate) navigator.vibrate(120);
+        b.classList.add('bad'); combo = 0; hearts--; sfx('bad'); judge(false, q.oEn ? q.a : q.word, 120); if (navigator.vibrate) navigator.vibrate(120);
         why.className = 'why bad on'; why.innerHTML = `❌ الإجابة: <b class="en">${esc(q.a)}</b> ${q.why ? '<br>💡 ' + esc(q.why) : ''}`;
         if (q.word) master(q.word, -1);
         review.push(q.rev || { e: q.pic, a: q.a, b: q.why });
       }
       save();
       const nx = document.getElementById('nx'); nx.classList.add('on'); nx.onclick = () => { i++; draw(); };
-      if (right && !q.why) setTimeout(() => { if (document.getElementById('nx') === nx) { i++; draw(); } }, 750);
+      if (right && !q.why) later(() => { if (document.getElementById('nx') === nx) { i++; draw(); } }, 1300);
     });
   }
   draw();
 }
 const distinct = (pool, keyFn, correct, n) => { const seen = new Set([keyFn(correct)]); const out = []; for (const x of shuffle(pool)) { const k = keyFn(x); if (!seen.has(k)) { seen.add(k); out.push(x); } if (out.length >= n) break; } return out; };
 
+/* weakest words first, so repeated rounds go through every word */
+function byNeed(ws) { return shuffle(ws).sort((a, b) => mk(a.w) - mk(b.w)); }
+/* before a word game: 10 / 20 / all words. All = practice with unlimited hearts. */
+function lenPick(u, title, ws, start) {
+  const n = ws.length; if (n <= 12) return start(n, 3);
+  const opts = [[10, '⚡ 10 أسئلة سريعة', 'تلت قلوب ❤️❤️❤️', 3], ...(n > 24 ? [[20, '🎯 20 سؤال', 'خمس قلوب', 5]] : []), [n, `📚 كل الكلمات (${n})`, 'كل كلمة هتيجي مرة · قلوب ♾️', 0]];
+  $app.innerHTML = `${top(title, `#u/${u.id}`)}
+  <div class="qcard popin"><div class="pic">${u.icon}</div><div class="q">عايز كام سؤال؟</div><div class="lbl">${lessonFilter ? 'Lesson ' + lessonFilter : 'كل كلمات الوحدة'} · ${n} كلمة</div></div>
+  <div class="opts">${opts.map(([k, t, d], i) => `<button class="opt" data-i="${i}">${t}<br><small style="color:var(--mute);font-weight:700">${d}</small></button>`).join('')}</div>`;
+  $app.querySelectorAll('.opt').forEach(b => b.onclick = () => { const o = opts[+b.dataset.i]; start(o[0], o[3]); });
+}
 function picQs(words, pool) {
   return words.map(w => {
     const d = distinct(pool.filter(x => x.e !== w.e), x => x.w, w, 3);
     return { pic: w.e, lbl: 'الصورة دي معناها إيه؟', opts: [w.w, ...d.map(x => x.w)], a: w.w, oEn: true, word: w.w, rev: { e: w.e, a: w.w, b: w.ar }, q: `<span style="font-size:15px;color:var(--mute)">${esc(w.ar)}</span>` };
   });
 }
-function picQuiz(u) {
-  const pool = u.words.map(W); const ws = pick(unitWords(u), 10);
-  quiz(u, `${u.id}-pic`, '🖼️ الصورة دي إيه؟', picQs(ws, pool).map(q => Object.assign(q, { q: '' })), { restart: () => picQuiz(u) });
+function picQuiz(u, len, h) {
+  const pool = u.words.map(W);
+  if (!len) return lenPick(u, '🖼️ الصورة دي إيه؟', unitWords(u), (n, hh) => picQuiz(u, n, hh));
+  const ws = byNeed(unitWords(u)).slice(0, len);
+  quiz(u, `${u.id}-pic`, '🖼️ الصورة دي إيه؟', picQs(shuffle(ws), pool).map(q => Object.assign(q, { q: '' })), { hearts: h, restart: () => picQuiz(u, len, h) });
 }
 function meanQs(words, pool) {
   return words.map((w, k) => {
@@ -313,9 +340,11 @@ function meanQs(words, pool) {
       : { lbl: 'معناها إيه؟', q: esc(w.w), qEn: true, speak: w.w, opts: [w.ar, ...d.map(x => x.ar)], a: w.ar, word: w.w, rev: { e: w.e, a: w.w, b: w.ar } };
   });
 }
-function meanQuiz(u) {
+function meanQuiz(u, len, h) {
   const pool = u.words.map(W);
-  quiz(u, `${u.id}-mean`, '🎯 المعنى', meanQs(pick(unitWords(u), 10), pool), { restart: () => meanQuiz(u), autoSay: true });
+  if (!len) return lenPick(u, '🎯 المعنى', unitWords(u), (n, hh) => meanQuiz(u, n, hh));
+  const ws = byNeed(unitWords(u)).slice(0, len);
+  quiz(u, `${u.id}-mean`, '🎯 المعنى', meanQs(shuffle(ws), pool), { hearts: h, restart: () => meanQuiz(u, len, h), autoSay: true });
 }
 function grammarQs(u, n) {
   return pick(u.gq, n).map(([q, opts, why]) => ({ lbl: `Unit ${u.id} · Grammar`, q: esc(q).replace('___', '<span class="gap">?</span>'), qEn: true, opts, a: opts[0], oEn: true, why, rev: { e: '✏️', a: q.replace('___', opts[0]), b: why } }));
@@ -334,30 +363,32 @@ function formsQuiz(u) {
 }
 
 /* ---------- spelling ---------- */
-function spellMode(u) {
-  const ws = pick(unitWords(u).filter(w => w.w.replace(/[^a-z]/gi, '').length <= 12 && !/[/()]/.test(w.w)), 8);
+function spellMode(u, len) {
+  const okW = unitWords(u).filter(w => w.w.replace(/[^a-z]/gi, '').length <= 14 && !/[/()]/.test(w.w));
+  if (!len) return lenPick(u, '🧩 رتّب الحروف', okW, n => spellMode(u, n));
+  const ws = shuffle(byNeed(okW).slice(0, len));
   let i = 0, ok = 0, xp = 0; const review = [];
   function draw() {
-    if (i >= ws.length) return results(u, `${u.id}-spell`, ok, ws.length, xp, review, () => spellMode(u));
+    if (i >= ws.length) return results(u, `${u.id}-spell`, ok, ws.length, xp, review, () => spellMode(u, len));
     const w = ws[i]; const target = w.w.toLowerCase(); const letters = [...target].filter(c => c !== ' ');
     let tiles = shuffle(letters.map((c, k) => ({ c, k }))); let typed = []; let miss = 0; let hinted = false;
     function paint() {
       let p = 0; const sw = Math.min(40, Math.floor(330 / target.length) - 6);
       const slots = [...target].map(c => c === ' ' ? '<div class="slot sp"></div>' : `<div class="slot ${typed[p] ? 'fill' : ''}" style="width:${sw}px">${typed[p++]?.c || ''}</div>`).join('');
       $app.innerHTML = `${top('🧩 رتّب الحروف', `#u/${u.id}`, `<span class="pill">${i + 1}/${ws.length}</span>`)}
-      <div class="qcard ${typed.length ? '' : 'popin'}"><div class="pic">${w.e}</div><div class="q">${esc(w.ar)}</div></div>
+      <div class="qcard ${typed.length ? '' : 'popin'}"><div class="pic">${P(w.e)}</div><div class="q">${esc(w.ar)}</div></div>
       <div class="slots">${slots}</div>
       <div class="tiles">${tiles.map((t, k) => `<button class="tile ${typed.includes(t) ? 'used' : ''}" data-k="${k}">${t.c}</button>`).join('')}</div>
       <div class="fcbtns"><button class="btn ghost" id="undo">⌫ امسح</button><button class="btn ghost" id="hint">💡 تلميح</button></div>`;
       $app.querySelectorAll('.tile').forEach(b => b.onclick = () => {
         const t = tiles[+b.dataset.k]; const need = letters[typed.length];
-        if (t.c !== need) { miss++; sfx('bad'); b.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], 250); return; }
+        if (t.c !== need) { miss++; sfx('bad'); if (S.sound) say('Wrong!', 1); const st = document.createElement('div'); st.className = 'stamp bad'; st.textContent = '❌ غلط'; document.body.appendChild(st); setTimeout(() => st.remove(), 700); b.animate([{ transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'none' }], 250); return; }
         typed.push(t); sfx('tick');
         if (typed.length === letters.length) {
           const good = miss <= 1 && !hinted; if (good) { ok++; master(w.w, 1); } else review.push({ e: w.e, a: w.w, b: w.ar });
-          xp += good ? 15 : 5; save(); sfx('ok'); say(w.w); paint();
+          xp += good ? 15 : 5; save(); sfx('ok'); judge(true); later(() => say(w.w), 900); paint();
           $app.querySelector('.slots').animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], 400);
-          setTimeout(() => { i++; draw(); }, 1100); return;
+          later(() => { i++; draw(); }, 1900); return;
         }
         paint();
       });
@@ -371,8 +402,8 @@ function spellMode(u) {
 
 /* ---------- memory ---------- */
 function memoryMode(u) {
-  const ws = pick(unitWords(u).length >= 6 ? unitWords(u) : u.words.map(W), 6);
-  const cards = shuffle(ws.flatMap((w, k) => [{ k, html: `<span class="pe">${w.e}</span><span class="en">${esc(w.w)}</span>` }, { k, html: esc(w.ar) }]));
+  const ws = byNeed(unitWords(u).length >= 6 ? unitWords(u) : u.words.map(W)).slice(0, 6);
+  const cards = shuffle(ws.flatMap((w, k) => [{ k, html: `<span class="pe">${P(w.e)}</span><span class="en">${esc(w.w)}</span>` }, { k, html: esc(w.ar) }]));
   let open = [], done = 0, moves = 0, lock = false; const t0 = Date.now();
   $app.innerHTML = `${top('🧠 لعبة الذاكرة', `#u/${u.id}`, `<span class="pill" id="mv">0 محاولة</span>`)}
   <div class="deckinfo"><span>اقلب كارتين: الكلمة ومعناها 👀</span><span id="dn">0/6</span></div>
@@ -384,10 +415,10 @@ function memoryMode(u) {
       moves++; document.getElementById('mv').textContent = moves + ' محاولة';
       const [[a, ca], [b, cb]] = open; open = [];
       if (ca.k === cb.k) {
-        a.classList.add('done'); b.classList.add('done'); done++; sfx('ok'); say(ws[ca.k].w); master(ws[ca.k].w, 1); save();
+        a.classList.add('done'); b.classList.add('done'); done++; sfx('ok'); judge(true); later(() => say(ws[ca.k].w), 900); master(ws[ca.k].w, 1); save();
         document.getElementById('dn').textContent = done + '/6';
-        if (done === 6) setTimeout(() => { const sc = Math.max(0, 6 - Math.max(0, moves - 8)); results(u, `${u.id}-memory`, sc, 6, 30 + Math.max(0, 60 - (Date.now() - t0) / 1000 | 0), [], () => memoryMode(u)); toast(`خلصت في ${moves} محاولة و ${(Date.now() - t0) / 1000 | 0} ثانية`); }, 700);
-      } else { lock = true; sfx('tick'); setTimeout(() => { a.classList.remove('open'); b.classList.remove('open'); lock = false; }, 850); }
+        if (done === 6) later(() => { const sc = Math.max(0, 6 - Math.max(0, moves - 8)); results(u, `${u.id}-memory`, sc, 6, 30 + Math.max(0, 60 - (Date.now() - t0) / 1000 | 0), [], () => memoryMode(u)); toast(`خلصت في ${moves} محاولة و ${(Date.now() - t0) / 1000 | 0} ثانية`); }, 700);
+      } else { lock = true; sfx('tick'); judge(false); later(() => { a.classList.remove('open'); b.classList.remove('open'); lock = false; }, 850); }
     }
   });
 }
@@ -406,13 +437,13 @@ function speedMode(u) {
     const w = pool[Math.random() * pool.length | 0]; const truth = Math.random() < .5;
     const ar = truth ? w.ar : distinct(all, x => x.ar, w, 1)[0]?.ar || w.ar;
     cur = { w, truth: ar === w.ar };
-    document.getElementById('pe').textContent = w.e; document.getElementById('pw').textContent = w.w; document.getElementById('pa').textContent = ar;
+    document.getElementById('pe').innerHTML = P(w.e); document.getElementById('pw').textContent = w.w; document.getElementById('pa').textContent = ar;
     document.querySelector('.qcard').animate([{ transform: 'scale(.94)' }, { transform: 'none' }], 180);
   }
   function ans(v) {
     if (!alive) return; total++;
-    if (v === cur.truth) { right++; combo++; score += 10 * (combo >= 8 ? 3 : combo >= 4 ? 2 : 1); sfx('ok'); master(cur.w.w, 1); }
-    else { combo = 0; sfx('bad'); review.push({ e: cur.w.e, a: cur.w.w, b: cur.w.ar }); if (navigator.vibrate) navigator.vibrate(80); }
+    if (v === cur.truth) { right++; combo++; score += 10 * (combo >= 8 ? 3 : combo >= 4 ? 2 : 1); sfx('ok'); judge(true); master(cur.w.w, 1); }
+    else { combo = 0; sfx('bad'); judge(false); review.push({ e: cur.w.e, a: cur.w.w, b: cur.w.ar }); if (navigator.vibrate) navigator.vibrate(80); }
     document.getElementById('sc').textContent = score + ' ⚡'; document.getElementById('cb').textContent = combo >= 4 ? '🔥x' + (combo >= 8 ? 3 : 2) : '';
     next();
   }
@@ -450,7 +481,7 @@ function wordList(u) {
   ${u.syn.length ? `<div class="sec">🟰 مرادفات وأضداد</div><div class="syn">${u.syn.map(([w, s, a]) => `<div class="row"><b>${esc(w)}</b> · <span class="s">= ${esc(s)}</span>${a !== '—' ? ` · <span class="a">≠ ${esc(a)}</span>` : ''}</div>`).join('')}</div>` : ''}`;
   const paint = f => {
     document.getElementById('wl').innerHTML = ws.filter(w => !f || (w.w + w.ar).toLowerCase().includes(f.toLowerCase())).map(w => `
-    <div class="row" data-w="${esc(w.w)}"><span class="e">${w.e}</span><div class="m"><b class="en" style="text-align:right">${esc(w.w)}</b><span>${esc(w.ar)}</span><div class="en" style="font-size:13px;color:#888;text-align:left">${mark(w.ex, w.w)}</div></div><span class="dots" title="الإتقان">${'🟢'.repeat(mk(w.w))}${'⚪'.repeat(3 - mk(w.w))}</span></div>`).join('');
+    <div class="row" data-w="${esc(w.w)}"><span class="e">${P(w.e)}</span><div class="m"><b class="en" style="text-align:right">${esc(w.w)}</b><span>${esc(w.ar)}</span><div class="en" style="font-size:13px;color:#888;text-align:left">${mark(w.ex, w.w)}</div></div><span class="dots" title="الإتقان">${'🟢'.repeat(mk(w.w))}${'⚪'.repeat(3 - mk(w.w))}</span></div>`).join('');
     $app.querySelectorAll('.wl .row').forEach(r => r.onclick = () => say(r.dataset.w));
   };
   paint(''); document.getElementById('q').oninput = e => paint(e.target.value.trim());

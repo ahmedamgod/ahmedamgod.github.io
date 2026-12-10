@@ -72,7 +72,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .mode .st{position:absolute;top:10px;left:10px;font-size:13px;letter-spacing:-2px}
 .mode.wide{grid-column:span 2;display:flex;align-items:center;gap:12px;min-height:0}
 .mode.wide b{margin-top:0}
-.lessons{display:flex;gap:6px;overflow:auto;padding:2px 2px 8px;scrollbar-width:none}
+.lessons{display:flex;flex-wrap:wrap;gap:8px;padding:2px 2px 8px}
 .lessons button{flex:none;padding:6px 14px;border-radius:999px;background:var(--card);font-weight:800;font-size:13px;box-shadow:var(--sh)}
 .lessons button.on{background:var(--uc);color:#fff}
 
@@ -191,3 +191,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .syn .row b{font-size:17px}
 .syn .row .s{color:var(--ok);font-weight:700}.syn .row .a{color:var(--bad);font-weight:700}
 .foot{text-align:center;color:var(--mute);font-size:12px;margin-top:26px}
+
+.svgpic{display:inline-block;width:1em;height:1em;vertical-align:middle}.svgpic svg{width:100%;height:100%;display:block}
+.stamp{white-space:nowrap;position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:70;font-size:44px;font-weight:900;padding:14px 30px;border-radius:26px;color:#fff;pointer-events:none;animation:stamp .9s forwards;box-shadow:0 14px 40px rgba(0,0,0,.25)}
+.stamp.ok{background:#16a34a}.stamp.bad{background:#e11d48}
+@keyframes stamp{0%{transform:translate(-50%,-50%) scale(.4);opacity:0}18%{transform:translate(-50%,-50%) scale(1.12);opacity:1}30%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;transform:translate(-50%,-60%) scale(1)}}
+.wl .row .e .svgpic{width:34px;height:34px}

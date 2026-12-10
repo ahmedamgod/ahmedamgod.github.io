@@ -11,7 +11,7 @@ Plain HTML/CSS/JS, no build, Arabic RTL UI (Egyptian dialect), English content L
 | `style.css` | Look. Don't name a class `.back` (taken by the top-bar back button). |
 | `sw.js` | Network-first cache. Bump `?v=N` in index.html + `SHELL` + `CACHE` when changing css/js. |
 
-Pronunciation uses the browser's `speechSynthesis` (en-US). Term 2 can be added as more `UNITS` entries (ids 7+).
+Pronunciation uses the browser's `speechSynthesis` (en-US), or `Android.speak` in the app. `judge(ok, answer)` = big ✅ صح / ❌ غلط stamp + spoken "Correct!" / "Wrong! The answer is: …" in every mode (Ahmed asked for it). Word games (pic, mean, spell) open `lenPick` first: 10 / 20 / all words (all = unlimited hearts); `byNeed` picks the least-mastered words first. Lesson 5 of each unit = writing terms. `words` picture may be an inline `<svg…>` string (rendered by `P()`), e.g. hieroglyphs. Flashcards: green «حافظها» on the right = swipe right. Term 2 can be added as more `UNITS` entries (ids 7+).
 
 ## Android app (APK)
 - `android/` = WebView shell (Java, zero deps, minSdk 24, targetSdk 34, portrait), package `io.github.ahmedamgod.englishquest`.
