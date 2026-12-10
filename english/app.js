@@ -53,7 +53,17 @@ function sfx(type) {
 let voice;
 function loadVoice() { const v = speechSynthesis.getVoices(); voice = v.find(x => /en[-_]US/i.test(x.lang) && /google|samantha|female/i.test(x.name)) || v.find(x => /en[-_](US|GB)/i.test(x.lang)) || v.find(x => /^en/i.test(x.lang)); }
 if ('speechSynthesis' in window) { loadVoice(); speechSynthesis.onvoiceschanged = loadVoice; }
+const APP = /EnglishQuestApp/.test(navigator.userAgent) && window.Android ? window.Android : null;
+const ANDROID_WEB = !APP && /Android/i.test(navigator.userAgent);
+const SITE = 'https://ahmedamgod.github.io/english/';
+const APK = 'https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/english-latest/EnglishQuest.apk';
+let ttsWarned = false;
 function say(t, rate = .9) {
+  if (APP) {
+    let ok = false; try { ok = APP.speak(t, rate); } catch (e) {}
+    if (!ok && !ttsWarned) { ttsWarned = true; toast('🔇 النطق محتاج محرك الكلام: Settings ← Text-to-speech ← English'); setTimeout(() => { try { if (APP.ttsState() !== 'ok') APP.ttsSettings(); } catch (e) {} }, 1500); }
+    return;
+  }
   if (!('speechSynthesis' in window)) return toast('النطق مش متاح على الجهاز ده');
   speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'en-US'; if (voice) u.voice = voice; u.rate = rate; speechSynthesis.speak(u);
 }
@@ -77,7 +87,7 @@ let lessonFilter = 0, cleanup = null, inApp = false;
 function go(h) { location.hash = h; }
 function route() {
   if (cleanup) { cleanup(); cleanup = null; }
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (APP) { try { APP.hush(); } catch (e) {} } else if ('speechSynthesis' in window) speechSynthesis.cancel();
   const p = location.hash.replace(/^#\/?/, '').split('/');
   window.scrollTo(0, 0);
   if (p[0] === 'u' && unitBy(p[1])) {
@@ -92,6 +102,7 @@ function route() {
   home();
 }
 addEventListener('hashchange', () => { inApp = true; route(); });
+window.appBack = () => { if (!location.hash || location.hash === '#') return false; if (inApp) history.back(); else location.hash = ''; return true; };
 window.__back = t => { if (inApp) history.back(); else location.hash = t; };
 const top = (title, back, extra = '') => `<div class="top">${back ? `<button class="back" onclick="__back('${back}')">➜</button>` : ''}<h1>${title}</h1>${extra}</div>`;
 
@@ -109,6 +120,7 @@ function home() {
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="stats"><span>⚡ ${S.xp} XP</span><span>🔥 ${S.streak.n || 0} يوم</span><span>🧠 ${learned}/${words.length} كلمة</span>${nx ? `<span>الرتبة الجاية: ${nx[2]} بعد ${nx[0] - S.xp} XP</span>` : ''}</div>
   </div>
+  <div id="upd"></div>
   <div class="wod" id="wod"><div class="em">${wod.e}</div><div style="flex:1"><p>كلمة النهارده 🔊</p><b class="en">${esc(wod.w)}</b><p>${esc(wod.ar)}</p></div></div>
   <div class="sec">🗺️ الوحدات <small>اختار وحدة وابدأ</small></div>
   <div class="units">
@@ -128,6 +140,20 @@ function home() {
   <div class="foot">التقدم بيتحفظ على الموبايل ده · English Quest</div>`;
   document.getElementById('wod').onclick = () => say(wod.w);
   document.getElementById('snd').onclick = () => { S.sound = !S.sound; save(); home(); };
+  checkApp();
+}
+
+/* ---------- app: install card (Android browser) / update card (inside the app) ---------- */
+let remoteVer = null;
+function checkApp() {
+  const box = document.getElementById('upd'); if (!box) return;
+  const open = () => { if (APP) APP.openUrl(APK); else location.href = APK; };
+  const card = (e, t, d, b) => { box.innerHTML = `<button class="wod" style="width:100%;text-align:start;margin-top:14px;border:3px solid var(--pri)"><div class="em">${e}</div><div style="flex:1"><b style="font-size:17px">${t}</b><p>${d}</p></div><span class="pill" style="background:var(--pri);color:#fff">${b}</span></button>`; box.firstChild.onclick = open; };
+  if (ANDROID_WEB) return card('📲', 'نزّل التطبيق على موبايلك', 'English Quest كتطبيق أندرويد، بيشتغل من غير نت', 'تحميل');
+  if (!APP) return;
+  const show = v => { let mine = 0; try { mine = APP.versionCode(); } catch (e) {} if (v && v.versionCode > mine) card('🆕', `تحديث جديد ${esc(v.versionName || '')}`, esc((v.notes || [])[0] || 'نزّل النسخة الجديدة وثبّتها فوق القديمة'), 'تحديث'); };
+  if (remoteVer) return show(remoteVer);
+  fetch(SITE + 'version.json?t=' + Date.now(), { cache: 'no-store' }).then(r => r.json()).then(v => { remoteVer = v; show(v); }).catch(() => {});
 }
 
 /* ---------- unit ---------- */

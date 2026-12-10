@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">English Quest</string>
+    <color name="bg">#4F46E5</color>
+    <color name="page">#F4F2FF</color>
+    <style name="AppTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/page</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:colorAccent">#4F46E5</item>
+    </style>
+</resources>

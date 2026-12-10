@@ -12,3 +12,16 @@ Plain HTML/CSS/JS, no build, Arabic RTL UI (Egyptian dialect), English content L
 | `sw.js` | Network-first cache. Bump `?v=N` in index.html + `SHELL` + `CACHE` when changing css/js. |
 
 Pronunciation uses the browser's `speechSynthesis` (en-US). Term 2 can be added as more `UNITS` entries (ids 7+).
+
+## Android app (APK)
+- `android/` = WebView shell (Java, zero deps, minSdk 24, targetSdk 34, portrait), package `io.github.ahmedamgod.englishquest`.
+  Serves `assets/game/` under fake origin `https://app.englishquest.local/` (localStorage works), adds `EnglishQuestApp` to the UA.
+  `window.Android`: `versionCode()`, `openUrl(url)`, `speak(text, rate)` / `hush()` / `ttsState()` / `ttsSettings()` (phone TTS, en-US —
+  WebView has no speechSynthesis), `exit()`. Back button calls `window.appBack()` (returns false on home → app closes).
+- Web files are NOT duplicated in git: `.github/workflows/english-apk.yml` (on `english/**` push to main or `ccr-*`) copies
+  `index.html style.css data.js app.js version.json icon.svg icon-192.png manifest.webmanifest fonts/` into the assets, builds,
+  publishes release `english-latest`. APK: https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/english-latest/EnglishQuest.apk
+  If you add a web file, add it to that `cp` line.
+- Updates: bump `english/version.json` (`versionCode` +1, `notes[0]` = what's new). The app fetches the live `version.json`
+  (needs it merged to `main`) and shows an «تحديث جديد» card that opens the APK link. On the website, Android browsers get a «نزّل التطبيق» card.
+- Signing key `android/app/englishquest.jks` (password `englishquest`) is committed on purpose; never replace it (installed apps couldn't update).
