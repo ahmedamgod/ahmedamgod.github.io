@@ -3,8 +3,8 @@
 'use strict';
 const $app = document.getElementById('app');
 const KEY = 'englishquest_v1';
-const S = Object.assign({ xp: 0, m: {}, best: {}, streak: { last: '', n: 0 }, sound: true, seen: 0 }, JSON.parse(localStorage.getItem(KEY) || '{}'));
-const save = () => localStorage.setItem(KEY, JSON.stringify(S));
+const S = Object.assign({ xp: 0, m: {}, best: {}, streak: { last: '', n: 0 }, sound: true, seen: 0 }, (() => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } })());
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 
 /* ---------- helpers ---------- */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
