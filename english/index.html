@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>English Quest · إنجلش كويست</title>
+<meta name="theme-color" content="#4f46e5">
+<meta name="description" content="لعبة إنجليزي أولى ثانوي الترم الأول: فلاش كارد بالصور، كروت القواعد، وتحديات.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<canvas id="fx"></canvas>
+<script src="data.js?v=1"></script>
+<script src="app.js?v=1"></script>
+<script>
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+</script>
+</body>
+</html>
