@@ -8,7 +8,29 @@ import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.media.MediaExtractor;
+import android.media.MediaFormat;
+import android.media.MediaMetadataRetriever;
 import android.media.MediaScannerConnection;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+
+import androidx.media3.common.Effect;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.MimeTypes;
+import androidx.media3.common.audio.AudioProcessor;
+import androidx.media3.effect.Presentation;
+import androidx.media3.transformer.Composition;
+import androidx.media3.transformer.DefaultEncoderFactory;
+import androidx.media3.transformer.EditedMediaItem;
+import androidx.media3.transformer.EditedMediaItemSequence;
+import androidx.media3.transformer.Effects;
+import androidx.media3.transformer.ExportException;
+import androidx.media3.transformer.ExportResult;
+import androidx.media3.transformer.ProgressHolder;
+import androidx.media3.transformer.Transformer;
+import androidx.media3.transformer.VideoEncoderSettings;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,6 +53,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -60,10 +83,17 @@ public class MainActivity extends Activity {
     private final HashMap<String, Uri> outUris = new HashMap<>();
     private final HashMap<String, String> outPaths = new HashMap<>();
     private int saveN = 0;
+    /** Files from the last file-chooser pick: [{uri,name,size}], so the page can hand MP4s to the hardware encoder. */
+    private JSONArray picked = new JSONArray();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Transformer hwT;
+    private String hwId;
+    private File hwFile;
 
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        delTree(new File(getCacheDir(), "hw"));
         web = new WebView(this);
         web.setBackgroundColor(0xFF0D1B2A);
         WebSettings s = web.getSettings();
@@ -92,6 +122,11 @@ public class MainActivity extends Activity {
                 h.put("Cache-Control", "no-cache");
                 h.put("Access-Control-Allow-Origin", "*");
                 try {
+                    if (path.startsWith("/hwout/")) {
+                        File f = new File(new File(getCacheDir(), "hw"), path.substring(7).replaceAll("[^A-Za-z0-9_.]", ""));
+                        h.put("Content-Length", String.valueOf(f.length()));
+                        return new WebResourceResponse("video/mp4", null, 200, "OK", h, new FileInputStream(f));
+                    }
                     if (path.startsWith("/shared/")) {
                         int i = Integer.parseInt(path.substring(8));
                         Uri su;
@@ -174,6 +209,8 @@ public class MainActivity extends Activity {
                         String ext = android.webkit.MimeTypeMap.getSingleton().getExtensionFromMimeType(type);
                         if (ext != null) name += "." + ext;
                     }
+                    if (size < 0) size = statSize(u);
+                    o.put("uri", u.toString());
                     o.put("name", name);
                     o.put("type", type == null ? "" : type);
                     o.put("size", size);
@@ -196,6 +233,22 @@ public class MainActivity extends Activity {
                 r = new Uri[cd.getItemCount()];
                 for (int i = 0; i < r.length; i++) r[i] = cd.getItemAt(i).getUri();
             } else if (data.getData() != null) r = new Uri[]{data.getData()};
+        }
+        picked = new JSONArray();
+        if (r != null) for (Uri u : r) {
+            try {
+                JSONObject o = new JSONObject();
+                String name = null; long size = -1;
+                try (Cursor c = getContentResolver().query(u, new String[]{OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE}, null, null, null)) {
+                    if (c != null && c.moveToFirst()) {
+                        if (!c.isNull(0)) name = c.getString(0);
+                        if (!c.isNull(1)) size = c.getLong(1);
+                    }
+                } catch (Exception ignored) { }
+                if (size < 0) size = statSize(u);
+                o.put("uri", u.toString()); o.put("name", name == null ? "" : name); o.put("size", size);
+                picked.put(o);
+            } catch (Exception ignored) { }
         }
         pickCb.onReceiveValue(r);
         pickCb = null;
@@ -275,7 +328,168 @@ public class MainActivity extends Activity {
         return target(mime)[0] + "/Khafeef";
     }
 
+    private long statSize(Uri u) {
+        try (ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(u, "r")) { return fd == null ? -1 : fd.getStatSize(); }
+        catch (Exception e) { return -1; }
+    }
+
+    static void delTree(File f) {
+        if (f == null || !f.exists()) return;
+        File[] k = f.listFiles();
+        if (k != null) for (File c : k) delTree(c);
+        f.delete();
+    }
+
+    private void js(String id, String ev, String valJs) {
+        ui.post(() -> web.evaluateJavascript("window.onHw&&onHw(" + JSONObject.quote(id) + "," + JSONObject.quote(ev) + "," + valJs + ")", null));
+    }
+
+    static int even(double v) { int i = (int) Math.round(v); return Math.max(2, i - (i % 2)); }
+
+    /**
+     * MP4 -> smaller MP4 with the phone's hardware H.264 encoder (Media3 Transformer): many times faster than ffmpeg.wasm.
+     * level 0/1/2 sets bits per pixel, maxSide caps the long side (0 = keep). Runs on the main looper.
+     */
+    private String hwStart(String id, String uri, int level, int maxSide, boolean mute) {
+        if (hwT != null) return "busy";
+        Uri u = Uri.parse(uri);
+        int w = 0, h = 0, rot = 0; long origBr = 0; float fps = 30;
+        MediaMetadataRetriever r = new MediaMetadataRetriever();
+        try {
+            r.setDataSource(this, u);
+            w = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+            h = Integer.parseInt(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+            String ro = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
+            if (ro != null) rot = Integer.parseInt(ro);
+            String br = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE);
+            if (br != null) origBr = Long.parseLong(br);
+        } catch (Exception e) {
+            return "probe: " + e.getMessage();
+        } finally {
+            try { r.release(); } catch (Exception ignored) { }
+        }
+        MediaExtractor ex = new MediaExtractor();
+        try {
+            ex.setDataSource(this, u, null);
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                MediaFormat f = ex.getTrackFormat(i);
+                String m = f.getString(MediaFormat.KEY_MIME);
+                if (m != null && m.startsWith("video/") && f.containsKey(MediaFormat.KEY_FRAME_RATE)) {
+                    try { fps = f.getInteger(MediaFormat.KEY_FRAME_RATE); } catch (Exception e2) { fps = f.getFloat(MediaFormat.KEY_FRAME_RATE); }
+                }
+            }
+        } catch (Exception ignored) {
+        } finally { ex.release(); }
+        if (rot == 90 || rot == 270) { int t = w; w = h; h = t; } // display orientation
+        if (w <= 0 || h <= 0) return "size";
+        double sc = maxSide > 0 && Math.max(w, h) > maxSide ? (double) maxSide / Math.max(w, h) : 1;
+        int tw = even(w * sc), th = even(h * sc);
+        fps = Math.max(15, Math.min(fps, 60));
+        double bpp = new double[]{0.11, 0.075, 0.05}[Math.max(0, Math.min(2, level))];
+        long bitrate = (long) (tw * (double) th * fps * bpp);
+        if (origBr > 0) bitrate = Math.min(bitrate, (long) (origBr * 0.75));
+        bitrate = Math.max(bitrate, 400_000);
+
+        File dir = new File(getCacheDir(), "hw"); dir.mkdirs();
+        hwFile = new File(dir, id.replaceAll("[^A-Za-z0-9_]", "") + ".mp4");
+        if (hwFile.exists()) hwFile.delete();
+        hwId = id;
+        final long br = bitrate;
+        try {
+            List<Effect> ve = new ArrayList<>();
+            ve.add(Presentation.createForWidthAndHeight(tw, th, Presentation.LAYOUT_SCALE_TO_FIT));
+            EditedMediaItem item = new EditedMediaItem.Builder(MediaItem.fromUri(u))
+                    .setRemoveAudio(mute)
+                    .setEffects(new Effects(new ArrayList<AudioProcessor>(), ve))
+                    .build();
+            Composition comp = new Composition.Builder(new EditedMediaItemSequence(item))
+                    .setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL)
+                    .build();
+            hwT = new Transformer.Builder(this)
+                    .setVideoMimeType(MimeTypes.VIDEO_H264)
+                    .setEncoderFactory(new DefaultEncoderFactory.Builder(this)
+                            .setRequestedVideoEncoderSettings(new VideoEncoderSettings.Builder().setBitrate((int) Math.min(br, Integer.MAX_VALUE)).build())
+                            .setEnableFallback(true)
+                            .build())
+                    .addListener(new Transformer.Listener() {
+                        @Override public void onCompleted(Composition c, ExportResult res) {
+                            String idd = hwId; File f = hwFile;
+                            hwT = null; hwId = null;
+                            JSONObject o = new JSONObject();
+                            try {
+                                o.put("size", f.length());
+                                o.put("path", f.getAbsolutePath());
+                                o.put("url", "https://" + HOST + "/hwout/" + f.getName());
+                            } catch (Exception ignored) { }
+                            js(idd, "done", JSONObject.quote(o.toString()));
+                        }
+                        @Override public void onError(Composition c, ExportResult res, ExportException e) {
+                            String idd = hwId;
+                            hwT = null; hwId = null;
+                            if (hwFile != null) hwFile.delete();
+                            js(idd, "err", JSONObject.quote(e.getErrorCodeName() + ": " + e.getMessage()));
+                        }
+                    })
+                    .build();
+            hwT.start(comp, hwFile.getAbsolutePath());
+            ui.postDelayed(this::hwPoll, 500);
+            return "ok";
+        } catch (Throwable t) {
+            hwT = null; hwId = null;
+            return "start: " + t;
+        }
+    }
+
+    private final ProgressHolder ph = new ProgressHolder();
+    private void hwPoll() {
+        if (hwT == null) return;
+        try {
+            if (hwT.getProgress(ph) == Transformer.PROGRESS_STATE_AVAILABLE) js(hwId, "prog", String.valueOf(ph.progress / 100.0));
+        } catch (Exception ignored) { }
+        ui.postDelayed(this::hwPoll, 500);
+    }
+
     class Bridge {
+        /** Start the hardware MP4 compression: "ok" (then window.onHw(id,'prog'|'done'|'err',v)) or an error text. */
+        @JavascriptInterface public String hwCompress(String id, String uri, int level, int maxSide, boolean mute) {
+            final String[] res = {"timeout"};
+            final Object lock = new Object();
+            synchronized (lock) {
+                ui.post(() -> { String v = hwStart(id, uri, level, maxSide, mute); synchronized (lock) { res[0] = v; lock.notifyAll(); } });
+                try { lock.wait(15000); } catch (InterruptedException ignored) { }
+            }
+            return res[0];
+        }
+
+        @JavascriptInterface public void hwCancel() {
+            ui.post(() -> {
+                if (hwT != null) try { hwT.cancel(); } catch (Exception ignored) { }
+                hwT = null; hwId = null;
+                if (hwFile != null) hwFile.delete();
+            });
+        }
+
+        /** Last file-chooser pick as JSON [{uri,name,size}] (then forgotten). */
+        @JavascriptInterface public String takePicked() { String r = picked.toString(); picked = new JSONArray(); return r; }
+
+        /** Save a result that is already a file (hardware encoder output) into the public folder. */
+        @JavascriptInterface public String saveCopy(String path, String name, String mime) {
+            try {
+                File src = new File(path);
+                if (!src.getCanonicalPath().startsWith(new File(getCacheDir(), "hw").getCanonicalPath())) return "{\"ok\":false,\"err\":\"path\"}";
+                String h = begin(name, mime);
+                if ("perm".equals(h)) return "{\"perm\":true}";
+                OutputStream o = outs.get(h);
+                try (InputStream in = new FileInputStream(src)) {
+                    byte[] buf = new byte[1 << 16]; int n;
+                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                } catch (Exception e) { saveAbort(h); throw e; }
+                return saveEnd(h, mime);
+            } catch (Exception e) {
+                try { return new JSONObject().put("ok", false).put("err", String.valueOf(e.getMessage())).toString(); } catch (Exception e2) { return "{}"; }
+            }
+        }
+
         @JavascriptInterface public int versionCode() { return MainActivity.this.versionCode(); }
 
         @JavascriptInterface public void openUrl(String url) { MainActivity.this.openUrl(url); }

@@ -62,19 +62,21 @@ function maxSide(kind) {
 }
 
 // ---------- list UI ----------
+// entries: File, or {file, src, lazy} (src = content:// uri for the native encoder, lazy = url to fetch the bytes only if needed)
 function addFiles(files) {
-  for (const file of files) {
+  for (const f0 of files) {
+    const file = f0.file || f0;
     let [base, ext] = splitName(file.name);
     if (!EXT[ext] && MIME[file.type]) ext = MIME[file.type];
     const fmt = EXT[ext];
-    const it = { id: ++uid, file, base, ext, fmt, kind: fmt ? KIND[fmt] : "none", state: fmt ? "wait" : "bad" };
+    const it = { id: ++uid, file, base, ext, fmt, kind: fmt ? KIND[fmt] : "none", state: fmt ? "wait" : "bad", src: f0.src, lazy: f0.lazy };
     it.el = document.createElement("div");
     it.el.className = "item";
     list.appendChild(it.el);
     items.push(it);
     render(it);
     if (it.kind === "img" || it.kind === "gif") {
-      const u = URL.createObjectURL(file);
+      const u = it.lazy || URL.createObjectURL(file);
       it.thumb = u;
       render(it);
     }
@@ -171,7 +173,16 @@ function refreshBar() {
 }
 
 // ---------- pick / drop ----------
-$("#pick").addEventListener("change", e => { addFiles([...e.target.files]); e.target.value = ""; });
+$("#pick").addEventListener("change", e => {
+  const fs = [...e.target.files];
+  let picked = [];
+  try { if (APP && APP.takePicked) picked = JSON.parse(APP.takePicked()); } catch {}
+  addFiles(fs.map(f => {
+    const i = picked.findIndex(p => p.name === f.name && (p.size < 0 || p.size === f.size));
+    return i < 0 ? f : { file: f, src: picked.splice(i, 1)[0].uri };
+  }));
+  e.target.value = "";
+});
 const drop = $("#drop");
 ["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
@@ -185,6 +196,7 @@ $("#go").addEventListener("click", run);
 $("#stop").addEventListener("click", () => {
   stopReq = true;
   if (ff && ffBusy) { ff.terminate(); ff = null; ffLoad = null; }
+  if (hwJob) { try { APP.hwCancel(); } catch {} hwJob.no("stop"); hwJob = null; }
   toast("وقفت");
 });
 $("#clear").addEventListener("click", () => {
@@ -222,12 +234,21 @@ async function run() {
     try {
       let blob;
       if (it.kind === "img") blob = await doImage(it);
+      else if (useHw(it)) {
+        try { blob = await doHw(it); }
+        catch (err) {
+          if (stopReq) throw err;
+          console.warn("hw failed, using ffmpeg", err);
+          toast("المعالج السريع مقدرش، هكمّل بالطريقة العادية (أبطأ)", 4000);
+          blob = await doFF(it);
+        }
+      }
       else blob = await doFF(it);
       if (stopReq) { it.state = "wait"; render(it); break; }
       if (it.url) URL.revokeObjectURL(it.url);
       if (blob.size >= it.file.size * 0.98) { it.state = "same"; it.out = null; it.url = null; }
       else {
-        it.out = blob; it.url = URL.createObjectURL(blob); it.saved = null;
+        it.out = blob; it.url = blob.hw ? blob.url : URL.createObjectURL(blob); it.saved = null;
         it.outName = `${it.base}-small.${it.ext}`;
         it.state = "done";
       }
@@ -261,6 +282,7 @@ function fitSize(w, h, m) {
   return [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
 }
 async function doImage(it) {
+  await realFile(it);
   setProg(it, 0.1, "بيقرا الصورة…");
   const src = await decodeImage(it.file);
   const W = src.width || src.naturalWidth, H = src.height || src.naturalHeight;
@@ -380,7 +402,41 @@ function ffArgs(it, inp, out) {
   return a;
 }
 
+/** Shared-in files arrive "lazy" (just a url): read the bytes only when the JS engine needs them. */
+async function realFile(it) {
+  if (!it.lazy) return;
+  setProg(it, 0, "بيقرا الملف…");
+  const b = await (await fetch(it.lazy)).blob();
+  it.file = new File([b], it.file.name, { type: it.file.type || b.type });
+  it.lazy = null;
+}
+
+// ---------- Android hardware encoder (Media3 Transformer) for MP4 ----------
+let hwJob = null;
+function useHw(it) { return !!(APP && APP.hwCompress && it.src && it.kind === "vid" && it.fmt === "mp4"); }
+window.onHw = (id, ev, val) => {
+  const j = hwJob; if (!j || j.id !== id) return;
+  if (ev === "prog") {
+    const p = Math.max(0, Math.min(1, val)), el = (performance.now() - j.it.t0) / 1000, eta = p > 0.03 ? el / p - el : 0;
+    setProg(j.it, p, `بيضغط بالمعالج السريع ⚡ ${Math.round(p * 100)}%${eta ? " · فاضل حوالي " + fmtTime(eta) : ""}`);
+  } else if (ev === "done") { hwJob = null; j.ok(val); }
+  else if (ev === "err") { hwJob = null; j.no(String(val)); }
+};
+function doHw(it) {
+  setProg(it, 0, "بيضغط بالمعالج السريع ⚡");
+  return new Promise((ok, no) => {
+    const id = "h" + it.id + "_" + Date.now();
+    hwJob = { id, it, ok, no };
+    const r = APP.hwCompress(id, it.src, level, maxSide("vid"), $("#mute").checked);
+    if (r !== "ok") { hwJob = null; no(r); }
+  }).then(v => {
+    const r = typeof v === "string" ? JSON.parse(v) : v;
+    return { hw: true, size: r.size, path: r.path, url: r.url, type: "video/mp4" };
+  });
+}
+
 async function doFF(it) {
+  await realFile(it);
   setProg(it, 0, "بيجهّز…");
   const f = await getFF(it);
   if (stopReq) throw "stop";
@@ -438,6 +494,13 @@ const blobB64 = b => new Promise((ok, no) => {
 async function saveToPhone(it) {
   if (it.saved) return it.saved;
   const mime = outMime(it);
+  if (it.out.hw) { // already a file on the phone: native copy
+    const r = JSON.parse(APP.saveCopy(it.out.path, it.outName, mime));
+    if (r.perm) { toast("اسمح للتطبيق يحفظ الملفات، وبعدين دوس احفظ تاني"); throw "perm"; }
+    if (!r.ok) throw "مقدرتش أحفظ: " + (r.err || "");
+    it.saved = { uri: r.uri || r.path, where: r.where };
+    return it.saved;
+  }
   const h = APP.saveBegin(it.outName, mime);
   if (h === "perm") { toast("اسمح للتطبيق يحفظ الملفات، وبعدين دوس احفظ تاني"); throw "perm"; }
   if (h.startsWith("err:")) throw "مقدرتش أحفظ: " + h.slice(4);
@@ -461,7 +524,11 @@ async function takeShared() {
   toast(`بيجهّز ${l.length} ملف…`);
   const files = [];
   for (const s of l) {
-    try { const b = await (await fetch(s.url)).blob(); files.push(new File([b], s.name, { type: s.type || b.type })); }
+    if (s.uri && /\.(mp4|m4v)$/i.test(s.name)) { // the native encoder reads it directly, no need to copy the bytes
+      files.push({ file: { name: s.name, size: s.size, type: s.type || "video/mp4" }, src: s.uri, lazy: s.url });
+      continue;
+    }
+    try { const b = await (await fetch(s.url)).blob(); files.push({ file: new File([b], s.name, { type: s.type || b.type }), src: s.uri }); }
     catch (e) { console.warn(e); }
   }
   if (files.length) addFiles(files);

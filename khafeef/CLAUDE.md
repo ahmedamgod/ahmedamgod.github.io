@@ -18,7 +18,7 @@ Input is mounted with WORKERFS (no copy into memory), fallback `writeFile`. Prog
 Test: serve the repo (`python3 -m http.server`), Playwright `route()` the jsdelivr wasm URL to a local copy from `npm pack @ffmpeg/core@0.12.10`, `setInputFiles('#pick', …)`, click `#go`, read `window._khafeef.items`.
 
 ## Android app (APK)
-- `android/` = WebView shell (Java, zero deps, minSdk 24, targetSdk 34), like Safety Hero's. Serves `assets/web/` under the fake origin
+- `android/` = WebView shell (Java, deps: only Media3 transformer/effect/common 1.4.1 (AndroidX on), minSdk 24, targetSdk 34), like Safety Hero's. Serves `assets/web/` under the fake origin
   `https://app.khafeef.local/`, UA gets `KhafeefApp/<versionCode>` → `app.js` sets `APP = window.Android`.
 - Web files + `ffmpeg-core.wasm` are NOT duplicated in git: `.github/workflows/khafeef-apk.yml` copies `index.html style.css app.js png-worker.js version.json icon.svg icon-192.png fonts lib`
   into the assets, `npm pack`s `@ffmpeg/core@0.12.10` for the wasm (bundled → works offline), builds, publishes release `khafeef-latest`
@@ -31,3 +31,9 @@ Test: serve the repo (`python3 -m http.server`), Playwright `route()` the jsdeli
 - In the app the "download" buttons become 💾 احفظ / ✔ اتحفظ · افتح / ↗ شارك and «احفظ الكل»; no service worker. On the website, Android browsers get a «حمّل التطبيق» card.
 - Updates: the app fetches the LIVE `khafeef/version.json`; higher `versionCode` → «حدّث التطبيق» card opening the APK link. **Bump `version.json` for every APK release.**
 - Signing key `android/app/khafeef.jks` (password `khafeef`, alias `khafeef`) is committed on purpose; never replace it.
+- **Hardware MP4 path (1.1)**: ffmpeg.wasm is single-threaded and slow on phones (a 450 MB video = over an hour), so in the app MP4/M4V items with a content uri
+  (`it.src`, from `Android.takePicked()` matched by name+size after the file chooser, or from `takeShared()` `uri`) go to `Android.hwCompress(id, uri, level, maxSide, mute)`
+  = Media3 Transformer, H.264 hardware encoder, `Presentation` scale-to-fit, bitrate = w*h*fps*bpp (bpp .11/.075/.05, ≤ 75% of the original), HDR tone-mapped to SDR,
+  audio passed through. Progress/done/err come back via `window.onHw(id, ev, val)`; output in `cacheDir/hw/` (cleared at start), served at `/hwout/<file>`,
+  saved with `Android.saveCopy(path,name,mime)` (native copy, no base64). Stop → `hwCancel()`. If the hardware path fails, app.js falls back to ffmpeg.
+  Shared-in MP4s are "lazy" (no bytes copied into JS unless the ffmpeg fallback needs them, `realFile()`).
