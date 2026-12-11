@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <header class="top">
@@ -21,6 +21,7 @@
 </header>
 
 <main>
+  <section id="app" class="card appc" hidden></section>
   <label id="drop" class="drop">
     <input id="pick" type="file" multiple accept="image/*,video/*,audio/*,.mkv,.avi,.flac,.opus,.m4a">
     <span class="big">＋</span>
@@ -67,7 +68,7 @@
       <li>🖼️ الصور: JPG · PNG · WebP · GIF</li>
       <li>🎬 الفيديو: MP4 · MOV · M4V · 3GP · MKV · WebM · AVI</li>
       <li>🎵 الصوت: MP3 · M4A · AAC · OGG · OPUS · WAV · FLAC</li>
-      <li>📦 أول مرة تضغط فيديو أو صوت أو GIF البرنامج بيحمّل المحرك (حوالي 31 ميجا) مرة واحدة بس.</li>
+      <li class="web-only">📦 أول مرة تضغط فيديو أو صوت أو GIF البرنامج بيحمّل المحرك (حوالي 31 ميجا) مرة واحدة بس.</li>
       <li>⏳ الفيديو بياخد وقت على الموبايل، خلي الصفحة مفتوحة لحد ما يخلص.</li>
       <li>✅ لو الملف مضغوط أصلاً ومش هيصغر، البرنامج بيقولك ومش بيبوّظه.</li>
     </ul>
@@ -75,6 +76,6 @@
 </main>
 
 <div id="toast" class="toast"></div>
-<script type="module" src="app.js?v=1"></script>
+<script type="module" src="app.js?v=2"></script>
 </body>
 </html>

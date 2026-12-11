@@ -7,6 +7,9 @@ const WASM_URLS = [
   `https://unpkg.com/@ffmpeg/core@${CORE_VER}/dist/esm/ffmpeg-core.wasm`,
 ];
 const CORE_JS = new URL("lib/ffmpeg-core.js", location.href).href;
+// Inside the Android app (KhafeefApp in the user agent): the engine is bundled, results are saved to the phone.
+const APP = /KhafeefApp/.test(navigator.userAgent) && window.Android ? window.Android : null;
+const APK_URL = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/khafeef-latest/Khafeef.apk";
 
 // extension -> format id
 const EXT = {
@@ -92,9 +95,15 @@ function render(it, extra) {
   else if (it.state === "done") {
     const pct = Math.round((1 - it.out.size / it.file.size) * 100);
     st = `${fmtSize(it.file.size)} ← <b>${fmtSize(it.out.size)}</b> · <span class="gain">وفّرت ${pct}%</span>`;
-    bt = `<a class="dl" data-a="dl" href="${it.url}" download="${esc(it.outName)}">⬇ نزّل</a>`;
-    if (navigator.canShare) bt += `<button data-a="share">↗ شارك</button>`;
-    if (it.kind === "vid" || it.kind === "aud") bt += `<button data-a="play">▶ شوف</button>`;
+    if (APP) {
+      bt = it.saved ? `<button class="dl" data-a="open">✔ اتحفظ · افتح</button>` : `<button class="dl" data-a="save">💾 احفظ</button>`;
+      bt += `<button data-a="share">↗ شارك</button>`;
+    } else {
+      bt = `<a class="dl" data-a="dl" href="${it.url}" download="${esc(it.outName)}">⬇ نزّل</a>`;
+      if (navigator.canShare) bt += `<button data-a="share">↗ شارك</button>`;
+    }
+    if (it.kind === "vid" || it.kind === "aud") bt += `<button data-a="play">▶ ${it.kind === "vid" ? "شوف" : "اسمع"}</button>`;
+    if (it.saved) st += `<br>اتحفظ في <b dir="ltr">${esc(it.saved.where)}</b>`;
     bt += `<button data-a="retry">↻ اضغط تاني</button>`;
   }
   const ic = it.state === "done" && it.kind === "img" ? `<img src="${it.url}" alt="">`
@@ -126,6 +135,12 @@ list.addEventListener("click", async e => {
     refreshBar();
   } else if (a === "retry") {
     it.state = "wait"; render(it); refreshBar(); if (!busy) run();
+  } else if (APP && a === "save") {
+    try { await saveToPhone(it); render(it); toast("اتحفظ في " + it.saved.where); } catch (err) { if (err !== "perm") toast(String(err)); }
+  } else if (APP && a === "open") {
+    APP.open(it.saved.uri, outMime(it));
+  } else if (APP && a === "share") {
+    try { await saveToPhone(it); render(it); APP.share(it.saved.uri, outMime(it)); } catch (err) { if (err !== "perm") toast(String(err)); }
   } else if (a === "share") {
     const f = new File([it.out], it.outName, { type: it.out.type || it.file.type });
     try {
@@ -177,6 +192,15 @@ $("#clear").addEventListener("click", () => {
   items.length = 0; list.innerHTML = ""; refreshBar();
 });
 $("#all").addEventListener("click", async () => {
+  if (APP) {
+    const todo = items.filter(i => i.state === "done" && !i.saved);
+    let n = 0;
+    for (const it of todo) {
+      try { await saveToPhone(it); n++; render(it); } catch (err) { if (err === "perm") return; toast(String(err)); }
+    }
+    toast(n ? `اتحفظ ${n} ملف ✔` : "كله محفوظ قبل كده");
+    return;
+  }
   for (const it of items.filter(i => i.state === "done")) {
     const a = document.createElement("a"); a.href = it.url; a.download = it.outName;
     document.body.appendChild(a); a.click(); a.remove();
@@ -189,7 +213,8 @@ let wake = null;
 async function run() {
   if (busy) return;
   busy = true; stopReq = false; refreshBar();
-  try { wake = await navigator.wakeLock?.request("screen"); } catch {}
+  if (APP) APP.keepAwake(true);
+  else try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   for (const it of items) {
     if (stopReq) break;
     if (it.state !== "wait") continue;
@@ -202,7 +227,7 @@ async function run() {
       if (it.url) URL.revokeObjectURL(it.url);
       if (blob.size >= it.file.size * 0.98) { it.state = "same"; it.out = null; it.url = null; }
       else {
-        it.out = blob; it.url = URL.createObjectURL(blob);
+        it.out = blob; it.url = URL.createObjectURL(blob); it.saved = null;
         it.outName = `${it.base}-small.${it.ext}`;
         it.state = "done";
       }
@@ -215,10 +240,11 @@ async function run() {
   }
   busy = false;
   try { await wake?.release(); } catch {} wake = null;
+  if (APP) APP.keepAwake(false);
   refreshBar();
 }
 document.addEventListener("visibilitychange", async () => {
-  if (busy && document.visibilityState === "visible" && !wake) try { wake = await navigator.wakeLock?.request("screen"); } catch {}
+  if (!APP && busy && document.visibilityState === "visible" && !wake) try { wake = await navigator.wakeLock?.request("screen"); } catch {}
 });
 
 // ---------- images (JPEG / WebP via canvas, PNG via UPNG) ----------
@@ -271,6 +297,7 @@ function pngEncode(buf, w, h, colors) {
 // ---------- ffmpeg (video / audio / gif) ----------
 let ff = null, ffLoad = null, ffBusy = false, ffLog = [], ffHook = null;
 async function getWasm(onProg) {
+  if (APP) return new URL("lib/ffmpeg-core.wasm", location.href).href; // bundled in the APK
   const cache = await caches.open("khafeef-core").catch(() => null);
   const key = new URL(`core-${CORE_VER}.wasm`, location.href).href;
   const hit = cache && await cache.match(key);
@@ -299,6 +326,7 @@ function getFF(it) {
     const f = new FFmpeg();
     f.on("log", ({ message }) => { ffLog.push(message); if (ffLog.length > 60) ffLog.shift(); ffHook && ffHook(message); });
     const wasmURL = await getWasm(p => setProg(it, p * 0.9, `بيحمّل محرك الضغط أول مرة بس… ${Math.round(p * 100)}%`));
+    if (APP) setProg(it, 0.5, "بيشغّل المحرك…");
     setProg(it, 0.95, "بيجهّز المحرك…");
     await f.load({ coreURL: CORE_JS, wasmURL });
     ff = f; return f;
@@ -397,5 +425,73 @@ async function doFF(it) {
 }
 
 // ---------- PWA ----------
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// ---------- Android app extras ----------
+function outMime(it) {
+  return (it.out && it.out.type) || it.file.type || ({ img: "image/", gif: "image/", vid: "video/", aud: "audio/" }[it.kind] + (it.ext === "jpg" ? "jpeg" : it.ext));
+}
+const blobB64 = b => new Promise((ok, no) => {
+  const fr = new FileReader();
+  fr.onload = () => ok(fr.result.slice(fr.result.indexOf(",") + 1));
+  fr.onerror = () => no(fr.error); fr.readAsDataURL(b);
+});
+/** Save the result into Pictures/Movies/Music "Khafeef" (chunks of base64 over the bridge). */
+async function saveToPhone(it) {
+  if (it.saved) return it.saved;
+  const mime = outMime(it);
+  const h = APP.saveBegin(it.outName, mime);
+  if (h === "perm") { toast("اسمح للتطبيق يحفظ الملفات، وبعدين دوس احفظ تاني"); throw "perm"; }
+  if (h.startsWith("err:")) throw "مقدرتش أحفظ: " + h.slice(4);
+  const CH = 3 * 1024 * 1024, big = it.out.size > 8 * CH;
+  for (let off = 0; off < it.out.size; off += CH) {
+    if (big) toast(`بيحفظ… ${Math.round(off / it.out.size * 100)}%`, 4000);
+    const b64 = await blobB64(it.out.slice(off, off + CH));
+    if (!APP.saveChunk(h, b64)) { APP.saveAbort(h); throw "مقدرتش أحفظ الملف (المساحة؟)"; }
+  }
+  const r = JSON.parse(APP.saveEnd(h, mime));
+  if (!r.ok) throw "مقدرتش أحفظ: " + (r.err || "");
+  it.saved = { uri: r.uri || r.path, where: r.where };
+  return it.saved;
+}
+/** Files shared into the app from the Gallery / Files / WhatsApp. */
+async function takeShared() {
+  if (!APP) return;
+  let l = [];
+  try { l = JSON.parse(APP.takeShared()); } catch {}
+  if (!l.length) return;
+  toast(`بيجهّز ${l.length} ملف…`);
+  const files = [];
+  for (const s of l) {
+    try { const b = await (await fetch(s.url)).blob(); files.push(new File([b], s.name, { type: s.type || b.type })); }
+    catch (e) { console.warn(e); }
+  }
+  if (files.length) addFiles(files);
+  else toast("مقدرتش أفتح الملفات اللي اتبعتت");
+}
+window.onShared = takeShared;
+window.onSavePerm = () => toast("تمام، دوس احفظ تاني");
+window.appBack = () => { const m = document.querySelector(".item video,.item audio"); if (m) { m.remove(); return true; } return false; };
+async function checkUpdate() {
+  try {
+    const v = await (await fetch("https://ahmedamgod.github.io/khafeef/version.json?t=" + Date.now(), { cache: "no-store" })).json();
+    if (v.versionCode > APP.versionCode()) {
+      const c = $("#app");
+      c.innerHTML = `<b>فيه نسخة جديدة (${esc(String(v.versionName))})</b><span>${esc((v.notes || [])[0] || "")}</span><button class="btn main" id="upd">حدّث التطبيق</button>`;
+      c.hidden = false;
+      $("#upd").onclick = () => APP.openUrl(APK_URL);
+    }
+  } catch {}
+}
+if (APP) {
+  document.documentElement.classList.add("app");
+  $("#all").textContent = "احفظ الكل";
+  takeShared();
+  checkUpdate();
+} else {
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if (/Android/i.test(navigator.userAgent)) {
+    const c = $("#app");
+    c.innerHTML = `<b>📱 فيه تطبيق أندرويد</b><span>بيشتغل من غير نت، بيحفظ في الاستوديو على طول، وتقدر تبعتله الفيديو من "Share".</span><a class="btn main" href="${APK_URL}">حمّل التطبيق</a>`;
+    c.hidden = false;
+  }
+}
 window._khafeef = { items, addFiles }; // for tests

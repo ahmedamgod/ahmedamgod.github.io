@@ -1,0 +1,36 @@
+plugins { id 'com.android.application' }
+
+// Version lives in khafeef/version.json (the app compares it with the live copy to offer updates).
+// The web app + ffmpeg-core.wasm are copied into src/main/assets/web/ by the CI workflow before building.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.khafeef'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.khafeef'
+        minSdk 24
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('khafeef.jks')
+            storePassword 'khafeef'
+            keyAlias 'khafeef'
+            keyPassword 'khafeef'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

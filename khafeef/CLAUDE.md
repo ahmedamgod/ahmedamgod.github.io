@@ -16,3 +16,18 @@ WAV = s16 (+mono, +22.05 kHz); FLAC = level 12 s16 (+mono, +32 kHz). `maxSide()`
 Input is mounted with WORKERFS (no copy into memory), fallback `writeFile`. Progress = `time=` / `Duration:` from the ffmpeg log. Stop = `ff.terminate()` (engine reloads next time). Screen wake lock while running.
 
 Test: serve the repo (`python3 -m http.server`), Playwright `route()` the jsdelivr wasm URL to a local copy from `npm pack @ffmpeg/core@0.12.10`, `setInputFiles('#pick', …)`, click `#go`, read `window._khafeef.items`.
+
+## Android app (APK)
+- `android/` = WebView shell (Java, zero deps, minSdk 24, targetSdk 34), like Safety Hero's. Serves `assets/web/` under the fake origin
+  `https://app.khafeef.local/`, UA gets `KhafeefApp/<versionCode>` → `app.js` sets `APP = window.Android`.
+- Web files + `ffmpeg-core.wasm` are NOT duplicated in git: `.github/workflows/khafeef-apk.yml` copies `index.html style.css app.js png-worker.js version.json icon.svg icon-192.png fonts lib`
+  into the assets, `npm pack`s `@ffmpeg/core@0.12.10` for the wasm (bundled → works offline), builds, publishes release `khafeef-latest`
+  (https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/khafeef-latest/Khafeef.apk). Add new web files to that `cp` line.
+- Bridge `window.Android`: `saveBegin(name,mime)` → handle | `perm` | `err:…`, `saveChunk(h, base64)` (app.js sends 3 MB slices), `saveEnd(h,mime)` → `{ok,uri|path,where}`
+  (MediaStore → Pictures|Movies|Music/Khafeef; Android 7-9 writes the public folder with WRITE_EXTERNAL_STORAGE), `saveAbort`, `share(uri,mime)`, `open(uri,mime)`,
+  `keepAwake(bool)` (FLAG_KEEP_SCREEN_ON while compressing), `takeShared()` → `[{url,name,type,size}]` for files shared INTO the app (SEND/SEND_MULTIPLE
+  image/video/audio; served at `/shared/N`, page fetches them into `File`s; `window.onShared()` on a new share), `versionCode()`, `openUrl()`.
+  File input → `onShowFileChooser` (GET_CONTENT, multiple). Back: `window.appBack()` closes a preview, else the task goes to background (compression continues).
+- In the app the "download" buttons become 💾 احفظ / ✔ اتحفظ · افتح / ↗ شارك and «احفظ الكل»; no service worker. On the website, Android browsers get a «حمّل التطبيق» card.
+- Updates: the app fetches the LIVE `khafeef/version.json`; higher `versionCode` → «حدّث التطبيق» card opening the APK link. **Bump `version.json` for every APK release.**
+- Signing key `android/app/khafeef.jks` (password `khafeef`, alias `khafeef`) is committed on purpose; never replace it.
