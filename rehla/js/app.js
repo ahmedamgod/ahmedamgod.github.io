@@ -29,10 +29,11 @@ import reports from './screens/reports.js';
 import support from './screens/support.js';
 import profile from './screens/profile.js';
 import notifications from './screens/notifications.js';
+import mushaf from './screens/mushaf.js';
 import authScreen from './screens/auth.js';
 import onboarding from './screens/onboarding.js';
 
-const ROUTES = { home, worship, habits, journal, mood, health, journey, achievements, reports, support, profile, notifications };
+const ROUTES = { home, worship, habits, journal, mood, health, journey, achievements, reports, support, profile, notifications, mushaf };
 // نفس ترتيب الصورة المرجعية: حسابي على اليمين وإنجازاتي على الشمال
 const TABS = [
   ['profile', 'حسابي', 'user'],
