@@ -52,7 +52,7 @@ public class MainActivity extends Activity {
     /** Game files only (HTML/JS/CSS...): downloaded for an internal update, no APK install needed. */
     static final String ZIP = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHeroGame.zip";
     /** Version of this Java code. version.json "native" > NATIVE means the update needs a new APK. */
-    static final int NATIVE = 5;
+    static final int NATIVE = 6;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());

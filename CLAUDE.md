@@ -21,3 +21,12 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
   sideloaded apps need "Allow restricted settings" first; HyperOS UI lives partly in `miui.systemui.plugin`.
 
 Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git merge origin/main` before pushing, because other chats push there too.
+
+## Remote update / stop switch (every Android app)
+- `gate.json` (site root, served from `main`) is read by `Gate.java`, the same file in each app's package (only `package` differs; KitKat apps fetch through
+  their `Net.openGet` for TLS). `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio,
+  dawarli, souq); background services call `Gate.guard(this)` (after `startForeground` in foreground services) and stop when blocked.
+- Per app: `min` (versionCode below it → "لازم تحدّث" dialog, only update/exit), `off` (stop the app), `title`/`msg`, `url` (APK link); global/per-app
+  `offlineDays` (0 = off). Last answer cached in prefs `gate`; unreadable file = keep last answer, never seen = allowed.
+- To force everyone onto a new version (ads, subscription…): ship the APK first, then set that app's `min` to the new versionCode in gate.json and push to main.
+- **New app? Copy `Gate.java`, call `attach` + `guard`, add it to gate.json.** Versions installed before the switch was added don't have it.
