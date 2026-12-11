@@ -12,3 +12,8 @@ One-tap isometric stacking game for Ahmed, made to earn money from ads. Live at 
 Ad placements: rewarded «كمّل من مكانك» (once per run, score ≥ 3), «ضاعف العملات ×2», shop «شوف إعلان وخد 30 عملة»; interstitial on every 2nd «العب تاني» and on 🏠 (Google's frequency hint 45s caps it).
 
 To go live with ads on the web: AdSense account → put `ca-pub-…` in `AD_CLIENT` (keep `AD_TEST` true until approved) → `ads.txt` at the domain root (`/ads.txt` in this repo: `google.com, pub-XXXX, DIRECT, f08c47fec0942fa0`). AdSense usually needs a domain you own (a github.io subdomain is often refused), so a custom domain or an Android build with AdMob is the realistic path.
+
+## Android app (`haram/android/`)
+A WebView app (shared `WebShell`, see root CLAUDE.md) that loads the live site: APK at releases `haram-latest/Haram.apk`, gate id `haram`.
+Website changes reach it with no new APK. AdMob is not in it yet: `ads.js` already looks for `window.HaramAds` (to add in a `MainActivity` bridge
+once there is an AdMob account); until then the app runs ads.js in DEMO mode (AdSense web ads are not allowed inside a WebView).

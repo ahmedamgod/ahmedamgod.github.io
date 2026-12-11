@@ -5,7 +5,7 @@ name: Khafeef APK
 on:
   push:
     branches: [main, ccr-1c9fe958-oj50bg]
-    paths: ['shared/android/**', 'khafeef/**', '.github/workflows/khafeef-apk.yml']
+    paths: ['shared/android/java/**', 'khafeef/**', '.github/workflows/khafeef-apk.yml']
   workflow_dispatch:
 
 permissions:

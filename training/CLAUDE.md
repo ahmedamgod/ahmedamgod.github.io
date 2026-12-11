@@ -78,7 +78,9 @@ Read this first. It is everything the previous session knew about this app.
 
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
-- **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
+- **Android app (new, 2026-12-11)**: `training/android/` = WebView app on the shared `WebShell` (root CLAUDE.md), loads the live site, gate id `training`,
+  APK at releases `training-latest/HSETraining.apk`, package `io.github.ahmedamgod.hsetraining`. speechSynthesis/Notification/camera are bridged natively.
+- **Old Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
 - iPhone: Safari → Add to Home Screen.
 - Firebase free (Spark) limits are shared by all projects (≈50k reads, 20k writes per day, 1 GiB).
 

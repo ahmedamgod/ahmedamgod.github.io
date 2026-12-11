@@ -5,7 +5,7 @@ name: Safety Hero APK
 on:
   push:
     branches: [main]
-    paths: ['shared/android/**', 'safety-game/**', '.github/workflows/safety-apk.yml']
+    paths: ['shared/android/java/**', 'safety-game/**', '.github/workflows/safety-apk.yml']
   workflow_dispatch:
 
 permissions:

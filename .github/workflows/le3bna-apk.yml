@@ -5,7 +5,7 @@ name: Le3bna APK
 on:
   push:
     branches: [main, ccr-d03d0cc4-rra1sf]
-    paths: ['shared/android/**', 'le3bna/android/**', 'le3bna/www/**', 'le3bna/version.json', '.github/workflows/le3bna-apk.yml']
+    paths: ['shared/android/java/**', 'le3bna/android/**', 'le3bna/www/**', 'le3bna/version.json', '.github/workflows/le3bna-apk.yml']
   workflow_dispatch:
 
 permissions:

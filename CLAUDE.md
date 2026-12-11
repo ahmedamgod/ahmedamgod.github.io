@@ -24,16 +24,23 @@ Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git mer
 
 ## Shared code for all Android apps (`shared/`) + remote switch
 - `shared/android/java/io/github/ahmedamgod/shared/` is code used by EVERY Android app: each app's `app/build.gradle` has
-  `sourceSets { main.java.srcDirs += '../../../shared/android/java' }`, and every APK workflow also runs on `shared/android/**`.
-  **Edit shared code once there; never copy it into an app.** A push to main rebuilds all 9 APKs (bump each app's version.json if phones should get it).
+  `sourceSets { main.java.srcDirs += '../../../shared/android/java' }`, and every APK workflow also runs on `shared/android/java/**`.
+  **Edit shared code once there; never copy it into an app.** A push to main rebuilds all 12 APKs (bump each app's version.json if phones should get it).
   Shared code must compile on every app: Java 8 (le3bna/studio/tawasol are Java 8 and minSdk 19 / Android 4.4), no app-specific imports.
 - `Gate.java` (package `io.github.ahmedamgod.shared`, apps `import io.github.ahmedamgod.shared.Gate;`) reads `gate.json` (site root, served from `main`).
-  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq);
+  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq, haram, rehla, training);
   background services call `Gate.guard(this)` (after `startForeground` in foreground services) and stop when blocked. KitKat apps' own `Net.openGet` is used
   automatically (reflection) for TLS.
 - gate.json `all` = every app: `off` (+ `title`/`msg`) stops all apps, `notice` = non-blocking message shown once (new text shows again), `offlineDays`.
   `apps.<id>` = one app, its non-empty values win: `min` (versionCode below it → "لازم تحدّث" dialog, only update/exit), `off`, `title`/`msg`, `notice`, `url`
   (APK link), `offlineDays` (0 = off). Last answer cached in prefs `gate`; unreadable file = keep last answer, never seen = allowed.
+- **Websites as apps** (`haram/android`, `rehla/android`, `training/android`): each is only a 5-line `MainActivity extends WebShell`
+  (`shared/android/web/java/.../shared/WebShell.java`, added by those apps' `sourceSets` next to `shared/android/java`; their workflows run on
+  `shared/android/**`). WebShell loads the LIVE site (website updates need no APK; its service worker covers offline), attaches Gate, and gives the page
+  Notification/showNotification → Android notifications, speechSynthesis → phone TTS, navigator.share, camera/mic (getUserMedia), location, file picker
+  (+camera), downloads (http/blob/data → Downloads), back = page back, other links open outside. Pages can detect it: `window.AhmedApp` /
+  UA `AhmedApp/<id>`. Version: `<app>/android/version.json`. APKs: releases `haram-latest/Haram.apk`, `rehla-latest/Rehla.apk`,
+  `training-latest/HSETraining.apk`. Another website → copy one of these `android/` folders + workflow, change package/URL/id, new keystore.
 - To force everyone onto a new version (ads, subscription…): ship the APK first, then set that app's `min` to the new versionCode in gate.json and push to main.
 - **New app?** Add the `sourceSets` line + `'shared/android/**'` to its workflow paths, call `attach` + `guard`, add it to gate.json.
   Versions installed before the switch was added don't have it.

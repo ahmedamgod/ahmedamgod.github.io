@@ -94,6 +94,33 @@
       "msg": "",
       "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/souq-latest/SouqElMantka.apk",
       "notice": ""
+    },
+    "haram": {
+      "name": "ابني الهرم",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/haram-latest/Haram.apk",
+      "notice": ""
+    },
+    "rehla": {
+      "name": "رحلة",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/rehla-latest/Rehla.apk",
+      "notice": ""
+    },
+    "training": {
+      "name": "HSE Training",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/training-latest/HSETraining.apk",
+      "notice": ""
     }
   }
 }

@@ -1,0 +1,39 @@
+plugins { id 'com.android.application' }
+
+// Android app for the website https://ahmedamgod.github.io/rehla/ : the whole app is the shared WebShell
+// (/shared/android/web) loading the live site, so website updates need no new APK. Version: ../version.json.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.rehla'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.rehla'
+        minSdk 24
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('rehla.jks')
+            storePassword 'rehlakey'
+            keyAlias 'rehla'
+            keyPassword 'rehlakey'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    // Code shared by all apps (Gate = gate.json switch) + the shared website shell. Edit them once in /shared.
+    sourceSets { main.java.srcDirs += ['../../../shared/android/java', '../../../shared/android/web/java'] }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
