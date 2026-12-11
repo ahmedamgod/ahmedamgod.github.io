@@ -563,12 +563,12 @@ public class MainActivity extends Activity {
         /** Save a result that is already a file (hardware encoder output) into the public folder. */
         @JavascriptInterface public String saveCopy(String path, String name, String mime, String src) {
             try {
-                File src = new File(path);
-                if (!src.getCanonicalPath().startsWith(new File(getCacheDir(), "hw").getCanonicalPath())) return "{\"ok\":false,\"err\":\"path\"}";
+                File file = new File(path);
+                if (!file.getCanonicalPath().startsWith(new File(getCacheDir(), "hw").getCanonicalPath())) return "{\"ok\":false,\"err\":\"path\"}";
                 String h = begin(name, mime, src);
                 if ("perm".equals(h)) return "{\"perm\":true}";
                 OutputStream o = outs.get(h);
-                try (InputStream in = new FileInputStream(src)) {
+                try (InputStream in = new FileInputStream(file)) {
                     byte[] buf = new byte[1 << 16]; int n;
                     while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
                 } catch (Exception e) { saveAbort(h); throw e; }
