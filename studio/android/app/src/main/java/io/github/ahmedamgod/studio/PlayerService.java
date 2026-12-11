@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.studio;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;

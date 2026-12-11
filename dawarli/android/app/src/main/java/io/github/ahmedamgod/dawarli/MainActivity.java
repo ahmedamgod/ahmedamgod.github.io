@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.dawarli;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;

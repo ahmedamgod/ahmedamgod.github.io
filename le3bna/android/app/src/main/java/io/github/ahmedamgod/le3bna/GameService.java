@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.le3bna;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.NotificationChannel;

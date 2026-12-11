@@ -1,4 +1,4 @@
-package io.github.ahmedamgod.studio;
+package io.github.ahmedamgod.shared;
 
 import android.accessibilityservice.AccessibilityService;
 import android.app.Activity;
@@ -18,22 +18,30 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.lang.reflect.Method;
 import java.net.HttpURLConnection;
 
 /**
- * Remote switch shared by all of Ahmed's apps (same file in every app, only the package differs).
- * Reads https://ahmedamgod.github.io/gate.json → apps.<id>: {min, off, title, msg, url, offlineDays}.
- *  - versionCode < min  → full-screen "update required" dialog (no way around it but "update" / "exit"),
- *  - off: true          → app stopped with the message,
+ * ONE copy for every app (each app's build.gradle adds /shared/android/java as a source folder).
+ * Edit it here and every app gets the change on its next build.
+ *
+ * Reads https://ahmedamgod.github.io/gate.json:
+ *   all:          {off, title, msg, notice, offlineDays}   → every app
+ *   apps.<id>:    {min, off, title, msg, notice, url, offlineDays} → one app (its non-empty values win)
+ *  - versionCode < min  → full-screen "update required" dialog ("update" / "exit"),
+ *  - off: true          → app stopped with the message (all.off stops every app),
+ *  - notice: "text"     → shown once (not blocking) with an OK button; a new text shows again,
  *  - offlineDays > 0    → if the file couldn't be read for that many days, ask for internet once.
  * The last answer is kept in SharedPreferences "gate", so it also holds offline. Background services call
  * guard(this) and stop themselves when blocked. Network errors never block (fail open).
+ * Apps for Android 4.4 have a Net class (Conscrypt TLS) in their own package: it is used when present.
  */
 public final class Gate {
     static final String URL = "https://ahmedamgod.github.io/gate.json";
     private static boolean hooked;
     private static long lastFetch;
     private static AlertDialog shown;
+    private static String netPkg; // java package of the app (to find its optional Net class)
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private Gate() { }
@@ -41,6 +49,7 @@ public final class Gate {
     /** Call once from the launcher activity's onCreate (after super.onCreate). Covers every activity of the app. */
     public static void attach(Activity a, String appId) {
         prefs(a).edit().putString("id", appId).apply();
+        remember(a);
         if (hooked) return;
         hooked = true;
         a.getApplication().registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
@@ -61,12 +70,20 @@ public final class Gate {
 
     /** For services: true = blocked (the service is being stopped, return right away). Also re-checks online. */
     public static boolean guard(final Service s) {
+        remember(s);
         if (blocked(s)) { stop(s); return true; }
         refresh(s.getApplicationContext(), false, new Runnable() { @Override public void run() { if (blocked(s)) stop(s); } });
         return false;
     }
 
     public static boolean blocked(Context c) { return reason(c) != null; }
+
+    private static void remember(Object o) {
+        if (netPkg != null) return;
+        String n = o.getClass().getName();
+        int i = n.lastIndexOf('.');
+        netPkg = i > 0 ? n.substring(0, i) : "";
+    }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("gate", Context.MODE_PRIVATE); }
 
@@ -104,10 +121,12 @@ public final class Gate {
         final String[] r = reason(a);
         if (r == null) {
             if (shown != null) { try { shown.dismiss(); } catch (Throwable ignored) { } shown = null; }
+            showNotice(a);
             return;
         }
         if (shown != null && shown.isShowing() && shown.getOwnerActivity() == a) return;
         if (a.isFinishing()) return;
+        if (shown != null) { try { shown.dismiss(); } catch (Throwable ignored) { } shown = null; }
         AlertDialog.Builder b = new AlertDialog.Builder(a).setTitle(r[0]).setMessage(r[1]).setCancelable(false);
         if (r[2].length() > 0) {
             b.setPositiveButton("حدّث دلوقتي", (d, w) -> {
@@ -129,7 +148,27 @@ public final class Gate {
         } catch (Throwable ignored) { shown = null; }
     }
 
-    /** Reads gate.json in the background (at most every 10 minutes unless forced) and stores this app's entry. */
+    /** Non-blocking message from gate.json ("notice"), shown once per text. */
+    private static void showNotice(final Activity a) {
+        final SharedPreferences p = prefs(a);
+        final String n = p.getString("notice", "");
+        if (n.length() == 0 || n.equals(p.getString("noticeSeen", "")) || a.isFinishing()) return;
+        if (shown != null && shown.isShowing()) return;
+        try {
+            shown = new AlertDialog.Builder(a).setMessage(n).setCancelable(false)
+                    .setPositiveButton("تمام", (d, w) -> { p.edit().putString("noticeSeen", n).apply(); shown = null; })
+                    .create();
+            shown.setOwnerActivity(a);
+            shown.show();
+        } catch (Throwable ignored) { shown = null; }
+    }
+
+    private static String pick(JSONObject app, JSONObject all, String key) {
+        String v = app.optString(key, "");
+        return v.length() > 0 ? v : all.optString(key, "");
+    }
+
+    /** Reads gate.json in the background (at most every 10 minutes unless forced) and stores this app's answer. */
     static void refresh(final Context c, boolean force, final Runnable after) {
         final long now = System.currentTimeMillis();
         if (!force && now - lastFetch < 10 * 60 * 1000L) return;
@@ -138,15 +177,26 @@ public final class Gate {
             try {
                 JSONObject root = new JSONObject(get(URL + "?t=" + now));
                 JSONObject apps = root.optJSONObject("apps");
+                JSONObject all = root.optJSONObject("all");
+                if (all == null) all = new JSONObject();
                 String id = prefs(c).getString("id", "");
                 JSONObject o = apps == null ? null : apps.optJSONObject(id);
                 if (o == null) o = new JSONObject();
+                boolean appOff = o.optBoolean("off", false);
+                boolean off = appOff || all.optBoolean("off", false);
+                // texts: when only "all" is off, use all's texts; otherwise the app's (falling back to all's)
+                String title = appOff ? o.optString("title", "") : pick(o, all, "title");
+                String msg = appOff ? o.optString("msg", "") : pick(o, all, "msg");
+                if (off && !appOff) { title = all.optString("title", ""); msg = all.optString("msg", ""); }
+                int days = o.has("offlineDays") ? o.optInt("offlineDays", 0)
+                        : all.has("offlineDays") ? all.optInt("offlineDays", 0) : root.optInt("offlineDays", 0);
                 prefs(c).edit()
                         .putInt("min", o.optInt("min", 0))
-                        .putBoolean("off", o.optBoolean("off", false))
-                        .putInt("offlineDays", o.optInt("offlineDays", root.optInt("offlineDays", 0)))
-                        .putString("title", o.optString("title", ""))
-                        .putString("msg", o.optString("msg", ""))
+                        .putBoolean("off", off)
+                        .putInt("offlineDays", days)
+                        .putString("title", title)
+                        .putString("msg", msg)
+                        .putString("notice", pick(o, all, "notice"))
                         .putString("url", o.optString("url", ""))
                         .putLong("ok", now)
                         .apply();
@@ -157,10 +207,25 @@ public final class Gate {
         }).start();
     }
 
-    private static String get(String url) throws Exception {
-        HttpURLConnection h = Net.openGet(url, 15000); // Conscrypt TLS on Android 4.4
+    /** Uses the app's own Net.openGet(url, timeout) when it has one (Android 4.4 TLS), else plain HttpURLConnection. */
+    private static HttpURLConnection open(String url) throws Exception {
+        if (netPkg != null && netPkg.length() > 0) {
+            try {
+                Method m = Class.forName(netPkg + ".Net").getDeclaredMethod("openGet", String.class, int.class);
+                m.setAccessible(true);
+                return (HttpURLConnection) m.invoke(null, url, 15000);
+            } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+                // this app has no Net class: fall through
+            }
+        }
+        HttpURLConnection h = (HttpURLConnection) new java.net.URL(url).openConnection();
         h.setConnectTimeout(15000);
         h.setReadTimeout(15000);
+        return h;
+    }
+
+    private static String get(String url) throws Exception {
+        HttpURLConnection h = open(url);
         h.setUseCaches(false);
         try (InputStream in = h.getInputStream()) {
             if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());

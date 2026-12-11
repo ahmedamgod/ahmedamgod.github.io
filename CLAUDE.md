@@ -22,11 +22,18 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 
 Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git merge origin/main` before pushing, because other chats push there too.
 
-## Remote update / stop switch (every Android app)
-- `gate.json` (site root, served from `main`) is read by `Gate.java`, the same file in each app's package (only `package` differs; KitKat apps fetch through
-  their `Net.openGet` for TLS). `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio,
-  dawarli, souq); background services call `Gate.guard(this)` (after `startForeground` in foreground services) and stop when blocked.
-- Per app: `min` (versionCode below it → "لازم تحدّث" dialog, only update/exit), `off` (stop the app), `title`/`msg`, `url` (APK link); global/per-app
-  `offlineDays` (0 = off). Last answer cached in prefs `gate`; unreadable file = keep last answer, never seen = allowed.
+## Shared code for all Android apps (`shared/`) + remote switch
+- `shared/android/java/io/github/ahmedamgod/shared/` is code used by EVERY Android app: each app's `app/build.gradle` has
+  `sourceSets { main.java.srcDirs += '../../../shared/android/java' }`, and every APK workflow also runs on `shared/android/**`.
+  **Edit shared code once there; never copy it into an app.** A push to main rebuilds all 9 APKs (bump each app's version.json if phones should get it).
+  Shared code must compile on every app: Java 8 (le3bna/studio/tawasol are Java 8 and minSdk 19 / Android 4.4), no app-specific imports.
+- `Gate.java` (package `io.github.ahmedamgod.shared`, apps `import io.github.ahmedamgod.shared.Gate;`) reads `gate.json` (site root, served from `main`).
+  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq);
+  background services call `Gate.guard(this)` (after `startForeground` in foreground services) and stop when blocked. KitKat apps' own `Net.openGet` is used
+  automatically (reflection) for TLS.
+- gate.json `all` = every app: `off` (+ `title`/`msg`) stops all apps, `notice` = non-blocking message shown once (new text shows again), `offlineDays`.
+  `apps.<id>` = one app, its non-empty values win: `min` (versionCode below it → "لازم تحدّث" dialog, only update/exit), `off`, `title`/`msg`, `notice`, `url`
+  (APK link), `offlineDays` (0 = off). Last answer cached in prefs `gate`; unreadable file = keep last answer, never seen = allowed.
 - To force everyone onto a new version (ads, subscription…): ship the APK first, then set that app's `min` to the new versionCode in gate.json and push to main.
-- **New app? Copy `Gate.java`, call `attach` + `guard`, add it to gate.json.** Versions installed before the switch was added don't have it.
+- **New app?** Add the `sourceSets` line + `'shared/android/**'` to its workflow paths, call `attach` + `guard`, add it to gate.json.
+  Versions installed before the switch was added don't have it.

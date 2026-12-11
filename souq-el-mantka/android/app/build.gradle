@@ -34,6 +34,9 @@ android {
         checkReleaseBuilds false
         abortOnError false
     }
+    // Code shared by all apps (Gate = gate.json switch). Edit it once in /shared, every app gets it.
+    sourceSets { main.java.srcDirs += '../../../shared/android/java' }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17

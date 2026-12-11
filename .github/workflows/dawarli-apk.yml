@@ -5,7 +5,7 @@ name: Dawarli APK
 on:
   push:
     branches: [main]
-    paths: ['dawarli/android/**', 'dawarli/version.json', '.github/workflows/dawarli-apk.yml']
+    paths: ['shared/android/**', 'dawarli/android/**', 'dawarli/version.json', '.github/workflows/dawarli-apk.yml']
   workflow_dispatch:
 
 permissions:

@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.souq;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;

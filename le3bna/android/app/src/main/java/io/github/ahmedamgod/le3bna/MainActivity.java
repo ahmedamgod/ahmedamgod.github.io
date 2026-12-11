@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.le3bna;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;

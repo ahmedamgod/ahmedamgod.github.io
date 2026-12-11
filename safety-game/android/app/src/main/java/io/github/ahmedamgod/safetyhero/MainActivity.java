@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.safetyhero;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.DownloadManager;

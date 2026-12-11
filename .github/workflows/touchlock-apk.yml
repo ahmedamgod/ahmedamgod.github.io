@@ -5,7 +5,7 @@ name: Touch Lock APK
 on:
   push:
     branches: [main]
-    paths: ['touchlock/android/**', 'touchlock/version.json', '.github/workflows/touchlock-apk.yml']
+    paths: ['shared/android/**', 'touchlock/android/**', 'touchlock/version.json', '.github/workflows/touchlock-apk.yml']
   workflow_dispatch:
 
 permissions:

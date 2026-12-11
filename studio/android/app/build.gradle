@@ -27,6 +27,9 @@ android {
             signingConfig signingConfigs.release
         }
     }
+    // Code shared by all apps (Gate = gate.json switch). Edit it once in /shared, every app gets it.
+    sourceSets { main.java.srcDirs += '../../../shared/android/java' }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
         targetCompatibility JavaVersion.VERSION_1_8

@@ -1,12 +1,18 @@
 {
   "_help": [
-    "Remote switch read by every app (Gate.java). Edit, push to main, phones see it within ~10-20 min (next time the app opens/resumes; services on their next start).",
-    "min: any installed versionCode lower than this is blocked with an 'update required' screen (buttons: update = url, exit).",
-    "off: true stops the app completely (shows msg). title/msg: optional custom texts (Egyptian Arabic). url: where 'update' goes.",
+    "Remote switch read by every app (shared/android/.../Gate.java, ONE copy for all apps). Edit, push to main, phones see it within ~10-20 min (next time the app opens/resumes; services on their next start).",
+    "all: applies to EVERY app. off: true stops all apps (title/msg = the message). notice: a non-blocking message shown once in every app (change the text to show a new one, \"\" = none).",
+    "apps.<id>: one app; its non-empty values win over all. min: installed versionCode lower than this gets an 'update required' screen (buttons: update = url, exit).",
     "offlineDays: if > 0 and the app couldn't read this file for that many days, it asks for internet once (blocks offline use). 0 = off.",
     "If this file can't be read the apps keep the last answer they saw; never seen = allowed."
   ],
-  "offlineDays": 0,
+  "all": {
+    "off": false,
+    "title": "",
+    "msg": "",
+    "notice": "",
+    "offlineDays": 0
+  },
   "apps": {
     "khafeef": {
       "name": "خفيف",
@@ -14,7 +20,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/khafeef-latest/Khafeef.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/khafeef-latest/Khafeef.apk",
+      "notice": ""
     },
     "safety": {
       "name": "بطل السلامة",
@@ -22,7 +29,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk",
+      "notice": ""
     },
     "touchlock": {
       "name": "Touch Lock",
@@ -30,7 +38,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/touchlock-latest/TouchLock.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/touchlock-latest/TouchLock.apk",
+      "notice": ""
     },
     "aman": {
       "name": "أمان",
@@ -38,7 +47,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/powerlock-latest/PowerLock.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/powerlock-latest/PowerLock.apk",
+      "notice": ""
     },
     "tawasol": {
       "name": "تواصل",
@@ -46,7 +56,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/tawasol-latest/Tawasol.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/tawasol-latest/Tawasol.apk",
+      "notice": ""
     },
     "le3bna": {
       "name": "لعبنا",
@@ -54,7 +65,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk",
+      "notice": ""
     },
     "studio": {
       "name": "ستوديو الأغاني",
@@ -62,7 +74,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/studio-latest/Studio.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/studio-latest/Studio.apk",
+      "notice": ""
     },
     "dawarli": {
       "name": "دوّرلي",
@@ -70,7 +83,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/dawarli-latest/Dawarli.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/dawarli-latest/Dawarli.apk",
+      "notice": ""
     },
     "souq": {
       "name": "سوق المنطقة",
@@ -78,7 +92,8 @@
       "off": false,
       "title": "",
       "msg": "",
-      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/souq-latest/SouqElMantka.apk"
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/souq-latest/SouqElMantka.apk",
+      "notice": ""
     }
   }
 }

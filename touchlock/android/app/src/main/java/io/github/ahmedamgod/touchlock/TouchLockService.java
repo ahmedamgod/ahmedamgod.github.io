@@ -1,5 +1,7 @@
 package io.github.ahmedamgod.touchlock;
 
+import io.github.ahmedamgod.shared.Gate;
+
 import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.SharedPreferences;
