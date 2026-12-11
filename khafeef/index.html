@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>خفيف · ضغط الصور والفيديو</title>
+<meta name="description" content="صغّر حجم الصور والفيديوهات والصوت من غير ما صيغتها تتغير. كله على جهازك، مفيش رفع لأي سيرفر.">
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<header class="top">
+  <img src="icon.svg" alt="" class="logo">
+  <div>
+    <h1>خفيف</h1>
+    <p>صغّر حجم الصور والفيديوهات والصوت… <b>والصيغة زي ما هي</b></p>
+  </div>
+</header>
+
+<main>
+  <label id="drop" class="drop">
+    <input id="pick" type="file" multiple accept="image/*,video/*,audio/*,.mkv,.avi,.flac,.opus,.m4a">
+    <span class="big">＋</span>
+    <span class="t1">اختار صور أو فيديوهات أو صوت</span>
+    <span class="t2">أو اسحبهم هنا · ينفع أكتر من ملف مرة واحدة</span>
+  </label>
+
+  <section class="card opts">
+    <div class="row">
+      <span class="lbl">قوة الضغط</span>
+      <div class="seg" id="level">
+        <button data-v="0">خفيف<small>جودة أعلى</small></button>
+        <button data-v="1" class="on">متوسط<small>الأنسب</small></button>
+        <button data-v="2">قوي<small>أصغر حجم</small></button>
+      </div>
+    </div>
+    <div class="row">
+      <label class="lbl" for="res">أقصى مقاس</label>
+      <select id="res">
+        <option value="auto">تلقائي (حسب قوة الضغط)</option>
+        <option value="0">زي الأصل</option>
+        <option value="1920">1080p · 1920 بكسل</option>
+        <option value="1280">720p · 1280 بكسل</option>
+        <option value="854">480p · 854 بكسل</option>
+      </select>
+    </div>
+    <label class="row chk"><input type="checkbox" id="mute"> <span>شيل الصوت من الفيديوهات (حجم أصغر)</span></label>
+  </section>
+
+  <div id="list"></div>
+
+  <div id="bar" class="actions" hidden>
+    <button id="go" class="btn main">ابدأ الضغط</button>
+    <button id="stop" class="btn warn" hidden>وقّف</button>
+    <button id="all" class="btn" hidden>نزّل الكل</button>
+    <button id="clear" class="btn ghost">امسح القايمة</button>
+  </div>
+  <p id="sum" class="sum"></p>
+
+  <section class="card note">
+    <h2>إزاي بيشتغل؟</h2>
+    <ul>
+      <li>🔒 كل حاجة بتحصل <b>على جهازك</b>، الملفات مش بتترفع على أي سيرفر.</li>
+      <li>🖼️ الصور: JPG · PNG · WebP · GIF</li>
+      <li>🎬 الفيديو: MP4 · MOV · M4V · 3GP · MKV · WebM · AVI</li>
+      <li>🎵 الصوت: MP3 · M4A · AAC · OGG · OPUS · WAV · FLAC</li>
+      <li>📦 أول مرة تضغط فيديو أو صوت أو GIF البرنامج بيحمّل المحرك (حوالي 31 ميجا) مرة واحدة بس.</li>
+      <li>⏳ الفيديو بياخد وقت على الموبايل، خلي الصفحة مفتوحة لحد ما يخلص.</li>
+      <li>✅ لو الملف مضغوط أصلاً ومش هيصغر، البرنامج بيقولك ومش بيبوّظه.</li>
+    </ul>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+<script type="module" src="app.js?v=1"></script>
+</body>
+</html>
