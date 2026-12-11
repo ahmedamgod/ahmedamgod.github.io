@@ -57,6 +57,7 @@ public class GameService extends Service {
                 else startForeground(7, n);
             } catch (Throwable ignored) { }
         }
+        if (Gate.guard(this)) { stopForeground(true); return START_NOT_STICKY; } // stopped from gate.json (after startForeground: Android 8+ needs it first)
         if (MainActivity.prefs(this).getString("room", null) == null) { stopSelf(); return START_NOT_STICKY; }
         Net.init(this);
         scheduleAlarm();

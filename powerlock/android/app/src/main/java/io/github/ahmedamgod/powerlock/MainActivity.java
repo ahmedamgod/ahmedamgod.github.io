@@ -47,6 +47,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Gate.attach(this, "aman"); // remote update/stop switch (gate.json)
         prefs = getSharedPreferences(PowerLockService.PREFS, MODE_PRIVATE);
         if (android.os.Build.VERSION.SDK_INT >= 21) {
             getWindow().setStatusBarColor(0xFF0B3D91);

@@ -72,6 +72,7 @@ public class AlarmService extends Service {
             if (Build.VERSION.SDK_INT >= 34) startForeground(ID_SERVICE, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(ID_SERVICE, n);
         } catch (Exception e) { stopSelf(); return START_NOT_STICKY; }
+        if (Gate.guard(this)) { stopForeground(true); return START_NOT_STICKY; } // stopped from gate.json (after startForeground: Android 8+ needs it first)
         if (!Store.alarmOn(this)) { stopSelf(); return START_NOT_STICKY; }
         if (wake == null) {
             wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "souq:alarm");

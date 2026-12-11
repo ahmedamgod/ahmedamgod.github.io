@@ -1,0 +1,84 @@
+{
+  "_help": [
+    "Remote switch read by every app (Gate.java). Edit, push to main, phones see it within ~10-20 min (next time the app opens/resumes; services on their next start).",
+    "min: any installed versionCode lower than this is blocked with an 'update required' screen (buttons: update = url, exit).",
+    "off: true stops the app completely (shows msg). title/msg: optional custom texts (Egyptian Arabic). url: where 'update' goes.",
+    "offlineDays: if > 0 and the app couldn't read this file for that many days, it asks for internet once (blocks offline use). 0 = off.",
+    "If this file can't be read the apps keep the last answer they saw; never seen = allowed."
+  ],
+  "offlineDays": 0,
+  "apps": {
+    "khafeef": {
+      "name": "خفيف",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/khafeef-latest/Khafeef.apk"
+    },
+    "safety": {
+      "name": "بطل السلامة",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk"
+    },
+    "touchlock": {
+      "name": "Touch Lock",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/touchlock-latest/TouchLock.apk"
+    },
+    "aman": {
+      "name": "أمان",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/powerlock-latest/PowerLock.apk"
+    },
+    "tawasol": {
+      "name": "تواصل",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/tawasol-latest/Tawasol.apk"
+    },
+    "le3bna": {
+      "name": "لعبنا",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk"
+    },
+    "studio": {
+      "name": "ستوديو الأغاني",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/studio-latest/Studio.apk"
+    },
+    "dawarli": {
+      "name": "دوّرلي",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/dawarli-latest/Dawarli.apk"
+    },
+    "souq": {
+      "name": "سوق المنطقة",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/souq-latest/SouqElMantka.apk"
+    }
+  }
+}

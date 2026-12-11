@@ -53,6 +53,7 @@ public class TouchLockService extends AccessibilityService {
 
     @Override
     protected void onServiceConnected() {
+        if (Gate.guard(this)) return; // stopped from gate.json
         instance = this;
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);

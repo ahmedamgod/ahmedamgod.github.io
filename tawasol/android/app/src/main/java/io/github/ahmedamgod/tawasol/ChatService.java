@@ -42,6 +42,7 @@ public class ChatService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        if (Gate.guard(this)) return START_NOT_STICKY; // stopped from gate.json
         if (Store.token(this) == null) { stopSelf(); return START_NOT_STICKY; }
         Net.init(this);
         scheduleAlarm(this);

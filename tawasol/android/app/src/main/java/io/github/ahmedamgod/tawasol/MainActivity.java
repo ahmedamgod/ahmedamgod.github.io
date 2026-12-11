@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Gate.attach(this, "tawasol"); // remote update/stop switch (gate.json)
         StrictMode.setVmPolicy(new StrictMode.VmPolicy.Builder().build());
         if (b != null) {
             String p = b.getString("capture");

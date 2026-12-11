@@ -90,6 +90,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Gate.attach(this, "studio"); // remote update/stop switch (gate.json)
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         PlayerService.shuffle = prefs(this).getBoolean("shuffle", false);
         PlayerService.repeat = prefs(this).getInt("repeat", 1);

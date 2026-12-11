@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Gate.attach(this, "safety"); // remote update/stop switch (gate.json)
         cleanBundle();
         initTts();
         setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);

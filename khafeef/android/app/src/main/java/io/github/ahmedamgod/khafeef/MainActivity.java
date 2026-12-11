@@ -93,6 +93,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        Gate.attach(this, "khafeef"); // remote update/stop switch (gate.json)
         delTree(new File(getCacheDir(), "hw"));
         web = new WebView(this);
         web.setBackgroundColor(0xFF0D1B2A);

@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Gate.attach(this, "touchlock"); // remote update/stop switch (gate.json)
         prefs = getSharedPreferences(TouchLockService.PREFS, MODE_PRIVATE);
 
         LinearLayout col = new LinearLayout(this);

@@ -89,6 +89,7 @@ public class PlayerService extends Service implements MediaPlayer.OnCompletionLi
     public int onStartCommand(Intent intent, int flags, int startId) {
         String a = intent == null ? null : intent.getAction();
         showNotification(true);      // Android 8+: must go foreground quickly
+        if (Gate.guard(this)) { pause(); stopForeground(true); return START_NOT_STICKY; } // stopped from gate.json
         if (PLAY.equals(a)) playCurrent();
         else if (TOGGLE.equals(a)) toggle();
         else if (NEXT.equals(a)) next(false);

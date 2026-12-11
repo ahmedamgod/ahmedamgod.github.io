@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "JavascriptInterface"})
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Gate.attach(this, "souq"); // remote update/stop switch (gate.json)
         web = new WebView(this);
         web.setBackgroundColor(0xFFFFFFFF);
         setContentView(web);
