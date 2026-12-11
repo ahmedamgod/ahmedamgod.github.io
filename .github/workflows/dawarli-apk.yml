@@ -1,0 +1,50 @@
+# Dawarli (Android): builds the APK and publishes it to the "dawarli-latest" release,
+# so the download link always has the newest build (version.json lets the app offer updates).
+name: Dawarli APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['dawarli/android/**', 'dawarli/version.json', '.github/workflows/dawarli-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dawarli-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: dawarli/android
+        run: gradle --no-daemon assembleRelease
+      - run: |
+          cp dawarli/android/app/build/outputs/apk/release/app-release.apk Dawarli.apk
+          cp dawarli/version.json version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Dawarli
+          path: Dawarli.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dawarli-latest
+          name: Dawarli (دوّرلي)
+          body: "حمّل Dawarli.apk من تحت وثبّته على الموبايل."
+          files: |
+            Dawarli.apk
+            version.json
+          make_latest: false

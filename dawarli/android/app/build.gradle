@@ -1,0 +1,43 @@
+plugins { id 'com.android.application' }
+
+// Version lives in dawarli/version.json: the app compares it with the live copy to offer updates.
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.dawarli'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.dawarli'
+        minSdk 29
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    signingConfigs {
+        // Personal sideload key, kept in the repo so every CI build can update the installed app.
+        release {
+            storeFile file('dawarli.jks')
+            storePassword 'dawarli'
+            keyAlias 'dawarli'
+            keyPassword 'dawarli'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packagingOptions { jniLibs { useLegacyPackaging true } }
+}
+
+dependencies {
+    // On-device AI (offline, free): what is in a photo, English text in it, faces.
+    implementation 'com.google.mlkit:image-labeling:17.0.9'
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
+    implementation 'com.google.mlkit:face-detection:16.1.7'
+}
