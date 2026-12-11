@@ -118,8 +118,13 @@ function render(it, extra) {
     ${it.state !== "run" ? `<button class="x" data-a="del" title="شيل">×</button>` : ""}`;
 }
 
+let bgT = 0, runN = 0, runTotal = 0;
 function setProg(it, p, text) {
   it.prog = Math.max(0, Math.min(1, p));
+  if (APP && busy && performance.now() - bgT > 800) { // progress in the notification (the app keeps running outside)
+    bgT = performance.now();
+    try { APP.bgProgress(`خفيف بيضغط ${runN}/${runTotal}: ${it.file.name}`, String(text).replace(/<[^>]*>/g, ""), Math.round(it.prog * 100)); } catch {}
+  }
   const bar = it.el.querySelector(".pr i");
   const st = it.el.querySelector(".st");
   if (bar && st) {
@@ -326,12 +331,15 @@ let wake = null;
 async function run() {
   if (busy) return;
   busy = true; stopReq = false; refreshBar();
-  if (APP) APP.keepAwake(true);
+  const t0 = items.filter(i => i.state === "done").map(i => i.id);
+  runN = 0; runTotal = items.filter(i => i.state === "wait").length;
+  if (APP) { APP.keepAwake(true); try { APP.bgStart(); } catch {} }
   else try { wake = await navigator.wakeLock?.request("screen"); } catch {}
   for (;;) { // next waiting item in list order (the list can be re-sorted or trimmed while running)
     const it = items.find(i => i.state === "wait");
     if (!it || stopReq) break;
     it.state = "run"; it.prog = 0; it.t0 = performance.now(); render(it);
+    runN++; runTotal = Math.max(runTotal, runN + items.filter(i => i.state === "wait").length);
     try {
       let blob;
       if (it.kind === "img") blob = await doImage(it);
@@ -362,10 +370,28 @@ async function run() {
   }
   busy = false;
   try { await wake?.release(); } catch {} wake = null;
-  if (APP) APP.keepAwake(false);
-  if (APP && $("#delorig").checked && !stopReq) await deleteOriginals(items.filter(i => i.state === "done"));
+  if (APP) {
+    APP.keepAwake(false);
+    const fresh = items.filter(i => i.state === "done" && !t0.includes(i.id));
+    const a = fresh.reduce((s, i) => s + i.file.size, 0), b = fresh.reduce((s, i) => s + i.out.size, 0);
+    const errs = items.filter(i => i.state === "err").length;
+    const willDel = $("#delorig").checked && !stopReq && fresh.some(i => i.src);
+    try {
+      APP.bgDone(stopReq ? "" : fresh.length ? `✔ خلص ضغط ${nFiles(fresh.length)}` : "خلص",
+        fresh.length ? `${fmtSize(a)} ← ${fmtSize(b)} (وفّرت ${fmtSize(a - b)})` + (errs ? ` · ${nFiles(errs)} فيهم مشكلة` : "") +
+          (willDel ? " · ادخل التطبيق علشان توافق على مسح الأصليين" : " · ادخل التطبيق واحفظهم") : "");
+    } catch {}
+    if (willDel) {
+      if (APP.isVisible()) await deleteOriginals(items.filter(i => i.state === "done"));
+      else pendingDel = true; // Android can't show its delete confirmation from the background: ask when the app is back
+    }
+  }
   refreshBar();
 }
+let pendingDel = false;
+window.onAppResume = () => {
+  if (pendingDel && !busy) { pendingDel = false; setTimeout(() => deleteOriginals(items.filter(i => i.state === "done")), 400); }
+};
 document.addEventListener("visibilitychange", async () => {
   if (!APP && busy && document.visibilityState === "visible" && !wake) try { wake = await navigator.wakeLock?.request("screen"); } catch {}
 });

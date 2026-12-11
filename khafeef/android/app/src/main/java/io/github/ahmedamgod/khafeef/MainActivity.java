@@ -167,10 +167,27 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        // keep the page's renderer at full priority when the app is in the background (compression keeps going)
+        if (Build.VERSION.SDK_INT >= 26) web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.addJavascriptInterface(new Bridge(), "Android");
         setContentView(web);
         takeShareIntent(getIntent());
         web.loadUrl(START);
+    }
+
+    private volatile boolean visible;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        visible = true;
+        web.evaluateJavascript("window.onAppResume&&onAppResume()", null);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        visible = false;
     }
 
     @Override
@@ -556,6 +573,28 @@ public class MainActivity extends Activity {
             ui.post(() -> startDelete(json));
             return "ok";
         }
+
+        /** Compression started: foreground service so it keeps running outside the app (asks for notifications once, Android 13+). */
+        @JavascriptInterface public void bgStart() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                        && !getSharedPreferences("k", 0).getBoolean("askedNotif", false)) {
+                    getSharedPreferences("k", 0).edit().putBoolean("askedNotif", true).apply();
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 10);
+                }
+                WorkService.start(MainActivity.this);
+            });
+        }
+
+        @JavascriptInterface public void bgProgress(String title, String text, int pct) { WorkService.progress(MainActivity.this, title, text, pct); }
+
+        /** Finished: stop the service; a "done" notification if the app isn't on screen. */
+        @JavascriptInterface public void bgDone(String title, String text) {
+            WorkService.stop(MainActivity.this);
+            if (!visible && title != null && !title.isEmpty()) WorkService.done(MainActivity.this, title, text);
+        }
+
+        @JavascriptInterface public boolean isVisible() { return visible; }
 
         /** Last file-chooser pick as JSON [{uri,name,size}] (then forgotten). */
         @JavascriptInterface public String takePicked() { String r = picked.toString(); picked = new JSONArray(); return r; }

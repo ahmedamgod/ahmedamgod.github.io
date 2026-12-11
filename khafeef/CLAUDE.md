@@ -41,3 +41,7 @@ Test: serve the repo (`python3 -m http.server`), Playwright `route()` the jsdeli
   Only items `done` + saved + with `it.src`. Java `deleteOriginals(json [{id,uri}])` → `mediaUri()` (MediaStore uri, documents via `MediaStore.getMediaUri`) →
   one `MediaStore.createDeleteRequest` system confirmation (Android 11+), else `DocumentsContract.deleteDocument`; answer via `window.onDeleted({deleted,failed})`.
   Saved copies get the original's DATE_TAKEN (`saveBegin/saveCopy` take `src`) so they stay in the same place in the Gallery. Deleted items lose «اضغط تاني».
+- **Background (1.5)**: HyperOS freezes background apps, so `run()` calls `Android.bgStart()` → `WorkService` (foreground service, type dataSync, partial
+  wake lock ≤ 6 h, asks POST_NOTIFICATIONS once) + `setRendererPriorityPolicy(IMPORTANT, false)` keeps the WebView renderer alive. `setProg` → `bgProgress(title,text,pct)`
+  (notification, throttled 0.8 s); end → `bgDone(title,text)` stops it and posts a "done" notification if the app isn't visible. The system delete confirmation can't
+  open from the background → `pendingDel`, run on `window.onAppResume()` (Java `onResume`). Swiping the app away from Recents still kills the page.
