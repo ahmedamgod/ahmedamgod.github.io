@@ -6,7 +6,7 @@ Live at https://ahmedamgod.github.io/khafeef/ (PWA, Arabic RTL, Egyptian dialect
 | File | What |
 |---|---|
 | `index.html` / `style.css` | UI: pick/drop zone, options (level 0/1/2 = خفيف/متوسط/قوي, max side `#res`, `#mute` = drop video audio), item list, sticky action bar. Bump `?v=N` (and in `sw.js`). |
-| `app.js` | Everything. `EXT` → format id, `KIND` = img / gif / vid / aud. Queue `run()` processes `wait` items one by one; result smaller than 98% of the original → `done` (download `name-small.ext`, share, preview), else `same` ("already compressed", original kept). |
+| `app.js` | Everything. **Size groups (1.2)**: `#sizes` card (shown with 2+ items): sort `sortMode` add/big/small (also reorders `items` = the queue order), split points `#cuts` in MB (saved in localStorage `khafeefCuts`) → `groups()`, group headers `.grp` in the list + `#chips`, each with ✕ remove; `#rmin/#rmax` remove a size range; `removeItems()` has a 7 s undo (`#undo`). `run()` always takes the next `wait` item in list order. `EXT` → format id, `KIND` = img / gif / vid / aud. Queue `run()` processes `wait` items one by one; result smaller than 98% of the original → `done` (download `name-small.ext`, share, preview), else `same` ("already compressed", original kept). |
 | `png-worker.js` | PNG via UPNG.js (`lib/UPNG.js` + `lib/pako.min.js`): lossy color quantization 256/128/64, stays PNG. |
 | `lib/ffmpeg/` | `@ffmpeg/ffmpeg` 0.12.15 ESM (MIT), vendored so its module worker is same-origin. `lib/ffmpeg-core.js` = `@ffmpeg/core` 0.12.10 single-thread (no COOP/COEP needed on GitHub Pages). The 32 MB `ffmpeg-core.wasm` is NOT in git: downloaded from jsdelivr (unpkg fallback) with progress on first use and kept in Cache Storage `khafeef-core`. |
 

@@ -81,7 +81,7 @@ function addFiles(files) {
       render(it);
     }
   }
-  refreshBar();
+  refreshBar(); arrange();
 }
 
 function render(it, extra) {
@@ -127,14 +127,13 @@ function setProg(it, p, text) {
 }
 
 list.addEventListener("click", async e => {
+  const g = e.target.closest("[data-g]");
+  if (g) { removeItems(groupItems(+g.dataset.g)); return; }
   const b = e.target.closest("[data-a]"); if (!b) return;
   const it = items.find(x => x.el.contains(b)); if (!it) return;
   const a = b.dataset.a;
   if (a === "del") {
-    items.splice(items.indexOf(it), 1); it.el.remove();
-    if (it.url) URL.revokeObjectURL(it.url);
-    if (it.thumb) URL.revokeObjectURL(it.thumb);
-    refreshBar();
+    removeItems([it]);
   } else if (a === "retry") {
     it.state = "wait"; render(it); refreshBar(); if (!busy) run();
   } else if (APP && a === "save") {
@@ -157,6 +156,103 @@ list.addEventListener("click", async e => {
     it.el.querySelector(".bd").appendChild(m);
     m.play().catch(() => {});
   }
+});
+
+// ---------- size groups: sort, split at sizes you choose, remove a whole group / range ----------
+const MB = 1048576;
+let sortMode = "add", undoT = null, undoList = [];
+function cuts() {
+  return [...new Set($("#cuts").value.split(/[^\d.]+/).map(Number).filter(n => n > 0))].sort((a, b) => a - b);
+}
+function nFiles(n) { return n === 1 ? "ملف واحد" : n === 2 ? "ملفين" : n <= 10 ? n + " ملفات" : n + " ملف"; }
+function fmtMB(n) { return n >= 1024 ? +(n / 1024).toFixed(2) + " ج.ب" : n < 1 ? Math.round(n * 1024) + " ك.ب" : n + " م.ب"; }
+/** groups: [{i, lo, hi, label}] for the current cuts (MB). */
+function groups() {
+  const c = cuts(), g = [];
+  for (let i = 0; i <= c.length; i++) {
+    const lo = i ? c[i - 1] : 0, hi = i < c.length ? c[i] : Infinity;
+    const label = !i ? `أقل من ${fmtMB(hi)}` : hi === Infinity ? `أكبر من ${fmtMB(lo)}` : `من ${fmtMB(lo)} لـ ${fmtMB(hi)}`;
+    g.push({ i, lo, hi, label });
+  }
+  return g;
+}
+function groupOf(it, gs) { const m = it.file.size / MB; return gs.find(g => m >= g.lo && m < g.hi) || gs[gs.length - 1]; }
+function groupItems(i) { const gs = groups(); return items.filter(it => groupOf(it, gs).i === i); }
+/** Remove items from the list (not the one being compressed now), with an undo. */
+function removeItems(arr) {
+  arr = arr.filter(it => it.state !== "run");
+  if (!arr.length) { toast("مفيش ملفات تتشال هنا"); return; }
+  flushUndo();
+  for (const it of arr) { items.splice(items.indexOf(it), 1); it.el.remove(); }
+  undoList = arr;
+  const u = $("#undo");
+  u.querySelector("span").textContent = arr.length === 1 ? "اتشال ملف" : `اتشال ${nFiles(arr.length)} (${fmtSize(arr.reduce((s, i) => s + i.file.size, 0))})`;
+  u.hidden = false;
+  clearTimeout(undoT); undoT = setTimeout(flushUndo, 7000);
+  refreshBar(); arrange();
+}
+function flushUndo() {
+  clearTimeout(undoT); $("#undo").hidden = true;
+  for (const it of undoList) { if (it.url && it.url.startsWith("blob:")) URL.revokeObjectURL(it.url); if (it.thumb && it.thumb.startsWith("blob:")) URL.revokeObjectURL(it.thumb); }
+  undoList = [];
+}
+$("#undo button").addEventListener("click", () => {
+  clearTimeout(undoT); $("#undo").hidden = true;
+  for (const it of undoList) { items.push(it); list.appendChild(it.el); render(it); }
+  undoList = [];
+  refreshBar(); arrange();
+});
+/** Order the list (and the compression queue) and put group headers in it. */
+function arrange() {
+  if (sortMode === "add") items.sort((a, b) => a.id - b.id);
+  else items.sort((a, b) => sortMode === "big" ? b.file.size - a.file.size : a.file.size - b.file.size);
+  list.querySelectorAll(".grp").forEach(h => h.remove());
+  const gs = groups();
+  let last = null;
+  for (const it of items) {
+    if (sortMode !== "add") {
+      const g = groupOf(it, gs);
+      if (g !== last) {
+        last = g;
+        const inG = items.filter(x => groupOf(x, gs) === g);
+        const h = document.createElement("div"); h.className = "grp";
+        h.innerHTML = `<span><b>${g.label}</b> · ${nFiles(inG.length)} · ${fmtSize(inG.reduce((s, x) => s + x.file.size, 0))}</span><button data-g="${g.i}">شيل المجموعة دي ✕</button>`;
+        list.appendChild(h);
+      }
+    }
+    list.appendChild(it.el);
+  }
+  chips();
+}
+function chips() {
+  const gs = groups(), box = $("#chips");
+  box.innerHTML = gs.map(g => {
+    const inG = items.filter(x => groupOf(x, gs) === g);
+    if (!inG.length) return "";
+    return `<span class="chip" data-c="${g.i}">${g.label}: <b>${inG.length}</b> · ${fmtSize(inG.reduce((s, x) => s + x.file.size, 0))}<button data-x="${g.i}" title="شيل المجموعة">✕</button></span>`;
+  }).join("");
+  $("#sizes").hidden = items.length < 2;
+}
+$("#chips").addEventListener("click", e => {
+  const x = e.target.closest("[data-x]");
+  if (x) { removeItems(groupItems(+x.dataset.x)); return; }
+  const c = e.target.closest("[data-c]"); if (!c) return;
+  if (sortMode === "add") setSort("big");
+  const h = list.querySelector(`.grp [data-g="${c.dataset.c}"]`);
+  h && h.closest(".grp").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+function setSort(v) {
+  sortMode = v;
+  $("#sort").querySelectorAll("button").forEach(x => x.classList.toggle("on", x.dataset.v === v));
+  arrange();
+}
+$("#sort").addEventListener("click", e => { const b = e.target.closest("button"); if (b) setSort(b.dataset.v); });
+$("#cuts").addEventListener("input", () => { localStorage.khafeefCuts = $("#cuts").value; arrange(); });
+if (localStorage.khafeefCuts) $("#cuts").value = localStorage.khafeefCuts;
+$("#rgo").addEventListener("click", () => {
+  const lo = parseFloat($("#rmin").value) || 0, hiV = parseFloat($("#rmax").value), hi = isNaN(hiV) ? Infinity : hiV;
+  if (hi <= lo) { toast("الرقم التاني لازم يبقى أكبر من الأول"); return; }
+  removeItems(items.filter(it => { const m = it.file.size / MB; return m >= lo && m <= hi; }));
 });
 
 function refreshBar() {
@@ -201,7 +297,7 @@ $("#stop").addEventListener("click", () => {
 });
 $("#clear").addEventListener("click", () => {
   for (const it of items) { if (it.url) URL.revokeObjectURL(it.url); if (it.thumb) URL.revokeObjectURL(it.thumb); }
-  items.length = 0; list.innerHTML = ""; refreshBar();
+  items.length = 0; list.innerHTML = ""; refreshBar(); arrange();
 });
 $("#all").addEventListener("click", async () => {
   if (APP) {
@@ -227,9 +323,9 @@ async function run() {
   busy = true; stopReq = false; refreshBar();
   if (APP) APP.keepAwake(true);
   else try { wake = await navigator.wakeLock?.request("screen"); } catch {}
-  for (const it of items) {
-    if (stopReq) break;
-    if (it.state !== "wait") continue;
+  for (;;) { // next waiting item in list order (the list can be re-sorted or trimmed while running)
+    const it = items.find(i => i.state === "wait");
+    if (!it || stopReq) break;
     it.state = "run"; it.prog = 0; it.t0 = performance.now(); render(it);
     try {
       let blob;

@@ -9,7 +9,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -51,6 +51,31 @@
     <label class="row chk"><input type="checkbox" id="mute"> <span>شيل الصوت من الفيديوهات (حجم أصغر)</span></label>
   </section>
 
+  <section id="sizes" class="card sizes" hidden>
+    <div class="row">
+      <span class="lbl">ترتيب حسب الحجم</span>
+      <div class="seg" id="sort">
+        <button data-v="add" class="on">زي ما اخترت</button>
+        <button data-v="big">الأكبر الأول</button>
+        <button data-v="small">الأصغر الأول</button>
+      </div>
+    </div>
+    <div class="row">
+      <label class="lbl" for="cuts">التقسيمة (ميجا)</label>
+      <input id="cuts" class="inp" value="1, 10, 50, 200" inputmode="decimal" dir="ltr">
+    </div>
+    <div class="hint">اكتب الأحجام اللي تقسم عندها، مثلاً «20, 100» يعمل 3 مجموعات: أقل من 20، ومن 20 لـ 100، وأكبر من 100.</div>
+    <div id="chips" class="chips"></div>
+    <div class="row range">
+      <span>شيل كل اللي من</span>
+      <input id="rmin" class="inp num" inputmode="decimal" placeholder="0" dir="ltr">
+      <span>لـ</span>
+      <input id="rmax" class="inp num" inputmode="decimal" placeholder="∞" dir="ltr">
+      <span>ميجا</span>
+      <button id="rgo" class="btn small">شيل</button>
+    </div>
+  </section>
+
   <div id="list"></div>
 
   <div id="bar" class="actions" hidden>
@@ -76,6 +101,7 @@
 </main>
 
 <div id="toast" class="toast"></div>
-<script type="module" src="app.js?v=3"></script>
+<div id="undo" class="undo" hidden><span></span><button>رجّعهم ↩</button></div>
+<script type="module" src="app.js?v=4"></script>
 </body>
 </html>
