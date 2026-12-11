@@ -37,3 +37,7 @@ Test: serve the repo (`python3 -m http.server`), Playwright `route()` the jsdeli
   audio passed through. Progress/done/err come back via `window.onHw(id, ev, val)`; output in `cacheDir/hw/` (cleared at start), served at `/hwout/<file>`,
   saved with `Android.saveCopy(path,name,mime)` (native copy, no base64). Stop → `hwCancel()`. If the hardware path fails, app.js falls back to ffmpeg.
   Shared-in MP4s are "lazy" (no bytes copied into JS unless the ffmpeg fallback needs them, `realFile()`).
+- **Delete originals (1.4)**: option `#delorig` (app only, localStorage `khafeefDel`) runs `deleteOriginals()` at the end of `run()` and after «احفظ الكل»; per item «🗑 امسح الأصلي» (`rmorig`).
+  Only items `done` + saved + with `it.src`. Java `deleteOriginals(json [{id,uri}])` → `mediaUri()` (MediaStore uri, documents via `MediaStore.getMediaUri`) →
+  one `MediaStore.createDeleteRequest` system confirmation (Android 11+), else `DocumentsContract.deleteDocument`; answer via `window.onDeleted({deleted,failed})`.
+  Saved copies get the original's DATE_TAKEN (`saveBegin/saveCopy` take `src`) so they stay in the same place in the Gallery. Deleted items lose «اضغط تاني».

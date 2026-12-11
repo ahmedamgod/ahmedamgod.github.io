@@ -35,6 +35,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.provider.DocumentsContract;
 import android.provider.MediaStore;
 import android.provider.OpenableColumns;
 import android.util.Base64;
@@ -71,7 +72,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     static final String HOST = "app.khafeef.local";
     static final String START = "https://" + HOST + "/index.html";
-    static final int PICK = 7, PERM = 8;
+    static final int PICK = 7, PERM = 8, DEL = 9;
 
     private WebView web;
     private ValueCallback<Uri[]> pickCb;
@@ -226,6 +227,12 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == DEL) {
+            for (String id : delPendingIds) (res == RESULT_OK ? delDeleted : delFailed).put(id);
+            delPendingIds.clear();
+            finishDelete();
+            return;
+        }
         if (req != PICK || pickCb == null) return;
         Uri[] r = null;
         if (res == RESULT_OK && data != null) {
@@ -291,9 +298,36 @@ public class MainActivity extends Activity {
         return new String[]{Environment.DIRECTORY_PICTURES, "i"};
     }
 
-    private String begin(String name, String mime) throws Exception {
+    /** Original's "date taken" (ms) so the compressed copy sits at the same place in the Gallery; 0 = unknown. */
+    private final HashMap<String, Long> outDates = new HashMap<>();
+    private long dateTaken(String src) {
+        if (src == null || src.isEmpty() || Build.VERSION.SDK_INT < 29) return 0;
+        Uri m = mediaUri(Uri.parse(src));
+        if (m == null) return 0;
+        try (Cursor c = getContentResolver().query(m, new String[]{MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED}, null, null, null)) {
+            if (c != null && c.moveToFirst()) {
+                if (!c.isNull(0) && c.getLong(0) > 0) return c.getLong(0);
+                if (!c.isNull(1) && c.getLong(1) > 0) return c.getLong(1) * 1000;
+            }
+        } catch (Exception ignored) { }
+        return 0;
+    }
+
+    /** MediaStore uri for a picked/shared item (Gallery items, or Files-app documents that live in MediaStore), else null. */
+    private Uri mediaUri(Uri u) {
+        if (u == null) return null;
+        if (MediaStore.AUTHORITY.equals(u.getAuthority())) return u;
+        if (Build.VERSION.SDK_INT >= 29) {
+            try { if (DocumentsContract.isDocumentUri(this, u)) return MediaStore.getMediaUri(this, u); } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    private String begin(String name, String mime, String src) throws Exception {
         String[] t = target(mime);
         String h = "s" + (++saveN);
+        long taken = t[1].equals("a") ? 0 : dateTaken(src);
+        if (taken > 0) outDates.put(h, taken);
         if (Build.VERSION.SDK_INT >= 29) {
             Uri col = t[1].equals("v") ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     : t[1].equals("a") ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -303,6 +337,7 @@ public class MainActivity extends Activity {
             cv.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             cv.put(MediaStore.MediaColumns.RELATIVE_PATH, t[0] + "/Khafeef");
             cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            if (taken > 0) cv.put(MediaStore.MediaColumns.DATE_TAKEN, taken);
             Uri u = getContentResolver().insert(col, cv);
             if (u == null) throw new IOException("insert failed");
             outs.put(h, getContentResolver().openOutputStream(u));
@@ -441,6 +476,47 @@ public class MainActivity extends Activity {
         }
     }
 
+    private JSONArray delDeleted, delFailed;
+    private final List<String> delPendingIds = new ArrayList<>();
+
+    private void startDelete(String json) {
+        delDeleted = new JSONArray(); delFailed = new JSONArray(); delPendingIds.clear();
+        List<Uri> media = new ArrayList<>();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                String id = o.getString("id");
+                Uri u = Uri.parse(o.getString("uri"));
+                Uri m = mediaUri(u);
+                if (m != null && Build.VERSION.SDK_INT >= 30) { media.add(m); delPendingIds.add(id); continue; }
+                boolean ok = false;
+                try {
+                    if (m != null) ok = getContentResolver().delete(m, null, null) > 0;          // Android 10 and older: own files only
+                    if (!ok && DocumentsContract.isDocumentUri(this, u)) ok = DocumentsContract.deleteDocument(getContentResolver(), u);
+                } catch (Exception ignored) { }
+                (ok ? delDeleted : delFailed).put(id);
+            }
+        } catch (Exception ignored) { }
+        if (!media.isEmpty()) {
+            try {
+                android.app.PendingIntent pi = MediaStore.createDeleteRequest(getContentResolver(), media);
+                startIntentSenderForResult(pi.getIntentSender(), DEL, null, 0, 0, 0);
+                return; // finishDelete() from onActivityResult
+            } catch (Exception e) {
+                for (String id : delPendingIds) delFailed.put(id);
+                delPendingIds.clear();
+            }
+        }
+        finishDelete();
+    }
+
+    private void finishDelete() {
+        JSONObject r = new JSONObject();
+        try { r.put("deleted", delDeleted); r.put("failed", delFailed); } catch (Exception ignored) { }
+        web.evaluateJavascript("window.onDeleted&&onDeleted(" + r + ")", null);
+    }
+
     private final ProgressHolder ph = new ProgressHolder();
     private void hwPoll() {
         if (hwT == null) return;
@@ -470,15 +546,24 @@ public class MainActivity extends Activity {
             });
         }
 
+        /**
+         * Delete the originals after their compressed copies were saved. JSON [{id, uri}] → later window.onDeleted({deleted:[id], failed:[id]}).
+         * Gallery/MediaStore files: one system "Allow … to delete" confirmation for all of them (Android 11+). Others: DocumentsContract.
+         */
+        @JavascriptInterface public String deleteOriginals(String json) {
+            ui.post(() -> startDelete(json));
+            return "ok";
+        }
+
         /** Last file-chooser pick as JSON [{uri,name,size}] (then forgotten). */
         @JavascriptInterface public String takePicked() { String r = picked.toString(); picked = new JSONArray(); return r; }
 
         /** Save a result that is already a file (hardware encoder output) into the public folder. */
-        @JavascriptInterface public String saveCopy(String path, String name, String mime) {
+        @JavascriptInterface public String saveCopy(String path, String name, String mime, String src) {
             try {
                 File src = new File(path);
                 if (!src.getCanonicalPath().startsWith(new File(getCacheDir(), "hw").getCanonicalPath())) return "{\"ok\":false,\"err\":\"path\"}";
-                String h = begin(name, mime);
+                String h = begin(name, mime, src);
                 if ("perm".equals(h)) return "{\"perm\":true}";
                 OutputStream o = outs.get(h);
                 try (InputStream in = new FileInputStream(src)) {
@@ -518,8 +603,8 @@ public class MainActivity extends Activity {
         }
 
         /** Start saving a file: returns a handle, "perm" (asked for permission, try again) or "err:..." */
-        @JavascriptInterface public String saveBegin(String name, String mime) {
-            try { return begin(name, mime); } catch (Exception e) { return "err:" + e.getMessage(); }
+        @JavascriptInterface public String saveBegin(String name, String mime, String src) {
+            try { return begin(name, mime, src); } catch (Exception e) { return "err:" + e.getMessage(); }
         }
 
         @JavascriptInterface public boolean saveChunk(String h, String b64) {
@@ -541,6 +626,8 @@ public class MainActivity extends Activity {
                 if (u != null) {
                     ContentValues cv = new ContentValues();
                     cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                    Long taken = outDates.remove(h);
+                    if (taken != null && Build.VERSION.SDK_INT >= 29) cv.put(MediaStore.MediaColumns.DATE_TAKEN, taken);
                     getContentResolver().update(u, cv, null, null);
                     r.put("uri", u.toString());
                 }

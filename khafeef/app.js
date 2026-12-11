@@ -106,7 +106,9 @@ function render(it, extra) {
     }
     if (it.kind === "vid" || it.kind === "aud") bt += `<button data-a="play">▶ ${it.kind === "vid" ? "شوف" : "اسمع"}</button>`;
     if (it.saved) st += `<br>اتحفظ في <b dir="ltr">${esc(it.saved.where)}</b>`;
-    bt += `<button data-a="retry">↻ اضغط تاني</button>`;
+    if (it.origDeleted) st += `<br><span class="del">🗑 الأصلي اتمسح · وفّرت ${fmtSize(it.file.size - it.out.size)} من الموبايل</span>`;
+    else bt += `<button data-a="retry">↻ اضغط تاني</button>`;
+    if (APP && it.src && !it.origDeleted) bt += `<button class="rm" data-a="rmorig">🗑 امسح الأصلي</button>`;
   }
   const ic = it.state === "done" && it.kind === "img" ? `<img src="${it.url}" alt="">`
     : it.thumb ? `<img src="${it.thumb}" alt="">` : ICON[it.kind];
@@ -138,6 +140,8 @@ list.addEventListener("click", async e => {
     it.state = "wait"; render(it); refreshBar(); if (!busy) run();
   } else if (APP && a === "save") {
     try { await saveToPhone(it); render(it); toast("اتحفظ في " + it.saved.where); } catch (err) { if (err !== "perm") toast(String(err)); }
+  } else if (APP && a === "rmorig") {
+    deleteOriginals([it]);
   } else if (APP && a === "open") {
     APP.open(it.saved.uri, outMime(it));
   } else if (APP && a === "share") {
@@ -307,6 +311,7 @@ $("#all").addEventListener("click", async () => {
       try { await saveToPhone(it); n++; render(it); } catch (err) { if (err === "perm") return; toast(String(err)); }
     }
     toast(n ? `اتحفظ ${n} ملف ✔` : "كله محفوظ قبل كده");
+    if ($("#delorig").checked) await deleteOriginals(items.filter(i => i.state === "done"));
     return;
   }
   for (const it of items.filter(i => i.state === "done")) {
@@ -358,6 +363,7 @@ async function run() {
   busy = false;
   try { await wake?.release(); } catch {} wake = null;
   if (APP) APP.keepAwake(false);
+  if (APP && $("#delorig").checked && !stopReq) await deleteOriginals(items.filter(i => i.state === "done"));
   refreshBar();
 }
 document.addEventListener("visibilitychange", async () => {
@@ -591,13 +597,13 @@ async function saveToPhone(it) {
   if (it.saved) return it.saved;
   const mime = outMime(it);
   if (it.out.hw) { // already a file on the phone: native copy
-    const r = JSON.parse(APP.saveCopy(it.out.path, it.outName, mime));
+    const r = JSON.parse(APP.saveCopy(it.out.path, it.outName, mime, it.src || ""));
     if (r.perm) { toast("اسمح للتطبيق يحفظ الملفات، وبعدين دوس احفظ تاني"); throw "perm"; }
     if (!r.ok) throw "مقدرتش أحفظ: " + (r.err || "");
     it.saved = { uri: r.uri || r.path, where: r.where };
     return it.saved;
   }
-  const h = APP.saveBegin(it.outName, mime);
+  const h = APP.saveBegin(it.outName, mime, it.src || "");
   if (h === "perm") { toast("اسمح للتطبيق يحفظ الملفات، وبعدين دوس احفظ تاني"); throw "perm"; }
   if (h.startsWith("err:")) throw "مقدرتش أحفظ: " + h.slice(4);
   const CH = 3 * 1024 * 1024, big = it.out.size > 8 * CH;
@@ -631,6 +637,35 @@ async function takeShared() {
   else toast("مقدرتش أفتح الملفات اللي اتبعتت");
 }
 window.onShared = takeShared;
+
+/** Save the compressed copies, then delete their originals (one Android confirmation for all). Only items with a saved copy. */
+let delWait = null;
+window.onDeleted = r => { const w = delWait; delWait = null; w && w(r); };
+async function deleteOriginals(list) {
+  list = list.filter(it => it.state === "done" && it.src && !it.origDeleted);
+  if (!list.length) return;
+  const ok = [];
+  for (const it of list) {
+    try { await saveToPhone(it); render(it); if (it.saved && it.out.size > 0) ok.push(it); }
+    catch (err) { if (err === "perm") return; toast(String(err)); }
+  }
+  if (!ok.length) return;
+  const r = await new Promise(res => {
+    delWait = res;
+    APP.deleteOriginals(JSON.stringify(ok.map(it => ({ id: String(it.id), uri: it.src }))));
+  });
+  let freed = 0, n = 0;
+  for (const it of ok) if ((r.deleted || []).includes(String(it.id))) { it.origDeleted = true; freed += it.file.size - it.out.size; n++; render(it); }
+  const failed = (r.failed || []).length;
+  if (n) toast(`🗑 اتمسح ${nFiles(n)} أصلي · وفّرت ${fmtSize(freed)} من الموبايل` + (failed ? ` · ${nFiles(failed)} مقدرتش أمسحهم` : ""), 5000);
+  else if (failed) toast("متمسحش حاجة (يمكن رفضت، أو امسحهم بإيدك من الاستوديو)", 5000);
+  refreshBar();
+}
+if (localStorage.khafeefDel === "1") $("#delorig").checked = true;
+$("#delorig").addEventListener("change", e => {
+  localStorage.khafeefDel = e.target.checked ? "1" : "0";
+  if (e.target.checked) toast("الأصلي هيتمسح بس بعد ما النسخة المضغوطة تتحفظ، وأندرويد هيسألك الأول", 4500);
+});
 window.onSavePerm = () => toast("تمام، دوس احفظ تاني");
 window.appBack = () => { const m = document.querySelector(".item video,.item audio"); if (m) { m.remove(); return true; } return false; };
 async function checkUpdate() {

@@ -79,3 +79,6 @@ select{font:inherit;background:#0d1b2a;color:var(--tx);border:1px solid var(--li
 .undo button{border:0;background:var(--ac2);color:#222;border-radius:9px;font:inherit;font-weight:700;padding:4px 12px;cursor:pointer}
 .appc[hidden],.sizes[hidden]{display:none}
 .sizes .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0;flex-wrap:wrap}
+html:not(.app) .app-only{display:none!important}
+.item .st .del{color:var(--ac2);font-weight:700}
+.item .bt .rm{background:#3a1622;color:#ff8fa8}
