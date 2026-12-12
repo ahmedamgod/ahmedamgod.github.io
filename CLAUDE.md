@@ -41,6 +41,15 @@ Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git mer
   (+camera), downloads (http/blob/data → Downloads), back = page back, other links open outside. Pages can detect it: `window.AhmedApp` /
   UA `AhmedApp/<id>`. Version: `<app>/android/version.json`. APKs: releases `haram-latest/Haram.apk`, `rehla-latest/Rehla.apk`,
   `training-latest/HSETraining.apk`. Another website → copy one of these `android/` folders + workflow, change package/URL/id, new keystore.
+- **«عن المطوّر» card in every app** (he asked: who made the apps + his phone + contact for problems/feature ideas). ONE design, two copies of
+  the same thing: `shared/android/java/.../shared/About.java` (`About.card(activity, appName, dark)` / `About.show(activity, appName)`) and
+  `shared/web/about.js` (`AhmedAbout.card(appName, {dark, version})` / `.open()` / `.button()`). Name, role, phone, WhatsApp number and text come from
+  **gate.json `dev`** (change his number there once; apps fall back to built-in defaults). Buttons: واتساب, اتصال, اقترح ميزة, بلّغ عن مشكلة (WhatsApp
+  message with app name + version + phone model). Where: touchlock/powerlock = card at the end of the main screen; studio ⋮ menu, dawarli ⚙️,
+  tawasol settings = dialog item; safety home, khafeef bottom, le3bna ⚙️ settings, rehla حسابي, souq حسابي = card; haram home = «عن المطوّر» button;
+  training = button under "Created by Ahmed Amgad". Apps that bundle their web files (khafeef, safety, le3bna) get `about.js` copied in as
+  `ahmed-about.js` by CI/gradle, and the page falls back to the site copy in a browser. **New app: add the card too.**
+  Old Android (KitKat) shows 💻 instead of 👨‍💻 (no ZWJ emoji there).
 - To force everyone onto a new version (ads, subscription…): ship the APK first, then set that app's `min` to the new versionCode in gate.json and push to main.
 - **New app?** Add the `sourceSets` line + `'shared/android/**'` to its workflow paths, call `attach` + `guard`, add it to gate.json.
   Versions installed before the switch was added don't have it.
