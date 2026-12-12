@@ -130,6 +130,15 @@
       "msg": "",
       "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/training-latest/HSETraining.apk",
       "notice": ""
+    },
+    "nursy": {
+      "name": "نيرسي",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/nursy-latest/Nursy.apk",
+      "notice": ""
     }
   }
 }

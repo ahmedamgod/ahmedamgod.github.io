@@ -1,0 +1,46 @@
+# نيرسي (Nursy) (Android): the website in the shared WebShell app. Builds the APK and publishes it to the
+# "nursy-latest" release, so the download link always has the newest build.
+name: Nursy APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['shared/android/**', 'nursy/android/**', '.github/workflows/nursy-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nursy-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        working-directory: nursy/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp nursy/android/app/build/outputs/apk/release/app-release.apk Nursy.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nursy
+          path: Nursy.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: nursy-latest
+          name: "نيرسي (Nursy)"
+          body: "حمّل Nursy.apk من تحت وثبّته على الموبايل."
+          files: Nursy.apk
+          make_latest: false

@@ -35,3 +35,10 @@ heartbeat, brain, clipboard, book, cell, pill, kidney. 8 subjects, 57 levels, 58
 ## Adding a later year
 Push new subjects with `year: 2` etc.; the year tabs already exist (`YEARS`), empty years show "قريبًا".
 After editing any file: bump `CACHE` in `sw.js` and the `?v=` in index.html + sw.js SHELL.
+
+## Android APK (`nursy/android`)
+Same as haram/rehla/training: a 5-line `MainActivity extends WebShell` loading the LIVE site https://ahmedamgod.github.io/nursy/
+(so question/website updates need no new APK), gate id `nursy` (in gate.json), package `io.github.ahmedamgod.nursy`,
+key `app/nursy.jks` (pass/alias `nursykey`/`nursy`), version in `android/version.json`, launcher icons rendered from `icon.svg`.
+Workflow `.github/workflows/nursy-apk.yml` builds on push to main (paths `nursy/android/**`, `shared/android/**`) and publishes
+release `nursy-latest` → https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/nursy-latest/Nursy.apk

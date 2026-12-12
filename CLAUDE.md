@@ -12,7 +12,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `haram/` — **ابني الهرم (Haram Stack)** one-tap stacking game with ads (rewarded + interstitial, `ads.js`). Read `haram/CLAUDE.md` first.
 - `dawarli/` — **Dawarli دوّرلي** voice assistant that finds photos (on-device AI), videos, songs, files, apps, contacts and does quick phone actions (APK by CI). Read `dawarli/CLAUDE.md` first.
 - `khafeef/` — **Khafeef خفيف** compress images/videos/audio in the browser keeping the same format (PWA, ffmpeg.wasm). Read `khafeef/CLAUDE.md` first.
-- `nursy/` — **نيرسي Nursy** nursing-faculty study game (PWA, question bank at the top of `app.js`, levels/XP/badges/spaced repetition). Read `nursy/CLAUDE.md` first.
+- `nursy/` — **نيرسي Nursy** nursing-faculty study game (PWA, question bank at the top of `app.js`, levels/XP/badges/spaced repetition; APK = WebShell, release `nursy-latest`). Read `nursy/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
@@ -29,19 +29,19 @@ Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git mer
   **Edit shared code once there; never copy it into an app.** A push to main rebuilds all 12 APKs (bump each app's version.json if phones should get it).
   Shared code must compile on every app: Java 8 (le3bna/studio/tawasol are Java 8 and minSdk 19 / Android 4.4), no app-specific imports.
 - `Gate.java` (package `io.github.ahmedamgod.shared`, apps `import io.github.ahmedamgod.shared.Gate;`) reads `gate.json` (site root, served from `main`).
-  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq, haram, rehla, training);
+  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq, haram, rehla, training, nursy);
   background services call `Gate.guard(this)` (after `startForeground` in foreground services) and stop when blocked. KitKat apps' own `Net.openGet` is used
   automatically (reflection) for TLS.
 - gate.json `all` = every app: `off` (+ `title`/`msg`) stops all apps, `notice` = non-blocking message shown once (new text shows again), `offlineDays`.
   `apps.<id>` = one app, its non-empty values win: `min` (versionCode below it → "لازم تحدّث" dialog, only update/exit), `off`, `title`/`msg`, `notice`, `url`
   (APK link), `offlineDays` (0 = off). Last answer cached in prefs `gate`; unreadable file = keep last answer, never seen = allowed.
-- **Websites as apps** (`haram/android`, `rehla/android`, `training/android`): each is only a 5-line `MainActivity extends WebShell`
+- **Websites as apps** (`haram/android`, `rehla/android`, `training/android`, `nursy/android`): each is only a 5-line `MainActivity extends WebShell`
   (`shared/android/web/java/.../shared/WebShell.java`, added by those apps' `sourceSets` next to `shared/android/java`; their workflows run on
   `shared/android/**`). WebShell loads the LIVE site (website updates need no APK; its service worker covers offline), attaches Gate, and gives the page
   Notification/showNotification → Android notifications, speechSynthesis → phone TTS, navigator.share, camera/mic (getUserMedia), location, file picker
   (+camera), downloads (http/blob/data → Downloads), back = page back, other links open outside. Pages can detect it: `window.AhmedApp` /
   UA `AhmedApp/<id>`. Version: `<app>/android/version.json`. APKs: releases `haram-latest/Haram.apk`, `rehla-latest/Rehla.apk`,
-  `training-latest/HSETraining.apk`. Another website → copy one of these `android/` folders + workflow, change package/URL/id, new keystore.
+  `training-latest/HSETraining.apk`, `nursy-latest/Nursy.apk`. Another website → copy one of these `android/` folders + workflow, change package/URL/id, new keystore.
 - **«عن المطوّر» card in every app** (he asked: who made the apps + his phone + contact for problems/feature ideas). ONE design, two copies of
   the same thing: `shared/android/java/.../shared/About.java` (`About.card(activity, appName, dark)` / `About.show(activity, appName)`) and
   `shared/web/about.js` (`AhmedAbout.card(appName, {dark, version})` / `.open()` / `.button()`). Name, role, phone, WhatsApp number and text come from
