@@ -491,6 +491,7 @@ function gameInfo(g) {
   lo.style.boxShadow = '0 4px 0 #b35c00';
   lo.onclick = function () { localNames(g); };
   box.appendChild(lo);
+  if (window.AhmedAbout) box.appendChild(AhmedAbout.card('لعبنا', { dark: true })); // shared «عن المطوّر» card
   var c = U.el('button', 'btn ghost', 'رجوع');
   c.onclick = closeModal;
   box.appendChild(c);
@@ -854,6 +855,7 @@ function settings() {
   var rs = U.el('button', 'btn ghost', '❌ صفّر النتايج');
   rs.onclick = function () { SCORE = {}; U.save('score', SCORE); closeModal(); lobby(); };
   box.appendChild(rs);
+  if (window.AhmedAbout) box.appendChild(AhmedAbout.card('لعبنا', { dark: true })); // shared «عن المطوّر» card
   var c = U.el('button', 'btn ghost', 'رجوع');
   c.onclick = closeModal;
   box.appendChild(c);

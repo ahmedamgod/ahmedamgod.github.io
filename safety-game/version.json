@@ -1,13 +1,22 @@
 {
-  "versionCode": 23,
-  "versionName": "8.2",
+  "versionCode": 24,
+  "versionName": "8.3",
   "native": 6,
-  "date": "2026-12-11",
+  "date": "2026-12-12",
   "notes": [
     "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-    "🔄 التطبيق بقى بيتأكد لوحده من التحديثات المهمة، ولو فيه تحديث لازم هيقولك تنزّله."
+    "👨‍💻 جديد: «عن المطوّر» — مين عمل التطبيق ورقم تليفونه، وزراير واتساب واتصال، و«اقترح ميزة» و«بلّغ عن مشكلة»."
   ],
   "history": [
+    {
+      "versionCode": 23,
+      "versionName": "8.2",
+      "date": "2026-12-11",
+      "notes": [
+        "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
+        "🔄 التطبيق بقى بيتأكد لوحده من التحديثات المهمة، ولو فيه تحديث لازم هيقولك تنزّله."
+      ]
+    },
     {
       "versionCode": 22,
       "versionName": "8.1",

@@ -1,5 +1,6 @@
 package io.github.ahmedamgod.tawasol;
 
+import io.github.ahmedamgod.shared.About;
 import io.github.ahmedamgod.shared.Gate;
 
 import android.app.Activity;
@@ -583,9 +584,10 @@ public class MainActivity extends Activity {
     }
 
     private void settings() {
-        final String[] items = {"🔠 تكبير الخط", "🔡 تصغير الخط", "🗑️ مسح الرسايل من الشاشة", "🔁 ربط بوت/شخص تاني", "📞 رقم الاتصال", "🔄 تحديث التطبيق (نسخة " + Updater.myName(this) + ")", "👥 الناس اللي بتكلّميهم"};
+        final String[] items = {"🔠 تكبير الخط", "🔡 تصغير الخط", "🗑️ مسح الرسايل من الشاشة", "🔁 ربط بوت/شخص تاني", "📞 رقم الاتصال", "🔄 تحديث التطبيق (نسخة " + Updater.myName(this) + ")", "👥 الناس اللي بتكلّميهم", "💻 عن المطوّر (مشكلة أو اقتراح)"};
         new AlertDialog.Builder(this).setTitle("الإعدادات").setItems(items, (d, which) -> {
             if (which == 6) { peopleSettings(); return; }
+            if (which == 7) { About.show(this, "تواصل"); return; } // who made it + contact (shared/About.java)
             if (which == 0 || which == 1) {
                 int f = Math.max(14, Math.min(34, sp() + (which == 0 ? 3 : -3)));
                 Store.prefs(this).edit().putInt("font", f).apply();

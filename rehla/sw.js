@@ -1,8 +1,8 @@
 // Service worker: التطبيق يشتغل أوفلاين بالكامل
 // غيّر الرقم ده (ومعاه APP_VERSION في js/update.js) مع كل إصدار جديد
-const VERSION = 'rehla-v1.7.1';
+const VERSION = 'rehla-v1.7.2';
 const CORE = [
-  './', './index.html', './manifest.webmanifest', './css/app.css',
+  './', './index.html', './manifest.webmanifest', './css/app.css', '../shared/web/about.js',
   './js/app.js', './js/db.js', './js/store.js', './js/auth.js', './js/util.js', './js/ui.js', './js/art.js',
   './js/stats.js', './js/notify.js', './js/prayertimes.js', './js/assistant.js', './js/install.js', './js/update.js', './js/cloud.js', './js/sync.js', './js/firebase-config.js',
   './vendor/firebase-app.js', './vendor/firebase-auth.js', './vendor/firebase-firestore.js',

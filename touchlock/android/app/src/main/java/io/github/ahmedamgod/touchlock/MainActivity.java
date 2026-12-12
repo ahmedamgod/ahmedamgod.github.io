@@ -1,5 +1,6 @@
 package io.github.ahmedamgod.touchlock;
 
+import io.github.ahmedamgod.shared.About;
 import io.github.ahmedamgod.shared.Gate;
 
 import android.app.Activity;
@@ -100,6 +101,8 @@ public class MainActivity extends Activity {
         info.setOnClickListener(v -> startActivity(new Intent(
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         col.addView(info);
+
+        col.addView(About.card(this, "قفل اللمس", false)); // who made it + contact (shared/About.java)
 
         ScrollView scroll = new ScrollView(this);
         scroll.addView(col);

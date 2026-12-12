@@ -52,10 +52,13 @@ export default {
       <button data-act="logout">${icon('logout', 20)} ${ses?.guest ? 'خروج من وضع الضيف' : 'تسجيل خروج'}</button>
       <button data-act="delete" class="danger">${icon('trash', 20)} امسح الحساب وكل البيانات</button>
     </section>
+    <div id="ahmed-about"></div>
     <p class="tagline">رحلتك تبدأ بخطوة… استمر ❤️</p>`;
   },
   mount(el, params) {
     if (params[0] === 'settings') return mountSettings(el);
+    // «عن المطوّر»: who made the app + contact (one shared card for every app: /shared/web/about.js)
+    if (window.AhmedAbout) el.querySelector('#ahmed-about')?.appendChild(window.AhmedAbout.card('رحلة', { dark: document.documentElement.dataset.theme === 'dark', version: APP_VERSION }));
     el.querySelector('#av')?.addEventListener('change', async (e) => {
       const f = e.target.files[0];
       e.target.value = '';

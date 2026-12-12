@@ -99,10 +99,16 @@
       <li>✅ لو الملف مضغوط أصلاً ومش هيصغر، البرنامج بيقولك ومش بيبوّظه.</li>
     </ul>
   </section>
+
+  <div id="ahmed-about"></div>
 </main>
 
 <div id="toast" class="toast"></div>
 <div id="undo" class="undo" hidden><span></span><button>رجّعهم ↩</button></div>
 <script type="module" src="app.js?v=5"></script>
+<!-- «عن المطوّر» card, one shared copy: /shared/web/about.js (the APK bundles it as ahmed-about.js) -->
+<script src="ahmed-about.js"></script>
+<script>window.AhmedAbout||document.write('<script src="https://ahmedamgod.github.io/shared/web/about.js"><\/script>')</script>
+<script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('خفيف',{dark:true}))</script>
 </body>
 </html>

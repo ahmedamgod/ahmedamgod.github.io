@@ -1,5 +1,6 @@
 package io.github.ahmedamgod.dawarli;
 
+import io.github.ahmedamgod.shared.About;
 import io.github.ahmedamgod.shared.Gate;
 
 import android.Manifest;
@@ -780,6 +781,7 @@ public class MainActivity extends Activity {
                 "⬆️ دوّر على تحديث",
                 "📄 إذن الملفات (All files access)",
                 "🔐 أذونات التطبيق",
+                "👨‍💻 عن المطوّر (مشكلة أو اقتراح)",
         };
         new AlertDialog.Builder(this).setTitle("دوّرلي " + Updater.myName(this)).setItems(opts, (d, w) -> {
             switch (w) {
@@ -802,6 +804,7 @@ public class MainActivity extends Activity {
                     });
                     break;
                 case 3: openAllFiles(); break;
+                case 5: About.show(this, "دوّرلي"); break; // who made it + contact (shared/About.java)
                 default: openAppSettings();
             }
         }).show();

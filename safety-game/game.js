@@ -303,12 +303,10 @@ function home() {
   <section class="card tip"><b>💡 معلومة سلامة</b><p>${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
   ${IOS && !STANDALONE ? `<div class="card ios-tip"><b>📲 نزّل اللعبة على الأيفون كتطبيق</b><ol><li>افتح الصفحة دي من <b>Safari</b>.</li><li>دوس زرار المشاركة <b>Share</b> <span class="ios-share">⬆️</span> اللي تحت.</li><li>انزل واختار <b>Add to Home Screen</b> وبعدين <b>Add</b>.</li></ol><small>هتلاقي أيقونة «بطل السلامة» على الشاشة، تفتحها زي أي تطبيق وتشتغل حتى من غير نت ✈️</small></div>` : ''}
-  <div class="card dev"><div class="dev-h"><span class="dev-ic">👨‍💻</span><div><small>عمل التطبيق</small><b>أحمد أمجد</b><small>مشرف سلامة وصحة مهنية (HSE)</small></div></div>
-    <p>عندك اقتراح، أو لقيت مشكلة، أو محتاج مساعدة؟ كلّمني 👇</p>
-    <div class="dev-btns"><a class="btn dev-wa" href="https://wa.me/201098924433?text=${encodeURIComponent('أهلًا أحمد، بكلمك بخصوص تطبيق بطل السلامة')}" target="_blank" rel="noopener">💬 واتساب</a><a class="btn ghost" href="tel:+201098924433">📞 اتصال</a></div>
-    <p class="dev-num" dir="ltr">+20 109 892 4433</p></div>
+  <div id="ahmed-about"></div>
   <footer>صنع بواسطة <b>أحمد أمجد</b> · لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
   $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
+  if (window.AhmedAbout) $('#ahmed-about').appendChild(AhmedAbout.card('بطل السلامة', { dark: true, version: VER ? VER.versionName : '' })); // shared «عن المطوّر» card
   renderUpdate();
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
   $$('.lv, .feat').forEach(b => b.onclick = () => {

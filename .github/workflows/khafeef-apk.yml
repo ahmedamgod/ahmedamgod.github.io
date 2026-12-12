@@ -5,7 +5,7 @@ name: Khafeef APK
 on:
   push:
     branches: [main, ccr-1c9fe958-oj50bg]
-    paths: ['shared/android/java/**', 'khafeef/**', '.github/workflows/khafeef-apk.yml']
+    paths: ['shared/android/java/**', 'shared/web/**', 'khafeef/**', '.github/workflows/khafeef-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,7 @@ jobs:
           D=android/app/src/main/assets/web
           rm -rf "$D" && mkdir -p "$D"
           cp -r index.html style.css app.js png-worker.js version.json icon.svg icon-192.png fonts lib "$D"/
+          cp ../shared/web/about.js "$D"/ahmed-about.js
           npm pack @ffmpeg/core@0.12.10 --silent
           tar xzf ffmpeg-core-0.12.10.tgz package/dist/esm/ffmpeg-core.wasm
           cp package/dist/esm/ffmpeg-core.wasm "$D"/lib/

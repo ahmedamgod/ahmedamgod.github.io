@@ -41,6 +41,7 @@
     <button id="btnSnd" class="pill sq">🔊</button>
   </div>
   <button id="btnShareHome" class="link">📤 ابعت اللعبة لصحابك</button>
+  <div id="devSlot" style="margin-top:10px"></div>
 </section>
 
 <section id="over" class="screen hide">
@@ -73,6 +74,9 @@
 
 <script src="ads.js?v=1"></script>
 <script src="game.js?v=1"></script>
+<!-- «عن المطوّر» (who made it + contact), one shared copy for every app -->
+<script src="../shared/web/about.js"></script>
+<script>window.AhmedAbout&&document.getElementById("devSlot").appendChild(AhmedAbout.button("ابني الهرم",{dark:true}))</script>
 <script>
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js");
 </script>

@@ -5,7 +5,7 @@ name: Safety Hero APK
 on:
   push:
     branches: [main]
-    paths: ['shared/android/java/**', 'safety-game/**', '.github/workflows/safety-apk.yml']
+    paths: ['shared/android/java/**', 'shared/web/**', 'safety-game/**', '.github/workflows/safety-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,7 @@ jobs:
           D=android/app/src/main/assets/game
           rm -rf "$D" && mkdir -p "$D"
           cp -r index.html game.css art.js game.js world.js solar.js version.json icon.svg icon-192.png logo.svg logo-192.png apple-touch-icon.png fonts lib "$D"/
+          cp ../shared/web/about.js "$D"/ahmed-about.js
           (cd "$D" && zip -qr "$GITHUB_WORKSPACE/SafetyHeroGame.zip" .)
       - name: Build APK
         working-directory: safety-game/android
