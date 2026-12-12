@@ -12,6 +12,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `haram/` — **ابني الهرم (Haram Stack)** one-tap stacking game with ads (rewarded + interstitial, `ads.js`). Read `haram/CLAUDE.md` first.
 - `dawarli/` — **Dawarli دوّرلي** voice assistant that finds photos (on-device AI), videos, songs, files, apps, contacts and does quick phone actions (APK by CI). Read `dawarli/CLAUDE.md` first.
 - `khafeef/` — **Khafeef خفيف** compress images/videos/audio in the browser keeping the same format (PWA, ffmpeg.wasm). Read `khafeef/CLAUDE.md` first.
+- `nursy/` — **نيرسي Nursy** nursing-faculty study game (PWA, question bank at the top of `app.js`, levels/XP/badges/spaced repetition). Read `nursy/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
