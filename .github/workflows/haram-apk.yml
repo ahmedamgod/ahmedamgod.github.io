@@ -5,7 +5,7 @@ name: Haram APK
 on:
   push:
     branches: [main]
-    paths: ['shared/android/**', 'haram/android/**', '.github/workflows/haram-apk.yml']
+    paths: ['shared/android/**', 'shared/web/**', 'haram/**', '.github/workflows/haram-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Pack the site into the APK (opens with no internet, even the first time)
+        run: python3 shared/android/web/bundle.py haram
       - name: Build APK
         working-directory: haram/android
         run: gradle --no-daemon assembleRelease

@@ -13,6 +13,9 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -25,11 +28,14 @@ import android.webkit.CookieManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -37,8 +43,12 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.Locale;
 
@@ -54,8 +64,10 @@ import org.json.JSONObject;
  *       @Override protected String gateId()   { return "rehla"; }
  *   }
  *
- * The live site is loaded (its service worker keeps it working offline after the first open), so website
- * updates reach the app at once; only changes here need a new APK. Gate (gate.json) is attached for you.
+ * The live site is loaded when there is internet, so website updates reach the app at once; only changes here need a new APK.
+ * OFFLINE (even the very first open): the APK carries a copy of the site (assets/web-bundle, made by shared/android/web/bundle.py in CI:
+ * the app folder, /shared/web and the CDN files listed in <app>/android/offline-urls.txt). With no internet, or when the live page fails,
+ * requests are answered from that copy, also for the page's service worker, so it then caches it like an online visit. Gate (gate.json) is attached for you.
  * Gives the page what a plain WebView lacks: Notification / registration.showNotification → real Android
  * notifications, speechSynthesis → the phone's text-to-speech voices, navigator.share → Android share sheet, camera + microphone (getUserMedia), location,
  * file picker, downloads (http, blob: and data: links) saved to Downloads, back button = page back,
@@ -100,10 +112,18 @@ public abstract class WebShell extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return outside(r.getUrl()); }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { inject(); }
             @Override public void onPageFinished(WebView v, String url) { inject(); }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return fromBundle(r); }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame()) offline();
+                if (!r.isForMainFrame()) return;
+                if (!useBundle && hasBundle()) { useBundle = true; v.post(() -> web.loadUrl(r.getUrl().toString())); } // no real internet: open the copy
+                else offline();
             }
         });
+        try { // requests made by the page's service worker go through here
+            ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) { return fromBundle(r); }
+            });
+        } catch (Throwable ignored) { }
         web.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
@@ -181,11 +201,112 @@ public abstract class WebShell extends Activity {
 
     @Override protected void onSaveInstanceState(Bundle o) { super.onSaveInstanceState(o); web.saveState(o); }
     @Override protected void onPause() { super.onPause(); web.onPause(); CookieManager.getInstance().flush(); }
-    @Override protected void onResume() { super.onResume(); web.onResume(); }
+    @Override protected void onResume() { super.onResume(); web.onResume(); if (useBundle && online()) useBundle = false; } // internet is back: next pages are live
     @Override protected void onDestroy() {
         if (tts != null) tts.shutdown();
         if (web != null) web.destroy();
         super.onDestroy();
+    }
+
+    // ---------- offline copy of the site (assets/web-bundle) ----------
+
+    private volatile boolean useBundle;
+    private Boolean bundled;
+    private Map<String, String[]> ext; // CDN url → {asset file, mime}
+
+    private boolean hasBundle() {
+        if (bundled == null) {
+            try (InputStream in = getAssets().open("web-bundle/site/index.html")) { bundled = true; } catch (Exception e) { bundled = false; }
+        }
+        return bundled;
+    }
+
+    /** true = the phone has a network that reaches the internet. */
+    private boolean online() {
+        try {
+            ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+            Network n = cm.getActiveNetwork();
+            NetworkCapabilities c = n == null ? null : cm.getNetworkCapabilities(n);
+            return c != null && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        } catch (Throwable e) { return true; }
+    }
+
+    private WebResourceResponse fromBundle(WebResourceRequest r) {
+        try {
+            if (!"GET".equalsIgnoreCase(r.getMethod()) || !hasBundle()) return null;
+            if (!useBundle && online()) return null; // internet: the live site (and its service worker) as usual
+            Uri u = r.getUrl();
+            String file = null, mime = null;
+            Uri start = Uri.parse(startUrl());
+            String path = u.getPath() == null ? "/" : u.getPath();
+            if (start.getHost().equals(u.getHost())) {
+                String site = start.getPath() == null ? "/" : start.getPath();
+                if (!site.endsWith("/")) site = site.substring(0, site.lastIndexOf('/') + 1);
+                if (path.startsWith(site)) file = "web-bundle/site/" + path.substring(site.length());
+                else if (path.startsWith("/shared/web/")) file = "web-bundle/shared/web/" + path.substring(12);
+                if (file != null && (file.endsWith("/") || file.endsWith("site/"))) file += "index.html";
+            } else {
+                String[] e = extMap().get(u.toString());
+                if (e == null) e = extMap().get(u.buildUpon().clearQuery().build().toString());
+                if (e != null) { file = "web-bundle/ext/" + e[0]; mime = e[1]; }
+            }
+            if (file == null) return null;
+            InputStream in;
+            try { in = getAssets().open(file); } catch (Exception notThere) { return null; }
+            if (mime == null) mime = mimeOf(file);
+            Map<String, String> h = new HashMap<>();
+            h.put("Access-Control-Allow-Origin", "*");
+            h.put("Cache-Control", "no-cache");
+            boolean text = mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json") || mime.contains("svg");
+            return new WebResourceResponse(mime, text ? "utf-8" : null, 200, "OK", h, in);
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    private synchronized Map<String, String[]> extMap() {
+        if (ext != null) return ext;
+        ext = new HashMap<>();
+        try (InputStream in = getAssets().open("web-bundle/ext.json")) {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            byte[] b = new byte[8192]; int n;
+            while ((n = in.read(b)) > 0) o.write(b, 0, n);
+            JSONObject j = new JSONObject(o.toString("UTF-8"));
+            for (java.util.Iterator<String> it = j.keys(); it.hasNext(); ) {
+                String k = it.next();
+                JSONArray a = j.getJSONArray(k);
+                ext.put(k, new String[]{a.getString(0), a.getString(1)});
+            }
+        } catch (Exception ignored) { }
+        return ext;
+    }
+
+    private static String mimeOf(String f) {
+        String x = f.substring(f.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        switch (x) {
+            case "html": case "htm": return "text/html";
+            case "js": case "mjs": return "text/javascript";
+            case "css": return "text/css";
+            case "json": return "application/json";
+            case "webmanifest": return "application/manifest+json";
+            case "svg": return "image/svg+xml";
+            case "png": return "image/png";
+            case "jpg": case "jpeg": return "image/jpeg";
+            case "webp": return "image/webp";
+            case "gif": return "image/gif";
+            case "ico": return "image/x-icon";
+            case "woff2": return "font/woff2";
+            case "woff": return "font/woff";
+            case "ttf": return "font/ttf";
+            case "mp3": return "audio/mpeg";
+            case "ogg": return "audio/ogg";
+            case "wav": return "audio/wav";
+            case "mp4": return "video/mp4";
+            case "wasm": return "application/wasm";
+            case "txt": return "text/plain";
+            default: return "application/octet-stream";
+        }
     }
 
     private void offline() {

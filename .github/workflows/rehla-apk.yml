@@ -5,7 +5,7 @@ name: Rehla APK
 on:
   push:
     branches: [main]
-    paths: ['shared/android/**', 'rehla/android/**', '.github/workflows/rehla-apk.yml']
+    paths: ['shared/android/**', 'shared/web/**', 'rehla/**', '.github/workflows/rehla-apk.yml']
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Pack the site into the APK (opens with no internet, even the first time)
+        run: python3 shared/android/web/bundle.py rehla
       - name: Build APK
         working-directory: rehla/android
         run: gradle --no-daemon assembleRelease
