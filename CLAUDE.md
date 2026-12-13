@@ -37,7 +37,10 @@ Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git mer
   (APK link), `offlineDays` (0 = off). Last answer cached in prefs `gate`; unreadable file = keep last answer, never seen = allowed.
 - **Websites as apps** (`haram/android`, `rehla/android`, `training/android`, `nursy/android`): each is only a 5-line `MainActivity extends WebShell`
   (`shared/android/web/java/.../shared/WebShell.java`, added by those apps' `sourceSets` next to `shared/android/java`; their workflows run on
-  `shared/android/**`). WebShell loads the LIVE site (website updates need no APK; its service worker covers offline), attaches Gate, and gives the page
+  `shared/android/**`). WebShell loads the LIVE site when online (website updates need no APK) and works with NO internet even on the very first open: CI runs
+  `shared/android/web/bundle.py <app>` which packs the app folder + /shared/web + CDN files listed in `<app>/android/offline-urls.txt` into
+  assets/web-bundle; offline (or when the live page fails) WebShell answers requests from it (also for the service worker). Tested on an emulator in
+  airplane mode (all 4 open). A new website app: add the bundle step to its workflow (+ paths `'<app>/**'`, `'shared/web/**'`) and list its CDN files; attaches Gate, and gives the page
   Notification/showNotification → Android notifications, speechSynthesis → phone TTS, navigator.share, camera/mic (getUserMedia), location, file picker
   (+camera), downloads (http/blob/data → Downloads), back = page back, other links open outside. Pages can detect it: `window.AhmedApp` /
   UA `AhmedApp/<id>`. Version: `<app>/android/version.json`. APKs: releases `haram-latest/Haram.apk`, `rehla-latest/Rehla.apk`,
