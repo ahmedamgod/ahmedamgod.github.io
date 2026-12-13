@@ -36,6 +36,8 @@ jobs:
           disable-animations: true
           script: |
             adb install -r app.apk
+            adb shell wm size 360x760
+            adb shell wm density 120
             adb shell cmd connectivity airplane-mode enable
             adb shell svc wifi disable
             adb shell svc data disable
@@ -43,7 +45,7 @@ jobs:
             adb shell am start -n ${{ matrix.pkg }}/.MainActivity
             sleep 25
             adb exec-out screencap -p > offline.png
-            convert offline.png -resize 360x -quality 55 o.jpg; echo SHOT_BEGIN; base64 -w0 o.jpg; echo; echo SHOT_END
+            echo SHOT_BEGIN; base64 -w0 offline.png; echo; echo SHOT_END
             adb shell input keyevent KEYCODE_BACK
             adb logcat -d -s chromium:* AndroidRuntime:* > log.txt || true
       - uses: actions/upload-artifact@v4
