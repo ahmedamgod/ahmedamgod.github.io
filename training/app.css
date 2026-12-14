@@ -453,3 +453,10 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
 .or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
 .gis-box { display: flex; justify-content: center; min-height: 44px; }
+
+/* ---------- positions ---------- */
+.pos-chip { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700;
+  background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); }
+.home-pos { margin: -6px 0 12px; }
+.caps-box .check { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
+.caps-box .check input { width: 20px; height: 20px; flex: none; }

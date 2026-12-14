@@ -10,7 +10,13 @@ service cloud.firestore {
     }
     function superAdmin() { return active() && request.auth.token.email == 'admin@hse.example.com'; }
     function member(pid) { return active() && profile().get('projectId', '') == pid; }
-    function master(pid) { return member(pid) && (profile().role == 'master' || profile().get('isOwner', false) == true); }
+    function lvlOf(d) { return d.get('isOwner', false) == true ? 5 : d.get('level', d.get('role', 'officer') == 'master' ? 3 : 1); }
+    function capsOf(d) { return d.get('caps', d.get('role', 'officer') == 'master' ? ['induction', 'import', 'orders', 'reports', 'approve'] : []); }
+    function isOwnerMe() { return profile().get('isOwner', false) == true; }
+    function can(pid, c) { return member(pid) && (isOwnerMe() || c in capsOf(profile())); }
+    function canAny(pid, a, b) { return can(pid, a) || can(pid, b); }
+    function master(pid) { return member(pid) && lvlOf(profile()) >= 3; }
+    function grantOk(d) { return lvlOf(d) < lvlOf(profile()) && (isOwnerMe() || d.get('caps', []).hasOnly(capsOf(profile()))); }
     function owner(pid) { return member(pid) && profile().get('isOwner', false) == true; }
     function projectOf(pid) { return get(/databases/$(database)/documents/projects/$(pid)).data; }
 
@@ -25,27 +31,29 @@ service cloud.firestore {
         (signedIn() && request.auth.uid == uid
           && request.auth.token.email == 'admin@hse.example.com'
           && request.resource.data.role == 'master' && request.resource.data.active == true)
-        || (master(request.resource.data.projectId) && request.resource.data.get('isOwner', false) == false)
+        || (can(request.resource.data.projectId, 'manage') && request.resource.data.get('isOwner', false) == false
+          && grantOk(request.resource.data))
         || (signedIn() && request.auth.uid == uid
           && request.resource.data.role == 'officer'
           && request.resource.data.active == false
           && request.resource.data.status == 'pending'
           && request.resource.data.get('isOwner', false) == false
+          && request.resource.data.get('caps', []).size() == 0 && request.resource.data.get('level', 1) == 1
           && projectOf(request.resource.data.projectId).status == 'active')
         || (signedIn() && request.auth.uid == uid
           && request.resource.data.isOwner == true
           && request.resource.data.active == false
           && request.resource.data.status == 'pending'
+          && request.resource.data.get('caps', []).size() == 0
           && projectOf(request.resource.data.projectId).createdBy == request.auth.uid);
       allow update: if
-        (owner(resource.data.get('projectId', '-')) && resource.data.username != 'admin'
-          && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending')
-          && request.resource.data.projectId == resource.data.projectId)
-        || (master(resource.data.get('projectId', '-')) && resource.data.get('isOwner', false) == false
-          && resource.data.username != 'admin'
-          && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending')
+        (member(resource.data.get('projectId', '-')) && resource.data.username != 'admin'
+          && resource.data.get('isOwner', false) == false
           && request.resource.data.projectId == resource.data.projectId
-          && request.resource.data.get('isOwner', false) == false)
+          && request.resource.data.get('isOwner', false) == false
+          && ((resource.data.get('status', '') == 'pending' && can(resource.data.projectId, 'approve'))
+            || (can(resource.data.projectId, 'manage') && lvlOf(resource.data) < 3 && lvlOf(resource.data) < lvlOf(profile())))
+          && grantOk(request.resource.data))
         || (signedIn() && request.auth.uid == uid
           && resource.data.status == 'pending' && resource.data.active == false
           && request.resource.data.status == 'pending' && request.resource.data.active == false
@@ -54,15 +62,17 @@ service cloud.firestore {
           && projectOf(request.resource.data.projectId).status == 'active');
       allow delete: if owner(resource.data.get('projectId', '-'))
         && resource.data.username != 'admin' && resource.data.get('isOwner', false) == false
-        && (resource.data.get('role', 'officer') != 'master' || resource.data.get('status', '') == 'pending');
+        && (lvlOf(resource.data) < 3 || resource.data.get('status', '') == 'pending');
     }
 
     match /logins/{username} {
       allow get: if true;
       allow list: if false;
       allow create: if username != 'admin' && signedIn();
-      allow update: if username != 'admin' && active() && profile().role == 'master' && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('role', 'officer') != 'master');
-      allow delete: if username != 'admin' && active() && profile().get('isOwner', false) == true && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || get(/databases/$(database)/documents/users/$(resource.data.uid)).data.get('role', 'officer') != 'master');
+      allow update: if username != 'admin' && active() && (isOwnerMe() || 'manage' in capsOf(profile()))
+        && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || lvlOf(get(/databases/$(database)/documents/users/$(resource.data.uid)).data) < 3);
+      allow delete: if username != 'admin' && active() && isOwnerMe()
+        && (!exists(/databases/$(database)/documents/users/$(resource.data.uid)) || lvlOf(get(/databases/$(database)/documents/users/$(resource.data.uid)).data) < 3);
     }
 
     match /staffRequests/{id} {
@@ -90,37 +100,37 @@ service cloud.firestore {
 
       match /workers/{id} {
         allow read: if member(pid);
-        allow write: if master(pid);
+        allow write: if canAny(pid, 'induction', 'import');
       }
       match /faces/{id} {
         allow read: if member(pid);
-        allow write: if master(pid);
+        allow write: if canAny(pid, 'induction', 'import');
       }
       match /sessions/{id} {
         allow read: if member(pid);
-        allow create: if member(pid) && (request.resource.data.type == 'daily' || master(pid));
+        allow create: if member(pid) && (request.resource.data.type == 'daily' || canAny(pid, 'induction', 'import'));
         allow update: if member(pid);
-        allow delete: if master(pid);
+        allow delete: if can(pid, 'reports');
       }
       match /attendance/{id} {
         allow read: if member(pid);
         allow create: if member(pid) && request.resource.data.officerUid == request.auth.uid
-          && (request.resource.data.type == 'daily' || master(pid));
-        allow delete: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
+          && (request.resource.data.type == 'daily' || canAny(pid, 'induction', 'import'));
+        allow delete: if can(pid, 'reports') || (member(pid) && (resource.data.officerUid == request.auth.uid
           || resource.data.get('officerUsername', '') == profile().username));
-        allow update: if master(pid) || (member(pid) && (resource.data.officerUid == request.auth.uid
+        allow update: if can(pid, 'reports') || (member(pid) && (resource.data.officerUid == request.auth.uid
           || resource.data.get('officerUsername', '') == profile().username
           || (resource.data.get('deleted', false) == true && request.resource.data.officerUid == request.auth.uid
             && request.resource.data.type == 'daily')));
       }
       match /announcements/{id} {
         allow read: if member(pid);
-        allow create: if master(pid) && request.resource.data.createdBy == request.auth.uid;
-        allow delete: if master(pid);
+        allow create: if can(pid, 'orders') && request.resource.data.createdBy == request.auth.uid;
+        allow delete: if can(pid, 'orders');
         match /acks/{uid} {
           allow read: if member(pid);
           allow create, update: if member(pid) && uid == request.auth.uid;
-          allow delete: if master(pid);
+          allow delete: if can(pid, 'orders');
         }
       }
     }
