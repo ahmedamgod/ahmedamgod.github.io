@@ -6,7 +6,7 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 
 ## Flow
 1. **Material**: paste text / topic name, and/or attach PDF, images, txt (sent inline to Gemini, ≤18 MB). Options: language
-   (عامية مصرية / فصحى / English), minutes (1–8), level, tone, shape (landscape 1280×720 / portrait 720×1280), free-text «عايزه إزاي؟».
+   (عامية مصرية / فصحى / English), minutes (auto = AI picks by size/difficulty, default; or 1–8), level, tone, shape (landscape 1280×720 / portrait 720×1280), free-text «عايزه إزاي؟».
 2. **Script**: Gemini (user's FREE key from aistudio.google.com/apikey, stored in localStorage) returns JSON scenes via `responseSchema`.
    Models are discovered with `models?pageSize=1000` (cached a day) and tried newest-first; 429 per-minute → wait `retryDelay`,
    per-day/404 → next model (`G.generate`). Scene: `{kind, heading, emoji, items[], left, right, value, answer, narration}`,

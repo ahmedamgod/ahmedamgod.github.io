@@ -13,11 +13,12 @@ const APP = { version: '1.0.0', name: 'فهّمني' };
 const LS_KEY = 'fahhemny_v1';
 const RATE = 24000; // كل الصوت بيتحوّل للمعدّل ده (Gemini TTS بيطلع 24kHz)
 const DEF = {
-  key: '', lang: 'egy', minutes: 3, level: 'mid', tone: 'friendly', shape: 'land', theme: 'grape',
+  key: '', lang: 'egy', minutes: 'auto', level: 'mid', tone: 'friendly', shape: 'land', theme: 'grape',
   voice: 'g:Charon', subs: true, projects: []
 };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch (e) { S = Object.assign({}, DEF); }
+if (!S.mv) { S.minutes = 'auto'; S.mv = 1; } // v2: المدة التلقائية بقت الافتراضي
 function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('المساحة مليانة، امسح فيديوهات قديمة'); } }
 
 const NATIVE = window.FahhemnyNative || null; // تطبيق الأندرويد: صوت الموبايل يتسجّل في الفيديو
@@ -204,13 +205,17 @@ function sceneSchema() {
 
 function buildPrompt(o) {
   const L = LANGS[o.lang];
-  const words = Math.round(o.minutes * L.wpm);
-  const n = Math.max(4, Math.round(o.minutes * 2.6));
+  const auto = o.minutes === 'auto';
+  const words = auto ? 0 : Math.round(o.minutes * L.wpm);
+  const n = auto ? 0 : Math.max(4, Math.round(o.minutes * 2.6));
+  const length = auto
+    ? `YOU choose the length that fits the material: as short as possible but long enough to explain everything important clearly. Judge by how much content there is and how hard it is: a single simple idea ≈ 1 minute (4–5 scenes); a normal lesson ≈ 2–5 minutes; a long or difficult chapter up to about 10 minutes (max ~26 scenes). Do not pad and do not rush. Speaking pace ≈ ${L.wpm} words per minute.`
+    : `about ${o.minutes} minute(s) of narration ≈ ${words} spoken words in total, in about ${n} scenes (±2).`;
   return `You are a brilliant, friendly teacher who turns study material into a short narrated explainer video (like the best educational YouTube channels).
 Study the attached material and/or the text below, then design the video as a sequence of scenes.
 
 OUTPUT LANGUAGE: ${L.rule}
-TARGET LENGTH: about ${o.minutes} minute(s) of narration ≈ ${words} spoken words in total, in about ${n} scenes (±2).
+TARGET LENGTH: ${length}
 AUDIENCE: ${LEVELS[o.level][1]}. TONE: ${TONES[o.tone][1]}.
 EXTRA REQUESTS FROM THE USER (follow them closely, they override the defaults): ${o.notes ? o.notes : 'none'}
 
@@ -888,7 +893,8 @@ function viewNew() {
   </div>
   <div class="card">
     <label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', Object.entries(LANGS).map(([k, v]) => [k, v.label]), S.lang)}
-    <label class="f">⏱️ مدة الفيديو تقريبًا</label>${chipGroup('minutes', MINUTES.map(m => [m, m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m + ' دقايق']), S.minutes)}
+    <label class="f">⏱️ مدة الفيديو تقريبًا</label>${chipGroup('minutes', [['auto', '✨ الذكاء الاصطناعي يختار']].concat(MINUTES.map(m => [m, m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m + ' دقايق'])), S.minutes)}
+    <p class="note" id="mnote"${S.minutes === 'auto' ? '' : ' hidden'}>هيحدّد المدة على حسب حجم الموضوع وصعوبته: فكرة بسيطة ≈ دقيقة، درس عادي ٢–٥ دقايق، فصل كبير لحد ١٠ دقايق.</p>
     <label class="f">🎓 مستوى الشرح</label>${chipGroup('level', Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), S.level)}
     <label class="f">😊 الأسلوب</label>${chipGroup('tone', Object.entries(TONES).map(([k, v]) => [k, v[0]]), S.tone)}
     <label class="f">📐 شكل الفيديو</label>${chipGroup('shape', [['land', '▭ عرضي (يوتيوب)'], ['port', '▯ طولي (ريلز/تيك توك)']], S.shape)}
@@ -898,7 +904,7 @@ function viewNew() {
   <button class="btn big" id="go">✨ اكتب الشرح</button>
   <p class="note" style="text-align:center">أو <a href="#" id="manual">اكتب المشاهد بنفسك من غير ذكاء اصطناعي</a></p>`;
   bindGo();
-  bindChips(app, (k, v) => { S[k] = k === 'minutes' ? +v : v; save(); });
+  bindChips(app, (k, v) => { S[k] = k === 'minutes' && v !== 'auto' ? +v : v; save(); if (k === 'minutes') $('#mnote').hidden = v !== 'auto'; });
   const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value }; save(); };
   $('#txt').oninput = saveDraft; $('#notes').oninput = saveDraft;
   const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); };
