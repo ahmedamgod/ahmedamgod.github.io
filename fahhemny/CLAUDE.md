@@ -11,7 +11,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
    Models are discovered with `models?pageSize=1000` (cached a day) and tried newest-first; 429 per-minute → wait `retryDelay`,
    per-day/404 → next model (`G.generate`). Scene: `{kind, heading, emoji, items[], left, right, value, answer, narration}`,
    kinds: title, points, steps, compare (rows "a || b"), definition, number (count-up), example, quiz (answer revealed with ✓), summary.
-3. **Editor**: every field editable, add/move/delete scenes, voice, theme (grape/sky/mint/night/paper), subtitles on/off.
+   **Pictures**: with «اعرض الصور اللي رفعتها جوه الفيديو» (default on) uploaded images are resized (≤1600px JPEG) into IndexedDB store
+   `img` (`saveImage`), sent labelled "IMAGE n", and Gemini sets `image: n` per scene → scene `img` = key. Kind `image` = big picture +
+   caption + label pills (`sImage`); any other kind shows the picture instead of the emoji (`photo`, slow zoom); title shows it above.
+3. **Editor**: per-scene «حط صورة / غيّر / شيلها», «🖼️ مشهد صورة» button; every field editable, add/move/delete scenes, voice, theme (grape/sky/mint/night/paper), subtitles on/off.
 4. **Voice** (`prepareAudio`): `g:<GeminiVoice>` = Gemini TTS (free tier is tiny, ~10 requests/day, so scenes are batched ≤2400 chars
    per request and the returned PCM is split at the silences nearest each scene's expected position, `splitBySilence`);
    `p:<voice>` = phone TTS (Android app only, unlimited, via `FahhemnyNative.synth` → WAV); `none` = subtitles only.

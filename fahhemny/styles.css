@@ -114,3 +114,6 @@ textarea.big{min-height:170px}
 .ok{color:var(--ok);font-weight:800}
 .bad{color:var(--bad);font-weight:800}
 .note{font-size:13px;color:var(--muted);margin:6px 2px}
+.imgrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.thumb{width:84px;height:64px;object-fit:cover;border-radius:10px;border:1px solid var(--line);background:var(--field)}
+.switch small{display:block;font-size:12px;color:var(--muted);font-weight:400}

@@ -47,7 +47,7 @@ const GVOICES = [
 
 const KINDS = {
   title: 'عنوان البداية', points: 'نقاط', steps: 'خطوات بالترتيب', compare: 'مقارنة', definition: 'تعريف مصطلح',
-  number: 'رقم مهم', example: 'مثال', quiz: 'سؤال', summary: 'ملخّص'
+  number: 'رقم مهم', example: 'مثال', image: 'صورة', quiz: 'سؤال', summary: 'ملخّص'
 };
 
 const THEMES = {
@@ -191,10 +191,11 @@ function sceneSchema() {
             right: { type: 'STRING' },
             value: { type: 'STRING' },
             answer: { type: 'INTEGER' },
+            image: { type: 'INTEGER' },
             narration: { type: 'STRING' }
           },
           required: ['kind', 'heading', 'emoji', 'narration'],
-          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'narration']
+          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration']
         }
       }
     },
@@ -228,13 +229,15 @@ RULES
 - On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, 2–5 items. It summarizes the narration; it is not a copy of it.
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
 - emoji = exactly one emoji that illustrates the scene.
-- Fields per kind:
+${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
+` : '- image = 0 in every scene.\n'}- Fields per kind:
   title: heading = the video title; items = [one short subtitle line].
   points / steps / summary: items = the lines (steps in their real order).
   compare: left = name of the first thing, right = name of the second thing; items = 2–4 rows written "first side || second side".
   definition: heading = the term; value = a simple one-sentence definition (≤ 18 words); items = 0–3 short notes.
   number: value = the number with its unit (e.g. "37°C", "70%", "120/80"); heading = what it means; items = 0–2 notes.
   example: heading = the example's title; value = the example in ≤ 25 words; items = 0–3 short lines.
+  image: heading = caption; items = 0–3 short labels; image = the picture number.
   quiz: heading = the question; items = 2–4 answer options; answer = 0-based index of the correct option; the narration asks the question, reads the options, gives a short pause phrase (like "think about it for a second…"), then reveals and explains the answer.
 - title (top level) = the video title.
 
@@ -249,11 +252,13 @@ async function readFileB64(f) {
 async function writeScript(o) {
   const parts = [];
   let text = o.text || '';
+  const imgKeys = o.imgKeys || []; let ni = 0;
   for (const f of o.files) {
-    if (/^text\/|\.(txt|md|csv)$/i.test(f.type + ' ' + f.name) && !/pdf/.test(f.type)) text += '\n\n--- ' + f.name + ' ---\n' + await f.text();
-    else parts.push({ inlineData: { mimeType: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/jpeg'), data: await readFileB64(f) } });
+    if (/^text\/|\.(txt|md|csv)$/i.test(f.type + ' ' + f.name) && !/pdf/.test(f.type)) { text += '\n\n--- ' + f.name + ' ---\n' + await f.text(); continue; }
+    if (imgKeys.length && /^image\//.test(f.type)) parts.push({ text: 'IMAGE ' + (++ni) + ':' });
+    parts.push({ inlineData: { mimeType: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/jpeg'), data: await readFileB64(f) } });
   }
-  parts.push({ text: buildPrompt(Object.assign({}, o, { text })) });
+  parts.push({ text: buildPrompt(Object.assign({}, o, { text, nImg: imgKeys.length })) });
   const body = {
     contents: [{ role: 'user', parts }],
     generationConfig: { responseMimeType: 'application/json', responseSchema: sceneSchema(), temperature: 0.7 }
@@ -264,7 +269,7 @@ async function writeScript(o) {
   const raw = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
   let data;
   try { data = JSON.parse(raw); } catch (e) { const m = raw.match(/\{[\s\S]*\}/); if (!m) throw new GErr('الرد جه ناقص، جرّب تاني', 'x'); data = JSON.parse(m[0]); }
-  const scenes = (data.scenes || []).map(cleanScene).filter(s => s.narration || s.heading);
+  const scenes = (data.scenes || []).map(x => { const c = cleanScene(x); const n = parseInt(x && x.image, 10); if (n >= 1 && n <= imgKeys.length) c.img = imgKeys[n - 1]; if (c.kind === 'image' && !c.img) c.kind = 'points'; return c; }).filter(s => s.narration || s.heading);
   if (!scenes.length) throw new GErr('مقدرش يطلع مشاهد من المادة دي، جرّب تكتب نص أوضح', 'x');
   return { title: String(data.title || scenes[0].heading || 'فيديو شرح').slice(0, 120), scenes };
 }
@@ -276,7 +281,7 @@ function cleanScene(s) {
   return {
     id: uid(), kind, heading: String(s.heading || '').trim(), emoji: String(s.emoji || '💡').trim().slice(0, 8) || '💡',
     items, left: String(s.left || '').trim(), right: String(s.right || '').trim(), value: String(s.value || '').trim(),
-    answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)),
+    answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)), img: typeof s.img === 'string' ? s.img : '',
     narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()
   };
 }
@@ -287,16 +292,16 @@ const DB = {
   open() {
     if (this._db) return this._db;
     return (this._db = new Promise((res, rej) => {
-      const r = indexedDB.open('fahhemny', 1);
-      r.onupgradeneeded = () => r.result.createObjectStore('audio');
+      const r = indexedDB.open('fahhemny', 2);
+      r.onupgradeneeded = () => ['audio', 'img'].forEach(n => { if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); });
       r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
     }));
   },
-  async get(k) { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction('audio').objectStore('audio').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } },
-  async put(k, v) { try { const d = await this.open(); await new Promise(res => { const t = d.transaction('audio', 'readwrite'); t.objectStore('audio').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) { } },
-  async keep(keys) { // يمسح الصوت اللي مبقاش مستخدم في أي مشروع
+  async get(k, st = 'audio') { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } },
+  async put(k, v, st = 'audio') { try { const d = await this.open(); await new Promise(res => { const t = d.transaction(st, 'readwrite'); t.objectStore(st).put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) { } },
+  async keep(keys, name = 'audio') { // يمسح الصوت/الصور اللي مبقتش مستخدمة في أي مشروع
     try {
-      const d = await this.open(); const st = d.transaction('audio', 'readwrite').objectStore('audio');
+      const d = await this.open(); const st = d.transaction(name, 'readwrite').objectStore(name);
       const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k)) st.delete(k); });
     } catch (e) { }
   }
@@ -306,6 +311,34 @@ function cleanupAudio() {
   const keys = new Set();
   S.projects.forEach(p => p.scenes.forEach(sc => keys.add(audioKey(sc, p.voice, p.lang))));
   DB.keep(keys);
+  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); })); DB.keep(ik, 'img');
+}
+
+/* ============================== الصور ============================== */
+/** يصغّر الصورة (أقصى ضلع 1600) ويحفظها في IndexedDB، ويرجّع مفتاحها. */
+async function saveImage(file) {
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = URL.createObjectURL(file); }); }
+  const w0 = bmp.width, h0 = bmp.height, k = Math.min(1, 1600 / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * k); c.height = Math.round(h0 * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
+  const key = 'img_' + uid(); await DB.put(key, blob, 'img'); return key;
+}
+async function loadImgs(P) {
+  const out = {};
+  for (const sc of P.scenes) {
+    if (!sc.img || out[sc.img]) continue;
+    const b = await DB.get(sc.img, 'img'); if (!b) continue;
+    try { out[sc.img] = await createImageBitmap(b); } catch (e) { out[sc.img] = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); }); }
+  }
+  return out;
+}
+function pickImage() {
+  return new Promise(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*';
+    i.onchange = () => res(i.files[0] || null); i.click();
+  });
 }
 
 /* ============================== الصوت ============================== */
@@ -503,8 +536,8 @@ function buildTimeline(P, segs) {
 /* ============================== الرسم على الـ canvas ============================== */
 const EMOJI_FONT = '"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol",sans-serif';
 class Renderer {
-  constructor(canvas, P, TL) {
-    this.cv = canvas; this.P = P; this.TL = TL;
+  constructor(canvas, P, TL, imgs) {
+    this.cv = canvas; this.P = P; this.TL = TL; this.imgs = imgs || {};
     const land = P.shape !== 'port';
     canvas.width = land ? 1280 : 720; canvas.height = land ? 720 : 1280;
     this.W = canvas.width; this.H = canvas.height; this.land = land; this.u = Math.min(this.W, this.H) / 720;
@@ -618,9 +651,9 @@ class Renderer {
     if (this.land) {
       const tw = W * 0.6; const tx1 = this.rtl ? W - m : m + tw; const tx0 = tx1 - tw;
       const vx = this.rtl ? m + (W - 2 * m - tw) / 2 - 10 * u : W - m - (W - 2 * m - tw) / 2 + 10 * u;
-      return { tx0, tx1, ty0: 92 * u, ty1: bottom, vx, vy: (92 * u + bottom) / 2, vs: 150 * u, full0: m, full1: W - m };
+      return { tx0, tx1, ty0: 92 * u, ty1: bottom, vx, vy: (92 * u + bottom) / 2, vs: 150 * u, vw: W - 2 * m - tw - 24 * u, vh: bottom - 92 * u - 10 * u, full0: m, full1: W - m, bottom };
     }
-    return { tx0: m * 0.8, tx1: W - m * 0.8, ty0: 330 * u, ty1: bottom, vx: W / 2, vy: 205 * u, vs: 120 * u, full0: m * 0.8, full1: W - m * 0.8 };
+    return { tx0: m * 0.8, tx1: W - m * 0.8, ty0: 330 * u, ty1: bottom, vx: W / 2, vy: 205 * u, vs: 120 * u, vw: W - m * 1.6, vh: 250 * u, full0: m * 0.8, full1: W - m * 0.8, bottom };
   }
   startX(R) { return this.rtl ? R.tx1 : R.tx0; }
 
@@ -635,12 +668,30 @@ class Renderer {
     return h + 30 * u;
   }
 
+  /** صورة المستخدم: بتظهر بنعومة وبتقرّب ببطء (Ken Burns)، جوه برواز بنفس مقاس الصورة. */
+  photo(img, cx, cy, maxW, maxH, lt, dur) {
+    const ctx = this.ctx, u = this.u; const p = ease((lt - 0.15) / 0.6); if (p <= 0) return;
+    const k = Math.min(maxW / img.width, maxH / img.height); const w = img.width * k, h = img.height * k;
+    const x = cx - w / 2, y = cy - h / 2 + (1 - p) * 16 * u; const r = 18 * u;
+    ctx.save(); ctx.globalAlpha *= p;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 24 * u; ctx.shadowOffsetY = 8 * u; this.rr(x - 6 * u, y - 6 * u, w + 12 * u, h + 12 * u, r + 4 * u, '#fff'); ctx.restore();
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.clip();
+    const z = 1 + 0.07 * clamp(lt / Math.max(3, dur || 6), 0, 1); const zw = w * z, zh = h * z;
+    ctx.drawImage(img, x - (zw - w) / 2, y - (zh - h) / 2, zw, zh);
+    ctx.restore();
+  }
+
   drawScene(S1, lt) {
-    const sc = S1.sc; const R = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
-    const t = S1.start + lt;
-    if (sc.kind === 'title') return this.sTitle(sc, R, lt, t);
+    const sc = S1.sc; const R0 = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
+    const t = S1.start + lt; const img = sc.img ? this.imgs[sc.img] : null;
+    if (sc.kind === 'title') return this.sTitle(sc, R0, lt, t, img, S1.dur);
+    if (sc.kind === 'image' && img) return this.sImage(sc, S1, R0, lt, img);
     const fullWidth = sc.kind === 'compare';
-    if (!fullWidth) this.emoji(sc.emoji, R.vx, R.vy, R.vs, t, (lt - 0.15) / 0.6);
+    let R = R0;
+    if (!fullWidth && img) {
+      if (this.land) this.photo(img, R.vx, R.vy, R.vw, R.vh, lt, S1.dur);
+      else { const ph = 380 * u; this.photo(img, W / 2, 80 * u + ph / 2, R.vw, ph, lt, S1.dur); R = Object.assign({}, R, { ty0: 80 * u + ph + 28 * u }); }
+    } else if (!fullWidth) this.emoji(sc.emoji, R.vx, R.vy, R.vs, t, (lt - 0.15) / 0.6);
     const R2 = fullWidth ? Object.assign({}, R, { tx0: R.full0, tx1: R.full1, ty0: this.land ? R.ty0 : 140 * u }) : R;
     if (fullWidth) this.emoji(sc.emoji, this.rtl ? R2.tx0 + 50 * u : R2.tx1 - 50 * u, R2.ty0 + 32 * u, 56 * u, t, (lt - 0.15) / 0.6);
     const R3 = fullWidth ? Object.assign({}, R2, this.rtl ? { tx0: R2.tx0 + 110 * u } : { tx1: R2.tx1 - 110 * u }) : R2;
@@ -655,10 +706,44 @@ class Renderer {
     }
   }
 
-  sTitle(sc, R, lt, t) {
+  sImage(sc, S1, R, lt, img) {
+    const W = this.W, u = this.u, T = this.T, ctx = this.ctx;
+    const R2 = Object.assign({}, R, { tx0: R.full0, tx1: R.full1, ty0: this.land ? 84 * u : 110 * u });
+    const hh = this.heading(sc, R2, lt, 42);
+    const items = sc.items; const pillH = 50 * u; const rows = items.length ? (this.land ? 1 : items.length) : 0;
+    const itemsH = rows ? rows * (pillH + 10 * u) + 6 * u : 0;
+    const top = R2.ty0 + hh, maxH = R.bottom - itemsH - top - 10 * u, maxW = R2.tx1 - R2.tx0;
+    const ph = img.height * Math.min(maxW / img.width, maxH / img.height); // الصورة والملاحظات متجمّعين في النص
+    const gy = top + Math.max(0, (R.bottom - top - ph - itemsH - 10 * u) / 2);
+    const bot = gy + ph + 10 * u;
+    this.photo(img, W / 2, gy + ph / 2, maxW, maxH, lt, S1.dur);
+    if (!rows) return;
+    // الملاحظات تحت الصورة على شكل كبسولات
+    ctx.font = this.font(26 * u, 700);
+    const ws = items.map(it => Math.min(this.land ? (R2.tx1 - R2.tx0 - 20 * u * items.length) / items.length : R2.tx1 - R2.tx0, ctx.measureText(it).width + 56 * u));
+    const total = ws.reduce((a, b) => a + b, 0) + 14 * u * (items.length - 1);
+    let x = this.rtl ? W / 2 + total / 2 : W / 2 - total / 2;
+    items.forEach((it, i) => {
+      const p = ease((lt - (S1.reveal[i] || 0)) / 0.45); const w = this.land ? ws[i] : ws[i];
+      const px = this.land ? (this.rtl ? x - w : x) : W / 2 - w / 2; const py = this.land ? bot + 8 * u : bot + 8 * u + i * (pillH + 10 * u);
+      if (this.land) x += (this.rtl ? -1 : 1) * (w + 14 * u);
+      if (p <= 0) return;
+      ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 12 * u);
+      this.rr(px, py, w, pillH, pillH / 2, T.card, T.cardLine);
+      ctx.fillStyle = T.acc; ctx.beginPath(); ctx.arc(this.rtl ? px + w - 24 * u : px + 24 * u, py + pillH / 2, 7 * u, 0, 7); ctx.fill();
+      const F = this.fit(it, w - 64 * u, pillH - 6 * u, 26 * u, 16 * u, 700, 1.2);
+      this.lines(F, px + w / 2 + (this.rtl ? -10 : 10) * u, py + pillH / 2, T.text, 'center', true);
+      ctx.restore();
+    });
+  }
+
+  sTitle(sc, R, lt, t, img, dur) {
     const W = this.W, H = this.H, u = this.u, T = this.T, ctx = this.ctx;
-    const cy = this.land ? H * 0.43 : H * 0.42;
-    this.emoji(sc.emoji, W / 2, cy - (this.land ? 150 : 230) * u, (this.land ? 110 : 140) * u, t, (lt - 0.1) / 0.7);
+    if (img) {
+      const ph = (this.land ? 0.36 : 0.32) * H; this.photo(img, W / 2, (this.land ? 0.27 : 0.25) * H, W * 0.8, ph, lt, dur);
+    }
+    const cy = img ? H * (this.land ? 0.62 : 0.56) : this.land ? H * 0.43 : H * 0.42;
+    if (!img) this.emoji(sc.emoji, W / 2, cy - (this.land ? 150 : 230) * u, (this.land ? 110 : 140) * u, t, (lt - 0.1) / 0.7);
     const p = ease((lt - 0.35) / 0.6); ctx.save(); ctx.globalAlpha *= p;
     const F = this.fit(sc.heading, W * (this.land ? 0.8 : 0.86), (this.land ? 2.3 : 3.3) * 64 * u, (this.land ? 64 : 58) * u, 32 * u, 900, 1.25);
     const h = this.lines(F, W / 2, cy + (1 - p) * 20 * u, T.text, 'center', true);
@@ -776,8 +861,8 @@ class Renderer {
 
 /* ============================== التشغيل والتسجيل ============================== */
 class Player {
-  constructor(canvas, P, TL, onTick) {
-    this.R = new Renderer(canvas, P, TL); this.TL = TL; this.onTick = onTick; this.pos = 0; this.playing = false; this.src = null;
+  constructor(canvas, P, TL, onTick, imgs) {
+    this.R = new Renderer(canvas, P, TL, imgs); this.TL = TL; this.onTick = onTick; this.pos = 0; this.playing = false; this.src = null;
     const c = actx(); this.abuf = c.createBuffer(1, TL.buf.length, RATE); this.abuf.copyToChannel(TL.buf, 0);
     this.gain = c.createGain(); this.gain.connect(c.destination);
     this.R.draw(Math.min(1.2, TL.total)); // صورة أولى حلوة
@@ -890,6 +975,7 @@ function viewNew() {
     <div class="drop" id="drop">📎 ارفع PDF أو صور من الكتاب أو ملف نص</div>
     <input type="file" id="file" multiple accept=".pdf,.txt,.md,image/*,application/pdf" hidden>
     <div class="files" id="files"></div>
+    <label class="switch" id="imgopt" hidden><span>🖼️ اعرض الصور اللي رفعتها جوه الفيديو<br><small>الذكاء الاصطناعي يحط كل صورة في المشهد المناسب لها</small></span><input type="checkbox" id="showimgs"${S.showImgs === false ? '' : ' checked'}></label>
   </div>
   <div class="card">
     <label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', Object.entries(LANGS).map(([k, v]) => [k, v.label]), S.lang)}
@@ -907,7 +993,8 @@ function viewNew() {
   bindChips(app, (k, v) => { S[k] = k === 'minutes' && v !== 'auto' ? +v : v; save(); if (k === 'minutes') $('#mnote').hidden = v !== 'auto'; });
   const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value }; save(); };
   $('#txt').oninput = saveDraft; $('#notes').oninput = saveDraft;
-  const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); };
+  const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); $('#imgopt').hidden = !draftFiles.some(f => /^image\//.test(f.type)); };
+  $('#showimgs').onchange = e => { S.showImgs = e.target.checked; save(); };
   showFiles();
   $('#drop').onclick = () => $('#file').click();
   $('#file').onchange = e => { draftFiles = draftFiles.concat(Array.from(e.target.files)); e.target.value = ''; showFiles(); };
@@ -924,7 +1011,10 @@ function viewNew() {
     if (size > 18 * 1048576) return toast('الملفات أكبر من 18 ميجا. ارفع صفحات أقل أو اضغط الـ PDF');
     busy.cancelled = false; busy.show('بيقرا المادة ويكتب الشرح… ✍️', 'ده بياخد من ١٠ ثواني لدقيقة', null);
     try {
-      const r = await writeScript({ text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone });
+      const imgKeys = [];
+      if ($('#showimgs').checked) for (const f of draftFiles) if (/^image\//.test(f.type)) { busy.sub('بيجهّز الصور…'); imgKeys.push(await saveImage(f)); }
+      busy.sub('ده بياخد من ١٠ ثواني لدقيقة');
+      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone });
       const P = newProject(r.title, r.scenes);
       draftFiles = []; S.draft = {}; save(); busy.hide();
       toast('الشرح جاهز ✨ راجعه وعدّل اللي انت عايزه'); go('#edit/' + P.id);
@@ -983,7 +1073,7 @@ function viewEdit(P) {
   <h3>المشاهد (${P.scenes.length})</h3>
   <p class="note">عدّل أي كلمة براحتك. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
   <div id="scenes"></div>
-  <button class="btn ghost big" id="add">＋ مشهد جديد</button>
+  <div class="row"><button class="btn ghost grow" id="add">＋ مشهد جديد</button><button class="btn ghost grow" id="addimg">🖼️ مشهد صورة</button></div>
   <button class="btn danger sm" id="del" style="margin-top:18px">🗑 امسح الفيديو ده</button>
   <div class="sticky"><div class="in"><button class="btn big" id="make">🎬 اعمل الفيديو</button></div></div>`;
   bindGo();
@@ -1012,8 +1102,10 @@ function viewEdit(P) {
         if (k === 'kind') { save2(); drawScenes(); return; }
         save2();
       });
-      $$('[data-act]', card).forEach(b => b.onclick = () => {
+      $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
+        if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
+        if (a === 'noimg') { sc.img = ''; if (sc.kind === 'image') sc.kind = 'points'; save2(); drawScenes(); return; }
         if (a === 'up' && i > 0) [P.scenes[i - 1], P.scenes[i]] = [P.scenes[i], P.scenes[i - 1]];
         if (a === 'down' && i < P.scenes.length - 1) [P.scenes[i + 1], P.scenes[i]] = [P.scenes[i], P.scenes[i + 1]];
         if (a === 'del') { if (P.scenes.length < 2) return toast('لازم يفضل مشهد واحد على الأقل'); if (!confirm('تمسح المشهد ده؟')) return; P.scenes.splice(i, 1); }
@@ -1021,17 +1113,23 @@ function viewEdit(P) {
       });
     });
     $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
+    $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
   drawScenes();
   $('#add').onclick = () => { P.scenes.push(cleanScene({ kind: 'points', heading: '', emoji: '💡', items: [], narration: '' })); save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); };
+  $('#addimg').onclick = async () => {
+    const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…');
+    try { const key = await saveImage(f); P.scenes.push(cleanScene({ kind: 'image', heading: '', emoji: '🖼️', items: [], narration: '', img: key })); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); }
+    busy.hide(); save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); toast('اكتب الكلام اللي هيتقال على الصورة');
+  };
   $('#del').onclick = () => { if (!confirm('تمسح الفيديو ده خالص؟')) return; S.projects = S.projects.filter(x => x !== P); save(); cleanupAudio(); go('#home'); };
   $('#make').onclick = () => makeVideo(P);
 }
 
 function sceneCard(sc, i, n) {
   const k = sc.kind;
-  const itemsLabel = { compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
-  const headLabel = { title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
+  const itemsLabel = { image: 'حاجات تلاحظها في الصورة (اختياري، كل واحدة في سطر)', compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
+  const headLabel = { image: 'التعليق على الصورة', title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
   const valLabel = { definition: 'التعريف', number: 'الرقم (مثلاً 37°C)', example: 'المثال' }[k];
   return `<div class="card scene" data-i="${i}">
     <div class="sh"><span class="num">${i + 1}</span><input class="emo" data-k="emoji" value="${esc(sc.emoji)}" aria-label="إيموجي">
@@ -1042,6 +1140,8 @@ function sceneCard(sc, i, n) {
     ${valLabel ? `<label>${valLabel}</label><input type="text" data-k="value" value="${esc(sc.value)}">` : ''}
     <label>${itemsLabel}</label><textarea data-k="items" rows="${Math.max(2, sc.items.length + 1)}">${esc(sc.items.join('\n'))}</textarea>
     ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
+    <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
+    <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
   </div>`;
 }
@@ -1057,7 +1157,7 @@ async function makeVideo(P) {
   try {
     await fontsReady();
     const segs = await prepareAudio(P);
-    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs) };
+    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs), imgs: await loadImgs(P) };
     busy.hide(); go('#play/' + P.id);
   } catch (e) { busy.hide(); errorMsg(e); }
 }
@@ -1079,7 +1179,7 @@ async function viewPlay(P) {
     if (missing) { go('#edit/' + P.id); setTimeout(() => toast('اضغط «اعمل الفيديو» علشان يتسجّل الصوت'), 300); return; }
     mem = MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs) };
   }
-  const TL = mem.TL;
+  const TL = mem.TL; const imgs = mem.imgs || (mem.imgs = await loadImgs(P));
   app.innerHTML = `${header(P.title)}
   <div class="stage${P.shape === 'port' ? ' port' : ''}"><canvas id="cv"></canvas></div>
   <div class="ctrl"><button class="icon-btn" id="pp" aria-label="تشغيل">▶️</button><input type="range" id="seek" min="0" max="${TL.total}" step="0.05" value="0"><span class="t" id="tm">0:00 / ${fmt(TL.total)}</span></div>
@@ -1091,7 +1191,7 @@ async function viewPlay(P) {
   player = new Player(cv, P, TL, (t, ended) => {
     if (!seeking) $('#seek').value = t; $('#tm').textContent = fmt(t) + ' / ' + fmt(TL.total);
     if (ended) $('#pp').textContent = '▶️';
-  });
+  }, imgs);
   $('#pp').onclick = () => { actx(); if (player.playing) { player.pause(); $('#pp').textContent = '▶️'; } else { player.play(); $('#pp').textContent = '⏸️'; } };
   $('#seek').oninput = e => { seeking = true; player.seek(+e.target.value); $('#tm').textContent = fmt(+e.target.value) + ' / ' + fmt(TL.total); };
   $('#seek').onchange = () => { seeking = false; };
