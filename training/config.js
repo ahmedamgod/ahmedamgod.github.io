@@ -17,7 +17,7 @@ window.HSE_CONFIG = {
   appName: "HSE Training Tracker",
   siteName: "",
   // Google sign-in: the "Web client ID" from Firebase > Authentication > Sign-in method > Google > Web SDK configuration
-  googleClientId: "",
+  googleClientId: "867206873930-b210g0f5864lvebvoocj0v78amsn4m0o.apps.googleusercontent.com",
 
   firebase: {
     apiKey: "AIzaSyCSC6ff47GCIGu54WoBU34_oqhGsPtfrjw",
