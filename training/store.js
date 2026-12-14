@@ -621,10 +621,13 @@
       },
       async logout() { stopSelf(); await auth.signOut(); },
       /** sign in with a Google account that was linked to an app account before */
-      async googleLogin() {
+      async googleLogin(idToken) {
         googleCheck = true;
         let cred;
-        try { cred = await auth.signInWithPopup(googleProvider()); } catch (e) { googleCheck = false; throw googleError(e); }
+        try {
+          cred = idToken ? await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken))
+            : await auth.signInWithPopup(googleProvider());
+        } catch (e) { googleCheck = false; throw googleError(e); }
         const fu = cred.user;
         if (!(fu.email || "").endsWith("@" + EMAIL_DOMAIN)) {
           // a Google account that isn't tied to any app account: don't leave an empty login behind
@@ -636,10 +639,13 @@
         await onUser(fu);
       },
       hasGoogle() { const u = auth.currentUser; return !!u && u.providerData.some((p) => p.providerId === "google.com"); },
-      async linkGoogle() {
+      async linkGoogle(idToken) {
         if (!auth.currentUser) throw new Error("ادخل الأول");
         let r;
-        try { r = await auth.currentUser.linkWithPopup(googleProvider()); } catch (e) { throw googleError(e); }
+        try {
+          r = idToken ? await auth.currentUser.linkWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken))
+            : await auth.currentUser.linkWithPopup(googleProvider());
+        } catch (e) { throw googleError(e); }
         const g = r.user.providerData.find((p) => p.providerId === "google.com");
         return g ? g.email : "";
       },

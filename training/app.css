@@ -452,3 +452,4 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .g-logo { display: inline-grid; place-items: center; }
 .or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
 .or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.gis-box { display: flex; justify-content: center; min-height: 44px; }
