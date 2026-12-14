@@ -111,6 +111,7 @@ const G = {
         (d.violations || []).forEach(v => { if (/PerDay/i.test(v.quotaId || '')) perDay = true; });
       });
       if (r.status === 400 && /API key|API_KEY/i.test(msg)) throw new GErr('المفتاح ده مش شغال، اتأكد إنك نسخته صح', 'badkey');
+      if (r.status === 401) throw new GErr('المفتاح ده مش شغال. اتأكد إنك نسخته كله (السطر اللي تحت API Key)', 'badkey');
       if (r.status === 403) throw new GErr('المفتاح ده مش مسموح له، اعمل مفتاح جديد من AI Studio', 'badkey');
       throw new GErr(msg, r.status, { retry, perDay });
     }
@@ -1114,9 +1115,9 @@ function viewSettings() {
       <li>افتح <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></li>
       <li>ادخل بحساب جوجل بتاعك (Gmail)</li>
       <li>اضغط <b dir="ltr">Create API key</b> (لو سألك على مشروع اختار أي واحد أو اعمل جديد)</li>
-      <li>انسخ المفتاح (بيبدأ بـ <span dir="ltr">AIza</span>) والصقه هنا</li>
+      <li>هتظهرلك صفحة <b dir="ltr">API key details</b>: اضغط علامة النسخ 📋 اللي جنب السطر اللي تحت كلمة <b dir="ltr">API Key</b> (أول سطر، بيبدأ بـ <span dir="ltr">AQ.</span> أو <span dir="ltr">AIza</span>) مش اللي تحت <span dir="ltr">Name</span>، والصقه هنا</li>
     </ol>
-    <div class="keybox"><input type="password" id="key" placeholder="AIza…" value="${esc(S.key)}" autocomplete="off"><button class="btn sm" id="show">👁️</button></div>
+    <div class="keybox"><input type="password" id="key" placeholder="AQ.… / AIza…" value="${esc(S.key)}" autocomplete="off"><button class="btn sm" id="show">👁️</button></div>
     <div class="row" style="margin-top:10px"><button class="btn grow" id="savekey">احفظ وجرّب</button></div>
     <p id="kres" class="note"></p>
     <p class="note">مجاني ومش محتاج فيزا. المفتاح بيتحفظ على جهازك بس. جوجل بتدي عدد طلبات محدود في اليوم مجانًا، ولو خلص بيرجع تاني اليوم اللي بعده.</p>
@@ -1134,9 +1135,10 @@ function viewSettings() {
   bindGo(); aboutSlot($('#about'));
   $('#show').onclick = () => { const k = $('#key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   $('#savekey').onclick = async () => {
-    S.key = $('#key').value.trim(); save(); G._models = null; localStorage.removeItem('fahhemny_models');
+    S.key = $('#key').value.replace(/\s+/g, ' ').trim(); save(); G._models = null; localStorage.removeItem('fahhemny_models');
     const r = $('#kres');
     if (!S.key) { r.textContent = 'اتمسح المفتاح'; return; }
+    if (/\s/.test(S.key) || S.key.length < 30) { r.className = 'bad'; r.textContent = '❌ ده مش المفتاح. انسخ السطر اللي تحت كلمة API Key (بيبدأ بـ AQ. أو AIza)، مش الاسم.'; return; }
     r.className = 'note'; r.textContent = 'بيجرّب…';
     try { const m = await G.models(); if (!m.length) throw new GErr('مقدرتش أوصل لجوجل، اتأكد من النت', 'x'); r.className = 'ok'; r.textContent = '✅ المفتاح شغال! ارجع واعمل أول فيديو'; }
     catch (e) { r.className = 'bad'; r.textContent = '❌ ' + e.message; }
