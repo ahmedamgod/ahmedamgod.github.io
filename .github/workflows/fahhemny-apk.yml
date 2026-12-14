@@ -1,0 +1,48 @@
+# فهّمني (Fahhemny) (Android): the website in the shared WebShell app. Builds the APK and publishes it to the
+# "fahhemny-latest" release, so the download link always has the newest build.
+name: Fahhemny APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['shared/android/**', 'shared/web/**', 'fahhemny/**', '.github/workflows/fahhemny-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: fahhemny-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Pack the site into the APK (opens with no internet, even the first time)
+        run: python3 shared/android/web/bundle.py fahhemny
+      - name: Build APK
+        working-directory: fahhemny/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp fahhemny/android/app/build/outputs/apk/release/app-release.apk Fahhemny.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fahhemny
+          path: Fahhemny.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: fahhemny-latest
+          name: "فهّمني (Fahhemny)"
+          body: "حمّل Fahhemny.apk من تحت وثبّته على الموبايل."
+          files: Fahhemny.apk
+          make_latest: false

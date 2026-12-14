@@ -13,6 +13,7 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `dawarli/` — **Dawarli دوّرلي** voice assistant that finds photos (on-device AI), videos, songs, files, apps, contacts and does quick phone actions (APK by CI). Read `dawarli/CLAUDE.md` first.
 - `khafeef/` — **Khafeef خفيف** compress images/videos/audio in the browser keeping the same format (PWA, ffmpeg.wasm). Read `khafeef/CLAUDE.md` first.
 - `nursy/` — **نيرسي Nursy** nursing-faculty study game (PWA, question bank at the top of `app.js`, levels/XP/badges/spaced repetition; APK = WebShell, release `nursy-latest`). Read `nursy/CLAUDE.md` first.
+- `fahhemny/` — **فهّمني Fahhemny** turns study material (text/PDF/images) into a narrated explainer video for free (Gemini free key writes the scenes + voice, or phone voice in the APK; canvas + MediaRecorder render the video; APK = WebShell + own bridge, release `fahhemny-latest`). Read `fahhemny/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
@@ -29,7 +30,7 @@ Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git mer
   **Edit shared code once there; never copy it into an app.** A push to main rebuilds all 12 APKs (bump each app's version.json if phones should get it).
   Shared code must compile on every app: Java 8 (le3bna/studio/tawasol are Java 8 and minSdk 19 / Android 4.4), no app-specific imports.
 - `Gate.java` (package `io.github.ahmedamgod.shared`, apps `import io.github.ahmedamgod.shared.Gate;`) reads `gate.json` (site root, served from `main`).
-  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq, haram, rehla, training, nursy);
+  `MainActivity.onCreate` calls `Gate.attach(this, "<id>")` (ids: khafeef, safety, touchlock, aman, tawasol, le3bna, studio, dawarli, souq, haram, rehla, training, nursy, fahhemny);
   background services call `Gate.guard(this)` (after `startForeground` in foreground services) and stop when blocked. KitKat apps' own `Net.openGet` is used
   automatically (reflection) for TLS.
 - gate.json `all` = every app: `off` (+ `title`/`msg`) stops all apps, `notice` = non-blocking message shown once (new text shows again), `offlineDays`.

@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>فهّمني — حوّل أي مادة لفيديو شرح بصوت</title>
+<meta name="description" content="فهّمني: الصق درس أو ارفع PDF أو صور، والذكاء الاصطناعي يكتب شرح مبسّط ويعمله فيديو بصوت وشرائح متحركة وترجمة، مجانًا.">
+<meta name="theme-color" content="#5b3bf0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="فهّمني">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="fonts/cairo-arabic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=1">
+</head>
+<body>
+<!-- الشاشات بتترسم هنا من app.js -->
+<main id="app"></main>
+<div id="toast"></div>
+<div id="busy" hidden><div class="busy-box"><div class="spin"></div><b id="busy-t">لحظة…</b><small id="busy-s"></small><div class="bar"><i id="busy-p"></i></div><button id="busy-x" class="btn ghost sm" hidden>إلغاء</button></div></div>
+
+<!-- «عن المطوّر» نسخة واحدة مشتركة: /shared/web/about.js (ولو مش موجودة نجيبها من الموقع) -->
+<script src="../shared/web/about.js" onerror="var s=document.createElement('script');s.src='https://ahmedamgod.github.io/shared/web/about.js';document.head.appendChild(s)"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

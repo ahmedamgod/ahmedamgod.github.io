@@ -1,0 +1,1149 @@
+'use strict';
+/* فهّمني Fahhemny — بيحوّل أي مادة تعليمية لفيديو شرح بصوت، مجانًا.
+ *
+ *  1) Gemini (مفتاح مجاني من aistudio.google.com) بيقرا المادة (نص / PDF / صور) ويكتب "مشاهد": عنوان + نقاط + كلام الشرح.
+ *  2) الصوت: Gemini TTS (مجاني بحد يومي صغير، طلب واحد لكل ~2400 حرف) أو صوت الموبايل (في تطبيق الأندرويد بس، من غير حد)
+ *     أو من غير صوت (ترجمة بس). الصوت بيتحفظ في IndexedDB لكل مشهد، فالتعديل بيعيد المشهد اللي اتغيّر بس.
+ *  3) الفيديو بيترسم على canvas (شرائح متحركة + إيموجي + ترجمة) وبيتسجّل بـ MediaRecorder (MP4 لو المتصفح بيدعمه، وإلا WebM).
+ *
+ *  كل حاجة على جهاز المستخدم: المفتاح والمشاريع في localStorage (fahhemny_v1)، والصوت في IndexedDB (fahhemny / audio).
+ */
+
+const APP = { version: '1.0.0', name: 'فهّمني' };
+const LS_KEY = 'fahhemny_v1';
+const RATE = 24000; // كل الصوت بيتحوّل للمعدّل ده (Gemini TTS بيطلع 24kHz)
+const DEF = {
+  key: '', lang: 'egy', minutes: 3, level: 'mid', tone: 'friendly', shape: 'land', theme: 'grape',
+  voice: 'g:Charon', subs: true, projects: []
+};
+let S;
+try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch (e) { S = Object.assign({}, DEF); }
+function save() { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch (e) { toast('المساحة مليانة، امسح فيديوهات قديمة'); } }
+
+const NATIVE = window.FahhemnyNative || null; // تطبيق الأندرويد: صوت الموبايل يتسجّل في الفيديو
+
+const LANGS = {
+  egy: { label: 'عامية مصرية', dir: 'rtl', locale: 'ar-EG', wpm: 115,
+    rule: 'Egyptian Arabic. Write ALL narration in natural Egyptian colloquial Arabic (العامية المصرية), warm and simple, like a kind Egyptian teacher explaining to a friend. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen.',
+    tts: 'natural Egyptian Arabic (Masri) dialect' },
+  msa: { label: 'فصحى مبسّطة', dir: 'rtl', locale: 'ar', wpm: 110,
+    rule: 'Arabic. Write ALL narration in simple, clear Modern Standard Arabic (فصحى مبسطة) like a good educational TV program. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen.',
+    tts: 'clear Modern Standard Arabic' },
+  en: { label: 'English', dir: 'ltr', locale: 'en-US', wpm: 140,
+    rule: 'English. Write ALL narration and on-screen text in simple, clear English.', tts: 'clear, natural English' }
+};
+const LEVELS = { easy: ['مبتدئ خالص', 'a complete beginner (explain everything from zero)'], mid: ['طالب عادي', 'a regular student studying this subject'], adv: ['متقدّم', 'an advanced student who wants depth and precision'] };
+const TONES = { friendly: ['ودود وهادي', 'warm, calm and friendly'], fun: ['حماسي ومرح', 'energetic and fun, with light humor'], formal: ['رسمي', 'formal and professional'] };
+const MINUTES = [1, 2, 3, 5, 8];
+
+// أصوات Gemini المجانية (أسماؤها ثابتة في الـ API)
+const GVOICES = [
+  ['Charon', 'رجالي — هادي وبيشرح'], ['Sadaltager', 'رجالي — مدرّس فاهم'], ['Achird', 'رجالي — ودود'], ['Puck', 'رجالي — حماسي'],
+  ['Algieba', 'رجالي — ناعم'], ['Iapetus', 'رجالي — واضح'],
+  ['Kore', 'ستّاتي — ثابت وواضح'], ['Sulafat', 'ستّاتي — دافي'], ['Aoede', 'ستّاتي — خفيف'], ['Despina', 'ستّاتي — ناعم'],
+  ['Leda', 'ستّاتي — شبابي'], ['Vindemiatrix', 'ستّاتي — رقيق']
+];
+
+const KINDS = {
+  title: 'عنوان البداية', points: 'نقاط', steps: 'خطوات بالترتيب', compare: 'مقارنة', definition: 'تعريف مصطلح',
+  number: 'رقم مهم', example: 'مثال', quiz: 'سؤال', summary: 'ملخّص'
+};
+
+const THEMES = {
+  grape: { name: 'بنفسجي', bg1: '#1d0b4a', bg2: '#5b3bf0', acc: '#ffb020', acc2: '#5eead4', text: '#ffffff', sub: 'rgba(255,255,255,.78)', card: 'rgba(255,255,255,.11)', cardLine: 'rgba(255,255,255,.18)', dot: 'rgba(255,255,255,.06)' },
+  sky: { name: 'أزرق', bg1: '#0a1f4d', bg2: '#1e6fd9', acc: '#ffd23f', acc2: '#7dd3fc', text: '#ffffff', sub: 'rgba(255,255,255,.8)', card: 'rgba(255,255,255,.12)', cardLine: 'rgba(255,255,255,.2)', dot: 'rgba(255,255,255,.06)' },
+  mint: { name: 'أخضر', bg1: '#032b26', bg2: '#0f9d8a', acc: '#ffd166', acc2: '#bef264', text: '#ffffff', sub: 'rgba(255,255,255,.8)', card: 'rgba(255,255,255,.12)', cardLine: 'rgba(255,255,255,.2)', dot: 'rgba(255,255,255,.06)' },
+  night: { name: 'ليلي', bg1: '#05070f', bg2: '#1b2140', acc: '#22d3ee', acc2: '#f472b6', text: '#f8fafc', sub: 'rgba(248,250,252,.75)', card: 'rgba(255,255,255,.07)', cardLine: 'rgba(255,255,255,.14)', dot: 'rgba(255,255,255,.05)' },
+  paper: { name: 'فاتح', bg1: '#fff7e8', bg2: '#ffe2c2', acc: '#e4572e', acc2: '#2563eb', text: '#1f2937', sub: 'rgba(31,41,55,.75)', card: 'rgba(255,255,255,.85)', cardLine: 'rgba(31,41,55,.12)', dot: 'rgba(31,41,55,.06)', light: true }
+};
+
+/* ============================== أدوات صغيرة ============================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const ease = p => 1 - Math.pow(1 - clamp(p, 0, 1), 3);
+const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + str.length.toString(36); }
+
+let toastT;
+function toast(msg, ms = 3000) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+
+const busy = {
+  cancelled: false,
+  show(t, s = '', p = null, cancellable = false) {
+    $('#busy').hidden = false; $('#busy-t').textContent = t; $('#busy-s').textContent = s;
+    $('#busy-p').parentElement.style.display = p == null ? 'none' : ''; if (p != null) $('#busy-p').style.width = Math.round(p * 100) + '%';
+    $('#busy-x').hidden = !cancellable;
+  },
+  sub(s, p) { $('#busy-s').textContent = s; if (p != null) { $('#busy-p').parentElement.style.display = ''; $('#busy-p').style.width = Math.round(p * 100) + '%'; } },
+  hide() { $('#busy').hidden = true; }
+};
+$('#busy-x').onclick = () => { busy.cancelled = true; busy.sub('بيلغي…'); };
+
+function getProject(id) { return S.projects.find(p => p.id === id); }
+
+/* ============================== Gemini ============================== */
+class GErr extends Error {
+  constructor(msg, status, info = {}) { super(msg); this.status = status; Object.assign(this, info); }
+}
+const G = {
+  base: 'https://generativelanguage.googleapis.com/v1beta/',
+  _models: null,
+  async req(path, body) {
+    if (!S.key) throw new GErr('محتاج مفتاح Gemini الأول', 'nokey');
+    let r;
+    try {
+      r = await fetch(this.base + path, {
+        method: body ? 'POST' : 'GET',
+        headers: Object.assign({ 'x-goog-api-key': S.key }, body ? { 'Content-Type': 'application/json' } : {}),
+        body: body ? JSON.stringify(body) : undefined
+      });
+    } catch (e) { throw new GErr('مفيش إنترنت أو الاتصال بجوجل فشل', 'net'); }
+    let j = null; try { j = await r.json(); } catch (e) { }
+    if (!r.ok) {
+      const er = (j && j.error) || {}; const msg = er.message || ('HTTP ' + r.status);
+      let retry = 0, perDay = false;
+      (er.details || []).forEach(d => {
+        if (d.retryDelay) retry = parseFloat(d.retryDelay) || 0;
+        (d.violations || []).forEach(v => { if (/PerDay/i.test(v.quotaId || '')) perDay = true; });
+      });
+      if (r.status === 400 && /API key|API_KEY/i.test(msg)) throw new GErr('المفتاح ده مش شغال، اتأكد إنك نسخته صح', 'badkey');
+      if (r.status === 403) throw new GErr('المفتاح ده مش مسموح له، اعمل مفتاح جديد من AI Studio', 'badkey');
+      throw new GErr(msg, r.status, { retry, perDay });
+    }
+    return j;
+  },
+  async models() {
+    if (this._models) return this._models;
+    try {
+      const c = JSON.parse(localStorage.getItem('fahhemny_models') || 'null');
+      if (c && c.k === hash(S.key) && Date.now() - c.t < 864e5) return (this._models = c.m);
+    } catch (e) { }
+    let list = [];
+    try {
+      const j = await this.req('models?pageSize=1000');
+      list = (j.models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent')).map(m => m.name.replace(/^models\//, ''));
+    } catch (e) { if (e.status === 'badkey' || e.status === 'nokey') throw e; }
+    this._models = list;
+    if (list.length) localStorage.setItem('fahhemny_models', JSON.stringify({ k: hash(S.key), t: Date.now(), m: list }));
+    return list;
+  },
+  ver(n) { const m = n.match(/gemini-(\d+(?:\.\d+)?)/); return m ? parseFloat(m[1]) : 0; },
+  async textModels() {
+    const all = await this.models();
+    let c = all.filter(n => /^gemini-.*flash/.test(n) && !/tts|image|live|audio|embed|native|computer|robot|thinking-exp|8b/.test(n));
+    c.sort((a, b) => (/lite/.test(a) - /lite/.test(b)) || (this.ver(b) - this.ver(a)) || (/preview|exp/.test(a) - /preview|exp/.test(b)) || (/latest/.test(a) - /latest/.test(b)));
+    // نجرب الأحدث الأول، ولو الحصة المجانية بتاعته خلصت ننزل للي بعده
+    ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'].forEach(n => { if (!c.includes(n)) c.push(n); });
+    return c;
+  },
+  async ttsModels() {
+    const all = await this.models();
+    let c = all.filter(n => /tts/.test(n));
+    c.sort((a, b) => (/pro/.test(a) - /pro/.test(b)) || (this.ver(b) - this.ver(a)));
+    if (!c.includes('gemini-2.5-flash-preview-tts')) c.push('gemini-2.5-flash-preview-tts');
+    return c;
+  },
+  /** يجرّب الموديلات بالترتيب: حصة الدقيقة → يستنى، حصة اليوم/مش موجود → الموديل اللي بعده. */
+  async generate(models, body, onWait) {
+    let last = null;
+    for (const m of models) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try { return { model: m, json: await this.req('models/' + m + ':generateContent', body) }; }
+        catch (e) {
+          last = e;
+          if (e.status === 'badkey' || e.status === 'nokey' || e.status === 'net' || e.status === 'cancel') throw e;
+          if (e.status === 429 && !e.perDay && e.retry > 0 && e.retry <= 70 && attempt < 2) {
+            for (let s = Math.ceil(e.retry) + 1; s > 0; s--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); onWait && onWait(s); await sleep(1000); }
+            continue;
+          }
+          if ((e.status === 503 || e.status === 500) && attempt < 1) { await sleep(2500); continue; }
+          break; // 404 / 400 للموديل ده / حصة اليوم خلصت → اللي بعده
+        }
+      }
+    }
+    if (last && last.status === 429) throw new GErr('الحصة المجانية بتاعة النهارده خلصت. جرّب تاني بكرة' + (NATIVE ? '، أو اختار «صوت الموبايل»' : '') + '.', 429);
+    throw last || new GErr('حصل خطأ', 'x');
+  }
+};
+
+/* ============================== كتابة الشرح ============================== */
+function sceneSchema() {
+  return {
+    type: 'OBJECT',
+    properties: {
+      title: { type: 'STRING' },
+      scenes: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            kind: { type: 'STRING', enum: Object.keys(KINDS) },
+            heading: { type: 'STRING' },
+            emoji: { type: 'STRING' },
+            items: { type: 'ARRAY', items: { type: 'STRING' } },
+            left: { type: 'STRING' },
+            right: { type: 'STRING' },
+            value: { type: 'STRING' },
+            answer: { type: 'INTEGER' },
+            narration: { type: 'STRING' }
+          },
+          required: ['kind', 'heading', 'emoji', 'narration'],
+          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'narration']
+        }
+      }
+    },
+    required: ['title', 'scenes'],
+    propertyOrdering: ['title', 'scenes']
+  };
+}
+
+function buildPrompt(o) {
+  const L = LANGS[o.lang];
+  const words = Math.round(o.minutes * L.wpm);
+  const n = Math.max(4, Math.round(o.minutes * 2.6));
+  return `You are a brilliant, friendly teacher who turns study material into a short narrated explainer video (like the best educational YouTube channels).
+Study the attached material and/or the text below, then design the video as a sequence of scenes.
+
+OUTPUT LANGUAGE: ${L.rule}
+TARGET LENGTH: about ${o.minutes} minute(s) of narration ≈ ${words} spoken words in total, in about ${n} scenes (±2).
+AUDIENCE: ${LEVELS[o.level][1]}. TONE: ${TONES[o.tone][1]}.
+EXTRA REQUESTS FROM THE USER (follow them closely, they override the defaults): ${o.notes ? o.notes : 'none'}
+
+RULES
+- Be faithful to the material: explain it simply and correctly, don't invent facts. If only a topic name is given, teach it accurately using well-established knowledge.
+- Simplify: short sentences, everyday examples and analogies, explain every technical term the first time it appears.
+- Scene 1 is kind "title": hook the viewer in 1–2 sentences and say what they will learn.
+- End with a "summary" scene (3–5 key takeaways). You may put one "quiz" scene right before it when it fits.
+- Vary the kinds: points, steps (a process/procedure in order), compare (two things side by side), definition (a key term), number (an important number/value/dose/date/statistic), example (a concrete real-life or worked example).
+- On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, 2–5 items. It summarizes the narration; it is not a copy of it.
+- narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
+- emoji = exactly one emoji that illustrates the scene.
+- Fields per kind:
+  title: heading = the video title; items = [one short subtitle line].
+  points / steps / summary: items = the lines (steps in their real order).
+  compare: left = name of the first thing, right = name of the second thing; items = 2–4 rows written "first side || second side".
+  definition: heading = the term; value = a simple one-sentence definition (≤ 18 words); items = 0–3 short notes.
+  number: value = the number with its unit (e.g. "37°C", "70%", "120/80"); heading = what it means; items = 0–2 notes.
+  example: heading = the example's title; value = the example in ≤ 25 words; items = 0–3 short lines.
+  quiz: heading = the question; items = 2–4 answer options; answer = 0-based index of the correct option; the narration asks the question, reads the options, gives a short pause phrase (like "think about it for a second…"), then reveals and explains the answer.
+- title (top level) = the video title.
+
+THE USER'S TEXT:
+${o.text ? o.text : '(see the attached files)'}`;
+}
+
+async function readFileB64(f) {
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(f); });
+}
+
+async function writeScript(o) {
+  const parts = [];
+  let text = o.text || '';
+  for (const f of o.files) {
+    if (/^text\/|\.(txt|md|csv)$/i.test(f.type + ' ' + f.name) && !/pdf/.test(f.type)) text += '\n\n--- ' + f.name + ' ---\n' + await f.text();
+    else parts.push({ inlineData: { mimeType: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/jpeg'), data: await readFileB64(f) } });
+  }
+  parts.push({ text: buildPrompt(Object.assign({}, o, { text })) });
+  const body = {
+    contents: [{ role: 'user', parts }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: sceneSchema(), temperature: 0.7 }
+  };
+  const { json } = await G.generate(await G.textModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
+  const cand = (json.candidates || [])[0];
+  if (!cand) throw new GErr(json.promptFeedback && json.promptFeedback.blockReason ? 'جوجل رفض المادة دي (' + json.promptFeedback.blockReason + ')' : 'مرجعش رد، جرّب تاني', 'x');
+  const raw = ((cand.content || {}).parts || []).map(p => p.text || '').join('');
+  let data;
+  try { data = JSON.parse(raw); } catch (e) { const m = raw.match(/\{[\s\S]*\}/); if (!m) throw new GErr('الرد جه ناقص، جرّب تاني', 'x'); data = JSON.parse(m[0]); }
+  const scenes = (data.scenes || []).map(cleanScene).filter(s => s.narration || s.heading);
+  if (!scenes.length) throw new GErr('مقدرش يطلع مشاهد من المادة دي، جرّب تكتب نص أوضح', 'x');
+  return { title: String(data.title || scenes[0].heading || 'فيديو شرح').slice(0, 120), scenes };
+}
+
+function cleanScene(s) {
+  s = s || {};
+  const kind = KINDS[s.kind] ? s.kind : 'points';
+  let items = Array.isArray(s.items) ? s.items.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [];
+  return {
+    id: uid(), kind, heading: String(s.heading || '').trim(), emoji: String(s.emoji || '💡').trim().slice(0, 8) || '💡',
+    items, left: String(s.left || '').trim(), right: String(s.right || '').trim(), value: String(s.value || '').trim(),
+    answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)),
+    narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()
+  };
+}
+
+/* ============================== تخزين الصوت (IndexedDB) ============================== */
+const DB = {
+  _db: null,
+  open() {
+    if (this._db) return this._db;
+    return (this._db = new Promise((res, rej) => {
+      const r = indexedDB.open('fahhemny', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('audio');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+  },
+  async get(k) { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction('audio').objectStore('audio').get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } },
+  async put(k, v) { try { const d = await this.open(); await new Promise(res => { const t = d.transaction('audio', 'readwrite'); t.objectStore('audio').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) { } },
+  async keep(keys) { // يمسح الصوت اللي مبقاش مستخدم في أي مشروع
+    try {
+      const d = await this.open(); const st = d.transaction('audio', 'readwrite').objectStore('audio');
+      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k)) st.delete(k); });
+    } catch (e) { }
+  }
+};
+function audioKey(sc, voice, lang) { return hash(voice + '|' + lang + '|' + sc.narration); }
+function cleanupAudio() {
+  const keys = new Set();
+  S.projects.forEach(p => p.scenes.forEach(sc => keys.add(audioKey(sc, p.voice, p.lang))));
+  DB.keep(keys);
+}
+
+/* ============================== الصوت ============================== */
+let AC = null;
+function actx() {
+  if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE }); } catch (e) { AC = new (window.AudioContext || window.webkitAudioContext)(); } }
+  if (AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function b64ToBytes(b64) { const s = atob(b64); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function pcm16ToFloat(bytes, rate) {
+  const n = bytes.length >> 1; const dv = new DataView(bytes.buffer, bytes.byteOffset, n * 2); let f = new Float32Array(n);
+  for (let i = 0; i < n; i++) f[i] = dv.getInt16(i * 2, true) / 32768;
+  if (rate && rate !== RATE) f = resample(f, rate, RATE);
+  return f;
+}
+function resample(f, from, to) {
+  const n = Math.round(f.length * to / from); const o = new Float32Array(n); const r = from / to;
+  for (let i = 0; i < n; i++) { const x = i * r, a = Math.floor(x), b = Math.min(a + 1, f.length - 1), t = x - a; o[i] = f[a] * (1 - t) + f[b] * t; }
+  return o;
+}
+async function decodeToRate(bytes) {
+  const c = actx(); const buf = await c.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  let f = buf.getChannelData(0).slice();
+  if (buf.sampleRate !== RATE) f = resample(f, buf.sampleRate, RATE);
+  return f;
+}
+
+/** يشيل السكوت من الأول والآخر. */
+function trim(f) {
+  const thr = 0.012; let a = 0, b = f.length - 1;
+  while (a < b && Math.abs(f[a]) < thr) a++;
+  while (b > a && Math.abs(f[b]) < thr) b--;
+  a = Math.max(0, a - Math.round(RATE * 0.05)); b = Math.min(f.length, b + Math.round(RATE * 0.12));
+  return f.slice(a, b);
+}
+
+/** صوت Gemini بيرجع كتلة واحدة لكذا مشهد: بنقسّمها عند فترات السكوت الأقرب للمكان المتوقّع (حسب عدد الحروف). */
+function splitBySilence(f, lens) {
+  const k = lens.length; if (k === 1) return [trim(f)];
+  const fr = Math.round(RATE * 0.02); const nF = Math.floor(f.length / fr); const rms = new Float32Array(nF);
+  for (let i = 0; i < nF; i++) { let s = 0; for (let j = i * fr; j < (i + 1) * fr; j++) s += f[j] * f[j]; rms[i] = Math.sqrt(s / fr); }
+  const sorted = Array.from(rms).sort((a, b) => a - b); const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0.1;
+  const thr = Math.max(0.004, p90 * 0.08);
+  const runs = []; let st = -1;
+  for (let i = 0; i <= nF; i++) {
+    const quiet = i < nF && rms[i] < thr;
+    if (quiet && st < 0) st = i;
+    if (!quiet && st >= 0) { if (i - st >= 8) runs.push({ a: st, b: i, mid: (st + i) / 2, len: i - st }); st = -1; }
+  }
+  const total = lens.reduce((a, b) => a + b, 0); const cuts = []; let cum = 0, prev = 0;
+  for (let j = 0; j < k - 1; j++) {
+    cum += lens[j]; const exp = nF * cum / total; let best = null, bs = Infinity;
+    runs.forEach(r => {
+      if (r.mid <= prev + 20) return;
+      const s = Math.abs(r.mid - exp) / (nF * 0.12) - Math.min(r.len, 60) / 60 * 0.9;
+      if (s < bs) { bs = s; best = r; }
+    });
+    const c = best && Math.abs(best.mid - exp) < nF * 0.25 ? Math.round(best.mid) : Math.round(Math.max(exp, prev + 20));
+    cuts.push(c); prev = c;
+  }
+  const out = []; let from = 0;
+  cuts.concat([nF]).forEach(c => { out.push(trim(f.subarray(from * fr, Math.min(f.length, c * fr)))); from = c; });
+  return out;
+}
+
+const nativeCb = {}; let nativeN = 0;
+window.__fhSynth = (id, ok, data) => { const c = nativeCb[id]; if (!c) return; delete nativeCb[id]; ok ? c.res(data) : c.rej(new Error(data || 'tts')); };
+function nativeSynth(text, lang, voice) {
+  return new Promise((res, rej) => {
+    const id = 's' + (++nativeN); nativeCb[id] = { res, rej };
+    try { NATIVE.synth(id, text, lang, voice || '', 1.0, 1.0); } catch (e) { delete nativeCb[id]; rej(e); return; }
+    setTimeout(() => { if (nativeCb[id]) { delete nativeCb[id]; rej(new Error('timeout')); } }, 180000);
+  });
+}
+/** تطبيق الأندرويد: يحفظ الفيديو في Movies/Fahhemny (يبان في المعرض) على أجزاء صغيرة. */
+async function nativeSave(blob, name) {
+  busy.show('بيحفظ الفيديو في الموبايل… 💾', '', 0);
+  try {
+    if (!NATIVE.saveBegin(name, blob.type)) throw new Error('الحفظ فشل');
+    const step = 768 * 1024;
+    for (let o = 0; o < blob.size; o += step) {
+      const b = new Uint8Array(await blob.slice(o, o + step).arrayBuffer()); let s = '';
+      for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+      if (!NATIVE.saveChunk(btoa(s))) throw new Error('الحفظ فشل');
+      busy.sub(Math.round(o / blob.size * 100) + '%', o / blob.size);
+    }
+    const where = NATIVE.saveEnd(); busy.hide();
+    if (!where) throw new Error('الحفظ فشل');
+    alertBox('✅ الفيديو اتحفظ في المعرض (Gallery) في فولدر ' + where);
+  } catch (e) { busy.hide(); errorMsg(e); }
+}
+function nativeVoices() { try { return JSON.parse(NATIVE.voices() || '[]'); } catch (e) { return []; } }
+
+/** يجهّز صوت كل المشاهد (من الكاش لو موجود). يرجّع مصفوفة Float32Array أو null لكل مشهد. */
+async function prepareAudio(P) {
+  const voice = P.voice; const L = LANGS[P.lang];
+  const segs = new Array(P.scenes.length).fill(null);
+  if (voice === 'none') return segs;
+  const need = [];
+  for (let i = 0; i < P.scenes.length; i++) {
+    const sc = P.scenes[i]; if (!sc.narration) continue;
+    const c = await DB.get(audioKey(sc, voice, P.lang));
+    if (c) segs[i] = c; else need.push(i);
+  }
+  if (!need.length) return segs;
+
+  if (voice.startsWith('p:')) {
+    if (!NATIVE) throw new GErr('صوت الموبايل بيشتغل في تطبيق الأندرويد بس. اختار صوت من أصوات Gemini.', 'x');
+    for (let n = 0; n < need.length; n++) {
+      if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+      const i = need[n]; busy.sub('بيسجّل صوت المشهد ' + (i + 1) + ' من ' + P.scenes.length, n / need.length);
+      const b64 = await nativeSynth(P.scenes[i].narration, L.locale, voice.slice(2));
+      const f = trim(await decodeToRate(b64ToBytes(b64)));
+      segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang), f);
+    }
+    return segs;
+  }
+
+  // Gemini: نجمّع المشاهد في دفعات (كل دفعة طلب واحد) علشان الحصة المجانية صغيرة
+  const vname = voice.slice(2); const groups = []; let g = [], len = 0;
+  need.forEach(i => { const l = P.scenes[i].narration.length; if (g.length && (len + l > 2400 || g.length >= 12)) { groups.push(g); g = []; len = 0; } g.push(i); len += l; });
+  if (g.length) groups.push(g);
+  const models = await G.ttsModels();
+  for (let gi = 0; gi < groups.length; gi++) {
+    if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+    const grp = groups[gi];
+    busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length, gi / groups.length);
+    const text = 'Read the following lesson aloud in ' + L.tts + ', with the voice of a warm, clear, friendly teacher, at a calm natural pace. Make a clear pause of about one second between paragraphs. Read only the lesson text:\n\n' +
+      grp.map(i => P.scenes[i].narration).join('\n\n');
+    const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
+    const { json } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
+    const part = (((json.candidates || [])[0] || {}).content || {}).parts || [];
+    const inl = (part.find(p => p.inlineData) || {}).inlineData;
+    if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
+    const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
+    const f = /wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE);
+    const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.length));
+    for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await DB.put(audioKey(P.scenes[grp[j]], voice, P.lang), parts[j]); }
+  }
+  return segs;
+}
+
+/* ============================== التوقيت ============================== */
+function normAr(s) {
+  return String(s || '').toLowerCase().replace(/[ً-ٰٟـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+function sceneItems(sc) { return sc.kind === 'title' ? [] : sc.items; }
+function phrases(text) {
+  const out = [];
+  String(text || '').split(/(?<=[.!?؟؛:،,])\s+/).forEach(p => {
+    const w = p.split(/\s+/).filter(Boolean);
+    while (w.length > 14) { const n = w.length > 20 ? 10 : Math.ceil(w.length / 2); out.push(w.splice(0, n).join(' ')); }
+    if (w.length) out.push(w.join(' '));
+  });
+  // نلم الجمل القصيرة جدًا مع اللي بعدها
+  const m = []; out.forEach(p => { if (m.length && (m[m.length - 1].split(' ').length < 4) && (m[m.length - 1] + ' ' + p).split(' ').length <= 14) m[m.length - 1] += ' ' + p; else m.push(p); });
+  return m;
+}
+
+function buildTimeline(P, segs) {
+  let t = 0.3; const scenes = [];
+  P.scenes.forEach((sc, i) => {
+    const a = segs[i]; const pre = i === 0 ? 0.7 : 0.35;
+    const ad = a ? a.length / RATE : Math.max(3, (sc.narration || sc.heading || '').length / 14);
+    const start = t, aStart = start + pre; let end = aStart + ad + 0.6;
+    if (sc.kind === 'quiz') end += 0.4;
+    end = Math.max(end, start + 3);
+    t = end;
+    const S1 = { sc, i, start, aStart, ad, end, dur: end - start, audio: a };
+    // ظهور النقاط مع كلامها
+    const items = sceneItems(sc); const nar = normAr(sc.narration); let pos = -1, prevT = aStart - start - 0.1; const rv = [];
+    items.forEach((it, k) => {
+      const words = normAr(it).split(' ').filter(w => w.length >= 3).sort((x, y) => y.length - x.length).slice(0, 4);
+      let best = -1; words.forEach(w => { const p = nar.indexOf(w, pos + 1); if (p >= 0 && (best < 0 || p < best)) best = p; });
+      let lt = best >= 0 ? (aStart - start) + (best / Math.max(1, nar.length)) * ad - 0.25 : (aStart - start) + ad * (0.08 + 0.72 * k / Math.max(1, items.length));
+      if (best >= 0) pos = best;
+      lt = clamp(Math.max(lt, prevT + 0.35), 0.5, Math.max(0.6, (aStart - start) + ad * 0.9));
+      rv.push(lt); prevT = lt;
+    });
+    S1.reveal = rv;
+    S1.answerAt = sc.kind === 'quiz' ? Math.max((aStart - start) + ad * 0.72, S1.dur - 3) : 0;
+    // الترجمة
+    const ph = phrases(sc.narration); const tot = ph.reduce((x, p) => x + p.length, 0) || 1; let c = aStart;
+    S1.subs = ph.map(p => { const d = ad * p.length / tot; const o = { a: c, b: c + d, t: p }; c += d; return o; });
+    scenes.push(S1);
+  });
+  const total = t + 0.5;
+  const buf = new Float32Array(Math.ceil(total * RATE));
+  scenes.forEach(s => { if (s.audio) buf.set(s.audio.subarray(0, Math.max(0, Math.min(s.audio.length, buf.length - Math.round(s.aStart * RATE)))), Math.round(s.aStart * RATE)); });
+  return { scenes, total, buf, title: P.title };
+}
+
+/* ============================== الرسم على الـ canvas ============================== */
+const EMOJI_FONT = '"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol",sans-serif';
+class Renderer {
+  constructor(canvas, P, TL) {
+    this.cv = canvas; this.P = P; this.TL = TL;
+    const land = P.shape !== 'port';
+    canvas.width = land ? 1280 : 720; canvas.height = land ? 720 : 1280;
+    this.W = canvas.width; this.H = canvas.height; this.land = land; this.u = Math.min(this.W, this.H) / 720;
+    this.T = THEMES[P.theme] || THEMES.grape; this.rtl = LANGS[P.lang].dir === 'rtl';
+    this.ctx = canvas.getContext('2d'); this.bg = this.makeBg();
+    this.blobs = Array.from({ length: 6 }, (_, i) => ({ x: Math.random(), y: Math.random(), r: 0.18 + Math.random() * 0.22, sp: 0.02 + Math.random() * 0.03, ph: i * 1.7 }));
+  }
+  makeBg() {
+    const c = document.createElement('canvas'); c.width = this.W; c.height = this.H; const x = c.getContext('2d'); const T = this.T;
+    const g = x.createLinearGradient(0, 0, this.W, this.H); g.addColorStop(0, T.bg1); g.addColorStop(1, T.bg2); x.fillStyle = g; x.fillRect(0, 0, this.W, this.H);
+    x.fillStyle = T.dot; const s = 34 * this.u;
+    for (let yy = s / 2; yy < this.H; yy += s) for (let xx = s / 2; xx < this.W; xx += s) { x.beginPath(); x.arc(xx, yy, 1.6 * this.u, 0, 7); x.fill(); }
+    return c;
+  }
+  font(size, w = 700) { return w + ' ' + Math.round(size) + 'px Cairo, "Noto Sans Arabic", system-ui, sans-serif'; }
+  wrap(text, maxW) {
+    const ctx = this.ctx; const words = String(text || '').split(/\s+/).filter(Boolean); const lines = []; let line = '';
+    words.forEach(w => { const t = line ? line + ' ' + w : w; if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; } else line = t; });
+    if (line) lines.push(line); return lines;
+  }
+  fit(text, maxW, maxH, big, small, w = 700, lh = 1.35) {
+    const ctx = this.ctx;
+    for (let s = big; s >= small; s -= 2) {
+      ctx.font = this.font(s, w); const lines = this.wrap(text, maxW);
+      if (lines.length * s * lh <= maxH && lines.every(l => ctx.measureText(l).width <= maxW * 1.02)) return { s, lines, lh: s * lh, w };
+    }
+    ctx.font = this.font(small, w); let lines = this.wrap(text, maxW); const max = Math.max(1, Math.floor(maxH / (small * lh)));
+    if (lines.length > max) { lines = lines.slice(0, max); lines[max - 1] += '…'; }
+    return { s: small, lines, lh: small * lh, w };
+  }
+  /** يكتب سطور: align = 'start' | 'center'. x = حافة البداية (يمين في العربي) أو المنتصف. */
+  lines(F, x, y, color, align = 'start', vcenter = false) {
+    const ctx = this.ctx; ctx.font = this.font(F.s, F.w); ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'middle';
+    let yy = vcenter ? y - (F.lines.length - 1) * F.lh / 2 : y + F.lh / 2;
+    F.lines.forEach(l => { ctx.fillText(l, x, yy); yy += F.lh; });
+    return F.lines.length * F.lh;
+  }
+  rr(x, y, w, h, r, fill, stroke) {
+    const ctx = this.ctx; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else { ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 2 * this.u; ctx.stroke(); }
+  }
+  emoji(e, x, y, size, t, pop) {
+    const ctx = this.ctx; const T = this.T; const p = ease(pop);
+    ctx.save(); ctx.globalAlpha *= p;
+    const gl = ctx.createRadialGradient(x, y, 0, x, y, size * 0.95); gl.addColorStop(0, T.light ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.22)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x, y, size * 0.95, 0, 7); ctx.fill();
+    ctx.translate(x, y + Math.sin(t * 2.2) * 6 * this.u); const sc = 0.6 + 0.4 * p + (pop < 1 ? Math.sin(p * Math.PI) * 0.15 : 0); ctx.scale(sc, sc); ctx.rotate(Math.sin(t * 1.3) * 0.05);
+    ctx.font = Math.round(size) + 'px ' + EMOJI_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000'; ctx.fillText(e, 0, size * 0.04);
+    ctx.restore();
+  }
+  bgDraw(t) {
+    const ctx = this.ctx; ctx.drawImage(this.bg, 0, 0);
+    this.blobs.forEach(b => {
+      const x = (b.x + Math.sin(t * b.sp * 6 + b.ph) * 0.08) * this.W, y = (b.y + Math.cos(t * b.sp * 5 + b.ph) * 0.08) * this.H, r = b.r * Math.max(this.W, this.H);
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, this.T.light ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    });
+  }
+  current(t) { const s = this.TL.scenes; for (let i = 0; i < s.length; i++) if (t < s[i].end) return s[i]; return s[s.length - 1]; }
+
+  draw(t) {
+    const ctx = this.ctx, W = this.W, H = this.H, u = this.u, T = this.T;
+    ctx.save(); ctx.direction = this.rtl ? 'rtl' : 'ltr';
+    this.bgDraw(t);
+    const S1 = this.current(t); if (!S1) { ctx.restore(); return; }
+    const lt = t - S1.start;
+    // دخول وخروج المشهد
+    const fin = ease(lt / 0.45), fout = clamp((S1.dur - lt) / 0.35, 0, 1);
+    ctx.globalAlpha = Math.min(fin, fout);
+    this.drawScene(S1, lt);
+    ctx.globalAlpha = 1;
+    this.chrome(t, S1);
+    ctx.restore();
+  }
+
+  chrome(t, S1) {
+    const ctx = this.ctx, W = this.W, H = this.H, u = this.u, T = this.T, m = 40 * u;
+    // العنوان الصغير فوق
+    if (S1.sc.kind !== 'title') {
+      ctx.font = this.font(20 * u, 700); const tt = this.TL.title.length > 48 ? this.TL.title.slice(0, 46) + '…' : this.TL.title;
+      const tw = ctx.measureText(tt).width + 34 * u; const x = this.rtl ? W - m - tw : m;
+      this.rr(x, 22 * u, tw, 40 * u, 20 * u, T.card); ctx.fillStyle = T.sub; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tt, x + tw / 2, 43 * u);
+      // نقط المشاهد
+      const n = this.TL.scenes.length; const dw = 10 * u, gap = 8 * u; const total = Math.min(n, 14) * (dw + gap);
+      let dx = this.rtl ? m + total : W - m - total;
+      for (let i = 0; i < Math.min(n, 14); i++) {
+        const on = i === Math.min(S1.i, 13); ctx.fillStyle = on ? T.acc : T.cardLine;
+        const xx = this.rtl ? dx - i * (dw + gap) - dw : dx + i * (dw + gap);
+        this.rr(xx, 38 * u, on ? dw * 2 : dw, dw, dw / 2, ctx.fillStyle);
+      }
+    }
+    // الترجمة
+    if (this.P.subs !== false) {
+      const sub = S1.subs.find(s => t >= s.a && t < s.b + 0.15);
+      if (sub) {
+        const maxW = Math.min(W - 2 * m, 1000 * u); const F = this.fit(sub.t, maxW - 40 * u, 2 * 30 * u * 1.35, 28 * u, 20 * u, 700);
+        const bh = F.lines.length * F.lh + 18 * u; const by = H - (this.land ? 30 : 90) * u - bh; const bw = Math.min(maxW, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 700); return ctx.measureText(l).width; })) + 44 * u);
+        this.rr(W / 2 - bw / 2, by, bw, bh, 14 * u, 'rgba(0,0,0,.62)');
+        this.lines(F, W / 2, by + bh / 2, '#fff', 'center', true);
+      }
+    }
+    // شريط التقدّم
+    const p = clamp(t / this.TL.total, 0, 1); ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(0, H - 6 * u, W, 6 * u);
+    ctx.fillStyle = T.acc; if (this.rtl) ctx.fillRect(W - W * p, H - 6 * u, W * p, 6 * u); else ctx.fillRect(0, H - 6 * u, W * p, 6 * u);
+  }
+
+  /** المساحات: نص (يمين في العربي) + صورة/إيموجي (الناحية التانية). في الطولي الإيموجي فوق. */
+  regions() {
+    const W = this.W, H = this.H, u = this.u, m = 56 * u;
+    const bottom = H - (this.P.subs !== false ? (this.land ? 150 : 250) : (this.land ? 50 : 120)) * u;
+    if (this.land) {
+      const tw = W * 0.6; const tx1 = this.rtl ? W - m : m + tw; const tx0 = tx1 - tw;
+      const vx = this.rtl ? m + (W - 2 * m - tw) / 2 - 10 * u : W - m - (W - 2 * m - tw) / 2 + 10 * u;
+      return { tx0, tx1, ty0: 92 * u, ty1: bottom, vx, vy: (92 * u + bottom) / 2, vs: 150 * u, full0: m, full1: W - m };
+    }
+    return { tx0: m * 0.8, tx1: W - m * 0.8, ty0: 330 * u, ty1: bottom, vx: W / 2, vy: 205 * u, vs: 120 * u, full0: m * 0.8, full1: W - m * 0.8 };
+  }
+  startX(R) { return this.rtl ? R.tx1 : R.tx0; }
+
+  heading(sc, R, lt, size = 46) {
+    const u = this.u; const p = ease((lt - 0.1) / 0.5); const ctx = this.ctx; ctx.save(); ctx.globalAlpha *= p;
+    const F = this.fit(sc.heading, R.tx1 - R.tx0, 2 * size * u * 1.3, size * u, 26 * u, 800, 1.25);
+    const h = this.lines(F, this.startX(R) + (this.rtl ? 1 : -1) * 0, R.ty0 + (1 - p) * 14 * u, this.T.text, 'start');
+    // خط تحت العنوان بيكبر
+    const lw = 90 * u * ease((lt - 0.3) / 0.6); ctx.fillStyle = this.T.acc;
+    this.rr(this.rtl ? R.tx1 - lw : R.tx0, R.ty0 + h + 8 * u, lw, 6 * u, 3 * u, this.T.acc);
+    ctx.restore();
+    return h + 30 * u;
+  }
+
+  drawScene(S1, lt) {
+    const sc = S1.sc; const R = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
+    const t = S1.start + lt;
+    if (sc.kind === 'title') return this.sTitle(sc, R, lt, t);
+    const fullWidth = sc.kind === 'compare';
+    if (!fullWidth) this.emoji(sc.emoji, R.vx, R.vy, R.vs, t, (lt - 0.15) / 0.6);
+    const R2 = fullWidth ? Object.assign({}, R, { tx0: R.full0, tx1: R.full1, ty0: this.land ? R.ty0 : 140 * u }) : R;
+    if (fullWidth) this.emoji(sc.emoji, this.rtl ? R2.tx0 + 50 * u : R2.tx1 - 50 * u, R2.ty0 + 32 * u, 56 * u, t, (lt - 0.15) / 0.6);
+    const R3 = fullWidth ? Object.assign({}, R2, this.rtl ? { tx0: R2.tx0 + 110 * u } : { tx1: R2.tx1 - 110 * u }) : R2;
+    const hh = this.heading(sc, R3, lt, sc.kind === 'quiz' ? 40 : 46);
+    const top = R2.ty0 + hh + 6 * u;
+    const box = { x0: R2.tx0, x1: R2.tx1, y0: top, y1: R2.ty1 };
+    switch (sc.kind) {
+      case 'compare': return this.sCompare(sc, S1, box, lt);
+      case 'definition': case 'example': case 'number': return this.sValue(sc, S1, box, lt);
+      case 'quiz': return this.sQuiz(sc, S1, box, lt);
+      default: return this.sList(sc, S1, box, lt);
+    }
+  }
+
+  sTitle(sc, R, lt, t) {
+    const W = this.W, H = this.H, u = this.u, T = this.T, ctx = this.ctx;
+    const cy = this.land ? H * 0.43 : H * 0.42;
+    this.emoji(sc.emoji, W / 2, cy - (this.land ? 150 : 230) * u, (this.land ? 110 : 140) * u, t, (lt - 0.1) / 0.7);
+    const p = ease((lt - 0.35) / 0.6); ctx.save(); ctx.globalAlpha *= p;
+    const F = this.fit(sc.heading, W * (this.land ? 0.8 : 0.86), (this.land ? 2.3 : 3.3) * 64 * u, (this.land ? 64 : 58) * u, 32 * u, 900, 1.25);
+    const h = this.lines(F, W / 2, cy + (1 - p) * 20 * u, T.text, 'center', true);
+    ctx.restore();
+    const lw = 160 * u * ease((lt - 0.7) / 0.6); this.rr(W / 2 - lw / 2, cy + h / 2 + 18 * u, lw, 8 * u, 4 * u, T.acc);
+    const subText = sc.items[0] || '';
+    if (subText) {
+      const p2 = ease((lt - 1.0) / 0.6); ctx.save(); ctx.globalAlpha *= p2;
+      const F2 = this.fit(subText, W * 0.78, 2 * 34 * u * 1.35, 32 * u, 22 * u, 600);
+      this.lines(F2, W / 2, cy + h / 2 + 50 * u, T.sub, 'center'); ctx.restore();
+    }
+  }
+
+  sList(sc, S1, box, lt) {
+    const u = this.u, T = this.T, ctx = this.ctx; const items = sc.items; const n = items.length; if (!n) return;
+    const gap = 12 * u; const avail = box.y1 - box.y0; const ch = Math.min(this.land ? 104 : 132, (avail - gap * (n - 1)) / n / u) * u;
+    box = Object.assign({}, box, { y0: box.y0 + Math.max(0, avail - (ch * n + gap * (n - 1))) * 0.35 });
+    const steps = sc.kind === 'steps', sum = sc.kind === 'summary';
+    items.forEach((it, i) => {
+      const at = S1.reveal[i] || 0; const p = ease((lt - at) / 0.45); if (p <= 0) return;
+      const y = box.y0 + i * (ch + gap); const w = box.x1 - box.x0;
+      ctx.save(); ctx.globalAlpha *= p; const off = (1 - p) * 40 * u * (this.rtl ? 1 : -1);
+      ctx.translate(off, 0);
+      this.rr(box.x0, y, w, ch, 18 * u, T.card, T.cardLine);
+      const cr = Math.min(ch * 0.32, 26 * u); const cx = this.rtl ? box.x1 - 22 * u - cr : box.x0 + 22 * u + cr; const cyy = y + ch / 2;
+      if (steps && i < n - 1) { ctx.fillStyle = T.acc; ctx.globalAlpha *= 0.5; ctx.fillRect(cx - 2 * u, cyy + cr, 4 * u, ch + gap - cr * 2); ctx.globalAlpha /= 0.5; }
+      ctx.fillStyle = sum ? T.acc2 : T.acc; ctx.beginPath(); ctx.arc(cx, cyy, cr, 0, 7); ctx.fill();
+      ctx.fillStyle = T.light ? '#fff' : '#1b1340'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (sum) { ctx.font = this.font(cr * 1.2, 900); ctx.fillText('✓', cx, cyy + 1 * u); }
+      else { ctx.font = this.font(cr * 1.05, 900); ctx.fillText(this.num(i + 1), cx, cyy + 2 * u); }
+      const tx = this.rtl ? cx - cr - 18 * u : cx + cr + 18 * u; const tw = w - (cr * 2 + 58 * u);
+      const F = this.fit(it, tw, ch - 16 * u, (this.land ? 34 : 36) * u, 18 * u, 700, 1.28);
+      this.lines(F, tx, cyy, T.text, 'start', true);
+      ctx.restore();
+    });
+  }
+  num(n) { return LANGS[this.P.lang].dir === 'rtl' ? String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]) : String(n); }
+
+  sCompare(sc, S1, box, lt) {
+    const u = this.u, T = this.T, ctx = this.ctx; const rows = sc.items.map(r => { const p = r.split('||'); return [(p[0] || '').trim(), (p[1] || '').trim()]; });
+    const gap = 14 * u, colW = (box.x1 - box.x0 - gap) / 2; const headH = 62 * u;
+    const colX = k => this.rtl ? box.x1 - (k + 1) * colW - k * gap : box.x0 + k * (colW + gap);
+    [sc.left, sc.right].forEach((lab, k) => {
+      const p = ease((lt - 0.3 - k * 0.15) / 0.5); ctx.save(); ctx.globalAlpha *= p;
+      this.rr(colX(k), box.y0, colW, headH, 16 * u, k ? T.acc2 : T.acc);
+      const F = this.fit(lab || (k ? 'B' : 'A'), colW - 24 * u, headH - 8 * u, 32 * u, 18 * u, 900);
+      this.lines(F, colX(k) + colW / 2, box.y0 + headH / 2, '#1b1340', 'center', true); ctx.restore();
+    });
+    const n = rows.length; if (!n) return; const y0 = box.y0 + headH + gap; const rh = Math.min(110 * u, (box.y1 - y0 - gap * (n - 1)) / n);
+    rows.forEach((r, i) => {
+      const p = ease((lt - (S1.reveal[i] || 0)) / 0.45); if (p <= 0) return;
+      ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 20 * u);
+      r.forEach((cell, k) => {
+        const x = colX(k), y = y0 + i * (rh + gap); this.rr(x, y, colW, rh, 14 * u, T.card, T.cardLine);
+        const F = this.fit(cell, colW - 28 * u, rh - 12 * u, (this.land ? 30 : 28) * u, 16 * u, 700, 1.25);
+        this.lines(F, x + colW / 2, y + rh / 2, T.text, 'center', true);
+      });
+      ctx.restore();
+    });
+  }
+
+  sValue(sc, S1, box, lt) {
+    const u = this.u, T = this.T, ctx = this.ctx; const w = box.x1 - box.x0; let y = box.y0;
+    if (sc.value) {
+      const p = ease((lt - 0.55) / 0.55); ctx.save(); ctx.globalAlpha *= p;
+      if (sc.kind === 'number') {
+        let v = sc.value; const m = v.match(/^(\D*)(\d+(?:[.,]\d+)?)(.*)$/);
+        if (m) { const target = parseFloat(m[2].replace(',', '.')); const dec = (m[2].split(/[.,]/)[1] || '').length; const k = ease((lt - 0.55) / 1.2); v = m[1] + (target * k).toFixed(dec) + m[3]; }
+        const F = this.fit(v, w, 150 * u, 130 * u, 50 * u, 900, 1.1);
+        const bh = F.lines.length * F.lh + 30 * u; this.rr(box.x0, y, w, bh, 24 * u, T.card, T.cardLine);
+        this.lines(F, box.x0 + w / 2, y + bh / 2, T.acc, 'center', true); y += bh + 16 * u;
+      } else {
+        const F = this.fit(sc.value, w - 60 * u, Math.min(260 * u, (box.y1 - y) * (sc.items.length ? 0.6 : 1)), (this.land ? 38 : 40) * u, 20 * u, 700, 1.4);
+        const bh = F.lines.length * F.lh + 40 * u;
+        this.rr(box.x0, y, w, bh, 22 * u, T.card, T.cardLine);
+        ctx.fillStyle = sc.kind === 'example' ? T.acc2 : T.acc; ctx.fillRect(this.rtl ? box.x1 - 10 * u : box.x0, y + 14 * u, 10 * u, bh - 28 * u);
+        this.lines(F, this.rtl ? box.x1 - 32 * u : box.x0 + 32 * u, y + bh / 2, T.text, 'start', true); y += bh + 16 * u;
+      }
+      ctx.restore();
+    }
+    const n = sc.items.length; if (!n) return;
+    const avail = box.y1 - y; const ih = Math.min(70 * u, (avail - 8 * u * (n - 1)) / n);
+    sc.items.forEach((it, i) => {
+      const p = ease((lt - Math.max(S1.reveal[i] || 0, 0.9 + i * 0.3)) / 0.45); if (p <= 0) return;
+      ctx.save(); ctx.globalAlpha *= p; const yy = y + i * (ih + 8 * u);
+      ctx.fillStyle = T.acc; ctx.beginPath(); const dx = this.rtl ? box.x1 - 12 * u : box.x0 + 12 * u; ctx.arc(dx, yy + ih / 2, 7 * u, 0, 7); ctx.fill();
+      const F = this.fit(it, w - 40 * u, ih, 28 * u, 16 * u, 600, 1.25);
+      this.lines(F, this.rtl ? box.x1 - 32 * u : box.x0 + 32 * u, yy + ih / 2, T.sub, 'start', true); ctx.restore();
+    });
+  }
+
+  sQuiz(sc, S1, box, lt) {
+    const u = this.u, T = this.T, ctx = this.ctx; const n = sc.items.length; if (!n) return;
+    const letters = this.rtl ? ['أ', 'ب', 'ج', 'د', 'هـ', 'و'] : ['A', 'B', 'C', 'D', 'E', 'F'];
+    const gap = 12 * u; const ch = Math.min(96 * u, (box.y1 - box.y0 - gap * (n - 1)) / n);
+    box = Object.assign({}, box, { y0: box.y0 + Math.max(0, box.y1 - box.y0 - (ch * n + gap * (n - 1))) * 0.35 });
+    const shown = lt >= S1.answerAt;
+    sc.items.forEach((it, i) => {
+      const p = ease((lt - (S1.reveal[i] || 0)) / 0.45); if (p <= 0) return;
+      const ok = i === sc.answer; const y = box.y0 + i * (ch + gap); const w = box.x1 - box.x0;
+      ctx.save(); ctx.globalAlpha *= p * (shown && !ok ? 0.4 : 1);
+      const pulse = shown && ok ? 1 + Math.sin((lt - S1.answerAt) * 8) * 0.012 * Math.max(0, 1 - (lt - S1.answerAt)) : 1;
+      ctx.translate(box.x0 + w / 2, y + ch / 2); ctx.scale(pulse, pulse); ctx.translate(-(box.x0 + w / 2), -(y + ch / 2));
+      this.rr(box.x0, y, w, ch, 18 * u, shown && ok ? '#16a34a' : T.card, shown && ok ? '#86efac' : T.cardLine);
+      const cr = Math.min(ch * 0.32, 24 * u); const cx = this.rtl ? box.x1 - 22 * u - cr : box.x0 + 22 * u + cr;
+      ctx.fillStyle = shown && ok ? '#fff' : T.acc; ctx.beginPath(); ctx.arc(cx, y + ch / 2, cr, 0, 7); ctx.fill();
+      ctx.fillStyle = shown && ok ? '#16a34a' : '#1b1340'; ctx.font = this.font(cr * 1.05, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(shown && ok ? '✓' : letters[i], cx, y + ch / 2 + 2 * u);
+      const F = this.fit(it, w - cr * 2 - 60 * u, ch - 14 * u, 32 * u, 18 * u, 700, 1.25);
+      this.lines(F, this.rtl ? cx - cr - 18 * u : cx + cr + 18 * u, y + ch / 2, shown && ok ? '#fff' : T.text, 'start', true);
+      ctx.restore();
+    });
+  }
+}
+
+/* ============================== التشغيل والتسجيل ============================== */
+class Player {
+  constructor(canvas, P, TL, onTick) {
+    this.R = new Renderer(canvas, P, TL); this.TL = TL; this.onTick = onTick; this.pos = 0; this.playing = false; this.src = null;
+    const c = actx(); this.abuf = c.createBuffer(1, TL.buf.length, RATE); this.abuf.copyToChannel(TL.buf, 0);
+    this.gain = c.createGain(); this.gain.connect(c.destination);
+    this.R.draw(Math.min(1.2, TL.total)); // صورة أولى حلوة
+    this.loop = this.loop.bind(this);
+  }
+  time() { return this.playing ? actx().currentTime - this.t0 : this.pos; }
+  play(from = this.pos, extraDest = null) {
+    const c = actx(); this.stopSrc();
+    if (from >= this.TL.total - 0.05) from = 0;
+    this.src = c.createBufferSource(); this.src.buffer = this.abuf; this.src.connect(this.gain); if (extraDest) this.src.connect(extraDest);
+    this.t0 = c.currentTime + 0.05 - from; this.src.start(c.currentTime + 0.05, from); this.playing = true;
+    this.src.onended = () => { if (this.playing && this.time() >= this.TL.total - 0.1) { this.playing = false; this.pos = this.TL.total; this.R.draw(this.TL.total - 0.01); this.onTick && this.onTick(this.pos, true); } };
+    cancelAnimationFrame(this.raf); this.raf = requestAnimationFrame(this.loop);
+  }
+  loop() {
+    if (!this.playing) return;
+    const t = clamp(this.time(), 0, this.TL.total); this.R.draw(t); this.onTick && this.onTick(t, false);
+    this.raf = requestAnimationFrame(this.loop);
+  }
+  pause() { if (!this.playing) return; this.pos = this.time(); this.playing = false; this.stopSrc(); cancelAnimationFrame(this.raf); }
+  seek(t) { const was = this.playing; this.pause(); this.pos = clamp(t, 0, this.TL.total); this.R.draw(this.pos); if (was) this.play(this.pos); }
+  stopSrc() { if (this.src) { try { this.src.onended = null; this.src.stop(); } catch (e) { } this.src = null; } }
+  destroy() { this.pause(); try { this.gain.disconnect(); } catch (e) { } }
+
+  /** يسجّل الفيديو كله (بياخد نفس مدته). */
+  async record(onProg) {
+    const c = actx(); const dest = c.createMediaStreamDestination();
+    const stream = this.R.cv.captureStream(30); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+    const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const mime = types.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+    if (!mime) throw new Error('المتصفح ده مبيعرفش يسجّل فيديو. جرّب كروم أو تطبيق الأندرويد.');
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: this.R.land ? 1800000 : 1600000, audioBitsPerSecond: 96000 });
+    const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const done = new Promise(res => { rec.onstop = res; });
+    let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
+    try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
+    this.pause(); this.pos = 0; this.R.draw(0);
+    rec.start(1000); await sleep(150);
+    this.play(0, dest);
+    await new Promise(res => {
+      const chk = () => {
+        if (busy.cancelled) return res();
+        const t = this.time(); onProg && onProg(t / this.TL.total);
+        if (!this.playing || t >= this.TL.total) return res();
+        setTimeout(chk, 250);
+      }; chk();
+    });
+    await sleep(300); this.pause(); rec.stop(); await done; stream.getTracks().forEach(tr => tr.stop());
+    try { lock && lock.release(); } catch (e) { }
+    try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { }
+    if (busy.cancelled) return null;
+    return new Blob(chunks, { type: mime.split(';')[0] });
+  }
+}
+
+/* ============================== الشاشات ============================== */
+const app = $('#app');
+let player = null;
+function go(h) { if (location.hash === h) render(); else location.hash = h; }
+window.addEventListener('hashchange', render);
+
+function render() {
+  if (player) { player.destroy(); player = null; }
+  const [v, id] = location.hash.replace(/^#/, '').split('/');
+  window.scrollTo(0, 0);
+  if (v === 'new') return viewNew();
+  if (v === 'edit' && getProject(id)) return viewEdit(getProject(id));
+  if (v === 'play' && getProject(id)) return viewPlay(getProject(id));
+  if (v === 'settings') return viewSettings();
+  return viewHome();
+}
+
+function header(title, back = '#home') {
+  return `<header class="top"><button class="icon-btn" data-go="${back}" aria-label="رجوع">→</button><h1>${esc(title)}</h1></header>`;
+}
+function bindGo(root = app) { $$('[data-go]', root).forEach(b => b.onclick = () => go(b.dataset.go)); }
+function aboutSlot(el) { if (el && window.AhmedAbout) try { el.appendChild(AhmedAbout.card('فهّمني', { dark: matchMedia('(prefers-color-scheme: dark)').matches, version: APP.version })); } catch (e) { } }
+
+function viewHome() {
+  const list = S.projects.slice().sort((a, b) => b.t - a.t);
+  app.innerHTML = `
+  <header class="top"><div class="brand"><img src="icon.svg" alt=""><div><b>فهّمني</b><small>حوّل أي مادة لفيديو شرح بصوت</small></div></div>
+  <button class="icon-btn" data-go="#settings" aria-label="الإعدادات">⚙️</button></header>
+  ${S.key ? '' : `<div class="card warn"><b>خطوة واحدة قبل ما تبدأ 🔑</b><p class="note" style="font-size:14px">التطبيق بيستخدم ذكاء جوجل الاصطناعي (Gemini) ببلاش. محتاج تعمل مفتاح مجاني مرة واحدة بس، وبياخد دقيقة.</p><button class="btn" data-go="#settings">جهّز المفتاح المجاني</button></div>`}
+  <div class="card hero"><h2>عندك درس صعب؟ 🎬</h2><p>الصق الدرس أو ارفع PDF أو صور من الكتاب، وفهّمني يكتب شرح مبسّط ويعمله فيديو بصوت حلو وترجمة.</p>
+  <button class="btn big light" data-go="#new">＋ فيديو جديد</button></div>
+  <h3>فيديوهاتي</h3>
+  ${list.length ? list.map(p => `<div class="card proj"><div class="em">${esc((p.scenes[0] || {}).emoji || '🎬')}</div>
+    <div class="info"><b>${esc(p.title)}</b><small>${p.scenes.length} مشهد · ${esc(LANGS[p.lang].label)} · ${new Date(p.t).toLocaleDateString('ar-EG')}</small></div>
+    <button class="icon-btn" data-go="#play/${p.id}" aria-label="شغّل">▶️</button><button class="icon-btn" data-go="#edit/${p.id}" aria-label="عدّل">✏️</button></div>`).join('')
+      : `<div class="card"><div class="how"><div><span>📄</span>الصق الدرس أو ارفع PDF/صور</div><div><span>✨</span>الذكاء الاصطناعي يبسّطه لمشاهد</div><div><span>🎬</span>فيديو بصوت وترجمة تنزّله</div></div></div>`}
+  <div id="about"></div>`;
+  bindGo(); aboutSlot($('#about'));
+}
+
+function chipGroup(name, opts, cur) {
+  return `<div class="chips" data-name="${name}">${opts.map(([v, l]) => `<button type="button" class="chip${String(v) === String(cur) ? ' on' : ''}" data-v="${v}">${esc(l)}</button>`).join('')}</div>`;
+}
+function bindChips(root, onChange) {
+  $$('.chips', root).forEach(g => $$('.chip', g).forEach(c => c.onclick = () => { $$('.chip', g).forEach(x => x.classList.remove('on')); c.classList.add('on'); onChange(g.dataset.name, c.dataset.v); }));
+}
+
+let draftFiles = [];
+function viewNew() {
+  const d = S.draft || {};
+  app.innerHTML = `${header('فيديو جديد')}
+  <div class="card">
+    <label class="f">📚 المادة</label>
+    <textarea class="big" id="txt" placeholder="الصق هنا الدرس أو الملاحظات… أو اكتب اسم الموضوع بس (مثلاً: الدورة الدموية)">${esc(d.text || '')}</textarea>
+    <div class="drop" id="drop">📎 ارفع PDF أو صور من الكتاب أو ملف نص</div>
+    <input type="file" id="file" multiple accept=".pdf,.txt,.md,image/*,application/pdf" hidden>
+    <div class="files" id="files"></div>
+  </div>
+  <div class="card">
+    <label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', Object.entries(LANGS).map(([k, v]) => [k, v.label]), S.lang)}
+    <label class="f">⏱️ مدة الفيديو تقريبًا</label>${chipGroup('minutes', MINUTES.map(m => [m, m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m + ' دقايق']), S.minutes)}
+    <label class="f">🎓 مستوى الشرح</label>${chipGroup('level', Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), S.level)}
+    <label class="f">😊 الأسلوب</label>${chipGroup('tone', Object.entries(TONES).map(([k, v]) => [k, v[0]]), S.tone)}
+    <label class="f">📐 شكل الفيديو</label>${chipGroup('shape', [['land', '▭ عرضي (يوتيوب)'], ['port', '▯ طولي (ريلز/تيك توك)']], S.shape)}
+    <label class="f">✍️ عايزه إزاي؟ (اختياري)</label>
+    <textarea id="notes" placeholder="مثلاً: ركّز على الأعراض والعلاج بس، وهات أمثلة من الحياة، واختم بسؤالين">${esc(d.notes || '')}</textarea>
+  </div>
+  <button class="btn big" id="go">✨ اكتب الشرح</button>
+  <p class="note" style="text-align:center">أو <a href="#" id="manual">اكتب المشاهد بنفسك من غير ذكاء اصطناعي</a></p>`;
+  bindGo();
+  bindChips(app, (k, v) => { S[k] = k === 'minutes' ? +v : v; save(); });
+  const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value }; save(); };
+  $('#txt').oninput = saveDraft; $('#notes').oninput = saveDraft;
+  const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); };
+  showFiles();
+  $('#drop').onclick = () => $('#file').click();
+  $('#file').onchange = e => { draftFiles = draftFiles.concat(Array.from(e.target.files)); e.target.value = ''; showFiles(); };
+  $('#manual').onclick = e => {
+    e.preventDefault();
+    const P = newProject('فيديو جديد', [cleanScene({ kind: 'title', heading: 'عنوان الفيديو', emoji: '🎬', items: [''], narration: '' }), cleanScene({ kind: 'points', heading: 'أول نقطة', emoji: '💡', items: ['', ''], narration: '' })]);
+    go('#edit/' + P.id);
+  };
+  $('#go').onclick = async () => {
+    const text = $('#txt').value.trim(); const notes = $('#notes').value.trim();
+    if (!text && !draftFiles.length) return toast('الصق الدرس أو ارفع ملف الأول');
+    if (!S.key) { toast('محتاج المفتاح المجاني الأول'); return go('#settings'); }
+    const size = draftFiles.reduce((a, f) => a + f.size, 0);
+    if (size > 18 * 1048576) return toast('الملفات أكبر من 18 ميجا. ارفع صفحات أقل أو اضغط الـ PDF');
+    busy.cancelled = false; busy.show('بيقرا المادة ويكتب الشرح… ✍️', 'ده بياخد من ١٠ ثواني لدقيقة', null);
+    try {
+      const r = await writeScript({ text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone });
+      const P = newProject(r.title, r.scenes);
+      draftFiles = []; S.draft = {}; save(); busy.hide();
+      toast('الشرح جاهز ✨ راجعه وعدّل اللي انت عايزه'); go('#edit/' + P.id);
+    } catch (e) { busy.hide(); errorMsg(e); }
+  };
+}
+
+function newProject(title, scenes) {
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), subs: S.subs };
+  S.projects.push(P); save(); return P;
+}
+function defaultVoice() {
+  const v = S.voice || 'g:Charon';
+  return v.startsWith('p:') && !NATIVE ? 'g:Charon' : v;
+}
+
+function errorMsg(e) {
+  console.warn(e);
+  if (e && e.status === 'cancel') return toast('اتلغى');
+  const m = e && e.message ? e.message : String(e);
+  alertBox(m.length > 300 ? m.slice(0, 300) + '…' : m);
+}
+function alertBox(msg) {
+  busy.show('⚠️', '', null, false); $('#busy-t').textContent = msg; $('#busy-s').textContent = '';
+  $('.busy-box .spin').style.display = 'none'; const x = $('#busy-x'); x.hidden = false; x.textContent = 'تمام';
+  x.onclick = () => { busy.hide(); $('.busy-box .spin').style.display = ''; x.textContent = 'إلغاء'; x.onclick = () => { busy.cancelled = true; busy.sub('بيلغي…'); }; };
+}
+
+function voiceOptions(P) {
+  let h = `<optgroup label="أصوات Gemini (مجانية — حد يومي)">${GVOICES.map(([v, l]) => `<option value="g:${v}"${P.voice === 'g:' + v ? ' selected' : ''}>${esc(l)} (${v})</option>`).join('')}</optgroup>`;
+  if (NATIVE) {
+    const L = LANGS[P.lang]; const pre = L.locale.slice(0, 2);
+    const vs = nativeVoices().filter(v => (v.lang || '').toLowerCase().startsWith(pre));
+    h += `<optgroup label="صوت الموبايل (من غير حد)"><option value="p:"${P.voice === 'p:' ? ' selected' : ''}>صوت الموبايل الافتراضي</option>${vs.map(v => `<option value="p:${esc(v.name)}"${P.voice === 'p:' + v.name ? ' selected' : ''}>${esc(v.name)}${v.net ? ' (محتاج نت)' : ''}</option>`).join('')}</optgroup>`;
+  }
+  h += `<option value="none"${P.voice === 'none' ? ' selected' : ''}>من غير صوت (ترجمة بس)</option>`;
+  return h;
+}
+
+function viewEdit(P) {
+  if (P.voice.startsWith('p:') && !NATIVE) P.voice = 'g:Charon';
+  const save2 = () => { P.t = Date.now(); save(); };
+  app.innerHTML = `${header('تعديل الفيديو')}
+  <div class="card">
+    <label class="f">العنوان</label><input type="text" id="ttl" value="${esc(P.title)}">
+    <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <div><label class="f">🗣️ لغة الصوت</label><select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></div>
+      <div><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
+    </div>
+    <label class="f">🎙️ الصوت</label><select id="voice">${voiceOptions(P)}</select>
+    <p class="note" id="vnote"></p>
+    <label class="f">🎨 الألوان</label>
+    <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
+    <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
+  </div>
+  <h3>المشاهد (${P.scenes.length})</h3>
+  <p class="note">عدّل أي كلمة براحتك. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
+  <div id="scenes"></div>
+  <button class="btn ghost big" id="add">＋ مشهد جديد</button>
+  <button class="btn danger sm" id="del" style="margin-top:18px">🗑 امسح الفيديو ده</button>
+  <div class="sticky"><div class="in"><button class="btn big" id="make">🎬 اعمل الفيديو</button></div></div>`;
+  bindGo();
+  const vnote = () => {
+    $('#vnote').textContent = P.voice.startsWith('g:') ? 'صوت Gemini مجاني، بس جوجل بتدي عدد طلبات قليل في اليوم (الفيديو الواحد بياخد طلب لـ ٣ تقريبًا). اللي اتسجّل بيتحفظ ومش بيتعاد.'
+      : P.voice.startsWith('p:') ? 'صوت الموبايل: مجاني ومن غير حد ويشتغل من غير نت (لو الصوت متنزّل).' : 'الفيديو هيبقى من غير صوت، والترجمة هي اللي بتشرح.';
+  };
+  vnote();
+  $('#ttl').oninput = e => { P.title = e.target.value; save2(); };
+  $('#lang').onchange = e => { P.lang = e.target.value; save2(); $('#voice').innerHTML = voiceOptions(P); };
+  $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
+  $('#voice').onchange = e => { P.voice = e.target.value; S.voice = P.voice; save2(); vnote(); };
+  $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
+  $$('.sw').forEach(b => b.onclick = () => { $$('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); P.theme = b.dataset.th; S.theme = P.theme; save2(); });
+
+  const box = $('#scenes');
+  const drawScenes = () => {
+    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length)).join('');
+    $$('.scene', box).forEach(card => {
+      const i = +card.dataset.i, sc = P.scenes[i];
+      $$('[data-k]', card).forEach(inp => inp.oninput = inp.onchange = () => {
+        const k = inp.dataset.k; let v = inp.value;
+        if (k === 'items') { sc.items = v.split('\n').map(x => x.trim()).filter(Boolean); }
+        else if (k === 'answer') sc.answer = clamp((parseInt(v, 10) || 1) - 1, 0, 9);
+        else sc[k] = v;
+        if (k === 'kind') { save2(); drawScenes(); return; }
+        save2();
+      });
+      $$('[data-act]', card).forEach(b => b.onclick = () => {
+        const a = b.dataset.act;
+        if (a === 'up' && i > 0) [P.scenes[i - 1], P.scenes[i]] = [P.scenes[i], P.scenes[i - 1]];
+        if (a === 'down' && i < P.scenes.length - 1) [P.scenes[i + 1], P.scenes[i]] = [P.scenes[i], P.scenes[i + 1]];
+        if (a === 'del') { if (P.scenes.length < 2) return toast('لازم يفضل مشهد واحد على الأقل'); if (!confirm('تمسح المشهد ده؟')) return; P.scenes.splice(i, 1); }
+        save2(); drawScenes();
+      });
+    });
+    $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
+  };
+  drawScenes();
+  $('#add').onclick = () => { P.scenes.push(cleanScene({ kind: 'points', heading: '', emoji: '💡', items: [], narration: '' })); save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); };
+  $('#del').onclick = () => { if (!confirm('تمسح الفيديو ده خالص؟')) return; S.projects = S.projects.filter(x => x !== P); save(); cleanupAudio(); go('#home'); };
+  $('#make').onclick = () => makeVideo(P);
+}
+
+function sceneCard(sc, i, n) {
+  const k = sc.kind;
+  const itemsLabel = { compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
+  const headLabel = { title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
+  const valLabel = { definition: 'التعريف', number: 'الرقم (مثلاً 37°C)', example: 'المثال' }[k];
+  return `<div class="card scene" data-i="${i}">
+    <div class="sh"><span class="num">${i + 1}</span><input class="emo" data-k="emoji" value="${esc(sc.emoji)}" aria-label="إيموجي">
+      <select data-k="kind">${Object.entries(KINDS).map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <div class="tools"><button data-act="up" aria-label="لفوق">↑</button><button data-act="down" aria-label="لتحت">↓</button><button data-act="del" aria-label="امسح">🗑</button></div></div>
+    <label>${headLabel}</label><input type="text" data-k="heading" value="${esc(sc.heading)}">
+    ${k === 'compare' ? `<div class="grid2"><div><label>الناحية الأولى</label><input type="text" data-k="left" value="${esc(sc.left)}"></div><div><label>الناحية التانية</label><input type="text" data-k="right" value="${esc(sc.right)}"></div></div>` : ''}
+    ${valLabel ? `<label>${valLabel}</label><input type="text" data-k="value" value="${esc(sc.value)}">` : ''}
+    <label>${itemsLabel}</label><textarea data-k="items" rows="${Math.max(2, sc.items.length + 1)}">${esc(sc.items.join('\n'))}</textarea>
+    ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
+    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
+  </div>`;
+}
+
+const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.lang, P.scenes])); }
+
+async function makeVideo(P) {
+  if (P.scenes.some(s => !s.narration.trim()) && P.voice !== 'none') {
+    const empty = P.scenes.findIndex(s => !s.narration.trim()); return toast('المشهد ' + (empty + 1) + ' مفيهوش كلام. اكتب الكلام أو امسحه');
+  }
+  busy.cancelled = false; busy.show('بيجهّز الصوت… 🎙️', '', 0, true);
+  try {
+    await fontsReady();
+    const segs = await prepareAudio(P);
+    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs) };
+    busy.hide(); go('#play/' + P.id);
+  } catch (e) { busy.hide(); errorMsg(e); }
+}
+
+let fontsP = null;
+function fontsReady() {
+  if (!fontsP) fontsP = Promise.all([document.fonts.load('700 40px Cairo', 'ابت'), document.fonts.load('900 40px Cairo', 'abc ابت'), document.fonts.load('600 40px Cairo', 'abc')]).catch(() => { });
+  return Promise.race([fontsP, sleep(4000)]);
+}
+
+async function viewPlay(P) {
+  let mem = MEM[P.id];
+  if (!mem || mem.sig !== sig(P)) {
+    // لو الصوت كله متخزّن نبني من غير ما نطلب حاجة
+    app.innerHTML = header(P.title) + '<div class="card"><div class="spin" style="margin:20px auto"></div></div>';
+    await fontsReady();
+    const segs = []; let missing = false;
+    for (const sc of P.scenes) { const a = P.voice === 'none' ? null : await DB.get(audioKey(sc, P.voice, P.lang)); if (!a && P.voice !== 'none' && sc.narration) missing = true; segs.push(a); }
+    if (missing) { go('#edit/' + P.id); setTimeout(() => toast('اضغط «اعمل الفيديو» علشان يتسجّل الصوت'), 300); return; }
+    mem = MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs) };
+  }
+  const TL = mem.TL;
+  app.innerHTML = `${header(P.title)}
+  <div class="stage${P.shape === 'port' ? ' port' : ''}"><canvas id="cv"></canvas></div>
+  <div class="ctrl"><button class="icon-btn" id="pp" aria-label="تشغيل">▶️</button><input type="range" id="seek" min="0" max="${TL.total}" step="0.05" value="0"><span class="t" id="tm">0:00 / ${fmt(TL.total)}</span></div>
+  <button class="btn big" id="dl">⬇️ نزّل الفيديو</button>
+  <p class="note" style="text-align:center">التنزيل بياخد نفس مدة الفيديو (${fmt(TL.total)}). سيب الشاشة مفتوحة وماتقفلش التطبيق لحد ما يخلص.</p>
+  <div class="row" style="margin-top:10px"><button class="btn ghost grow" data-go="#edit/${P.id}">✏️ عدّل الشرح أو الشكل</button></div>`;
+  bindGo();
+  const cv = $('#cv'); let seeking = false;
+  player = new Player(cv, P, TL, (t, ended) => {
+    if (!seeking) $('#seek').value = t; $('#tm').textContent = fmt(t) + ' / ' + fmt(TL.total);
+    if (ended) $('#pp').textContent = '▶️';
+  });
+  $('#pp').onclick = () => { actx(); if (player.playing) { player.pause(); $('#pp').textContent = '▶️'; } else { player.play(); $('#pp').textContent = '⏸️'; } };
+  $('#seek').oninput = e => { seeking = true; player.seek(+e.target.value); $('#tm').textContent = fmt(+e.target.value) + ' / ' + fmt(TL.total); };
+  $('#seek').onchange = () => { seeking = false; };
+  cv.onclick = () => $('#pp').click();
+  $('#dl').onclick = async () => {
+    busy.cancelled = false; busy.show('بيسجّل الفيديو… 🎬', 'سيب الشاشة مفتوحة', 0, true);
+    try {
+      const blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
+      busy.hide(); $('#pp').textContent = '▶️';
+      if (!blob) return toast('اتلغى');
+      const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
+      const name = (P.title || 'video').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.' + ext;
+      if (NATIVE && NATIVE.saveBegin) { await nativeSave(blob, name); return; }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 120000);
+      toast('الفيديو اتنزّل ✅ ' + name, 5000);
+    } catch (e) { busy.hide(); errorMsg(e); }
+  };
+}
+
+function viewSettings() {
+  app.innerHTML = `${header('الإعدادات')}
+  <div class="card">
+    <b>🔑 مفتاح Gemini المجاني</b>
+    <p class="note" style="font-size:14px">ده اللي بيخلّي الذكاء الاصطناعي يكتب الشرح ويعمل الصوت ببلاش. بتعمله مرة واحدة:</p>
+    <ol class="steps">
+      <li>افتح <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></li>
+      <li>ادخل بحساب جوجل بتاعك (Gmail)</li>
+      <li>اضغط <b dir="ltr">Create API key</b> (لو سألك على مشروع اختار أي واحد أو اعمل جديد)</li>
+      <li>انسخ المفتاح (بيبدأ بـ <span dir="ltr">AIza</span>) والصقه هنا</li>
+    </ol>
+    <div class="keybox"><input type="password" id="key" placeholder="AIza…" value="${esc(S.key)}" autocomplete="off"><button class="btn sm" id="show">👁️</button></div>
+    <div class="row" style="margin-top:10px"><button class="btn grow" id="savekey">احفظ وجرّب</button></div>
+    <p id="kres" class="note"></p>
+    <p class="note">مجاني ومش محتاج فيزا. المفتاح بيتحفظ على جهازك بس. جوجل بتدي عدد طلبات محدود في اليوم مجانًا، ولو خلص بيرجع تاني اليوم اللي بعده.</p>
+  </div>
+  <div class="card">
+    <b>💡 نصايح</b>
+    <ul class="steps" style="font-size:14px">
+      <li>كل ما المادة تبقى أوضح (نص أو PDF مش صور مهزوزة) الشرح يطلع أحسن.</li>
+      <li>اكتب في «عايزه إزاي؟» أي طلب: تركيز على جزء، أمثلة، أسئلة في الآخر…</li>
+      <li>بعد ما الشرح يتكتب تقدر تعدّل أي كلمة قبل ما يتعمل الفيديو.</li>
+      ${NATIVE ? '<li>«صوت الموبايل» مالوش حد يومي. لو عايز صوت عربي أحلى نزّل صوت عربي من <span dir="ltr">Settings › Additional settings › Languages & input › Text-to-speech output</span>.</li>' : '<li>نزّل تطبيق الأندرويد علشان تقدر تستخدم صوت الموبايل من غير حد يومي.</li>'}
+    </ul>
+  </div>
+  <div id="about"></div>`;
+  bindGo(); aboutSlot($('#about'));
+  $('#show').onclick = () => { const k = $('#key'); k.type = k.type === 'password' ? 'text' : 'password'; };
+  $('#savekey').onclick = async () => {
+    S.key = $('#key').value.trim(); save(); G._models = null; localStorage.removeItem('fahhemny_models');
+    const r = $('#kres');
+    if (!S.key) { r.textContent = 'اتمسح المفتاح'; return; }
+    r.className = 'note'; r.textContent = 'بيجرّب…';
+    try { const m = await G.models(); if (!m.length) throw new GErr('مقدرتش أوصل لجوجل، اتأكد من النت', 'x'); r.className = 'ok'; r.textContent = '✅ المفتاح شغال! ارجع واعمل أول فيديو'; }
+    catch (e) { r.className = 'bad'; r.textContent = '❌ ' + e.message; }
+  };
+}
+
+/* ============================== البداية ============================== */
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+render();
+setTimeout(cleanupAudio, 5000);
