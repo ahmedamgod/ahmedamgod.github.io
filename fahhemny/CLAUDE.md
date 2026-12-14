@@ -18,10 +18,11 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
    Every scene's audio is cached in IndexedDB `fahhemny/audio` by hash(voice|lang|narration) → editing redoes only changed scenes.
 5. **Video**: `Renderer` draws each frame on a canvas (Cairo font, emoji, cards appear when the narration reaches their words,
    subtitles by phrase, progress bar); `Player.record` = canvas.captureStream + WebAudio → MediaRecorder (MP4 if supported, else WebM),
-   real time. Browser: normal download. Android app: `FahhemnyNative.saveBegin/saveChunk/saveEnd` → Movies/Fahhemny (Gallery).
+   real time, then `fixvideo.js` (`FixVideo.fix`) rewrites the fragmented MP4 (header duration 0 → WhatsApp/Gallery showed ~3 s)
+   into a normal MP4 (full moov first, one mdat, no re-encode), or writes Duration into a WebM. Browser: normal download. Android app: `FahhemnyNative.saveBegin/saveChunk/saveEnd` → Movies/Fahhemny (Gallery).
 
 ## Files
-`index.html`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
+`index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
 `manifest.json`, `icon.svg` (+ PNGs rendered from it), `fonts/` (Cairo). localStorage `fahhemny_v1` = settings + projects (text only).
 After editing: bump `CACHE` in sw.js and `?v=` in index.html + sw.js SHELL. «عن المطوّر» card: home + settings.
 

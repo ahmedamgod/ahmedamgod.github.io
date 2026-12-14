@@ -1099,9 +1099,12 @@ async function viewPlay(P) {
   $('#dl').onclick = async () => {
     busy.cancelled = false; busy.show('بيسجّل الفيديو… 🎬', 'سيب الشاشة مفتوحة', 0, true);
     try {
-      const blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
-      busy.hide(); $('#pp').textContent = '▶️';
-      if (!blob) return toast('اتلغى');
+      let blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
+      $('#pp').textContent = '▶️';
+      if (!blob) { busy.hide(); return toast('اتلغى'); }
+      busy.show('بيجهّز الملف… 🎞️', 'علشان المدة تبان صح في واتساب والمعرض', null);
+      if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
+      busy.hide();
       const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
       const name = (P.title || 'video').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.' + ext;
       if (NATIVE && NATIVE.saveBegin) { await nativeSave(blob, name); return; }
