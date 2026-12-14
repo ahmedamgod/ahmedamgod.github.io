@@ -444,3 +444,9 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .proj-pick { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
 .proj-opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; padding: 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--card); cursor: pointer; font-weight: 700; }
 .proj-opt.on { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, var(--card)); }
+
+/* ---------- Google sign-in ---------- */
+.google-btn { background: #fff; color: #1f1f1f; border-color: #dadce0; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.g-logo { display: inline-grid; place-items: center; }
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
+.or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--border); }

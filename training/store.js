@@ -166,6 +166,7 @@
         emit();
       },
       async logout() { current = null; project = null; try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {} emit(); },
+      hasGoogle() { return false; },
 
       /* ---- المشاريع ---- */
       async listPublicProjects() { await tick(); return vals(data.projects).filter((p) => p.status === "active" && p.id !== "guest").map((p) => ({ code: p.code, pid: p.id, name: p.name })).sort((a, b) => a.name.localeCompare(b.name, "ar")); },
@@ -516,6 +517,19 @@
       return s.exists ? Object.assign({ id: s.id }, s.data()) : null;
     }
     let selfUnsub = null, authNotice = "";
+    let onUser = async () => {}, googleCheck = false;
+    const googleProvider = () => { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; };
+    function googleError(e) {
+      const c = (e && e.code) || "";
+      if (c.includes("popup-closed") || c.includes("cancelled-popup")) return new Error("اتلغى الدخول بجوجل");
+      if (c.includes("popup-blocked")) return new Error("المتصفح منع نافذة جوجل، دوس تاني");
+      if (c.includes("credential-already-in-use") || c.includes("account-exists")) return new Error("حساب جوجل ده مربوط بحساب تاني في التطبيق");
+      if (c.includes("provider-already-linked")) return new Error("حسابك مربوط بجوجل قبل كده ✓");
+      if (c.includes("operation-not-allowed")) return new Error("الدخول بجوجل لسه مش متفعّل في Firebase (صاحب التطبيق يفعّله)");
+      if (c.includes("unauthorized-domain")) return new Error("لازم صاحب التطبيق يضيف ahmedamgod.github.io في Firebase ← Authorized domains");
+      if (c.includes("operation-not-supported") || c.includes("web-storage")) return new Error("الدخول بجوجل مش شغال هنا، افتح التطبيق من Chrome");
+      return authError(e);
+    }
     function stopSelf() { if (selfUnsub) { try { selfUnsub(); } catch (e) {} } selfUnsub = null; }
     /** watch my own account: approval opens the app live; being stopped signs out */
     function watchSelf(uid) {
@@ -549,7 +563,8 @@
     return {
       mode: "firebase",
       async init() {
-        auth.onAuthStateChanged(async (fu) => {
+        auth.onAuthStateChanged((fu) => { if (googleCheck && fu) return; onUser(fu); });   // googleLogin decides first
+        onUser = async (fu) => {
           if (!fu) { current = null; project = null; emit(); return; }
           try {
             const ref = db.collection("users").doc(fu.uid);
@@ -574,7 +589,7 @@
             } else watchSelf(fu.uid);
           } catch (e) { console.error(e); current = null; project = null; }
           emit();
-        });
+        };
       },
       onAuth(cb) { listeners.push(cb); },
       currentUser() { return current; },
@@ -605,6 +620,29 @@
         }
       },
       async logout() { stopSelf(); await auth.signOut(); },
+      /** sign in with a Google account that was linked to an app account before */
+      async googleLogin() {
+        googleCheck = true;
+        let cred;
+        try { cred = await auth.signInWithPopup(googleProvider()); } catch (e) { googleCheck = false; throw googleError(e); }
+        const fu = cred.user;
+        if (!(fu.email || "").endsWith("@" + EMAIL_DOMAIN)) {
+          // a Google account that isn't tied to any app account: don't leave an empty login behind
+          try { if (cred.additionalUserInfo && cred.additionalUserInfo.isNewUser) await fu.delete(); else await auth.signOut(); } catch (e) { await auth.signOut().catch(() => {}); }
+          googleCheck = false;
+          throw new Error("حساب جوجل ده مش مربوط بحساب في التطبيق. ادخل مرة باسم المستخدم والباسورد واربطه، أو كلم الأدمن بتاعك");
+        }
+        googleCheck = false;
+        await onUser(fu);
+      },
+      hasGoogle() { const u = auth.currentUser; return !!u && u.providerData.some((p) => p.providerId === "google.com"); },
+      async linkGoogle() {
+        if (!auth.currentUser) throw new Error("ادخل الأول");
+        let r;
+        try { r = await auth.currentUser.linkWithPopup(googleProvider()); } catch (e) { throw googleError(e); }
+        const g = r.user.providerData.find((p) => p.providerId === "google.com");
+        return g ? g.email : "";
+      },
 
       /* ---- المشاريع ---- */
       /** names of active projects for the sign-up list (no project data) */

@@ -76,6 +76,10 @@ Read this first. It is everything the previous session knew about this app.
 ## Masters locked (v45)
 - Only the app owner (`admin`) can stop, delete or reset the password of a master or the safety manager (`lockedFor()` in store.js + rules on users/logins). Others get "اطلب إيقافه/حذفه" which writes `staffRequests` {pid, uid, action stop|delete, by, status}; the app owner sees them live (badge + toast) in كل المشاريع and approves (`decideStaff`).
 
+## Google sign-in (v46)
+- Home card "اربط بجوجل" → `linkGoogle()` (linkWithPopup on the same uid, so the account keeps its fake email and the rules still work). Login "ادخل بحساب جوجل" → `googleLogin()`; a Google account not linked to an app account is deleted/signed out with a message. Needs Google provider enabled + `ahmedamgod.github.io` in Authorized domains (Firebase console). Popup may not work inside the TWA.
+- Lost admin password: Firebase console → Authentication → delete `admin@hse.example.com` → Add user with same email and new password; the app recreates `users/{uid}` for admin on first login.
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
 - **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
