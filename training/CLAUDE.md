@@ -45,7 +45,9 @@ Read this first. It is everything the previous session knew about this app.
 2. Bump the version on every user-visible change: `APP_VERSION` in `app.js`, `version.json`, every `?v=N` in `index.html`, `CACHE` name in `sw.js`.
 3. `git fetch origin main && git merge origin/main` (other chats push to main), then push the branch and `git push origin HEAD:main`.
 4. Tell him to tap the green "فيه تحديث جديد" banner or Admin → "↻ تحديث التطبيق".
-5. **If rules change**: update both `firestore.rules` and `rules.txt`, publish, then send him
+5. **If rules change**: update both `firestore.rules` and `rules.txt`. Since 2026-12-14 a push to main that touches `training/firestore.rules` publishes them automatically
+   (`.github/workflows/training-rules.yml` + `training/deploy/deploy-rules.js`, secret `FIREBASE_SERVICE_ACCOUNT` = Firebase service-account JSON; check the Actions run).
+   If the secret is missing the run says so and does nothing; then send him
    https://ahmedamgod.github.io/training/rules.txt and the console link
    https://console.firebase.google.com/project/hse-training-51df2/firestore/rules (long-press → Select all → Copy → paste → Publish).
 
