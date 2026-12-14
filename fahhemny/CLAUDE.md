@@ -28,6 +28,12 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - **Intro/outro**: project toggle «مقدمة ونهاية نيرسورا» (`P.brand`, new projects default on via `S.brand`; old projects off).
   `buildTimeline` adds `BRAND.intro` 3.2 s before and `BRAND.outro` 4.6 s after the scenes (+ a synthesized chime in the audio);
   `Renderer.brandFrame` draws the animated Nursora logo (`logo()`, same drawing as nursy/brand/logo.svg) + lesson name / call to action.
+- **Brand options** (editor, under «علامة نيرسورا», global `S.bo` via `BO()` / `BO_DEF`): intro on/off, small logo top corner during the
+  lesson (`TL.mark`, drawn in `chrome`), outro on/off, outro sentence (`bo.text`, default «الفيديو ده مقدّم من نيرسورا», shown in gold and
+  SPOKEN at outro+1.5 s), small line under it (`bo.sub`), voice for the sentence (`same` or a Gemini/phone voice, default Alnilam) + style.
+  `prepareOutro` = one TTS request, cached in IndexedDB under `outroKey` (voice+style+text) → reused by every video; on failure the sentence is only written.
+- **Voice style** `P.vstyle` (`VSTYLES`: عادي / جهوري وفخم / هادي / حماسي) goes into the Gemini TTS prompt and is part of the audio cache key;
+  phone voice uses its rate/pitch (جهوري = pitch 0.8). More male voices (Alnilam, Algenib, Orus, Rasalgethi, Schedar) + Gacrux.
 - **Lessons**: `NUR.bank()` fetches `../nursy/app.js`, cuts it before «الجزء (٢): محرك اللعبة» and evals part 1 → QUESTION_BANK.
   New video screen: «هات المادة من درس في نيرسورا» fills the material with the lesson's facts and links the project; editor: lesson select
   (`P.lesson = {sid, li, key, label}`, key = `<subjectId>-<level from 1>`).

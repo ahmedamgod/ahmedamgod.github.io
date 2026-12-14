@@ -41,10 +41,19 @@ const MINUTES = [1, 2, 3, 5, 8];
 const GVOICES = [
   ['Charon', 'رجالي — هادي وبيشرح'], ['Sadaltager', 'رجالي — مدرّس فاهم'], ['Achird', 'رجالي — ودود'], ['Puck', 'رجالي — حماسي'],
   ['Algieba', 'رجالي — ناعم'], ['Iapetus', 'رجالي — واضح'],
+  ['Alnilam', 'رجالي — جهوري وقوي'], ['Algenib', 'رجالي — عميق وخشن'], ['Orus', 'رجالي — حازم'], ['Rasalgethi', 'رجالي — مذيع'], ['Schedar', 'رجالي — رزين'],
+  ['Gacrux', 'ستّاتي — ناضج'],
   ['Kore', 'ستّاتي — ثابت وواضح'], ['Sulafat', 'ستّاتي — دافي'], ['Aoede', 'ستّاتي — خفيف'], ['Despina', 'ستّاتي — ناعم'],
   ['Leda', 'ستّاتي — شبابي'], ['Vindemiatrix', 'ستّاتي — رقيق']
 ];
 
+// طريقة الكلام (بتتقال لـ Gemini TTS، وفي صوت الموبايل بتغيّر طبقة الصوت والسرعة)
+const VSTYLES = {
+  '': ['عادي — مدرّس ودود', 'with the voice of a warm, clear, friendly teacher, at a calm natural pace', 1, 1],
+  deep: ['جهوري وفخم 🎙️', 'with a deep, powerful, resonant, booming voice full of authority, like a confident TV documentary narrator or announcer, at a steady unhurried pace', 0.95, 0.8],
+  calm: ['هادي ومريح', 'in a very calm, soft and soothing voice, slowly and gently', 0.9, 0.95],
+  fun: ['حماسي', 'with a lively, energetic, enthusiastic and smiling voice', 1.05, 1.08]
+};
 const KINDS = {
   title: 'عنوان البداية', points: 'نقاط', steps: 'خطوات بالترتيب', compare: 'مقارنة', definition: 'تعريف مصطلح',
   number: 'رقم مهم', example: 'مثال', image: 'صورة', quiz: 'سؤال', summary: 'ملخّص'
@@ -306,10 +315,11 @@ const DB = {
     } catch (e) { }
   }
 };
-function audioKey(sc, voice, lang) { return hash(voice + '|' + lang + '|' + sc.narration); }
+function audioKey(sc, voice, lang, style) { return hash(voice + (style ? '#' + style : '') + '|' + lang + '|' + sc.narration); }
 function cleanupAudio() {
   const keys = new Set();
-  S.projects.forEach(p => p.scenes.forEach(sc => keys.add(audioKey(sc, p.voice, p.lang))));
+  S.projects.forEach(p => p.scenes.forEach(sc => keys.add(audioKey(sc, p.voice, p.lang, p.vstyle))));
+  S.projects.forEach(p => keys.add(outroKey(p)));
   DB.keep(keys);
   const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); })); DB.keep(ik, 'img');
 }
@@ -407,10 +417,11 @@ function splitBySilence(f, lens) {
 
 const nativeCb = {}; let nativeN = 0;
 window.__fhSynth = (id, ok, data) => { const c = nativeCb[id]; if (!c) return; delete nativeCb[id]; ok ? c.res(data) : c.rej(new Error(data || 'tts')); };
-function nativeSynth(text, lang, voice) {
+function nativeSynth(text, lang, voice, style) {
+  const st = VSTYLES[style || ''] || VSTYLES[''];
   return new Promise((res, rej) => {
     const id = 's' + (++nativeN); nativeCb[id] = { res, rej };
-    try { NATIVE.synth(id, text, lang, voice || '', 1.0, 1.0); } catch (e) { delete nativeCb[id]; rej(e); return; }
+    try { NATIVE.synth(id, text, lang, voice || '', st[2], st[3]); } catch (e) { delete nativeCb[id]; rej(e); return; }
     setTimeout(() => { if (nativeCb[id]) { delete nativeCb[id]; rej(new Error('timeout')); } }, 180000);
   });
 }
@@ -435,13 +446,13 @@ function nativeVoices() { try { return JSON.parse(NATIVE.voices() || '[]'); } ca
 
 /** يجهّز صوت كل المشاهد (من الكاش لو موجود). يرجّع مصفوفة Float32Array أو null لكل مشهد. */
 async function prepareAudio(P) {
-  const voice = P.voice; const L = LANGS[P.lang];
+  const voice = P.voice; const L = LANGS[P.lang]; const style = P.vstyle || '';
   const segs = new Array(P.scenes.length).fill(null);
   if (voice === 'none') return segs;
   const need = [];
   for (let i = 0; i < P.scenes.length; i++) {
     const sc = P.scenes[i]; if (!sc.narration) continue;
-    const c = await DB.get(audioKey(sc, voice, P.lang));
+    const c = await DB.get(audioKey(sc, voice, P.lang, style));
     if (c) segs[i] = c; else need.push(i);
   }
   if (!need.length) return segs;
@@ -451,9 +462,9 @@ async function prepareAudio(P) {
     for (let n = 0; n < need.length; n++) {
       if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
       const i = need[n]; busy.sub('بيسجّل صوت المشهد ' + (i + 1) + ' من ' + P.scenes.length, n / need.length);
-      const b64 = await nativeSynth(P.scenes[i].narration, L.locale, voice.slice(2));
+      const b64 = await nativeSynth(P.scenes[i].narration, L.locale, voice.slice(2), style);
       const f = trim(await decodeToRate(b64ToBytes(b64)));
-      segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang), f);
+      segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
     }
     return segs;
   }
@@ -467,7 +478,7 @@ async function prepareAudio(P) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
     const grp = groups[gi];
     busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length, gi / groups.length);
-    const text = 'Read the following lesson aloud in ' + L.tts + ', with the voice of a warm, clear, friendly teacher, at a calm natural pace. Make a clear pause of about one second between paragraphs. Read only the lesson text:\n\n' +
+    const text = 'Read the following lesson aloud in ' + L.tts + ', ' + (VSTYLES[style] || VSTYLES[''])[1] + '. Make a clear pause of about one second between paragraphs. Read only the lesson text:\n\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
     const { json } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
@@ -477,9 +488,34 @@ async function prepareAudio(P) {
     const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
     const f = /wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE);
     const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.length));
-    for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await DB.put(audioKey(P.scenes[grp[j]], voice, P.lang), parts[j]); }
+    for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await DB.put(audioKey(P.scenes[grp[j]], voice, P.lang, style), parts[j]); }
   }
   return segs;
+}
+
+/** صوت الجملة الأخيرة («الفيديو ده مقدّم من نيرسورا»): طلب واحد بس، وبيتحفظ ويستخدم في كل الفيديوهات. */
+function outroVoice(P) { const b = BO(); const v = b.voice === 'same' ? P.voice : b.voice; return { v, style: b.voice === 'same' ? (P.vstyle || '') : b.style }; }
+function outroKey(P) { const b = BO(); const o = P ? outroVoice(P) : { v: b.voice, style: b.style }; return 'outro_' + hash(o.v + '#' + o.style + '|' + b.text); }
+async function prepareOutro(P, fetchIt) {
+  const b = BO(); if (P.brand !== true || !b.outro || !b.say || !b.text.trim()) return null;
+  const { v, style } = outroVoice(P); if (!v || v === 'none') return null;
+  const key = outroKey(P); const c = await DB.get(key); if (c || !fetchIt) return c;
+  try {
+    let f;
+    if (v.startsWith('p:')) {
+      if (!NATIVE) return null;
+      f = trim(await decodeToRate(b64ToBytes(await nativeSynth(b.text, 'ar-EG', v.slice(2), style))));
+    } else {
+      busy.sub('بيسجّل الجملة الأخيرة…');
+      const body = { contents: [{ parts: [{ text: 'Say exactly this one sentence in natural Egyptian Arabic, ' + (VSTYLES[style] || VSTYLES[''])[1] + ', proudly, like the closing line of a TV program. Say only the sentence:\n\n' + b.text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
+      const { json } = await G.generate(await G.ttsModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
+      const inl = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.inlineData).find(Boolean);
+      if (!inl) return null;
+      const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
+      f = trim(/wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE));
+    }
+    await DB.put(key, f); return f;
+  } catch (e) { if (e && e.status === 'cancel') throw e; toast('الجملة الأخيرة متسجّلتش بالصوت (' + (e.message || 'خطأ') + ')، هتظهر مكتوبة بس', 5000); return null; }
 }
 
 /* ============================== التوقيت ============================== */
@@ -502,15 +538,18 @@ function phrases(text) {
 
 /* مقدمة ونهاية نيرسورا (لوجو + اسم الدرس) — بتتعمل على الـ canvas نفسه، من غير أي ملف */
 const BRAND = { name: 'نيرسورا', en: 'Nursora', url: 'ahmedamgod.github.io/nursy', intro: 3.2, outro: 4.6 };
+// اختيارات العلامة (عامة لكل الفيديوهات، في صفحة التعديل): مقدمة، لوجو فوق طول الشرح، نهاية، جملة النهاية وصوتها
+const BO_DEF = { intro: true, mark: true, outro: true, say: true, text: 'الفيديو ده مقدّم من نيرسورا', sub: 'كمّل الدرس وحل الأسئلة في تطبيق نيرسورا ✨', voice: 'g:Alnilam', style: 'deep' };
+function BO() { return Object.assign({}, BO_DEF, S.bo || {}); }
 function chime(buf, at, notes) { // صوت "تِنج" هادي من نغمات بسيطة
   notes.forEach(([f, d, v], k) => {
     const s0 = Math.round((at + k * 0.11) * RATE), n = Math.round(1.4 * RATE);
     for (let i = 0; i < n && s0 + i < buf.length; i++) { const tt = i / RATE; buf[s0 + i] += Math.sin(2 * Math.PI * f * tt) * Math.exp(-tt * d) * v * Math.min(1, tt * 200); }
   });
 }
-function buildTimeline(P, segs) {
-  const brand = P.brand !== false && P.brand != null ? true : false;
-  const intro = brand ? BRAND.intro : 0;
+function buildTimeline(P, segs, outroAudio) {
+  const brand = P.brand !== false && P.brand != null ? true : false; const bo = BO();
+  const intro = brand && bo.intro ? BRAND.intro : 0;
   let t = intro + 0.3; const scenes = [];
   P.scenes.forEach((sc, i) => {
     const a = segs[i]; const pre = i === 0 ? 0.7 : 0.35;
@@ -537,12 +576,18 @@ function buildTimeline(P, segs) {
     S1.subs = ph.map(p => { const d = ad * p.length / tot; const o = { a: c, b: c + d, t: p }; c += d; return o; });
     scenes.push(S1);
   });
-  const outroAt = brand ? t + 0.2 : 0;
-  const total = brand ? outroAt + BRAND.outro : t + 0.5;
+  const hasOutro = brand && bo.outro; const oaAt = 1.5;
+  const oDur = hasOutro ? Math.max(BRAND.outro, outroAudio ? oaAt + outroAudio.length / RATE + 1.6 : 0) : 0;
+  const outroAt = hasOutro ? t + 0.2 : Infinity;
+  const total = hasOutro ? outroAt + oDur : t + 0.5;
   const buf = new Float32Array(Math.ceil(total * RATE));
   scenes.forEach(s => { if (s.audio) buf.set(s.audio.subarray(0, Math.max(0, Math.min(s.audio.length, buf.length - Math.round(s.aStart * RATE)))), Math.round(s.aStart * RATE)); });
-  if (brand) { chime(buf, 0.35, [[523, 3, .16], [784, 3, .14], [1047, 2.6, .12]]); chime(buf, outroAt + 0.5, [[1047, 2.6, .12], [784, 3, .13], [659, 3, .13], [523, 2.4, .15]]); }
-  return { scenes, total, buf, title: P.title, intro, outroAt, brand, lesson: P.lesson ? P.lesson.label : '' };
+  if (intro) chime(buf, 0.35, [[523, 3, .16], [784, 3, .14], [1047, 2.6, .12]]);
+  if (hasOutro) {
+    chime(buf, outroAt + 0.5, [[1047, 2.6, .12], [784, 3, .13], [659, 3, .13], [523, 2.4, .15]]);
+    if (outroAudio) { const at = Math.round((outroAt + oaAt) * RATE); for (let i = 0; i < outroAudio.length && at + i < buf.length; i++) buf[at + i] += outroAudio[i]; }
+  }
+  return { scenes, total, buf, title: P.title, intro, outroAt, oDur, brand, mark: brand && bo.mark, bo, lesson: P.lesson ? P.lesson.label : '' };
 }
 
 /* ============================== الرسم على الـ canvas ============================== */
@@ -614,7 +659,12 @@ class Renderer {
     const ctx = this.ctx, W = this.W, H = this.H, u = this.u, T = this.T;
     ctx.save(); ctx.direction = this.rtl ? 'rtl' : 'ltr';
     if (this.TL.brand && (t < this.TL.intro || t >= this.TL.outroAt)) {
-      const intro = t < this.TL.intro; this.brandFrame(intro ? t : t - this.TL.outroAt, intro); ctx.restore(); return;
+      const intro = t < this.TL.intro;
+      this.brandFrame(intro ? t : t - this.TL.outroAt, intro);
+      if (intro && t > this.TL.intro - 0.45) { // انتقال ناعم للمشهد الأول
+        const a = (t - (this.TL.intro - 0.45)) / 0.45; ctx.globalAlpha = ease(a); this.bgDraw(t); ctx.globalAlpha = 1;
+      }
+      ctx.restore(); return;
     }
     this.bgDraw(t);
     const S1 = this.current(t); if (!S1) { ctx.restore(); return; }
@@ -652,7 +702,7 @@ class Renderer {
     ctx.restore();
   }
   brandFrame(lt, intro) {
-    const ctx = this.ctx, W = this.W, H = this.H, u = this.u, D = intro ? BRAND.intro : BRAND.outro;
+    const ctx = this.ctx, W = this.W, H = this.H, u = this.u, D = intro ? BRAND.intro : (this.TL.oDur || BRAND.outro); const bo = this.TL.bo || BO();
     const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0FA38F'); g.addColorStop(.55, '#0C6F80'); g.addColorStop(1, '#3236A6');
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     // دواير نور بتتحرك ببطء
@@ -660,8 +710,9 @@ class Renderer {
       const x = W * (0.15 + 0.2 * i) + Math.sin(lt * 0.6 + i) * 30 * u, y = H * (0.25 + 0.5 * ((i * 37) % 10) / 10) + Math.cos(lt * 0.5 + i * 2) * 30 * u, r = (120 + i * 30) * u;
       const rg = ctx.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
-    const k = clamp(lt / 1.4, 0, 1), size = (this.land ? 210 : 240) * u * (0.7 + 0.3 * ease(lt / 0.6));
-    const cy = H / 2 - (this.land ? 70 : 120) * u;
+    const big = !intro && bo.text; // النهاية فيها جملة زيادة: نطلّع اللوجو لفوق ونصغّره شوية
+    const k = clamp(lt / 1.4, 0, 1), size = (this.land ? (big ? 170 : 210) : 240) * u * (0.7 + 0.3 * ease(lt / 0.6));
+    const cy = H / 2 - (this.land ? (big ? 165 : 70) : (big ? 200 : 120)) * u;
     ctx.globalAlpha = ease(lt / 0.35); this.logo(W / 2, cy, size, intro ? k : Math.max(k, 0.6 + 0.4 * k));
     const ta = ease((lt - (intro ? 1.1 : 0.5)) / 0.5); ctx.globalAlpha = ta;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.direction = 'rtl';
@@ -669,7 +720,13 @@ class Renderer {
     ctx.font = this.font(64 * u, 900); ctx.fillText(BRAND.name, W / 2, y); y += 58 * u;
     ctx.direction = 'ltr'; ctx.font = this.font(30 * u, 700); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(BRAND.en, W / 2, y); ctx.direction = 'rtl';
     const sa = ease((lt - (intro ? 1.6 : 1.0)) / 0.5); ctx.globalAlpha = sa; y += 62 * u;
-    const line = intro ? (this.TL.lesson || this.TL.title || '') : 'كمّل الدرس وحل الأسئلة في تطبيق نيرسورا ✨';
+    if (!intro && bo.text) { // «الفيديو ده مقدّم من نيرسورا» بتظهر مع الصوت
+      const pa = ease((lt - 1.3) / 0.5); ctx.save(); ctx.globalAlpha = pa;
+      const F0 = this.fit(bo.text, Math.min(W - 100 * u, 1000 * u), 2 * 44 * u * 1.3, 42 * u, 24 * u, 900, 1.3);
+      this.lines(F0, W / 2, y + (1 - pa) * 14 * u, '#FFD36B', 'center'); ctx.restore();
+      y += F0.lines.length * F0.lh + 22 * u; ctx.globalAlpha = ease((lt - 1.9) / 0.5);
+    }
+    const line = intro ? (this.TL.lesson || this.TL.title || '') : (bo.sub || '');
     if (line) {
       const F = this.fit(line, Math.min(W - 120 * u, 900 * u), 90 * u, 30 * u, 20 * u, 800);
       const bw = Math.min(W - 80 * u, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 800); return ctx.measureText(l).width; })) + 56 * u), bh = F.lines.length * F.lh + 22 * u;
@@ -685,6 +742,16 @@ class Renderer {
 
   chrome(t, S1) {
     const ctx = this.ctx, W = this.W, H = this.H, u = this.u, T = this.T, m = 40 * u;
+    let markW = 0;
+    if (this.TL.mark) { // لوجو نيرسورا صغير فوق طول الشرح
+      const ls = 40 * u, x0 = this.rtl ? m : W - m; ctx.save(); ctx.globalAlpha = 0.92 * ease((t - this.TL.intro) / 0.6);
+      ctx.font = this.font(22 * u, 900); ctx.direction = 'ltr'; const tw = ctx.measureText(BRAND.en).width;
+      const bw = ls + tw + 26 * u, bx = this.rtl ? x0 : x0 - bw;
+      this.rr(bx - 4 * u, 20 * u, bw + 8 * u, ls + 4 * u, (ls + 4 * u) / 2, T.light ? 'rgba(255,255,255,.8)' : 'rgba(0,0,0,.22)');
+      this.logo(bx + ls / 2, 22 * u + ls / 2, ls, 1);
+      ctx.fillStyle = T.light ? '#0E6B78' : '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(BRAND.en, bx + ls + 10 * u, 22 * u + ls / 2 + 1 * u);
+      ctx.restore(); markW = bw + 22 * u;
+    }
     // العنوان الصغير فوق
     if (S1.sc.kind !== 'title') {
       ctx.font = this.font(20 * u, 700); const tt = this.TL.title.length > 48 ? this.TL.title.slice(0, 46) + '…' : this.TL.title;
@@ -692,7 +759,7 @@ class Renderer {
       this.rr(x, 22 * u, tw, 40 * u, 20 * u, T.card); ctx.fillStyle = T.sub; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tt, x + tw / 2, 43 * u);
       // نقط المشاهد
       const n = this.TL.scenes.length; const dw = 10 * u, gap = 8 * u; const total = Math.min(n, 14) * (dw + gap);
-      let dx = this.rtl ? m + total : W - m - total;
+      let dx = this.rtl ? m + markW + total : W - m - markW - total;
       for (let i = 0; i < Math.min(n, 14); i++) {
         const on = i === Math.min(S1.i, 13); ctx.fillStyle = on ? T.acc : T.cardLine;
         const xx = this.rtl ? dx - i * (dw + gap) - dw : dx + i * (dw + gap);
@@ -1224,7 +1291,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), subs: S.subs, brand: S.brand !== false, lesson: (S.draft && S.draft.lesson) || null };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, brand: S.brand !== false, lesson: (S.draft && S.draft.lesson) || null };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -1266,11 +1333,13 @@ function viewEdit(P) {
       <div><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
     </div>
     <label class="f">🎙️ الصوت</label><select id="voice">${voiceOptions(P)}</select>
+    <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
     <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
-    <label class="switch"><span>🩺 مقدمة ونهاية نيرسورا<br><small>لوجو نيرسورا واسم الدرس في الأول، ودعوة للتطبيق في الآخر</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
+    <label class="switch"><span>🩺 علامة نيرسورا<br><small>لوجو متحرك في الأول، ولوجو صغير فوق طول الشرح، ونهاية «مقدّم من نيرسورا»</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
+    <div id="bopts" class="bopts"${P.brand === true ? '' : ' hidden'}></div>
     <label class="f">📚 درس نيرسورا اللي الفيديو ده بتاعه</label><select id="lesson"><option value="">بيحمّل الدروس…</option></select>
     <p class="note">لما تخلّص الفيديو وتتأكد إنه تمام، دوس «ابعته لدرس نيرسورا» ويظهر للطلبة في شاشة شرح الدرس ده.</p>
   </div>
@@ -1291,7 +1360,29 @@ function viewEdit(P) {
   $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
   $('#voice').onchange = e => { P.voice = e.target.value; S.voice = P.voice; save2(); vnote(); };
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
-  $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); };
+  $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
+  $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
+  const drawBo = () => {
+    const b = BO(); const box2 = $('#bopts');
+    const ov = `<option value="same"${b.voice === 'same' ? ' selected' : ''}>نفس صوت الشرح</option>` + GVOICES.map(([v, l]) => `<option value="g:${v}"${b.voice === 'g:' + v ? ' selected' : ''}>${esc(l)} (${v})</option>`).join('') +
+      (NATIVE ? `<option value="p:"${b.voice === 'p:' ? ' selected' : ''}>صوت الموبايل</option>` : '');
+    box2.innerHTML = `<small class="note">الاختيارات دي بتتحفظ لكل الفيديوهات الجاية.</small>
+      <label class="switch"><span>🎬 مقدمة باللوجو المتحرك</span><input type="checkbox" data-b="intro"${b.intro ? ' checked' : ''}></label>
+      <label class="switch"><span>🔝 لوجو صغير فوق طول الشرح</span><input type="checkbox" data-b="mark"${b.mark ? ' checked' : ''}></label>
+      <label class="switch"><span>🏁 نهاية باللوجو</span><input type="checkbox" data-b="outro"${b.outro ? ' checked' : ''}></label>
+      <div${b.outro ? '' : ' hidden'}>
+        <label>جملة النهاية (بتتكتب وبتتقال)</label><input type="text" data-b="text" value="${esc(b.text)}">
+        <label>سطر صغير تحتها (اختياري)</label><input type="text" data-b="sub" value="${esc(b.sub)}">
+        <label class="switch"><span>🗣️ الجملة تتقال بالصوت</span><input type="checkbox" data-b="say"${b.say ? ' checked' : ''}></label>
+        <div class="grid2"${b.say ? '' : ' hidden'}><div><label>صوت الجملة</label><select data-b="voice">${ov}</select></div>
+        <div><label>طريقة الكلام</label><select data-b="style">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${b.style === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></div></div>
+      </div>`;
+    $$('[data-b]', box2).forEach(inp => inp.onchange = () => {
+      const k = inp.dataset.b; S.bo = Object.assign(BO(), { [k]: inp.type === 'checkbox' ? inp.checked : inp.value }); save2();
+      if (inp.type === 'checkbox' || inp.tagName === 'SELECT') drawBo();
+    });
+  };
+  drawBo();
   lessonSelect(P.lesson && P.lesson.key).then(({ html, ls }) => {
     const sel = $('#lesson'); if (!sel) return; sel.innerHTML = html;
     sel.onchange = () => { const l = ls.find(x => x.key === sel.value); P.lesson = l ? { sid: l.sid, li: l.li, key: l.key, label: l.label } : null; save2(); };
@@ -1356,7 +1447,7 @@ function sceneCard(sc, i, n) {
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.lang, P.scenes, P.brand !== false, P.lesson ? P.lesson.label : ''])); }
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.scenes, P.brand !== false, P.brand === true ? BO() : 0, P.lesson ? P.lesson.label : ''])); }
 
 async function makeVideo(P) {
   if (P.scenes.some(s => !s.narration.trim()) && P.voice !== 'none') {
@@ -1366,7 +1457,8 @@ async function makeVideo(P) {
   try {
     await fontsReady();
     const segs = await prepareAudio(P);
-    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs), imgs: await loadImgs(P) };
+    const oa = await prepareOutro(P, true);
+    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs, oa), imgs: await loadImgs(P) };
     busy.hide(); go('#play/' + P.id);
   } catch (e) { busy.hide(); errorMsg(e); }
 }
@@ -1384,9 +1476,9 @@ async function viewPlay(P) {
     app.innerHTML = header(P.title) + '<div class="card"><div class="spin" style="margin:20px auto"></div></div>';
     await fontsReady();
     const segs = []; let missing = false;
-    for (const sc of P.scenes) { const a = P.voice === 'none' ? null : await DB.get(audioKey(sc, P.voice, P.lang)); if (!a && P.voice !== 'none' && sc.narration) missing = true; segs.push(a); }
+    for (const sc of P.scenes) { const a = P.voice === 'none' ? null : await DB.get(audioKey(sc, P.voice, P.lang, P.vstyle)); if (!a && P.voice !== 'none' && sc.narration) missing = true; segs.push(a); }
     if (missing) { go('#edit/' + P.id); setTimeout(() => toast('اضغط «اعمل الفيديو» علشان يتسجّل الصوت'), 300); return; }
-    mem = MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs) };
+    mem = MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs, await prepareOutro(P, false)) };
   }
   const TL = mem.TL; const imgs = mem.imgs || (mem.imgs = await loadImgs(P));
   app.innerHTML = `${header(P.title)}
