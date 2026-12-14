@@ -76,15 +76,15 @@
      Each position has a level; the level gives a set of features (caps). An approver can add extra
      features on top. Nobody can give a level or a feature above his own. */
   const POSITIONS = [
-    { key: "HSE Manager", ar: "مدير السلامة", level: 4 },
-    { key: "HSE Section Head", ar: "رئيس قسم السلامة", level: 4 },
-    { key: "Senior HSE Engineer", ar: "مهندس سلامة أول", level: 3 },
-    { key: "HSE Engineer", ar: "مهندس سلامة", level: 3 },
-    { key: "Senior HSE Supervisor", ar: "مشرف سلامة أول", level: 2 },
-    { key: "HSE Supervisor", ar: "مشرف سلامة", level: 2 },
-    { key: "HSE Officer", ar: "أخصائي سلامة", level: 1 },
-    { key: "HSE Inspector", ar: "مفتش سلامة", level: 1 },
-    { key: "HSE Trainer", ar: "مدرب سلامة", level: 1 }
+    { key: "HSE Manager", ar: "مدير السلامة" },
+    { key: "HSE Section Head", ar: "رئيس قسم السلامة" },
+    { key: "Senior HSE Engineer", ar: "مهندس سلامة أول" },
+    { key: "HSE Engineer", ar: "مهندس سلامة" },
+    { key: "Senior HSE Supervisor", ar: "مشرف سلامة أول" },
+    { key: "HSE Supervisor", ar: "مشرف سلامة" },
+    { key: "HSE Officer", ar: "أخصائي سلامة" },
+    { key: "HSE Inspector", ar: "مفتش سلامة" },
+    { key: "HSE Trainer", ar: "مدرب سلامة" }
   ];
   const CAPS = [
     { key: "induction", ar: "تسجيل عمال جديدة (اندكشن) وطباعة الكروت" },
@@ -95,24 +95,27 @@
     { key: "manage", ar: "إدارة الحسابات (إيقاف، باسورد جديد)" }
   ];
   const ALL_CAPS = CAPS.map((c) => c.key);
-  const LEVEL_CAPS = { 1: [], 2: ["induction"], 3: ["induction", "import", "orders", "reports", "approve"], 4: ALL_CAPS.slice() };
-  const LEVEL_NAMES = { 1: "مستوى 1", 2: "مستوى 2", 3: "مستوى 3", 4: "مستوى 4" };
-  const positionLevel = (key) => { const p = POSITIONS.find((x) => x.key === key); return p ? p.level : 1; };
-  /** an account's level (old accounts: master = 3, officer = 1) */
-  const levelOf = (u) => !u ? 0 : u.username === MASTER_USERNAME ? 6 : u.isOwner ? 5 : (u.level || (u.role === "master" ? 3 : 1));
-  const capsOf = (u) => !u ? [] : (u.username === MASTER_USERNAME || u.isOwner) ? ALL_CAPS.slice()
-    : Array.isArray(u.caps) ? u.caps.slice() : LEVEL_CAPS[levelOf(u)] || [];
-  /** fields to save for a position + extra features */
-  function accessPatch(position, extra) {
-    const level = Math.min(4, Math.max(1, positionLevel(position)));
-    const caps = Array.from(new Set(LEVEL_CAPS[level].concat(extra || []))).filter((c) => ALL_CAPS.includes(c));
-    return { position, jobTitle: position, level, caps, extraCaps: caps.filter((c) => !LEVEL_CAPS[level].includes(c)), role: level >= 3 ? "master" : "officer" };
+  // old accounts: master = these features, officer = none
+  const MASTER_CAPS = ["induction", "import", "orders", "reports", "approve"];
+  /** a "senior" account (can approve or manage people, or is the safety manager): only the app owner can stop/edit it */
+  const seniorOf = (u) => !!u && (u.username === MASTER_USERNAME || !!u.isOwner || capsOf(u).some((c) => c === "approve" || c === "manage"));
+  const levelOf = (u) => !u ? 0 : u.username === MASTER_USERNAME ? 6 : u.isOwner ? 5 : seniorOf(u) ? 3 : 1;
+  function capsOf(u) {
+    if (!u) return [];
+    if (u.username === MASTER_USERNAME || u.isOwner) return ALL_CAPS.slice();
+    return Array.isArray(u.caps) ? u.caps.filter((c) => ALL_CAPS.includes(c)) : u.role === "master" ? MASTER_CAPS.slice() : [];
   }
-  /** can `cur` give this access? (level below his own, features he has) */
+  /** fields to save: the position is only a title; the features are chosen one by one */
+  function accessPatch(position, caps) {
+    caps = Array.from(new Set(caps || [])).filter((c) => ALL_CAPS.includes(c));
+    const senior = caps.includes("approve") || caps.includes("manage");
+    return { position, jobTitle: position, caps, extraCaps: [], role: senior || caps.includes("orders") ? "master" : "officer" };
+  }
+  /** can `cur` give these features? (only ones he has; approve/manage only from the safety manager or the app owner) */
   function checkGrant(cur, patch) {
     if (cur.superAdmin) return;
-    if (patch.level >= cur.level) throw new Error("مينفعش تدّي منصب في مستواك أو أعلى منك");
     if (patch.caps.some((c) => !cur.caps.includes(c))) throw new Error("مينفعش تدّي ميزة إنت نفسك معندكش");
+    if (!cur.isOwner && patch.caps.some((c) => c === "approve" || c === "manage")) throw new Error("ميزة قبول الطلبات وإدارة الحسابات بيدّيها مدير السيفتي أو صاحب التطبيق بس");
   }
 
   /** shape the logged-in account the way the app expects */
@@ -134,14 +137,14 @@
     };
   }
   const byTsDesc = (a, b) => (b.ts || 0) - (a.ts || 0);
-  window.HSE_ACCESS = { get POSITIONS() { return POSITIONS; }, get CAPS() { return CAPS; }, get LEVEL_CAPS() { return LEVEL_CAPS; }, get LEVEL_NAMES() { return LEVEL_NAMES; },
-    positionLevel: (k) => positionLevel(k), levelOf: (u) => levelOf(u), capsOf: (u) => capsOf(u) };
+  window.HSE_ACCESS = { get POSITIONS() { return POSITIONS; }, get CAPS() { return CAPS; },
+    capsOf: (u) => capsOf(u), seniorOf: (u) => seniorOf(u) };
   /** masters (and the safety manager) can only be stopped/removed by the app owner */
   const LOCKED_MSG = "الماستر محدش يقدر يوقفه أو يمسحه غير صاحب التطبيق. ابعتله طلب.";
-  const lockedFor = (cur, u) => !!u && !cur.superAdmin && levelOf(u) >= 3 && u.status !== "pending";
-  const rolePatch = (r) => r === "owner" ? { role: "master", isOwner: true, level: 4, caps: ALL_CAPS.slice(), extraCaps: [] }
-    : r === "master" ? { role: "master", isOwner: false, level: 3, caps: LEVEL_CAPS[3].slice(), extraCaps: [] }
-    : { role: "officer", isOwner: false, level: 1, caps: [], extraCaps: [] };
+  const lockedFor = (cur, u) => !!u && !cur.superAdmin && seniorOf(u) && u.status !== "pending";
+  const rolePatch = (r) => r === "owner" ? { role: "master", isOwner: true, caps: ALL_CAPS.slice(), extraCaps: [] }
+    : r === "master" ? { role: "master", isOwner: false, caps: MASTER_CAPS.slice(), extraCaps: [] }
+    : { role: "officer", isOwner: false, caps: [], extraCaps: [] };
   const ATT_TOPIC_IMPORT = "Induction – استيراد من إكسل";
 
   /* =========================================================
@@ -305,7 +308,7 @@
         if (newProjectName) { projectId = newProjectRecord(newProjectName, uid, "pending").id; isOwner = true; role = "master"; }
         else { const p = await this.lookupCode(code); if (!p) throw new Error("كود المشروع غلط"); projectId = p.pid; }
         const pname = newProjectName || ((await this.lookupCode(code)) || {}).name || "";
-        data.users[uid] = { uid, username, password, name, jobTitle, position, requestedLevel: positionLevel(position), company, phone, role, isOwner, projectId, projectName: pname, active: false, status: "pending", ts: Date.now() };
+        data.users[uid] = { uid, username, password, name, jobTitle, position, company, phone, role, isOwner, projectId, projectName: pname, active: false, status: "pending", ts: Date.now() };
         save();
       },
       watchRequests(cb) {
@@ -322,22 +325,22 @@
         await tick();
         const u = data.users[uid]; if (!u) return;
         let patch = { active: false, status: "rejected", rejectedBy: current.name };
-        if (approve) { const a = accessPatch(access.position, access.extra); checkGrant(current, a); patch = Object.assign(a, { active: true, status: "approved", approvedBy: current.name }); }
+        if (approve) { const a = accessPatch(access.position, access.caps); checkGrant(current, a); patch = Object.assign(a, { active: true, status: "approved", approvedBy: current.name }); }
         Object.assign(u, patch);
         save(); if (this._reqCb) this._reqCb();
       },
       async setUserAccess(uid, access) {
         await tick();
         const u = data.users[uid]; if (!u) return;
-        if (lockedFor(current, u) || (!current.superAdmin && levelOf(u) >= current.level)) throw new Error("مينفعش تعدّل منصب حد في مستواك أو أعلى");
-        const a = accessPatch(access.position, access.extra); checkGrant(current, a);
+        if (lockedFor(current, u) || (!current.superAdmin && !current.caps.includes("manage"))) throw new Error("تعديل مزايا الحساب ده لصاحب التطبيق بس");
+        const a = accessPatch(access.position, access.caps); checkGrant(current, a);
         Object.assign(u, a); save();
       },
-      async createUser({ username, password, name, position, extra }) {
+      async createUser({ username, password, name, position, caps }) {
         await tick();
         username = cleanUsername(username); checkUsername(username);
         if (vals(data.users).some((u) => u.username === username)) throw new Error("اسم المستخدم ده موجود قبل كده");
-        const a = accessPatch(position, extra); checkGrant(current, a);
+        const a = accessPatch(position, caps); checkGrant(current, a);
         const uid = "u_" + randomCode();
         data.users[uid] = Object.assign({ uid, username, password, name, projectId: current.projectId, active: true, ts: Date.now() }, a);
         save();
@@ -918,7 +921,7 @@
             await sdb.collection("codes").doc(pcode).set({ pid: ref.id, name: newProjectName, createdBy: acc.uid, active: false });
             projectId = ref.id; extra = { role: "master", isOwner: true };
           }
-          await sdb.collection("users").doc(acc.uid).set(Object.assign({ username, name, jobTitle, position: jobTitle, requestedLevel: positionLevel(jobTitle), company, phone, projectId, projectName: newProjectName || joinName, active: false, status: "pending", ts: Date.now() }, extra));
+          await sdb.collection("users").doc(acc.uid).set(Object.assign({ username, name, jobTitle, position: jobTitle, company, phone, projectId, projectName: newProjectName || joinName, active: false, status: "pending", ts: Date.now() }, extra));
           await sdb.collection("logins").doc(username).set({ email: acc.email, uid: acc.uid });
         } catch (e) { throw authError(e); }
         finally { await sec.auth().signOut(); }
@@ -943,15 +946,15 @@
       /** access = { position, extra } */
       async decideRequest(uid, approve, access) {
         let patch = { active: false, status: "rejected", rejectedBy: current.name };
-        if (approve) { const a = accessPatch(access.position, access.extra); checkGrant(current, a); patch = Object.assign(a, { active: true, status: "approved", approvedBy: current.name }); }
+        if (approve) { const a = accessPatch(access.position, access.caps); checkGrant(current, a); patch = Object.assign(a, { active: true, status: "approved", approvedBy: current.name }); }
         try { await db.collection("users").doc(uid).update(patch); } catch (e) { throw authError(e); }
       },
       async setUserAccess(uid, access) {
         const ref = db.collection("users").doc(uid);
         const snap = await ref.get(); if (!snap.exists) return;
         const u = snap.data();
-        if (lockedFor(current, u) || (!current.superAdmin && levelOf(u) >= current.level)) throw new Error("مينفعش تعدّل منصب حد في مستواك أو أعلى");
-        const a = accessPatch(access.position, access.extra); checkGrant(current, a);
+        if (lockedFor(current, u) || (!current.superAdmin && !current.caps.includes("manage"))) throw new Error("تعديل مزايا الحساب ده لصاحب التطبيق بس");
+        const a = accessPatch(access.position, access.caps); checkGrant(current, a);
         try { await ref.update(a); } catch (e) { throw authError(e); }
       },
       async listUsers() {
@@ -959,9 +962,9 @@
         return s.docs.map((d) => Object.assign({ uid: d.id }, d.data())).filter((u) => !u.replacedBy)
           .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
       },
-      async createUser({ username, password, name, position, extra }) {
+      async createUser({ username, password, name, position, caps }) {
         username = cleanUsername(username); checkUsername(username);
-        const a = accessPatch(position, extra); checkGrant(current, a);
+        const a = accessPatch(position, caps); checkGrant(current, a);
         const m = await db.collection("logins").doc(username).get();
         if (m.exists) throw new Error("اسم المستخدم ده موجود قبل كده");
         const acc = await newAuthAccount(username, password);

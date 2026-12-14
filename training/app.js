@@ -997,7 +997,7 @@
   function viewSignup() {
     const name = h("input", { class: "input", required: true, placeholder: "اسمك بالكامل", autocomplete: "name" });
     const username = h("input", { class: "input", required: true, dir: "ltr", autocapitalize: "none", placeholder: "مثال: mohamed.ali", pattern: "[a-zA-Z0-9._\\-]{3,30}", autocomplete: "username" });
-    const jobPick = positionPicker("", 4, true);
+    const jobPick = positionPicker("", true);
     const company = h("input", { class: "input", required: true, placeholder: "اسم الشركة" });
     const phone = h("input", { class: "input", required: true, inputmode: "tel", dir: "ltr", placeholder: "01xxxxxxxxx", autocomplete: "tel" });
     const pass = h("input", { class: "input", type: "password", required: true, minlength: 6, dir: "ltr", autocomplete: "new-password" });
@@ -1074,7 +1074,7 @@
       field("الاسم بالكامل", name),
       field("اسم المستخدم (بالإنجليزي، هتدخل بيه)", username),
       field("منصبك في السيفتي", jobPick.el),
-      h("p", { class: "muted small" }, "المنصب بيحدد مزاياك في التطبيق، واللي بيقبل طلبك بيأكده."),
+      h("p", { class: "muted small" }, "الأدمن هو اللي بيحدد مزاياك في التطبيق لما يقبل طلبك."),
       field("الشركة", company),
       field("رقم التليفون", phone),
       field("الباسورد (6 على الأقل)", pass),
@@ -1101,7 +1101,7 @@
     const statsBox = h("div", { class: "stats home-stats" }, sv("…", "محاضرة النهارده"), sv("…", "حضور النهارده"), sv("…", "اندكشن النهارده"));
     setView(h("div", { class: "home" },
       pageTitle("أهلاً " + String(me.name || "").trim().split(/\s+/).slice(0, 2).join(" "), (projName() ? projName() + " · " : "") + fmtDate(today())),
-      me.superAdmin ? null : h("div", { class: "pos-chip home-pos" }, me.isOwner ? "⭐ مدير السيفتي للمشروع" : (posLabel(me) || ACC.LEVEL_NAMES[me.level] || "")), reqBox, statsBox, tiles, todayBox, shareCard(),
+      me.superAdmin || !(me.isOwner || posLabel(me)) ? null : h("div", { class: "pos-chip home-pos" }, (me.isOwner ? "⭐ مدير السيفتي · " : "") + (posLabel(me) || "")), reqBox, statsBox, tiles, todayBox, shareCard(),
       h("button", { class: "btn", type: "button", style: "width:100%", onclick: startTour }, "❓ شرح التطبيق"),
       h("div", { class: "app-footer" }, animLogo("tiny"), credit())));
     maybeTour();
@@ -1539,44 +1539,33 @@
   const hasAdmin = () => ["import", "reports", "approve", "manage"].some(can);
   function posInfo(k) { return ACC.POSITIONS.find((x) => x.key === k) || null; }
   function posLabel(u) { const k = (u && (u.position || u.jobTitle)) || ""; const p = posInfo(k); return p ? p.key + " – " + p.ar : k; }
-  function maxGrant(me) { return me.superAdmin || me.level >= 5 ? 4 : me.level - 1; }
-  /** position select; "أخرى" lets the person type his own title (level 1) */
-  function positionPicker(value, maxLevel, allowOther) {
+  /** position select (a title only); "أخرى" lets the person type his own */
+  function positionPicker(value, allowOther) {
     const sel = h("select", { class: "input" }, h("option", { value: "" }, "اختار المنصب"),
-      ACC.POSITIONS.filter((p) => p.level <= maxLevel).map((p) => h("option", { value: p.key }, p.key + " – " + p.ar)),
+      ACC.POSITIONS.map((p) => h("option", { value: p.key }, p.key + " – " + p.ar)),
       allowOther ? h("option", { value: "__other" }, "أخرى (اكتبه بنفسك)") : null);
-    const other = h("input", { class: "input", placeholder: "اكتب منصبك", hidden: true });
-    if (value && posInfo(value) && posInfo(value).level <= maxLevel) sel.value = value;
-    else if (value && allowOther && !posInfo(value)) { sel.value = "__other"; other.value = value; other.hidden = false; }
+    const other = h("input", { class: "input", placeholder: "اكتب المنصب", hidden: true });
+    if (value && posInfo(value)) sel.value = value;
+    else if (value && allowOther) { sel.value = "__other"; other.value = value; other.hidden = false; }
     sel.addEventListener("change", () => { other.hidden = sel.value !== "__other"; if (!other.hidden) other.focus(); });
     const el = h("div", { class: "stack" }, sel, other);
     return { el, sel, value: () => sel.value === "__other" ? other.value.trim() : sel.value };
   }
-  /** position + extra features an approver/manager can give */
+  /** the approver/manager picks the position and ticks the features one by one */
   function accessEditor(u, me) {
-    const maxL = maxGrant(me);
-    const req = u.position || u.jobTitle || "";
-    const pick = positionPicker(req, maxL, true);
-    const info = h("div", { class: "muted small" });
-    const extras = h("div", { class: "stack caps-box" });
-    const chosen = new Set(u.extraCaps || []);
-    function draw() {
-      const lvl = ACC.positionLevel(pick.value());
-      const base = ACC.LEVEL_CAPS[lvl] || [];
-      info.textContent = ACC.LEVEL_NAMES[lvl] + ": " + (base.length ? "محاضرات + كشف + " + ACC.CAPS.filter((c) => base.includes(c.key)).map((c) => c.ar).join("، ") : "محاضرة اليوم والكشف على العمال واستلام الأوامر");
-      extras.innerHTML = "";
-      const avail = ACC.CAPS.filter((c) => !base.includes(c.key) && (me.superAdmin || me.caps.includes(c.key)) && (c.key !== "manage" || me.superAdmin || me.level >= 5));
-      if (!avail.length) return;
-      extras.appendChild(h("div", { class: "field-label" }, "مزايا زيادة (اختياري)"));
-      avail.forEach((c) => {
-        const cb = h("input", { type: "checkbox", onchange: () => { cb.checked ? chosen.add(c.key) : chosen.delete(c.key); } });
-        cb.checked = chosen.has(c.key);
-        extras.appendChild(h("label", { class: "check" }, cb, h("span", null, c.ar)));
-      });
-    }
-    pick.sel.addEventListener("change", draw); draw();
-    const reqNote = req && posInfo(req) && posInfo(req).level > maxL ? h("div", { class: "hint err" }, "طالب منصب «" + posLabel(u) + "» وده أعلى من اللي تقدر تدّيه. تقدر تقبله بمنصب أقل أو تسيبه لمدير السيفتي.") : null;
-    return { el: h("div", { class: "stack" }, reqNote, field("المنصب", pick.el), info, extras), value: () => ({ position: pick.value(), extra: Array.from(chosen) }) };
+    const pick = positionPicker(u.position || u.jobTitle || "", true);
+    const chosen = new Set(u.uid && u.status !== "pending" ? ACC.capsOf(u) : []);
+    const boxes = h("div", { class: "stack caps-box" });
+    const mayGive = (c) => me.superAdmin || ((me.caps || []).includes(c) && (me.isOwner || (c !== "approve" && c !== "manage")));
+    boxes.appendChild(h("div", { class: "field-label" }, "المزايا اللي هيمسكها"));
+    boxes.appendChild(h("div", { class: "muted small" }, "كل الناس عندها: محاضرة اليوم، الكشف على العمال، واستلام الأوامر."));
+    ACC.CAPS.forEach((c) => {
+      const ok = mayGive(c.key);
+      const cb = h("input", { type: "checkbox", disabled: !ok, onchange: () => { cb.checked ? chosen.add(c.key) : chosen.delete(c.key); } });
+      cb.checked = chosen.has(c.key);
+      boxes.appendChild(h("label", { class: "check" + (ok ? "" : " off") }, cb, h("span", null, c.ar + (ok ? "" : " 🔒"))));
+    });
+    return { el: h("div", { class: "stack" }, field("المنصب", pick.el), boxes), value: () => ({ position: pick.value(), caps: Array.from(chosen) }) };
   }
   function accessDialog(u, done) {
     const me = S.currentUser();
@@ -1592,9 +1581,8 @@
   function capsLine(u) {
     if (u.username === "admin") return "صاحب التطبيق";
     if (u.isOwner) return "مدير السيفتي للمشروع · كل المزايا";
-    const lvl = ACC.levelOf(u);
-    const extra = (u.extraCaps || []).map((k) => (ACC.CAPS.find((c) => c.key === k) || {}).ar).filter(Boolean);
-    return (ACC.LEVEL_NAMES[lvl] || "") + (extra.length ? " · + " + extra.join("، ") : "");
+    const caps = ACC.capsOf(u).map((k) => (ACC.CAPS.find((c) => c.key === k) || {}).ar).filter(Boolean);
+    return caps.length ? "المزايا: " + caps.join("، ") : "المزايا الأساسية (محاضرات وكشف وأوامر)";
   }
 
   async function adminOfficers(body) {
@@ -1616,12 +1604,12 @@
       } catch (err) { toast(errMsg(err), "err"); }
       busy(btn, false);
     } }, field("الاسم", name), field("اسم المستخدم", username), field("الباسورد", password), newAcc.el, btn);
-    const canManage = (u) => u.uid !== me.uid && u.username !== "admin" && (me.superAdmin || (can("manage") && ACC.levelOf(u) < Math.min(3, me.level)));
+    const canManage = (u) => u.uid !== me.uid && u.username !== "admin" && (me.superAdmin || (can("manage") && !ACC.seniorOf(u)));
     async function draw() {
       try {
         const all = await S.listUsers();
         const pending = all.filter((u) => u.status === "pending").sort((a, b) => (a.ts || 0) - (b.ts || 0));
-        const users = all.filter((u) => u.status !== "pending").sort((a, b) => ACC.levelOf(b) - ACC.levelOf(a) || (a.name || "").localeCompare(b.name || ""));
+        const users = all.filter((u) => u.status !== "pending").sort((a, b) => ACC.capsOf(b).length - ACC.capsOf(a).length || (a.name || "").localeCompare(b.name || ""));
         reqs.innerHTML = "";
         if (pending.length && (can("approve") || me.superAdmin)) {
           reqs.appendChild(h("h3", null, "طلبات حسابات جديدة (" + pending.length + ")"));
@@ -1651,7 +1639,7 @@
         reqs.hidden = !reqs.childNodes.length;
         list.innerHTML = ""; list.appendChild(h("h3", null, "الحسابات (" + users.length + ")"));
         users.forEach((u) => {
-          const locked = !me.superAdmin && u.username !== "admin" && ACC.levelOf(u) >= 3 && u.uid !== me.uid;
+          const locked = !me.superAdmin && u.username !== "admin" && ACC.seniorOf(u) && u.uid !== me.uid;
           list.appendChild(h("div", { class: "list-item acct-item" + (u.active ? "" : " off") },
             h("div", { class: "grow" },
               h("div", { class: "strong" }, u.name,
@@ -1662,7 +1650,7 @@
               h("div", { class: "muted small", dir: "ltr" }, u.username + (u.phone ? " · " + u.phone : "")),
               u.status === "rejected" ? h("div", { class: "hint err" }, "طلب مرفوض") : null),
             u.uid === me.uid ? h("span", { class: "muted small" }, "أنت")
-              : locked ? (me.level >= 3 ? h("div", { class: "row wrap" },
+              : locked ? (ACC.seniorOf(me) ? h("div", { class: "row wrap" },
                 h("span", { class: "muted small" }, "🔒"),
                 u.active ? h("button", { class: "btn small", type: "button", onclick: () => askStaff(u, "stop") }, "اطلب إيقافه") : null,
                 h("button", { class: "btn small danger", type: "button", onclick: () => askStaff(u, "delete") }, "اطلب حذفه")) : h("span", { class: "muted small" }, "🔒"))
@@ -1670,7 +1658,7 @@
               : h("div", { class: "row wrap" },
                 !u.isOwner ? h("button", { class: "btn small primary", type: "button", onclick: () => accessDialog(u, draw) }, "المنصب والمزايا") : null,
                 me.superAdmin && !u.isOwner && u.active ? h("button", { class: "btn small", type: "button", onclick: async () => {
-                  if (!confirm("تخلي " + u.name + " مدير السيفتي للمشروع ده؟ المدير الحالي هيرجع مستوى 3.")) return;
+                  if (!confirm("تخلي " + u.name + " مدير السيفتي للمشروع ده؟ المدير الحالي هيفضل بمزايا كاملة من غير حذف.")) return;
                   try { await S.setProjectManager(u.uid); toast(u.name + " بقى مدير السيفتي ✓", "ok"); draw(); } catch (e) { toast(errMsg(e), "err"); }
                 } }, "اجعله المدير") : null,
                 h("button", { class: "btn small", type: "button", onclick: () => resetPasswordDialog(u, draw) }, "باسورد جديد"),
@@ -2759,7 +2747,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 51;
+  const APP_VERSION = 52;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

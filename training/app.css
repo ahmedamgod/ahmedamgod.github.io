@@ -460,3 +460,4 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .home-pos { margin: -6px 0 12px; }
 .caps-box .check { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
 .caps-box .check input { width: 20px; height: 20px; flex: none; }
+.caps-box .check.off { opacity: .45; }

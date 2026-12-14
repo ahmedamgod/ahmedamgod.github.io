@@ -82,10 +82,12 @@ Read this first. It is everything the previous session knew about this app.
 - Home card "اربط بجوجل" → `linkGoogle()` (linkWithPopup on the same uid, so the account keeps its fake email and the rules still work). Login "ادخل بحساب جوجل" → `googleLogin()`; a Google account not linked to an app account is deleted/signed out with a message. Needs Google provider enabled + `ahmedamgod.github.io` in Authorized domains (Firebase console). Popup may not work inside the TWA.
 - Lost admin password: Firebase console → Authentication → delete `admin@hse.example.com` → Add user with same email and new password; the app recreates `users/{uid}` for admin on first login.
 
-## Positions, levels, features (v51)
-- Sign-up picks a position (`POSITIONS` in store.js: Manager/Section Head = level 4, (Senior) Engineer = 3, (Senior) Supervisor = 2, Officer/Inspector/Trainer/other = 1). Approver confirms it in an access editor and may add extra features (`extraCaps`).
-- Features (`caps`): induction, import, orders, reports, approve, manage. `LEVEL_CAPS` per level; user doc stores `position, level, caps, extraCaps, role` (role master if level>=3 for old code). Old accounts: master = 3, officer = 1. Safety manager (isOwner) = 5, admin = 6.
-- UI uses `can(cap)` / `hasAdmin()` (app.js). Nobody grants a level >= his own or a feature he lacks (`checkGrant` + rules `grantOk`). Level 3+ accounts only the app owner can stop/delete (staffRequests). Rules: `lvlOf`, `capsOf`, `can(pid,c)` in firestore.rules.
+## Positions and features (v52, he rejected levels)
+- Position (`POSITIONS` in store.js, or free text "أخرى") is only a title shown as a chip. The app does NOT derive features from it.
+- Features (`caps`): induction, import, orders, reports, approve, manage, ticked one by one by whoever approves/edits the account (`accessEditor` in app.js). Everyone has talks, lookup and orders inbox.
+- A granter can only tick features he has; approve/manage only from the safety manager (isOwner) or the app owner (`checkGrant` + rules `grantOk`).
+- Senior = isOwner or has approve/manage (old masters count as senior): only the app owner can stop/edit/delete them (`seniorOf`/`lockedFor`, rules `senior()`); others send staffRequests.
+- Old accounts without `caps`: master = induction, import, orders, reports, approve; officer = none. UI checks `can(cap)` / `hasAdmin()`.
 
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
