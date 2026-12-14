@@ -24,6 +24,19 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
    real time, then `fixvideo.js` (`FixVideo.fix`) rewrites the fragmented MP4 (header duration 0 → WhatsApp/Gallery showed ~3 s)
    into a normal MP4 (full moov first, one mdat, no re-encode), or writes Duration into a WebM. Browser: normal download. Android app: `FahhemnyNative.saveBegin/saveChunk/saveEnd` → Movies/Fahhemny (Gallery).
 
+## Nursora نيرسورا link (Ahmed's nursing study app, `nursy/`)
+- **Intro/outro**: project toggle «مقدمة ونهاية نيرسورا» (`P.brand`, new projects default on via `S.brand`; old projects off).
+  `buildTimeline` adds `BRAND.intro` 3.2 s before and `BRAND.outro` 4.6 s after the scenes (+ a synthesized chime in the audio);
+  `Renderer.brandFrame` draws the animated Nursora logo (`logo()`, same drawing as nursy/brand/logo.svg) + lesson name / call to action.
+- **Lessons**: `NUR.bank()` fetches `../nursy/app.js`, cuts it before «الجزء (٢): محرك اللعبة» and evals part 1 → QUESTION_BANK.
+  New video screen: «هات المادة من درس في نيرسورا» fills the material with the lesson's facts and links the project; editor: lesson select
+  (`P.lesson = {sid, li, key, label}`, key = `<subjectId>-<level from 1>`).
+- **Send** (play screen «📤 ابعته لدرس نيرسورا»): records once (`mem.blob`, shared with download) → confirm box with preview →
+  `NUR.publish`: release `nursora-videos` (created if missing) → asset upload (browser: fetch to uploads.github.com; APK: native
+  `upBegin/upChunk/upSend` → `window.__fhUp`) → GET+PUT `nursy/videos.json` on main (retries on 409) → deletes the lesson's old asset.
+  Needs a fine-grained GitHub token (this repo, Contents: Read and write) saved in settings (`S.gh`, localStorage only, never in the repo).
+  Tested with GitHub mocked; real token/CORS of uploads.github.com and the native upload were not tested in the sandbox.
+
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
 `manifest.json`, `icon.svg` (+ PNGs rendered from it), `fonts/` (Cairo). localStorage `fahhemny_v1` = settings + projects (text only).

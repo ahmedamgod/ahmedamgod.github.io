@@ -1,5 +1,5 @@
 /* =====================================================================
-   نيرسي Nursy — ملف التنسيق
+   نيرسورا Nursora — ملف التنسيق
    الترتيب: الخطوط ← الألوان (فاتح/غامق) ← الأساسيات ← الشاشات ← الأسئلة
             ← النوافذ والتنبيهات ← حركات الرسومات SVG ← تقليل الحركة
    ===================================================================== */
@@ -341,3 +341,23 @@ body.in-quiz #app{padding-bottom:30px}
 
 @media (max-width:360px){.grid{gap:8px}.scard .art-wrap{height:96px}.scard .art-wrap svg{width:80px;height:80px}.qtext{font-size:17px}.hero .mascot{width:88px;height:88px}}
 @media (min-width:560px){.badges{grid-template-columns:repeat(4,1fr)}}
+
+/* ---------- شاشة الشرح (فيديو + أهم المعلومات) ---------- */
+.vbox{border-radius:22px;overflow:hidden;background:#000;box-shadow:var(--shadow2);aspect-ratio:16/9}
+.vbox video{width:100%;height:100%;display:block;background:#000}
+.vbox.empty{aspect-ratio:auto;display:flex;align-items:center;gap:12px;padding:16px;color:#fff;background:linear-gradient(135deg,#12B39C,#0E7C8C 55%,#3B3FB8)}
+.vbox.empty .vm{width:84px;height:84px;flex:none}
+.vbox.empty b{display:block;font-size:16px}.vbox.empty small{display:block;opacity:.9;line-height:1.5}
+.vnote{margin:8px 4px 4px;color:var(--mut);font-size:13px}
+.facts{display:grid;gap:8px}
+.fact{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:10px 12px;border-inline-start:4px solid var(--pri)}
+.fact summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:4px}
+.fact summary::-webkit-details-marker{display:none}
+.fq{font-size:14.5px;font-weight:700;line-height:1.5;unicode-bidi:plaintext}
+.fa{direction:ltr;align-self:flex-end;color:var(--ok);background:var(--ok-soft);padding:1px 10px;border-radius:10px;font-weight:900;font-size:14px}
+.fq .fa{display:inline;align-self:auto;padding:0 6px}
+.fa.no{color:var(--bad);background:var(--bad-soft)}
+.fpairs{display:grid;gap:2px;direction:ltr;text-align:left;font-size:13.5px}.fpairs b{color:var(--pri2)}
+.fact p{margin:8px 0 2px;padding-top:8px;border-top:1px dashed var(--line);font-size:14px;line-height:1.8;color:var(--txt)}
+.fact[open]{border-inline-start-color:var(--gold)}
+.startbar{position:sticky;bottom:calc(var(--nav) + 10px);margin-top:14px;z-index:15}

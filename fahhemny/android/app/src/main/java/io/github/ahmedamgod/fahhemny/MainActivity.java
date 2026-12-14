@@ -33,6 +33,9 @@ import io.github.ahmedamgod.shared.WebShell;
  *  - voices(): JSON [{name, lang, net}] of installed phone voices.
  *  - saveBegin/saveChunk/saveEnd: the finished video written in pieces to Movies/Fahhemny (shows in the Gallery).
  *  - keepOn(on): keep the screen on while recording.
+ *  - upBegin/upChunk/upSend(id, url, token, mime): the video written in pieces to a cache file, then POSTed to GitHub
+ *    (release asset upload for Nursora lessons) on a thread; progress window.__fhUp('p', 0..1), result
+ *    window.__fhUp(id, httpCode, base64Body).
  */
 public class MainActivity extends WebShell {
     @Override protected String startUrl() { return "https://ahmedamgod.github.io/fahhemny/"; }
@@ -45,6 +48,8 @@ public class MainActivity extends WebShell {
     private OutputStream saveOut;
     private Uri saveUri;
     private File saveFile;
+    private OutputStream upOut;
+    private File upFile;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -136,6 +141,73 @@ public class MainActivity extends WebShell {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                 else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             });
+        }
+
+        @JavascriptInterface public boolean upBegin() {
+            try {
+                if (upOut != null) upOut.close();
+                upFile = new File(getCacheDir(), "upload.bin");
+                upOut = new FileOutputStream(upFile);
+                return true;
+            } catch (Exception e) { upOut = null; return false; }
+        }
+
+        @JavascriptInterface public boolean upChunk(String b64) {
+            try { upOut.write(Base64.decode(b64, Base64.DEFAULT)); return true; } catch (Exception e) { return false; }
+        }
+
+        @JavascriptInterface public void upSend(String id, String url, String token, String mime) {
+            final String rid = id.replaceAll("[^A-Za-z0-9]", "");
+            new Thread(() -> {
+                int code = 0;
+                byte[] body = new byte[0];
+                java.net.HttpURLConnection c = null;
+                try {
+                    upOut.close();
+                    upOut = null;
+                    long len = upFile.length();
+                    c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setRequestMethod("POST");
+                    c.setDoOutput(true);
+                    c.setFixedLengthStreamingMode(len);
+                    c.setConnectTimeout(30000);
+                    c.setReadTimeout(300000);
+                    c.setRequestProperty("Authorization", "Bearer " + token);
+                    c.setRequestProperty("Accept", "application/vnd.github+json");
+                    c.setRequestProperty("Content-Type", mime == null || mime.isEmpty() ? "video/mp4" : mime);
+                    try (FileInputStream in = new FileInputStream(upFile); OutputStream out = c.getOutputStream()) {
+                        byte[] buf = new byte[64 * 1024];
+                        long sent = 0, last = 0;
+                        int n;
+                        while ((n = in.read(buf)) > 0) {
+                            out.write(buf, 0, n);
+                            sent += n;
+                            if (sent - last > len / 50 + 1) {
+                                last = sent;
+                                final double p = (double) sent / Math.max(1, len);
+                                runOnUiThread(() -> web.evaluateJavascript("window.__fhUp&&window.__fhUp('p'," + p + ")", null));
+                            }
+                        }
+                    }
+                    code = c.getResponseCode();
+                    java.io.InputStream is = code < 400 ? c.getInputStream() : c.getErrorStream();
+                    if (is != null) {
+                        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+                        is.close();
+                        body = bo.toByteArray();
+                    }
+                } catch (Exception e) {
+                    if (code == 0) code = -1;
+                } finally {
+                    if (c != null) c.disconnect();
+                    if (upFile != null) upFile.delete();
+                }
+                final String js = "window.__fhUp&&window.__fhUp('" + rid + "'," + code + ",'" + Base64.encodeToString(body, Base64.NO_WRAP) + "')";
+                runOnUiThread(() -> web.evaluateJavascript(js, null));
+            }).start();
         }
 
         @JavascriptInterface public boolean saveBegin(String name, String mime) {

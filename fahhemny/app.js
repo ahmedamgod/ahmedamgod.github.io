@@ -14,7 +14,7 @@ const LS_KEY = 'fahhemny_v1';
 const RATE = 24000; // كل الصوت بيتحوّل للمعدّل ده (Gemini TTS بيطلع 24kHz)
 const DEF = {
   key: '', lang: 'egy', minutes: 'auto', level: 'mid', tone: 'friendly', shape: 'land', theme: 'grape',
-  voice: 'g:Charon', subs: true, projects: []
+  voice: 'g:Charon', subs: true, brand: true, gh: '', projects: []
 };
 let S;
 try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem(LS_KEY) || '{}')); } catch (e) { S = Object.assign({}, DEF); }
@@ -500,8 +500,18 @@ function phrases(text) {
   return m;
 }
 
+/* مقدمة ونهاية نيرسورا (لوجو + اسم الدرس) — بتتعمل على الـ canvas نفسه، من غير أي ملف */
+const BRAND = { name: 'نيرسورا', en: 'Nursora', url: 'ahmedamgod.github.io/nursy', intro: 3.2, outro: 4.6 };
+function chime(buf, at, notes) { // صوت "تِنج" هادي من نغمات بسيطة
+  notes.forEach(([f, d, v], k) => {
+    const s0 = Math.round((at + k * 0.11) * RATE), n = Math.round(1.4 * RATE);
+    for (let i = 0; i < n && s0 + i < buf.length; i++) { const tt = i / RATE; buf[s0 + i] += Math.sin(2 * Math.PI * f * tt) * Math.exp(-tt * d) * v * Math.min(1, tt * 200); }
+  });
+}
 function buildTimeline(P, segs) {
-  let t = 0.3; const scenes = [];
+  const brand = P.brand !== false && P.brand != null ? true : false;
+  const intro = brand ? BRAND.intro : 0;
+  let t = intro + 0.3; const scenes = [];
   P.scenes.forEach((sc, i) => {
     const a = segs[i]; const pre = i === 0 ? 0.7 : 0.35;
     const ad = a ? a.length / RATE : Math.max(3, (sc.narration || sc.heading || '').length / 14);
@@ -527,10 +537,12 @@ function buildTimeline(P, segs) {
     S1.subs = ph.map(p => { const d = ad * p.length / tot; const o = { a: c, b: c + d, t: p }; c += d; return o; });
     scenes.push(S1);
   });
-  const total = t + 0.5;
+  const outroAt = brand ? t + 0.2 : 0;
+  const total = brand ? outroAt + BRAND.outro : t + 0.5;
   const buf = new Float32Array(Math.ceil(total * RATE));
   scenes.forEach(s => { if (s.audio) buf.set(s.audio.subarray(0, Math.max(0, Math.min(s.audio.length, buf.length - Math.round(s.aStart * RATE)))), Math.round(s.aStart * RATE)); });
-  return { scenes, total, buf, title: P.title };
+  if (brand) { chime(buf, 0.35, [[523, 3, .16], [784, 3, .14], [1047, 2.6, .12]]); chime(buf, outroAt + 0.5, [[1047, 2.6, .12], [784, 3, .13], [659, 3, .13], [523, 2.4, .15]]); }
+  return { scenes, total, buf, title: P.title, intro, outroAt, brand, lesson: P.lesson ? P.lesson.label : '' };
 }
 
 /* ============================== الرسم على الـ canvas ============================== */
@@ -601,6 +613,9 @@ class Renderer {
   draw(t) {
     const ctx = this.ctx, W = this.W, H = this.H, u = this.u, T = this.T;
     ctx.save(); ctx.direction = this.rtl ? 'rtl' : 'ltr';
+    if (this.TL.brand && (t < this.TL.intro || t >= this.TL.outroAt)) {
+      const intro = t < this.TL.intro; this.brandFrame(intro ? t : t - this.TL.outroAt, intro); ctx.restore(); return;
+    }
     this.bgDraw(t);
     const S1 = this.current(t); if (!S1) { ctx.restore(); return; }
     const lt = t - S1.start;
@@ -611,6 +626,61 @@ class Renderer {
     ctx.globalAlpha = 1;
     this.chrome(t, S1);
     ctx.restore();
+  }
+
+  /** لوجو نيرسورا (نفس nursy/brand/logo.svg): مربع متدرّج + حرف n أبيض بيترسم + نقطة نور دهبي. */
+  logo(cx, cy, size, k) { // k من 0 لـ 1 = تقدّم الرسم
+    const ctx = this.ctx, s = size / 512; ctx.save(); ctx.translate(cx - size / 2, cy - size / 2); ctx.scale(s, s);
+    const g = ctx.createLinearGradient(0, 0, 512, 512); g.addColorStop(0, '#12B39C'); g.addColorStop(.55, '#0E7C8C'); g.addColorStop(1, '#3B3FB8');
+    ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 40; ctx.shadowOffsetY = 14;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(0, 0, 512, 512, 116); else ctx.rect(0, 0, 512, 512); ctx.fillStyle = g; ctx.fill();
+    ctx.shadowColor = 'transparent';
+    const a = clamp((k - 0.15) / 0.5, 0, 1); // الحرف
+    if (a > 0) {
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 64; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      const L = 138 + Math.PI * 100 + 138; ctx.setLineDash([L * ease(a), L]);
+      ctx.beginPath(); ctx.moveTo(156, 388); ctx.lineTo(156, 250); ctx.arc(256, 250, 100, Math.PI, 0); ctx.lineTo(356, 388); ctx.stroke(); ctx.setLineDash([]);
+    }
+    const d = clamp((k - 0.6) / 0.3, 0, 1); // النقطة الدهبي
+    if (d > 0) {
+      const pop = ease(d) + Math.sin(d * Math.PI) * 0.25;
+      const gl = ctx.createRadialGradient(372, 138, 0, 372, 138, 92 * pop + 1); gl.addColorStop(0, 'rgba(255,211,107,.95)'); gl.addColorStop(.45, 'rgba(255,176,32,.5)'); gl.addColorStop(1, 'rgba(255,176,32,0)');
+      ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(372, 138, 92 * pop, 0, 7); ctx.fill();
+      ctx.fillStyle = '#FFB020'; ctx.beginPath(); ctx.arc(372, 138, 38 * pop, 0, 7); ctx.fill();
+      ctx.fillStyle = '#FFF3D1'; ctx.beginPath(); ctx.arc(360, 126, 12 * pop, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+  brandFrame(lt, intro) {
+    const ctx = this.ctx, W = this.W, H = this.H, u = this.u, D = intro ? BRAND.intro : BRAND.outro;
+    const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0FA38F'); g.addColorStop(.55, '#0C6F80'); g.addColorStop(1, '#3236A6');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // دواير نور بتتحرك ببطء
+    for (let i = 0; i < 5; i++) {
+      const x = W * (0.15 + 0.2 * i) + Math.sin(lt * 0.6 + i) * 30 * u, y = H * (0.25 + 0.5 * ((i * 37) % 10) / 10) + Math.cos(lt * 0.5 + i * 2) * 30 * u, r = (120 + i * 30) * u;
+      const rg = ctx.createRadialGradient(x, y, 0, x, y, r); rg.addColorStop(0, 'rgba(255,255,255,.10)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = rg; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
+    const k = clamp(lt / 1.4, 0, 1), size = (this.land ? 210 : 240) * u * (0.7 + 0.3 * ease(lt / 0.6));
+    const cy = H / 2 - (this.land ? 70 : 120) * u;
+    ctx.globalAlpha = ease(lt / 0.35); this.logo(W / 2, cy, size, intro ? k : Math.max(k, 0.6 + 0.4 * k));
+    const ta = ease((lt - (intro ? 1.1 : 0.5)) / 0.5); ctx.globalAlpha = ta;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#fff'; ctx.direction = 'rtl';
+    let y = cy + size / 2 + 62 * u + (1 - ta) * 20 * u;
+    ctx.font = this.font(64 * u, 900); ctx.fillText(BRAND.name, W / 2, y); y += 58 * u;
+    ctx.direction = 'ltr'; ctx.font = this.font(30 * u, 700); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(BRAND.en, W / 2, y); ctx.direction = 'rtl';
+    const sa = ease((lt - (intro ? 1.6 : 1.0)) / 0.5); ctx.globalAlpha = sa; y += 62 * u;
+    const line = intro ? (this.TL.lesson || this.TL.title || '') : 'كمّل الدرس وحل الأسئلة في تطبيق نيرسورا ✨';
+    if (line) {
+      const F = this.fit(line, Math.min(W - 120 * u, 900 * u), 90 * u, 30 * u, 20 * u, 800);
+      const bw = Math.min(W - 80 * u, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 800); return ctx.measureText(l).width; })) + 56 * u), bh = F.lines.length * F.lh + 22 * u;
+      this.rr(W / 2 - bw / 2, y - 6 * u, bw, bh, bh / 2 > 30 * u ? 26 * u : bh / 2, 'rgba(255,255,255,.16)'); this.lines(F, W / 2, y - 6 * u + bh / 2, '#fff', 'center', true); y += bh + 24 * u;
+    }
+    if (!intro) { ctx.globalAlpha = ease((lt - 1.5) / 0.5); ctx.direction = 'ltr'; ctx.font = this.font(22 * u, 700); ctx.fillStyle = '#FFD36B'; ctx.fillText(BRAND.url, W / 2, y + 10 * u); }
+    // دخول وخروج
+    ctx.globalAlpha = 1;
+    const fade = intro ? clamp((lt - (D - 0.45)) / 0.45, 0, 1) : 1 - clamp(lt / 0.4, 0, 1);
+    if (fade > 0) { ctx.fillStyle = `rgba(255,255,255,${fade * (intro ? 0.9 : 0.6)})`; ctx.fillRect(0, 0, W, H); }
+    if (!intro && lt > D - 0.6) { ctx.fillStyle = `rgba(0,0,0,${clamp((lt - (D - 0.6)) / 0.6, 0, 1) * 0.85})`; ctx.fillRect(0, 0, W, H); }
   }
 
   chrome(t, S1) {
@@ -918,6 +988,127 @@ class Player {
   }
 }
 
+/* ============================== ربط بنيرسورا (دروس التمريض) ==============================
+   - قائمة الدروس بتتقري من بنك أسئلة نيرسورا نفسه (../nursy/app.js، الجزء الأول بس) → أي درس جديد يظهر هنا لوحده.
+   - «ابعته للدرس»: الفيديو يترفع على GitHub Releases (tag nursora-videos) وبعدين يتكتب رابطه في nursy/videos.json
+     على main → نيرسورا بتعرضه في شاشة شرح الدرس. محتاج GitHub token (بيتحفظ على الجهاز بس). */
+const NUR = {
+  owner: 'ahmedamgod', repo: 'ahmedamgod.github.io', tag: 'nursora-videos', file: 'nursy/videos.json',
+  _bank: null,
+  async bank() {
+    if (this._bank) return this._bank;
+    const r = await fetch('../nursy/app.js?t=' + Math.floor(Date.now() / 3600000)); if (!r.ok) throw new Error('مقدرتش أجيب دروس نيرسورا');
+    let code = await r.text(); const m = code.indexOf('الجزء (٢): محرك اللعبة'); if (m < 0) throw new Error('شكل ملف نيرسورا اتغيّر');
+    code = code.slice(0, code.lastIndexOf('/*', m));
+    this._bank = new Function(code + '\n;return QUESTION_BANK;')(); return this._bank;
+  },
+  async lessons() {
+    const B = await this.bank(); const out = [];
+    B.forEach(sb => sb.levels.forEach((l, li) => out.push({ sid: sb.id, li, key: sb.id + '-' + (li + 1), subj: sb.title, title: l.title, label: sb.title + ' · المستوى ' + (li + 1) + ': ' + l.title })));
+    return out;
+  },
+  /** نص الدرس (الأسئلة بإجاباتها وشرحها) علشان الذكاء الاصطناعي يكتب منه الفيديو */
+  async material(sid, li) {
+    const sb = (await this.bank()).find(x => x.id === sid); const l = sb && sb.levels[li]; if (!l) return '';
+    const facts = l.questions.map(q => {
+      const ans = q.t === 'mcq' ? q.o[q.a] : q.t === 'tf' ? (q.a ? 'True' : 'False') : q.t === 'fill' ? q.a : q.p.map(x => x[0] + ' = ' + x[1]).join('; ');
+      return '- ' + q.q + ' → ' + ans + (q.e ? ' (' + q.e + ')' : '');
+    }).join('\n');
+    return `درس «${l.title}» من مادة ${sb.title} (${sb.en}) — كلية التمريض، الفرقة الأولى.\nاشرح الدرس ده للطالب بحيث يفهم كل المعلومات دي ويقدر يحل أسئلتها:\n${facts}`;
+  },
+  async api(path, opt = {}) {
+    const r = await fetch((/^https:/.test(path) ? path : 'https://api.github.com/' + path), Object.assign({}, opt, { headers: Object.assign({ Authorization: 'Bearer ' + S.gh, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opt.headers || {}) }));
+    if (r.status === 401) throw new Error('الـ GitHub token غلط أو انتهى. اعمل واحد جديد من الإعدادات');
+    if (r.status === 403 || r.status === 404 && opt.method) throw new Error('الـ token مالوش صلاحية Contents: Read and write على ' + this.repo);
+    return r;
+  },
+  async release() {
+    let r = await this.api(`repos/${this.owner}/${this.repo}/releases/tags/${this.tag}`);
+    if (r.ok) return r.json();
+    r = await this.api(`repos/${this.owner}/${this.repo}/releases`, { method: 'POST', body: JSON.stringify({ tag_name: this.tag, target_commitish: 'main', name: 'فيديوهات شرح نيرسورا', body: 'فيديوهات الدروس اللي بتترفع من تطبيق فهّمني (متشالة هنا علشان نيرسورا تعرضها).' }) });
+    if (!r.ok) throw new Error('مقدرتش أعمل مكان الفيديوهات على GitHub (' + r.status + ')');
+    return r.json();
+  },
+  async upload(rel, blob, name, onP) {
+    const url = `https://uploads.github.com/repos/${this.owner}/${this.repo}/releases/${rel.id}/assets?name=${encodeURIComponent(name)}`;
+    if (NATIVE && NATIVE.upBegin) return nativeUpload(url, blob, onP); // تطبيق الأندرويد: الرفع من Java (أضمن للملفات الكبيرة)
+    onP && onP(0.1);
+    const r = await fetch(url, { method: 'POST', body: blob, headers: { Authorization: 'Bearer ' + S.gh, 'Content-Type': blob.type || 'video/mp4', Accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error('رفع الفيديو فشل (' + r.status + ')');
+    return r.json();
+  },
+  async readJson() {
+    const r = await this.api(`repos/${this.owner}/${this.repo}/contents/${this.file}?ref=main&t=${Date.now()}`, { cache: 'no-store' });
+    if (r.status === 404) return { sha: null, data: {} };
+    if (!r.ok) throw new Error('مقدرتش أقرا videos.json (' + r.status + ')');
+    const j = await r.json(); const bin = atob(j.content.replace(/\s/g, '')); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    let data = {}; try { data = JSON.parse(new TextDecoder().decode(bytes) || '{}'); } catch (e) { }
+    return { sha: j.sha, data };
+  },
+  async writeJson(data, sha, msg) {
+    const txt = JSON.stringify(data, null, 1) + '\n'; const bytes = new TextEncoder().encode(txt); let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return this.api(`repos/${this.owner}/${this.repo}/contents/${this.file}`, { method: 'PUT', body: JSON.stringify(Object.assign({ message: msg, content: btoa(bin), branch: 'main' }, sha ? { sha } : {})) });
+  },
+  /** الخطوة الكاملة: رفع + كتابة الرابط في الدرس (+ مسح الفيديو القديم بتاع نفس الدرس) */
+  async publish(P, blob, onStep) {
+    const L = P.lesson; const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
+    onStep('بيجهّز مكان الفيديوهات…', 0.02); const rel = await this.release();
+    onStep('بيرفع الفيديو… ⬆️', 0.05);
+    const asset = await this.upload(rel, blob, `${L.key}-${Date.now().toString(36)}.${ext}`, p => onStep('بيرفع الفيديو… ⬆️ ' + Math.round(p * 100) + '%', 0.05 + p * 0.85));
+    onStep('بيربطه بالدرس…', 0.93);
+    let old = null;
+    for (let k = 0; k < 3; k++) { // لو حد عدّل الملف في نفس اللحظة نعيد
+      const { sha, data } = await this.readJson(); old = data[L.key];
+      data[L.key] = { url: asset.browser_download_url, title: P.title, date: new Date().toISOString().slice(0, 10), asset: asset.id, type: blob.type };
+      const r = await this.writeJson(data, sha, `nursora: video for ${L.key}`);
+      if (r.ok) break; if (r.status !== 409 && r.status !== 422 || k === 2) throw new Error('الفيديو اترفع بس الربط بالدرس فشل (' + r.status + ')');
+    }
+    if (old && old.asset && old.asset !== asset.id) try { await this.api(`repos/${this.owner}/${this.repo}/releases/assets/${old.asset}`, { method: 'DELETE' }); } catch (e) { }
+    P.sent = { key: L.key, at: Date.now(), sig: sig(P) }; save();
+    return asset.browser_download_url;
+  }
+};
+/** تطبيق الأندرويد: الفيديو يتبعت لـ Java على أجزاء، وهي اللي ترفعه (من غير مشاكل CORS أو ذاكرة). */
+function nativeUpload(url, blob, onP) {
+  return new Promise(async (res, rej) => {
+    try {
+      if (!NATIVE.upBegin()) throw new Error('الرفع فشل');
+      const step = 768 * 1024;
+      for (let o = 0; o < blob.size; o += step) {
+        const b = new Uint8Array(await blob.slice(o, o + step).arrayBuffer()); let s = '';
+        for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
+        if (!NATIVE.upChunk(btoa(s))) throw new Error('الرفع فشل');
+        onP && onP(o / blob.size * 0.3);
+      }
+      const id = 'u' + Date.now().toString(36);
+      window.__fhUp = (rid, code, body64) => {
+        if (rid === 'p') return onP && onP(0.3 + 0.7 * code); // تقدّم الرفع
+        if (rid !== id) return; window.__fhUp = null;
+        let body = ''; try { body = new TextDecoder().decode(Uint8Array.from(atob(body64 || ''), c => c.charCodeAt(0))); } catch (e) { }
+        if (code >= 200 && code < 300) { try { res(JSON.parse(body)); } catch (e) { rej(new Error('رد GitHub مش مفهوم')); } }
+        else rej(new Error('رفع الفيديو فشل (' + code + ')' + (code === 401 ? ' — الـ token غلط' : '')));
+      };
+      NATIVE.upSend(id, url, S.gh, blob.type || 'video/mp4');
+    } catch (e) { rej(e); }
+  });
+}
+/** مربع تأكيد فيه معاينة للفيديو قبل ما يتبعت */
+function confirmBox(html, yes, no) {
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'ovl';
+    d.innerHTML = `<div class="ovl-box">${html}<div class="row" style="margin-top:12px"><button class="btn grow" data-y>${yes}</button><button class="btn ghost grow" data-n>${no}</button></div></div>`;
+    document.body.appendChild(d);
+    const end = v => { $$('video', d).forEach(x => { try { x.pause(); } catch (e) { } }); d.remove(); res(v); };
+    $('[data-y]', d).onclick = () => end(true); $('[data-n]', d).onclick = () => end(false);
+  });
+}
+async function lessonSelect(cur) {
+  const ls = await NUR.lessons(); let g = '', h = '<option value="">— مش لدرس معيّن —</option>';
+  ls.forEach(l => { if (l.subj !== g) { h += (g ? '</optgroup>' : '') + `<optgroup label="${esc(l.subj)}">`; g = l.subj; } h += `<option value="${l.key}"${cur === l.key ? ' selected' : ''}>${l.li + 1}. ${esc(l.title)}</option>`; });
+  return { html: h + '</optgroup>', ls };
+}
+
 /* ============================== الشاشات ============================== */
 const app = $('#app');
 let player = null;
@@ -971,6 +1162,7 @@ function viewNew() {
   app.innerHTML = `${header('فيديو جديد')}
   <div class="card">
     <label class="f">📚 المادة</label>
+    <select id="nles" style="margin-bottom:8px"><option value="">📚 هات المادة من درس في نيرسورا…</option></select>
     <textarea class="big" id="txt" placeholder="الصق هنا الدرس أو الملاحظات… أو اكتب اسم الموضوع بس (مثلاً: الدورة الدموية)">${esc(d.text || '')}</textarea>
     <div class="drop" id="drop">📎 ارفع PDF أو صور من الكتاب أو ملف نص</div>
     <input type="file" id="file" multiple accept=".pdf,.txt,.md,image/*,application/pdf" hidden>
@@ -991,8 +1183,17 @@ function viewNew() {
   <p class="note" style="text-align:center">أو <a href="#" id="manual">اكتب المشاهد بنفسك من غير ذكاء اصطناعي</a></p>`;
   bindGo();
   bindChips(app, (k, v) => { S[k] = k === 'minutes' && v !== 'auto' ? +v : v; save(); if (k === 'minutes') $('#mnote').hidden = v !== 'auto'; });
-  const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value }; save(); };
+  const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value, lesson: (S.draft && S.draft.lesson) || null }; save(); };
   $('#txt').oninput = saveDraft; $('#notes').oninput = saveDraft;
+  lessonSelect(d.lesson && d.lesson.key).then(({ html, ls }) => {
+    const sel = $('#nles'); if (!sel) return; sel.innerHTML = html.replace('— مش لدرس معيّن —', '📚 هات المادة من درس في نيرسورا…');
+    sel.onchange = async () => {
+      const l = ls.find(x => x.key === sel.value);
+      if (!l) { S.draft = Object.assign(S.draft || {}, { lesson: null }); save(); return; }
+      $('#txt').value = await NUR.material(l.sid, l.li); saveDraft(); S.draft.lesson = { sid: l.sid, li: l.li, key: l.key, label: l.label }; save();
+      toast('اتحطت معلومات الدرس ✅ والفيديو هيتربط بيه');
+    };
+  }).catch(() => { const sel = $('#nles'); if (sel) sel.hidden = true; });
   const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); $('#imgopt').hidden = !draftFiles.some(f => /^image\//.test(f.type)); };
   $('#showimgs').onchange = e => { S.showImgs = e.target.checked; save(); };
   showFiles();
@@ -1023,7 +1224,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), subs: S.subs };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), subs: S.subs, brand: S.brand !== false, lesson: (S.draft && S.draft.lesson) || null };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -1069,6 +1270,9 @@ function viewEdit(P) {
     <label class="f">🎨 الألوان</label>
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
+    <label class="switch"><span>🩺 مقدمة ونهاية نيرسورا<br><small>لوجو نيرسورا واسم الدرس في الأول، ودعوة للتطبيق في الآخر</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
+    <label class="f">📚 درس نيرسورا اللي الفيديو ده بتاعه</label><select id="lesson"><option value="">بيحمّل الدروس…</option></select>
+    <p class="note">لما تخلّص الفيديو وتتأكد إنه تمام، دوس «ابعته لدرس نيرسورا» ويظهر للطلبة في شاشة شرح الدرس ده.</p>
   </div>
   <h3>المشاهد (${P.scenes.length})</h3>
   <p class="note">عدّل أي كلمة براحتك. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
@@ -1087,6 +1291,11 @@ function viewEdit(P) {
   $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
   $('#voice').onchange = e => { P.voice = e.target.value; S.voice = P.voice; save2(); vnote(); };
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
+  $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); };
+  lessonSelect(P.lesson && P.lesson.key).then(({ html, ls }) => {
+    const sel = $('#lesson'); if (!sel) return; sel.innerHTML = html;
+    sel.onchange = () => { const l = ls.find(x => x.key === sel.value); P.lesson = l ? { sid: l.sid, li: l.li, key: l.key, label: l.label } : null; save2(); };
+  }).catch(() => { const sel = $('#lesson'); if (sel) sel.innerHTML = '<option value="">مقدرتش أجيب الدروس (محتاج نت)</option>'; });
   $$('.sw').forEach(b => b.onclick = () => { $$('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); P.theme = b.dataset.th; S.theme = P.theme; save2(); });
 
   const box = $('#scenes');
@@ -1147,7 +1356,7 @@ function sceneCard(sc, i, n) {
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.lang, P.scenes])); }
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.lang, P.scenes, P.brand !== false, P.lesson ? P.lesson.label : ''])); }
 
 async function makeVideo(P) {
   if (P.scenes.some(s => !s.narration.trim()) && P.voice !== 'none') {
@@ -1184,6 +1393,8 @@ async function viewPlay(P) {
   <div class="stage${P.shape === 'port' ? ' port' : ''}"><canvas id="cv"></canvas></div>
   <div class="ctrl"><button class="icon-btn" id="pp" aria-label="تشغيل">▶️</button><input type="range" id="seek" min="0" max="${TL.total}" step="0.05" value="0"><span class="t" id="tm">0:00 / ${fmt(TL.total)}</span></div>
   <button class="btn big" id="dl">⬇️ نزّل الفيديو</button>
+  <button class="btn big nur" id="send">📤 ابعته لدرس نيرسورا</button>
+  <p class="note" id="sendnote" style="text-align:center">${P.lesson ? 'الدرس: ' + esc(P.lesson.label) : 'اختار الدرس من «عدّل» الأول'}${P.sent && P.sent.sig === sig(P) ? ' · ✅ اتبعت قبل كده' : ''}</p>
   <p class="note" style="text-align:center">التنزيل بياخد نفس مدة الفيديو (${fmt(TL.total)}). سيب الشاشة مفتوحة وماتقفلش التطبيق لحد ما يخلص.</p>
   <div class="row" style="margin-top:10px"><button class="btn ghost grow" data-go="#edit/${P.id}">✏️ عدّل الشرح أو الشكل</button></div>`;
   bindGo();
@@ -1196,15 +1407,35 @@ async function viewPlay(P) {
   $('#seek').oninput = e => { seeking = true; player.seek(+e.target.value); $('#tm').textContent = fmt(+e.target.value) + ' / ' + fmt(TL.total); };
   $('#seek').onchange = () => { seeking = false; };
   cv.onclick = () => $('#pp').click();
-  $('#dl').onclick = async () => {
+  // التسجيل مرة واحدة: نفس الملف ينفع للتنزيل وللبعت لنيرسورا
+  const getBlob = async () => {
+    if (mem.blob) return mem.blob;
     busy.cancelled = false; busy.show('بيسجّل الفيديو… 🎬', 'سيب الشاشة مفتوحة', 0, true);
+    let blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
+    $('#pp').textContent = '▶️';
+    if (!blob) { busy.hide(); toast('اتلغى'); return null; }
+    busy.show('بيجهّز الملف… 🎞️', 'علشان المدة تبان صح في واتساب والمعرض', null);
+    if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
+    busy.hide(); return (mem.blob = blob);
+  };
+  $('#send').onclick = async () => {
+    if (!P.lesson) { toast('اختار الدرس الأول'); return go('#edit/' + P.id); }
+    if (!S.gh) { toast('محتاج GitHub token مرة واحدة (في الإعدادات)'); return go('#settings'); }
     try {
-      let blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
-      $('#pp').textContent = '▶️';
-      if (!blob) { busy.hide(); return toast('اتلغى'); }
-      busy.show('بيجهّز الملف… 🎞️', 'علشان المدة تبان صح في واتساب والمعرض', null);
-      if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
-      busy.hide();
+      const blob = await getBlob(); if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      const ok = await confirmBox(`<b>متأكد إن الفيديو ده تمام؟</b><video src="${url}" controls playsinline></video>
+        <p class="note">هيتنشر في نيرسورا في درس:<br><b>${esc(P.lesson.label)}</b>${P.brand === true ? '' : '<br>⚠️ مقدمة ونهاية نيرسورا مقفولة'}</p>`, '✅ تمام، ابعته', 'لأ، هعدّل');
+      URL.revokeObjectURL(url); if (!ok) return;
+      busy.show('بيبعت الفيديو لنيرسورا…', '', 0);
+      await NUR.publish(P, blob, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة', p); });
+      busy.hide(); $('#sendnote').textContent = 'الدرس: ' + P.lesson.label + ' · ✅ اتبعت';
+      alertBox('✅ الفيديو اتبعت لدرس «' + P.lesson.label + '». هيظهر في نيرسورا خلال دقيقة أو اتنين.');
+    } catch (e) { busy.hide(); errorMsg(e); }
+  };
+  $('#dl').onclick = async () => {
+    try {
+      const blob = await getBlob(); if (!blob) return;
       const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
       const name = (P.title || 'video').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 60) + '.' + ext;
       if (NATIVE && NATIVE.saveBegin) { await nativeSave(blob, name); return; }
@@ -1232,6 +1463,19 @@ function viewSettings() {
     <p class="note">مجاني ومش محتاج فيزا. المفتاح بيتحفظ على جهازك بس. جوجل بتدي عدد طلبات محدود في اليوم مجانًا، ولو خلص بيرجع تاني اليوم اللي بعده.</p>
   </div>
   <div class="card">
+    <b>📤 البعت لنيرسورا (GitHub token)</b>
+    <p class="note" style="font-size:14px">علشان زرار «ابعته لدرس نيرسورا» يرفع الفيديو ويربطه بالدرس لوحده. بتعمله مرة واحدة:</p>
+    <ol class="steps">
+      <li>افتح <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+      <li><b dir="ltr">Token name</b>: فهّمني · <b dir="ltr">Expiration</b>: <span dir="ltr">No expiration</span> (أو سنة)</li>
+      <li><b dir="ltr">Repository access</b> ← <b dir="ltr">Only select repositories</b> ← <span dir="ltr">ahmedamgod.github.io</span></li>
+      <li><b dir="ltr">Permissions</b> ← <b dir="ltr">Contents</b> ← <b dir="ltr">Read and write</b></li>
+      <li>اضغط <b dir="ltr">Generate token</b> وانسخه (بيبدأ بـ <span dir="ltr">github_pat_</span>) والصقه هنا</li>
+    </ol>
+    <div class="keybox"><input type="password" id="gh" placeholder="github_pat_…" value="${esc(S.gh || '')}" autocomplete="off"><button class="btn sm" id="ghsave">احفظ</button></div>
+    <p id="ghres" class="note">بيتحفظ على جهازك بس، ومحدش يقدر يشوفه.</p>
+  </div>
+  <div class="card">
     <b>💡 نصايح</b>
     <ul class="steps" style="font-size:14px">
       <li>كل ما المادة تبقى أوضح (نص أو PDF مش صور مهزوزة) الشرح يطلع أحسن.</li>
@@ -1242,6 +1486,16 @@ function viewSettings() {
   </div>
   <div id="about"></div>`;
   bindGo(); aboutSlot($('#about'));
+  $('#ghsave').onclick = async () => {
+    S.gh = $('#gh').value.trim(); save(); const r = $('#ghres');
+    if (!S.gh) { r.className = 'note'; r.textContent = 'اتمسح'; return; }
+    r.className = 'note'; r.textContent = 'بيجرّب…';
+    try {
+      const x = await NUR.api(`repos/${NUR.owner}/${NUR.repo}`); if (!x.ok) throw new Error('الـ token مش شايف ' + NUR.repo + ' (' + x.status + ')');
+      const j = await x.json(); if (j.permissions && !j.permissions.push) throw new Error('الـ token مالوش صلاحية كتابة (Contents: Read and write)');
+      r.className = 'ok'; r.textContent = '✅ تمام! تقدر تبعت الفيديوهات لنيرسورا';
+    } catch (e) { r.className = 'bad'; r.textContent = '❌ ' + e.message; }
+  };
   $('#show').onclick = () => { const k = $('#key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   $('#savekey').onclick = async () => {
     S.key = $('#key').value.replace(/\s+/g, ' ').trim(); save(); G._models = null; localStorage.removeItem('fahhemny_models');

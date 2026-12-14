@@ -1,5 +1,5 @@
 /* =====================================================================
-   نيرسي Nursy — لعبة تعليمية لطلاب كلية التمريض
+   نيرسورا Nursora — لعبة تعليمية لطلاب كلية التمريض
    ---------------------------------------------------------------------
    الملف ده فيه جزئين:
      الجزء (١) بنك الأسئلة  ← أول الملف، سهل التعديل والإضافة.
@@ -1033,7 +1033,7 @@ QUESTION_BANK.push({
 
 /* ---------- ٢-١ الإعدادات العامة ---------- */
 const APP = {
-  name: 'نيرسي',
+  name: 'نيرسورا',
   version: '1.0.0',
   storeKey: 'nursy_v1',
   passPercent: 70,          // نسبة النجاح المطلوبة لفتح المستوى اللي بعده
@@ -1081,6 +1081,7 @@ const DEF_STATE = {
   subj: {},            // تقدّم كل مادة { id: { played, done, lv: { رقم المستوى: { best, stars, passed } } } }
   review: {},          // بنك المراجعة { 'مادة|مستوى|سؤال': { box, due } }
   reviewOk: 0, quickPerfect: 0, year: 1,
+  watched: {},         // فيديوهات الشرح اللي اتشافت { 'مادة-مستوى': تاريخ }
   settings: { sound: true, dark: null, calm: false }
 };
 let st = load();
@@ -1237,7 +1238,7 @@ const ART = {
 <g class="a-breathe fb"><path d="${k}" fill="url(#${g})"/><path d="${k}" fill="url(#${g})" transform="matrix(-1 0 0 1 120 0)"/></g>
 <path d="M54 64c4 10 2 24 4 36M66 64c-4 10-2 24-4 36" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/><ellipse cx="60" cy="104" rx="10" ry="7" fill="#fcd34d"/></svg>`;
   },
-  /* الشخصية "نيرسي": ممرضة بترمش، ووشها بيتغير حسب الإجابة */
+  /* الشخصية "نيرسورا": ممرضة بترمش، ووشها بيتغير حسب الإجابة */
   mascot(mood = 'happy', a = '') {
     const g = uid();
     const mouth = {
@@ -1251,7 +1252,7 @@ const ART = {
 <path d="M40 96c0 14 12 18 16 12" stroke="#334155" fill="none" stroke-width="2.5"/><circle cx="57" cy="108" r="4" fill="#cbd5e1" stroke="#334155" stroke-width="2"/>
 <circle cx="60" cy="64" r="30" fill="#ffe0c2"/>
 <path d="M30 58c2-18 16-26 30-26 16 0 28 10 30 26-10-8-20-12-32-12-10 0-20 4-28 12z" fill="#6b4431"/>
-<path d="M36 34l4-18c12-6 28-6 40 0l4 18c-14-6-34-6-48 0z" fill="#fff" stroke="#e2e8f0" stroke-width="2"/><path d="M57.5 15h5v4.5h4.5v5h-4.5v4.5h-5v-4.5H53v-5h4.5z" fill="#ef4444"/>
+<path d="M36 34l4-18c12-6 28-6 40 0l4 18c-14-6-34-6-48 0z" fill="#fff" stroke="#e2e8f0" stroke-width="2"/><path d="M60 29c-4-3-9-6-9-10 0-3 4-5 6-3l3 3 3-3c2-2 6 0 6 3 0 4-5 7-9 10z" fill="#f43f5e"/>
 <g class="a-blink fb"><ellipse cx="48" cy="65" rx="4.2" ry="5.2" fill="#1e293b"/><ellipse cx="72" cy="65" rx="4.2" ry="5.2" fill="#1e293b"/><circle cx="49.5" cy="63" r="1.5" fill="#fff"/><circle cx="73.5" cy="63" r="1.5" fill="#fff"/></g>
 <circle cx="40" cy="75" r="5" fill="#fda4af" opacity=".7"/><circle cx="80" cy="75" r="5" fill="#fda4af" opacity=".7"/>${mouth}</g></svg>`;
   },
@@ -1270,6 +1271,12 @@ const ART = {
 <rect x="54" y="70" width="12" height="14" fill="#d97706"/><rect x="40" y="84" width="40" height="10" rx="3" fill="#92400e"/><rect x="34" y="94" width="52" height="11" rx="3" fill="#78350f"/></svg>`;
   }
 };
+/* لوجو نيرسورا: حرف n أبيض (قوس/جسر) + نقطة دهبي منوّرة (نور المصباح) — نفس brand/logo.svg */
+ART.logo = (a = '') => { const g = uid(), l = uid();
+  return `<svg viewBox="0 0 512 512" ${a} aria-hidden="true"><defs><linearGradient id="${g}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12B39C"/><stop offset=".55" stop-color="#0E7C8C"/><stop offset="1" stop-color="#3B3FB8"/></linearGradient>
+<radialGradient id="${l}"><stop offset="0" stop-color="#FFD36B"/><stop offset=".45" stop-color="#FFB020" stop-opacity=".55"/><stop offset="1" stop-color="#FFB020" stop-opacity="0"/></radialGradient></defs>
+<rect width="512" height="512" rx="116" fill="url(#${g})"/><circle class="a-glow" cx="372" cy="138" r="92" fill="url(#${l})"/>
+<path d="M156 388V250a100 100 0 0 1 200 0v138" fill="none" stroke="#fff" stroke-width="64" stroke-linecap="round"/><circle cx="372" cy="138" r="38" fill="#FFB020"/><circle cx="360" cy="126" r="12" fill="#FFF3D1"/></svg>`; };
 const ARTKEYS = ['heart', 'lungs', 'syringe', 'stethoscope', 'scalpel', 'heartbeat', 'brain', 'clipboard', 'book', 'cell', 'pill', 'kidney'];
 const art = (key, a = '') => (ART[key] || ART.cell)(a);
 
@@ -1479,7 +1486,7 @@ function render() {
   const v = VIEW.name;
   document.body.classList.toggle('in-quiz', v === 'quiz' || v === 'result');
   app.innerHTML = `<div class="screen">${(VIEWS[v] || VIEWS.home)()}</div>`;
-  $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v || (v === 'subject' && b.dataset.go === 'home')));
+  $$('.nav button').forEach(b => b.classList.toggle('on', b.dataset.go === v || ((v === 'subject' || v === 'lesson') && b.dataset.go === 'home')));
   window.scrollTo(0, 0);
   if (AFTER[v]) AFTER[v]();
 }
@@ -1494,7 +1501,7 @@ VIEWS.home = () => {
   const y = st.year || 1, subs = QUESTION_BANK.filter(s => s.year === y);
   const hr = new Date().getHours(), hi = hr < 12 ? 'صباح الفل' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
   return `
-  <div class="topbar"><div class="brand">${ART.heart()}<span>نيرسي</span></div><div class="spacer"></div>
+  <div class="topbar"><div class="brand">${ART.logo()}<span>نيرسورا</span></div><div class="spacer"></div>
     <span class="pill flame" title="أيام متتالية">${IC.flame}${sk}</span><span class="pill xp" title="نقاط">${IC.bolt}${st.xp}</span></div>
   <section class="hero">
     ${ART.cell('class="bg-art a-drift" style="width:180px;height:180px;left:-40px;bottom:-60px"')}
@@ -1547,10 +1554,65 @@ VIEWS.subject = () => {
     return `<div class="lvl ${cls}" style="animation-delay:${i * 60}ms">
       <button class="node" data-act="level" data-id="${s.id}" data-i="${i}" aria-label="المستوى ${i + 1}">${node}</button>
       <button class="info" data-act="level" data-id="${s.id}" data-i="${i}"><b>${i + 1}. ${esc(l.title)}</b>
-        <small>${l.questions.length} سؤال ${rec.best != null ? ` · أفضل نتيجة ${rec.best}%` : ''}</small>
-        ${rec.passed ? `<div class="stars">${[1, 2, 3].map(k => star(k <= rec.stars)).join('')}</div>` : (open ? '<div><small style="color:var(--pri2);font-weight:800">اضغط وابدأ ←</small></div>' : '')}</button></div>`;
+        <small>${l.questions.length} سؤال ${rec.best != null ? ` · أفضل نتيجة ${rec.best}%` : ''}${VIDEOS[lessonKey(s.id, i)] ? ' · <span style="color:var(--pri2);font-weight:800">فيه فيديو شرح</span>' : ''}</small>
+        ${rec.passed ? `<div class="stars">${[1, 2, 3].map(k => star(k <= rec.stars)).join('')}</div>` : (open ? '<div><small style="color:var(--pri2);font-weight:800">الشرح والأسئلة ←</small></div>' : '')}</button></div>`;
   }).join('')}
   </div>`;
+};
+
+/* ---------- شاشة الشرح (قبل الأسئلة): فيديو الدرس + أهم المعلومات ----------
+   الفيديوهات في videos.json جنب التطبيق: { "مادة-رقم المستوى": { url, title, date } }
+   (مثال: "ms-theory-1" = أول مستوى في الباطني النظري). تطبيق «فهّمني» بيضيفها لوحده لما تبعت الفيديو للدرس. */
+let VIDEOS = {};
+try { VIDEOS = JSON.parse(localStorage.getItem('nursora_videos') || '{}') || {}; } catch (e) {}
+const lessonKey = (sid, li) => sid + '-' + (li + 1);
+async function loadVideos() {
+  try {
+    const r = await fetch('videos.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const v = await r.json(); if (!v || typeof v !== 'object') return;
+    const changed = JSON.stringify(v) !== JSON.stringify(VIDEOS); VIDEOS = v;
+    try { localStorage.setItem('nursora_videos', JSON.stringify(v)); } catch (e) {}
+    if (changed && (VIEW.name === 'subject' || VIEW.name === 'lesson')) render();
+  } catch (e) { /* مفيش نت: نكمّل باللي متخزّن */ }
+}
+function openLesson(sid, li) {
+  const s = subjById(sid); if (!s || !s.levels[li]) return;
+  if (!isUnlocked(sid, li)) { SND.bad(); toast(`المستوى ده مقفول — عدّي المستوى اللي قبله بـ ${APP.passPercent}% الأول`); return; }
+  go('lesson', { id: sid, i: li });
+}
+function factHtml(q) { // كل سؤال بيتحوّل لمعلومة: الإجابة الصح + الشرح
+  let top;
+  if (q.t === 'mcq') top = `<span class="fq" dir="auto">${esc(q.q)}</span><b class="fa">${esc(q.o[q.a])}</b>`;
+  else if (q.t === 'tf') top = `<span class="fq" dir="auto">${esc(q.q)}</span><b class="fa ${q.a ? '' : 'no'}">${q.a ? 'True — صح' : 'False — غلط'}</b>`;
+  else if (q.t === 'fill') top = `<span class="fq" dir="auto">${esc(q.q).replace('____', '<b class="fa">' + esc(q.a) + '</b>')}</span>`;
+  else top = `<span class="fq" dir="auto">${esc(q.q)}</span><span class="fpairs">${q.p.map(x => `<span><b>${esc(x[0])}</b> → ${esc(x[1])}</span>`).join('')}</span>`;
+  return `<details class="fact"><summary>${top}</summary><p dir="rtl">${esc(q.e)}</p></details>`;
+}
+VIEWS.lesson = () => {
+  const s = subjById(VIEW.p.id), li = +VIEW.p.i, l = s && s.levels[li]; if (!l) return VIEWS.home();
+  const key = lessonKey(s.id, li), v = VIDEOS[key];
+  const video = v && v.url
+    ? `<div class="vbox"><video id="lvid" controls playsinline preload="metadata" src="${esc(v.url)}"></video></div>
+       <p class="vnote">${esc(v.title || '')}${st.watched[key] ? ' · <b>اتفرجت عليه</b>' : ' · اتفرج للآخر وخد +15 نقطة'}</p>`
+    : `<div class="vbox empty">${ART.mascot('happy', 'class="vm"')}<div><b>فيديو شرح الدرس ده جاي قريب</b><small>لحد ما ينزل، اقرا أهم المعلومات تحت وبعدين ادخل على الأسئلة.</small></div></div>`;
+  return `
+  <div class="topbar"><button class="iconbtn" data-act="subject" data-id="${s.id}" aria-label="رجوع">${IC.back}</button>
+    <div style="flex:1;min-width:0"><small style="color:var(--mut);font-weight:700">${esc(s.title)} · المستوى ${li + 1}</small><div style="font-weight:900;font-size:17px;line-height:1.3">${esc(l.title)}</div></div></div>
+  <h2 class="sec">${IC.play} فيديو الشرح</h2>
+  ${video}
+  <h2 class="sec">${IC.book} أهم المعلومات (${l.questions.length})</h2>
+  <p class="mhint" style="margin:-4px 2px 10px">دي الإجابات الصح للأسئلة اللي جاية. دوس على أي معلومة تشوف شرحها.</p>
+  <div class="facts">${l.questions.map(factHtml).join('')}</div>
+  <div class="startbar"><button class="btn" data-act="play" data-id="${s.id}" data-i="${li}">${IC.play} ابدأ الأسئلة (${l.questions.length})</button></div>`;
+};
+AFTER.lesson = () => {
+  const vid = $('#lvid'); if (!vid) return;
+  const key = lessonKey(VIEW.p.id, +VIEW.p.i);
+  vid.addEventListener('ended', () => {
+    if (st.watched[key]) return;
+    st.watched[key] = Date.now(); st.xp += 15; save(); SND.win(); FX.rain(60); toast('برافو! خلّصت فيديو الشرح: +15 نقطة');
+  });
+  vid.addEventListener('error', () => { const n = $('.vnote'); if (n) n.textContent = 'الفيديو محتاج نت علشان يشتغل'; });
 };
 
 /* شاشة السؤال */
@@ -1603,7 +1665,8 @@ VIEWS.result = () => {
     </div>
     <div class="btns">
       ${hasNext ? `<button class="btn" data-act="level" data-id="${s.id}" data-i="${S.li + 1}">${IC.play} المستوى اللي بعده</button>` : ''}
-      ${isLevel ? `<button class="btn ${R.passed ? 'ghost' : ''}" data-act="level" data-id="${s.id}" data-i="${S.li}">${IC.repeat} ${R.passed ? 'العب المستوى تاني' : 'حاول تاني'}</button>
+      ${isLevel ? `<button class="btn ${R.passed ? 'ghost' : ''}" data-act="play" data-id="${s.id}" data-i="${S.li}">${IC.repeat} ${R.passed ? 'العب المستوى تاني' : 'حاول تاني'}</button>
+        <button class="btn ghost" data-act="level" data-id="${s.id}" data-i="${S.li}">${IC.book} راجع الشرح</button>
         <button class="btn ghost" data-act="subject" data-id="${s.id}">${IC.back} رجوع للمادة</button>`
       : `<button class="btn" data-act="${S.mode}">${IC.repeat} ${S.mode === 'quick' ? 'تحدي جديد' : 'كمّل مراجعة'}</button><button class="btn ghost" data-act="home">${IC.home} الرئيسية</button>`}
     </div></div>`;
@@ -1644,7 +1707,7 @@ VIEWS.settings = () => {
     ${installEvt ? row('install', IC.download, '#16a34a', '#dcfce7', 'ثبّت التطبيق', 'يتفتح زي أي تطبيق ويشتغل من غير نت') : ''}
   </div>
   <div class="list">
-    <div class="row" style="cursor:default"><span class="ri" style="background:var(--pri-soft);color:var(--pri2)">${IC.info}</span><span><b>عن نيرسي — نسخة ${APP.version}</b>
+    <div class="row" style="cursor:default"><span class="ri" style="background:var(--pri-soft);color:var(--pri2)">${IC.info}</span><span><b>عن نيرسورا — نسخة ${APP.version}</b>
     <small>لعبة مذاكرة لطلاب كلية التمريض. الأسئلة متجمعة من كتب الفرقة الأولى (${QUESTION_BANK.reduce((n, s) => n + s.levels.reduce((m, l) => m + l.questions.length, 0), 0)} سؤال في ${QUESTION_BANK.length} مواد)، وكل إجابة معاها شرح. السؤال اللي تغلط فيه بيرجعلك آخر الجولة، وبيتحفظ في «مراجعة الأخطاء» ويرجعلك بعد يوم و٣ أيام وأسبوع لحد ما يثبت.</small></span></div>
     ${row('reset', IC.trash, '#e11d48', '#ffe4e9', 'مسح التقدّم', 'يرجّع كل حاجة من الأول (النقاط والمستويات والشارات)')}
   </div>
@@ -1652,7 +1715,7 @@ VIEWS.settings = () => {
 };
 AFTER.settings = () => {
   const slot = $('#about-slot');
-  if (slot && window.AhmedAbout) try { slot.appendChild(AhmedAbout.card('نيرسي', { dark: isDark(), version: APP.version })); } catch (e) {}
+  if (slot && window.AhmedAbout) try { slot.appendChild(AhmedAbout.card('نيرسورا', { dark: isDark(), version: APP.version })); } catch (e) {}
 };
 
 /* ---------- ٢-١٢ محرك الأسئلة (جولة + تكرار السؤال الغلط في آخرها) ---------- */
@@ -1769,7 +1832,8 @@ function finish() {
 const ACTS = {
   home: () => go('home'),
   subject: d => go('subject', { id: d.id }),
-  level: d => startLevel(d.id, +d.i),
+  level: d => openLesson(d.id, +d.i),
+  play: d => startLevel(d.id, +d.i),
   quick: startQuick,
   review: startReview,
   year: d => { st.year = +d.y; save(); render(); },
@@ -1853,6 +1917,7 @@ function boot() {
   QUESTION_BANK.forEach(s => { if (!ART[s.icon]) s.icon = 'cell'; });
   try { history.replaceState({ name: 'home', p: {} }, ''); } catch (e) {}
   render();
+  loadVideos(); addEventListener('online', loadVideos);
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 boot();

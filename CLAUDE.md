@@ -12,8 +12,8 @@ This repo is Ahmed Amgad's GitHub Pages site. Several apps live here, each built
 - `haram/` — **ابني الهرم (Haram Stack)** one-tap stacking game with ads (rewarded + interstitial, `ads.js`). Read `haram/CLAUDE.md` first.
 - `dawarli/` — **Dawarli دوّرلي** voice assistant that finds photos (on-device AI), videos, songs, files, apps, contacts and does quick phone actions (APK by CI). Read `dawarli/CLAUDE.md` first.
 - `khafeef/` — **Khafeef خفيف** compress images/videos/audio in the browser keeping the same format (PWA, ffmpeg.wasm). Read `khafeef/CLAUDE.md` first.
-- `nursy/` — **نيرسي Nursy** nursing-faculty study game (PWA, question bank at the top of `app.js`, levels/XP/badges/spaced repetition; APK = WebShell, release `nursy-latest`). Read `nursy/CLAUDE.md` first.
-- `fahhemny/` — **فهّمني Fahhemny** turns study material (text/PDF/images) into a narrated explainer video for free (Gemini free key writes the scenes + voice, or phone voice in the APK; canvas + MediaRecorder render the video; APK = WebShell + own bridge, release `fahhemny-latest`). Read `fahhemny/CLAUDE.md` first.
+- `nursy/` — **نيرسورا Nursora** (was نيرسي Nursy) nursing-faculty study game (PWA, question bank at the top of `app.js`, lesson screen with videos from `videos.json` before each level's questions, levels/XP/badges/spaced repetition; brand kit `nursy/brand/`; APK = WebShell, release `nursy-latest`). Read `nursy/CLAUDE.md` first.
+- `fahhemny/` — **فهّمني Fahhemny** turns study material (text/PDF/images) into a narrated explainer video for free (Gemini free key writes the scenes + voice, or phone voice in the APK; canvas + MediaRecorder render the video; APK = WebShell + own bridge, release `fahhemny-latest`; Nursora intro/outro + «ابعته لدرس نيرسورا» publishes a video to a Nursora lesson). Read `fahhemny/CLAUDE.md` first.
 - Other folders (`rehla/`, `souq/`, `souq-el-mantka/`, root portfolio files) belong to other apps/chats; leave them alone unless asked.
 
 ## Ahmed's phone (use this for every Android app / phone question, in any chat)
