@@ -16,19 +16,21 @@ export interface Neighborhood { id: number; city_id: number; name_ar: string; na
 export type DayKey = 'sat' | 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
 export type WorkingHours = Partial<Record<DayKey, { open: string; close: string; closed?: boolean }>>;
 export interface Shop {
+  delivery_base_km?: number; delivery_per_km?: number;
   id: string; merchant_id: string; category_id: number; name: string; name_en: string | null; description: string | null;
   logo_url: string | null; cover_url: string | null; gallery: string[]; phone: string; whatsapp: string | null;
   city_id: number; neighborhood_id: number | null; address: string; lat: number | null; lng: number | null;
   working_hours: WorkingHours; is_open: boolean; offers_delivery: boolean; offers_pickup: boolean;
   delivery_fee: number; min_order: number; delivery_radius_km: number; status: Approval; status_reason: string | null;
   commission_rate: number | null; is_featured: boolean; featured_until: string | null; rating_avg: number; rating_count: number;
-  created_at: string; is_open_now?: boolean; prep_minutes?: number | null; delivery_mode?: 'self' | 'platform';
+  created_at: string; is_open_now?: boolean; prep_minutes?: number | null; delivery_mode?: 'self' | 'platform'; product_layout?: 'grid' | 'list';
 }
 export interface NearbyShop {
   id: string; name: string; name_en: string | null; description: string | null; logo_url: string | null; cover_url: string | null;
   category_id: number; city_id: number; neighborhood_id: number | null; address: string; phone: string;
   lat: number | null; lng: number | null; rating_avg: number; rating_count: number; offers_delivery: boolean; offers_pickup: boolean;
   delivery_fee: number; min_order: number; is_featured: boolean; open_now: boolean; distance_km: number | null;
+  delivery_from?: boolean;
 }
 export interface Product {
   id: string; shop_id: string; name: string; name_en: string | null; description: string | null; price: number;
@@ -46,7 +48,9 @@ export interface Order {
   created_at: string; reminder_sent_at: string | null; escalated_at: string | null; responded_at: string | null;
   accepted_at: string | null; completed_at: string | null; cancelled_at: string | null; cancel_reason: string | null;
   reject_reason: string | null; cancelled_by_role: string | null; supervisor_notified_at: string | null; updated_at: string;
-  prep_minutes?: number | null; estimated_ready_at?: string | null;
+  prep_minutes?: number | null; estimated_ready_at?: string | null; delivery_km?: number | null;
+  handed_over_at?: string | null; handed_over_by?: 'merchant' | 'courier' | null; receipt_disputed_at?: string | null;
+  receipt_dispute_note?: string | null; receipt_confirmed_by?: 'customer' | 'auto' | 'admin' | null;
   delivery_mode?: 'self' | 'platform'; payment_status?: string; prepay_reference?: string | null; courier_id?: string | null;
   courier_assigned_at?: string | null; picked_up_at?: string | null; delivered_at?: string | null; courier_fee?: number | null;
   courier_paid_shop?: number | null; courier_collected?: number | null; refused?: boolean;

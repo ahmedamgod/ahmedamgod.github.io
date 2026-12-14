@@ -7,7 +7,7 @@ name: Souq DB migrations
 on:
   push:
     branches: [main]
-    paths: ['souq-el-mantka/supabase/migrations/**']
+    paths: ['souq-el-mantka/supabase/migrations/**', 'souq-el-mantka/supabase/functions/**', 'souq-el-mantka/supabase/push-setup.mjs']
   workflow_dispatch:
 
 concurrency:
@@ -17,7 +17,7 @@ concurrency:
 jobs:
   migrate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -28,3 +28,12 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_PROJECT_REF: icwdjjnhmjcmurbudyml
         run: node souq-el-mantka/supabase/apply-migrations.mjs
+      - name: Phone notification keys (one time)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: icwdjjnhmjcmurbudyml
+        run: node souq-el-mantka/supabase/push-setup.mjs
+      - name: Deploy the send-push function
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: npx -y supabase@3.5.0 functions deploy send-push --remote=icwdjjnhmjcmurbudyml --no-verify-jwt --use-api --yes --workdir souq-el-mantka

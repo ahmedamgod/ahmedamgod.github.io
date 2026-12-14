@@ -18,7 +18,7 @@ export function ShopCard({ s }: { s: NearbyShop }) {
           {s.distance_km !== null && <span><MapPin size={12} /> {s.distance_km < 1 ? `${Math.round(s.distance_km * 1000)} ${tr('م', 'm')}` : `${s.distance_km.toFixed(1)} ${tr('كم', 'km')}`}</span>}
         </div>
         <div className="shop-meta">
-          {s.offers_delivery && <span><Bike size={12} /> {Number(s.delivery_fee) > 0 ? money(s.delivery_fee, lang) : tr('توصيل مجاني', 'Free delivery')}</span>}
+          {s.offers_delivery && <span><Bike size={12} /> {s.delivery_from ? tr(`من ${money(s.delivery_fee, lang)}`, `from ${money(s.delivery_fee, lang)}`) : Number(s.delivery_fee) > 0 ? money(s.delivery_fee, lang) : tr('توصيل مجاني', 'Free delivery')}</span>}
           {s.offers_pickup && <span>{tr('استلام من المحل', 'Pickup')}</span>}
           {Number(s.min_order) > 0 && <span>{tr('حد أدنى', 'Min')} {money(s.min_order, lang)}</span>}
         </div>

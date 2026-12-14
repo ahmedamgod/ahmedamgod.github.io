@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>أمان — لوحة التحكم</title>
+<style>
+  :root { --blue:#0D47A1; --blue2:#1E88E5; --green:#2E7D32; --red:#C62828; --orange:#E65100; --ink:#1B1F24; --muted:#66707D; --bg:#F2F5FA; --line:#E3E8F0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(135deg,var(--blue),var(--blue2)); color:#fff; padding:18px 20px; display:flex; align-items:center; gap:12px; }
+  header h1 { margin:0; font-size:20px; flex:1; }
+  header button { background:rgba(255,255,255,.18); color:#fff; border:0; border-radius:10px; padding:8px 12px; cursor:pointer; font:inherit; }
+  main { max-width:1200px; margin:0 auto; padding:16px; }
+  .card { background:#fff; border-radius:16px; box-shadow:0 1px 3px rgba(0,0,0,.08); padding:16px; margin-bottom:14px; }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-bottom:14px; }
+  .tile { background:#fff; border-radius:14px; padding:12px 14px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .tile b { display:block; font-size:26px; }
+  .tile span { color:var(--muted); font-size:13px; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  .bar input { flex:1; min-width:180px; }
+  input, select, textarea { font:inherit; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:#fff; }
+  textarea { width:100%; min-height:80px; }
+  .tab { border:1px solid var(--line); background:#fff; border-radius:999px; padding:7px 13px; cursor:pointer; font:inherit; font-size:14px; }
+  .tab.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+  .btn { background:var(--blue); color:#fff; border:0; border-radius:10px; padding:8px 12px; cursor:pointer; font:inherit; font-size:14px; white-space:nowrap; }
+  .btn.green { background:var(--green); } .btn.ghost { background:#E8EEF8; color:var(--blue); } .btn.red { background:var(--red); }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:right; padding:9px 8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--muted); font-weight:600; font-size:12.5px; }
+  .tablewrap { overflow-x:auto; }
+  .badge { display:inline-block; border-radius:999px; padding:3px 9px; font-size:12.5px; font-weight:600; white-space:nowrap; }
+  .b-trial { background:#E3F2FD; color:var(--blue); } .b-paid { background:#E8F5E9; color:var(--green); }
+  .b-soon { background:#FFF3E0; color:var(--orange); } .b-exp { background:#FDECEA; color:var(--red); }
+  .muted { color:var(--muted); font-size:12.5px; }
+  .login { max-width:380px; margin:60px auto; }
+  .login input { width:100%; margin-bottom:10px; }
+  .login .show { display:flex; align-items:center; gap:8px; margin:0 0 12px; font-size:14px; color:var(--muted, #66707d); cursor:pointer; }
+  .login .show input { width:18px; height:18px; margin:0; }
+  .login .forgot { display:block; margin:12px auto 0; background:none; border:0; color:#0d47a1; font:inherit; font-size:14px; cursor:pointer; }
+  .row { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+  .row label { display:block; font-size:13px; color:var(--muted); margin-bottom:4px; }
+  .row input { width:100%; }
+  dialog { border:0; border-radius:16px; padding:18px; width:min(520px,94vw); box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  dialog::backdrop { background:rgba(0,0,0,.35); }
+  .err { color:var(--red); margin-top:8px; }
+  .meter { margin:10px 0 14px; }
+  .meter .top { display:flex; justify-content:space-between; gap:8px; font-size:14px; margin-bottom:6px; }
+  .meter .track { height:12px; background:#E8EEF8; border-radius:999px; overflow:hidden; }
+  .meter .fill { height:100%; border-radius:999px; background:var(--green); min-width:4px; }
+  .usage-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); gap:4px 24px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:6px; }
+  .chip { background:#F2F5FA; border-radius:999px; padding:4px 10px; font-size:12.5px; color:var(--muted); }
+  h2 { font-size:16px; margin:0 0 12px; }
+  a { color:var(--blue); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<dialog id="dlg"></dialog>
+<script src="config.js"></script>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+// config.js sets window.AMAN = { url } (public). Fallback: ?url=…&key=… once, kept in this browser.
+const qs = new URLSearchParams(location.search);
+if (qs.get('url') && qs.get('key')) localStorage.aman = JSON.stringify({ url: qs.get('url'), key: qs.get('key') });
+const CFG = window.AMAN?.url ? { ...window.AMAN } : JSON.parse(localStorage.aman || '{}');
+// Only the URL is needed here: the public key is read from config.json, which CI uploads next to the APK.
+if (CFG.url && !CFG.key) {
+  try { CFG.key = (await (await fetch(CFG.url + '/storage/v1/object/public/app/config.json?t=' + Date.now())).json()).key; } catch (e) { }
+}
+const app = document.getElementById('app'), dlg = document.getElementById('dlg');
+if (!CFG.url) { app.innerHTML = '<div class="card login">⚠️ لم يُضبط الخادم بعد (config.js).</div>'; throw 0; }
+const sb = createClient(CFG.url, CFG.key);
+
+const DAY = 86400000;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+const date = (t) => t ? new Date(t).toLocaleDateString('ar-EG', { day:'numeric', month:'short', year:'numeric' }) : '—';
+const ago = (t) => {
+  const m = Math.round((Date.now() - new Date(t)) / 60000);
+  if (m < 2) return 'الآن'; if (m < 60) return `منذ ${m} دقيقة`;
+  const h = Math.round(m / 60); if (h < 24) return `منذ ${h} ساعة`;
+  return `منذ ${Math.round(h / 24)} يوم`;
+};
+const wa = (p) => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '2' + n; return n; };
+
+let devices = [], payments = [], settings = {}, usage = null, filter = 'all', search = '';
+
+function state(d) {
+  const now = Date.now(), trial = +new Date(d.trial_until), paid = d.paid_until ? +new Date(d.paid_until) : 0;
+  const until = Math.max(trial, paid);
+  if (until <= now) return { k: 'exp', label: paid ? 'اشتراك منتهٍ' : 'انتهت الفترة التجريبية', until };
+  const soon = until - now < 3 * DAY;
+  if (paid > now) return { k: soon ? 'soon' : 'paid', label: soon ? 'مشترك — يقترب من الانتهاء' : 'مشترك', until, paid: true };
+  return { k: soon ? 'soon' : 'trial', label: soon ? 'تجريبي — يقترب من الانتهاء' : 'تجريبي', until };
+}
+
+// The link from the "forgot password" e-mail: write a new password.
+function newPassword(msg = '') {
+  app.innerHTML = `
+    <header><h1>🛡️ أمان — لوحة التحكم</h1></header>
+    <div class="card login">
+      <h2>كلمة مرور جديدة</h2>
+      <input id="np" type="text" placeholder="كلمة المرور الجديدة (٨ أحرف على الأقل)" autocomplete="new-password">
+      <button class="btn" id="ok" style="width:100%">حفظ</button>
+      <div class="err" id="ne">${esc(msg)}</div>
+    </div>`;
+  document.getElementById('ok').onclick = async () => {
+    const v = np.value.trim();
+    if (v.length < 8) { ne.textContent = '٨ أحرف أو أرقام على الأقل'; return; }
+    const { error } = await sb.auth.updateUser({ password: v });
+    if (error) { ne.textContent = error.message; return; }
+    alert('✅ تم حفظ كلمة المرور الجديدة — احفظها في مكان آمن');
+    location.hash = ''; load();
+  };
+}
+sb.auth.onAuthStateChange((event) => { if (event === 'PASSWORD_RECOVERY') newPassword(); });
+
+async function boot() {
+  if (/type=recovery/.test(location.hash)) return;   // onAuthStateChange shows the new-password form
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return login();
+  await load();
+}
+
+function login(msg = '') {
+  app.innerHTML = `
+    <header><h1>🛡️ أمان — لوحة التحكم</h1></header>
+    <div class="card login">
+      <h2>تسجيل الدخول</h2>
+      <input id="em" type="email" placeholder="البريد الإلكتروني" autocomplete="username">
+      <input id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+      <label class="show"><input type="checkbox" id="show"><span>إظهار كلمة المرور</span></label>
+      <button class="btn" id="go" style="width:100%">دخول</button>
+      <div class="err">${esc(msg)}</div>
+      <button class="forgot" id="forgot">نسيت كلمة المرور؟</button>
+    </div>`;
+  document.getElementById('show').onchange = (e) => { pw.type = e.target.checked ? 'text' : 'password'; };
+  document.getElementById('forgot').onclick = async () => {
+    const e = em.value.trim();
+    if (!e.includes('@')) return err('اكتب بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟»');
+    const { error } = await sb.auth.resetPasswordForEmail(e, { redirectTo: 'https://ahmedamgod.github.io/aman/admin/' });
+    err(error ? 'تعذّر الإرسال: ' + error.message : '📧 أرسلنا رابطًا إلى بريدك (افحص Spam أيضًا). افتحه لكتابة كلمة مرور جديدة.');
+  };
+  const err = (t) => { document.querySelector('.login .err').textContent = t; };
+  const go = async () => {
+    const e = em.value.trim();
+    // A 6-digit device code here = he meant the phone-following page, not the admin one.
+    if (/^[0-9\u0660-\u0669]{4,8}$/.test(e)) return err('هذه لوحة الإدارة: تحتاج بريدك الإلكتروني وكلمة مرور الإدارة. لمتابعة هاتف برقم الجهاز افتح تطبيق «أمان — المتابعة» أو صفحة ahmedamgod.github.io/aman/find');
+    if (!e.includes('@')) return err('اكتب البريد الإلكتروني كاملًا (فيه @)');
+    const { error } = await sb.auth.signInWithPassword({ email: e, password: pw.value });
+    if (error) return err('البريد الإلكتروني أو كلمة المرور غير صحيحة');
+    load();
+  };
+  document.getElementById('go').onclick = go;
+  // Not "onkeydown = e => e.key === 'Enter' && go()": returning false cancelled the number pad and backspace.
+  document.getElementById('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+}
+
+async function load() {
+  const [d, p, s, u, rp] = await Promise.all([
+    sb.from('devices').select('*').order('created_at', { ascending: false }).limit(10000),
+    sb.from('payments').select('*').order('created_at', { ascending: false }).limit(10000),
+    sb.from('settings').select('*'),
+    sb.rpc('admin_usage'),
+    sb.from('reports').select('id,device,version,kind,line,at').neq('kind', 'log')
+      .gte('created_at', new Date(Date.now() - 2 * DAY).toISOString()).order('at', { ascending: false }).limit(500),
+  ]);
+  reports = rp && !rp.error ? rp.data : [];
+  usage = u && !u.error ? u.data : null;
+  if (d.error) {
+    if (/JWT|auth/i.test(d.error.message)) return login();
+    app.innerHTML = `<div class="card">⚠️ ${esc(d.error.message)}</div>`; return;
+  }
+  devices = d.data; payments = p.data || [];
+  settings = Object.fromEntries((s.data || []).map((r) => [r.key, r.value]));
+  if (!devices.length && !(s.data || []).length) {
+    app.innerHTML = `<header><h1>🛡️ أمان</h1><button id="out">خروج</button></header>
+      <div class="card login">⚠️ هذا الحساب لا يملك صلاحية الإدارة.</div>`;
+    document.getElementById('out').onclick = async () => { await sb.auth.signOut(); login(); };
+    return;
+  }
+  render();
+}
+
+// Automatic reports from the phones (crashes, alarms and their reason, things that failed), last 48 h.
+let reports = [];
+const KIND = { crash: ['💥 أعطال', 'var(--red)'], alarm: ['🚨 إنذارات', 'var(--orange)'], problem: ['⚠️ مشاكل', '#6d4c41'], log: ['📄 سجل', '#78909c'] };
+function reportsCard() {
+  if (!reports.length) return `<div class="card"><h2>🩺 تقارير المشاكل التلقائية (آخر ٤٨ ساعة)</h2><p class="muted">لا توجد مشاكل مسجّلة ✅</p></div>`;
+  const by = {};
+  for (const r of reports) (by[r.device] ||= []).push(r);
+  const list = Object.entries(by).map(([id, rs]) => {
+    const d = devices.find((x) => x.id === id) || {};
+    const n = (k) => rs.filter((r) => r.kind === k).length;
+    const chips = ['crash', 'alarm', 'problem'].filter((k) => n(k)).map((k) => `<span style="color:${KIND[k][1]}">${KIND[k][0]}: <b>${n(k)}</b></span>`).join(' · ');
+    return `<details style="margin:6px 0"><summary><b>${esc(d.code || '?')}</b> ${esc(d.name || d.model || '')} ${d.beta ? '🧪' : ''} — ${chips}</summary>
+      ${lines(rs.slice(0, 40))}</details>`;
+  }).join('');
+  return `<div class="card"><h2>🩺 تقارير المشاكل التلقائية (آخر ٤٨ ساعة)</h2>${list}</div>`;
+}
+function lines(rs) {
+  return `<div style="font-size:12.5px;max-height:320px;overflow:auto;background:#f6f8fb;border-radius:8px;padding:6px 8px">` + rs.map((r) =>
+    `<div style="border-bottom:1px solid #e3e8ef;padding:3px 0"><span class="muted">${when(r.at)} v${esc(r.version)}</span> <span style="color:${(KIND[r.kind] || KIND.log)[1]}">${esc(r.line)}</span></div>`).join('') + `</div>`;
+}
+const when = (t) => new Date(t).toLocaleString('ar-EG', { day: 'numeric', month: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
+
+// Server space vs the free plan (Supabase Free: 500 MB database, 1 GB files, 5 GB downloads / month).
+const LIMITS = { db: 500 * 1048576, files: 1024 * 1048576 };
+const mb = (b) => { b = Number(b || 0); return b < 1048576 ? (b / 1024).toFixed(0) + ' KB' : (b / 1048576).toFixed(b < 100 * 1048576 ? 1 : 0) + ' MB'; };
+const BUCKET = { app: 'ملفات التطبيقات', media: 'صور وفيديو العملاء' };
+const TABLE = { devices: 'الأجهزة', events: 'التنبيهات', payments: 'المدفوعات', watch_sessions: 'جلسات المتابعة', settings: 'الإعدادات', admins: 'المديرون' };
+function meter(label, used, limit) {
+  const pct = Math.min(100, used / limit * 100);
+  const color = pct >= 85 ? 'var(--red)' : pct >= 60 ? 'var(--orange)' : 'var(--green)';
+  return `<div class="meter"><div class="top"><b>${label}</b><span>${mb(used)} من ${mb(limit)} — <b style="color:${color}">${pct < 1 ? pct.toFixed(1) : Math.round(pct)}%</b></span></div>
+    <div class="track"><div class="fill" style="width:${pct}%;background:${color}"></div></div></div>`;
+}
+function usageCard() {
+  if (!usage) return `<div class="card"><h2>📊 استهلاك السيرفر</h2><div class="muted">جارٍ التجهيز… سيظهر بعد التحديث القادم للخادم.</div></div>`;
+  const files = (usage.buckets || []).reduce((t, b) => t + Number(b.bytes), 0);
+  const worst = Math.max(usage.db / LIMITS.db, files / LIMITS.files);
+  const ref = (CFG.url.match(/https:\/\/([^.]+)\./) || [])[1];
+  return `<div class="card"><h2>📊 استهلاك السيرفر <span class="muted">(الباقة المجانية)</span></h2>
+    <div class="usage-grid">
+      <div>${meter('🗄️ قاعدة البيانات', usage.db, LIMITS.db)}
+        <div class="chips">${(usage.tables || []).filter((t) => TABLE[t.name]).map((t) => `<span class="chip">${TABLE[t.name]}: ${Number(t.rows).toLocaleString('ar-EG')}</span>`).join('')}</div></div>
+      <div>${meter('🖼️ الملفات (صور، فيديو، تطبيقات)', files, LIMITS.files)}
+        <div class="chips">${(usage.buckets || []).map((b) => `<span class="chip">${BUCKET[b.name] || b.name}: ${Number(b.files).toLocaleString('ar-EG')} ملف · ${mb(b.bytes)}</span>`).join('')}</div></div>
+    </div>
+    <div class="muted" style="margin-top:12px">${worst >= .8 ? '⚠️ اقتربت من حد الباقة المجانية — يُنصح بالترقية إلى باقة Pro (‏25 دولارًا شهريًا: 8 GB قاعدة بيانات و100 GB ملفات).'
+      : '✅ المساحة كافية. صور وفيديو العملاء تُحذف تلقائيًا بعد ٣٠ يومًا.'}
+      ${ref ? ` · <a target="_blank" href="https://supabase.com/dashboard/project/${ref}/usage">التحميل الشهري (حد 5 GB) في Supabase</a>` : ''}
+      · آخر قياس: ${new Date(usage.at).toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' })}</div>
+  </div>`;
+}
+
+// Is the app still on the phone, and is the protection really running? (his request)
+// Phones report every 6 h; no contact for 3 days = most likely uninstalled (or the phone is off / no internet).
+function tech(d) {
+  const age = d.last_seen ? Date.now() - new Date(d.last_seen) : Infinity;
+  if (age > 3 * DAY) return { k: 'gone', icon: '🔴', label: 'غالبًا حذف التطبيق', why: d.last_seen ? 'لا اتصال منذ ' + ago(d.last_seen).replace('منذ ', '') : 'لم يتصل أبدًا' };
+  const h = d.health;
+  if (!h) return { k: 'unk', icon: '⚪', label: 'مثبّت', why: 'نسخة قديمة لا ترسل حالة الحماية' };
+  const why = [];
+  if (!h.pin) why.push('لم يُنشئ رمزًا سريًا');
+  if (!h.a11y) why.push('خدمة Accessibility مغلقة');
+  else if (!h.svc) why.push('الخدمة متوقفة (شاومي أوقفها)');
+  if (h.on === false) why.push('أوقف الحماية بنفسه');
+  if (why.length) return { k: 'off', icon: '🟠', label: 'مثبّت — الحماية لا تعمل', why: why.join('، ') };
+  const extra = [h.photo ? '📸' : '', h.loc ? '📍' : '', h.admin ? '🧑‍💻' : ''].join('');
+  return { k: 'ok', icon: '🟢', label: 'مثبّت — الحماية تعمل', why: extra ? 'مفعّل: ' + extra : '' };
+}
+
+function render() {
+  const now = Date.now();
+  const st = devices.map((d) => [d, state(d)]);
+  const count = (f) => st.filter(([d, s]) => f(d, s)).length;
+  const monthStart = new Date(); monthStart.setDate(1); monthStart.setHours(0, 0, 0, 0);
+  const income = payments.filter((p) => new Date(p.created_at) >= monthStart).reduce((a, p) => a + Number(p.amount || 0), 0);
+  const cur = settings.currency || 'جنيه';
+  const tiles = [
+    [devices.length, 'إجمالي التثبيتات'],
+    [count((d) => tech(d).k === 'ok'), '🟢 الحماية تعمل'],
+    [count((d) => tech(d).k === 'off'), '🟠 مثبّت والحماية متوقفة'],
+    [count((d) => tech(d).k === 'gone'), '🔴 غالبًا حذفوا التطبيق'],
+    [count((d) => now - new Date(d.last_seen) < DAY), 'نشطون خلال ٢٤ ساعة'],
+    [count((d, s) => s.k === 'trial' || (s.k === 'soon' && !s.paid)), 'في الفترة التجريبية'],
+    [count((d, s) => s.paid), 'مشتركون حاليًا'],
+    [count((d, s) => s.k === 'exp'), 'غير مشتركين'],
+    [count((d, s) => s.k === 'soon'), 'ينتهي خلال ٣ أيام'],
+    [count((d) => d.tg_chat), 'ربطوا تيليجرام'],
+    [income.toLocaleString('ar-EG') + ' ' + cur, 'إيرادات الشهر'],
+  ];
+
+  const q = search.trim().toLowerCase();
+  const rows = st.filter(([d, s]) => {
+    if (filter === 'trial' && !(s.k === 'trial' || (s.k === 'soon' && !s.paid))) return false;
+    if (filter === 'paid' && !s.paid) return false;
+    if (filter === 'exp' && s.k !== 'exp') return false;
+    if (filter === 'soon' && s.k !== 'soon') return false;
+    if (['ok', 'off', 'gone'].includes(filter) && tech(d).k !== filter) return false;
+    if (q && ![d.name, d.phone, d.code, d.model, d.note].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+
+  app.innerHTML = `
+  <header><h1>🛡️ أمان — لوحة التحكم</h1><button id="reload">🔄 تحديث</button><button id="out">خروج</button></header>
+  <main>
+    <div class="tiles">${tiles.map(([v, l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('')}</div>
+    ${reportsCard()}
+    ${usageCard()}
+    <div class="card">
+      <div class="bar">
+        ${[['all','الكل'],['trial','تجريبي'],['paid','مشتركون'],['soon','ينتهي قريبًا'],['exp','غير مشتركين'],['ok','🟢 يعمل'],['off','🟠 متوقف'],['gone','🔴 حُذف']]
+          .map(([k, l]) => `<button class="tab ${filter === k ? 'on' : ''}" data-f="${k}">${l}</button>`).join('')}
+        <input id="q" placeholder="🔍 بحث برقم الجهاز أو الطراز أو الملاحظة" value="${esc(search)}">
+      </div>
+      <div class="tablewrap"><table>
+        <tr><th>الجهاز</th><th>الهاتف</th><th>رقم الجهاز</th><th>التثبيت والحماية</th><th>الحالة</th><th>حتى</th><th>آخر ظهور</th><th>الطراز</th><th>تيليجرام</th><th></th></tr>
+        ${rows.map(([d, s]) => `
+          <tr>
+            <td><b>${esc(d.name || d.model) || '—'}</b>${d.note ? `<div class="muted">📝 ${esc(d.note)}</div>` : ''}<div class="muted">ثُبّت في ${date(d.created_at)}</div></td>
+            <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a> · <a target="_blank" href="https://wa.me/${wa(d.phone)}">واتساب</a>` : '—'}</td>
+            <td><b>${esc(d.code)}</b>${d.beta ? '<div class="muted">🧪 تجريبي</div>' : ''}</td>
+            <td>${(() => { const t = tech(d); return `<b>${t.icon} ${t.label}</b>${t.why ? `<div class="muted">${esc(t.why)}</div>` : ''}`; })()}</td>
+            <td><span class="badge b-${s.k}">${s.label}</span></td>
+            <td>${date(s.until)}</td>
+            <td>${ago(d.last_seen)}<div class="muted">v${esc(d.app_version)} · ${d.channel === 'play' ? 'Google Play' : 'مباشر'}</div></td>
+            <td class="muted">${esc(d.model)}<br>Android ${esc(d.android)}</td>
+            <td>${d.tg_chat ? '✅' : '—'}${d.alerts ? `<div class="muted">${d.alerts} تنبيه</div>` : ''}</td>
+            <td><button class="btn green" data-pay="${d.id}">+ شهر</button> <button class="btn ghost" data-more="${d.id}">تفاصيل</button></td>
+          </tr>`).join('') || '<tr><td colspan="10" class="muted">لا توجد نتائج.</td></tr>'}
+      </table></div>
+    </div>
+    <div class="card">
+      <h2>⚙️ الإعدادات (تظهر للمستخدمين في التطبيق)</h2>
+      <div class="row">
+        <div><label>السعر الشهري</label><input id="s_price" value="${esc(settings.price)}"></div>
+        <div><label>العملة</label><input id="s_currency" value="${esc(settings.currency)}"></div>
+        <div><label>مدة الفترة التجريبية بالأيام (للمستخدمين الجدد)</label><input id="s_trial_days" value="${esc(settings.trial_days)}"></div>
+        <div><label>رقم واتساب للتواصل</label><input id="s_contact" value="${esc(settings.contact)}"></div>
+      </div>
+      <div style="margin-top:12px;padding:10px;border-radius:10px;background:#f6f8fb">
+        <b>⬆️ إلزام التحديث</b>
+        <div class="muted" id="ver_info">جارٍ قراءة آخر إصدار…</div>
+        <div class="muted">الأجهزة التي إصدارها أقدم من «أقل إصدار مسموح» تظهر لها رسالة مهذبة تطلب التحديث ولا يفتح التطبيق قبله
+          (الحماية نفسها تستمر في الخلفية). ملاحظة: الإصدارات الأقدم من 6.3 لا تعرف هذه الرسالة، لكنها تُبلَّغ بالتحديث تلقائيًا.</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap">
+          <label>أقل إصدار مسموح (رقم البناء)</label><input id="s_min_version" style="width:90px" value="${esc(settings.min_version || '')}">
+          <button class="btn ghost" id="min_latest">📌 إلزام الجميع بآخر إصدار</button>
+        </div>
+      </div>
+      <label class="muted" style="display:block;margin:10px 0 4px">تعليمات الدفع (أرقام InstaPay / Vodafone Cash)</label>
+      <textarea id="s_pay_text">${esc(settings.pay_text)}</textarea>
+      <div style="margin-top:10px"><button class="btn" id="save">حفظ الإعدادات</button> <span id="saved" class="muted"></span></div>
+      <p class="muted">بوت التنبيهات: @${esc(settings.bot_username)}</p>
+    </div>
+  </main>`;
+
+  document.getElementById('out').onclick = async () => { await sb.auth.signOut(); login(); };
+  document.getElementById('reload').onclick = load;
+  document.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filter = b.dataset.f; render(); });
+  const qi = document.getElementById('q');
+  qi.oninput = () => { search = qi.value; render(); const n = document.getElementById('q'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  document.querySelectorAll('[data-pay]').forEach((b) => b.onclick = () => pay(devices.find((d) => d.id === b.dataset.pay)));
+  document.querySelectorAll('[data-more]').forEach((b) => b.onclick = () => more(devices.find((d) => d.id === b.dataset.more)));
+  document.getElementById('save').onclick = saveSettings;
+  fetch(CFG.url + '/storage/v1/object/public/app/version.json?t=' + Date.now()).then((r) => r.json()).then((v) => {
+    document.getElementById('ver_info').textContent = `آخر إصدار للعملاء: ${v.versionName} (رقم البناء ${v.versionCode})` +
+      (settings.min_version ? ` — الإلزام الحالي: ${settings.min_version}` : ' — لا يوجد إلزام حاليًا');
+    document.getElementById('min_latest').onclick = async () => {
+      if (!confirm(`سيُطلب من كل من لديه إصدار أقدم من ${v.versionName} التحديث قبل فتح التطبيق. متابعة؟`)) return;
+      document.getElementById('s_min_version').value = v.versionCode;
+      await saveSettings();
+    };
+  }).catch(() => { document.getElementById('ver_info').textContent = 'تعذّر قراءة آخر إصدار'; });
+}
+
+async function saveSettings() {
+  const keys = ['price', 'currency', 'trial_days', 'contact', 'pay_text', 'min_version'];
+  const rows = keys.map((k) => ({ key: k, value: document.getElementById('s_' + k).value.trim() }));
+  const { error } = await sb.from('settings').upsert(rows);
+  document.getElementById('saved').textContent = error ? '⚠️ ' + error.message : '✅ تم الحفظ';
+  if (!error) rows.forEach((r) => settings[r.key] = r.value);
+}
+
+function pay(d) {
+  dlg.innerHTML = `
+    <h2>💳 تسجيل دفع — ${esc(d.name)} (${esc(d.code)})</h2>
+    <div class="row">
+      <div><label>عدد الشهور</label><input id="p_m" type="number" min="1" value="1"></div>
+      <div><label>المبلغ</label><input id="p_a" type="number" value="${esc(settings.price || 150)}"></div>
+      <div><label>طريقة الدفع</label><select id="p_w"><option>InstaPay</option><option>Vodafone Cash</option><option>نقدًا</option><option>Google Play</option><option>أخرى</option></select></div>
+    </div>
+    <label class="muted" style="display:block;margin:10px 0 4px">ملاحظة</label><input id="p_n" style="width:100%">
+    <div style="margin-top:14px;display:flex;gap:8px"><button class="btn green" id="p_ok">تأكيد</button><button class="btn ghost" id="p_x">إلغاء</button></div>
+    <div class="err" id="p_e"></div>`;
+  dlg.showModal();
+  p_x.onclick = () => dlg.close();
+  p_m.oninput = () => p_a.value = (Number(settings.price || 150) * Number(p_m.value || 1));
+  p_ok.onclick = async () => {
+    p_ok.disabled = true;
+    const { error } = await sb.rpc('add_payment', { p_device: d.id, p_months: Number(p_m.value), p_amount: Number(p_a.value), p_method: p_w.value, p_note: p_n.value });
+    if (error) { p_e.textContent = error.message; p_ok.disabled = false; return; }
+    dlg.close(); load();
+  };
+}
+
+function more(d) {
+  const ps = payments.filter((p) => p.device === d.id);
+  dlg.innerHTML = `
+    <h2>${esc(d.name)} — ${esc(d.code)}</h2>
+    <p class="muted">${esc(d.phone)} · ${esc(d.model)} · Android ${esc(d.android)}<br>
+      الفترة التجريبية حتى ${date(d.trial_until)} · الاشتراك حتى ${date(d.paid_until)}<br>
+      تيليجرام: ${d.tg_chat ? '✅ ' + esc(d.tg_name) : 'غير مربوط'} · ${d.alerts} تنبيه</p>
+    <label class="muted">ملاحظة</label><input id="m_n" style="width:100%" value="${esc(d.note)}">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="m_beta" ${d.beta ? 'checked' : ''}>
+      🧪 جهاز تجريبي: يستلم التحديثات الجديدة قبل الجميع ويرسل سجله كاملًا</label>
+    <h2 style="margin-top:14px">🩺 آخر تقارير الجهاز</h2><div id="m_rep" class="muted">جارٍ التحميل…</div>
+    <h2 style="margin-top:14px">المدفوعات</h2>
+    ${ps.length ? `<table>${ps.map((p) => `<tr><td>${date(p.created_at)}</td><td>${p.months} شهر</td><td>${esc(p.amount)}</td><td>${esc(p.method)}</td><td><button class="btn red" data-undo="${p.id}">إلغاء</button></td></tr>`).join('')}</table>` : '<p class="muted">مفيش مدفوعات.</p>'}
+    <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn" id="m_save">حفظ الملاحظة</button>
+      <button class="btn ghost" id="m_trial">+٧ أيام تجريبية</button>
+      <button class="btn red" id="m_del">حذف الجهاز</button>
+      <button class="btn ghost" id="m_x">إغلاق</button>
+    </div>
+    <div class="err" id="m_e"></div>`;
+  dlg.showModal();
+  const done = (r) => { if (r.error) { m_e.textContent = r.error.message; return; } dlg.close(); load(); };
+  m_x.onclick = () => dlg.close();
+  m_beta.onchange = async () => { const r = await sb.from('devices').update({ beta: m_beta.checked }).eq('id', d.id); if (r.error) m_e.textContent = r.error.message; else d.beta = m_beta.checked; };
+  sb.from('reports').select('version,kind,line,at').eq('device', d.id).order('at', { ascending: false }).limit(150)
+    .then((r) => { m_rep.innerHTML = r.error ? esc(r.error.message) : r.data.length ? lines(r.data) : 'لا توجد تقارير.'; });
+  m_save.onclick = async () => done(await sb.from('devices').update({ note: m_n.value }).eq('id', d.id));
+  m_trial.onclick = async () => {
+    const base = Math.max(Date.now(), +new Date(d.trial_until));
+    done(await sb.from('devices').update({ trial_until: new Date(base + 7 * DAY).toISOString() }).eq('id', d.id));
+  };
+  m_del.onclick = async () => { if (confirm('هل أنت متأكد؟ سيُحذف الجهاز وجميع مدفوعاته.')) done(await sb.from('devices').delete().eq('id', d.id)); };
+  dlg.querySelectorAll('[data-undo]').forEach((b) => b.onclick = async () => {
+    if (confirm('هل تريد إلغاء هذه الدفعة؟')) done(await sb.rpc('undo_payment', { p_id: Number(b.dataset.undo) }));
+  });
+}
+
+boot();
+</script>
+</body>
+</html>

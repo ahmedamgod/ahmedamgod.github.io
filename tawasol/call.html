@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>📹 تواصل — مكالمة فيديو</title>
+<style>
+  html,body{margin:0;height:100%;background:#102027;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}
+  #remote{position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+  #local{position:fixed;top:12px;left:12px;width:28vw;max-width:150px;border-radius:12px;transform:scaleX(-1);background:#222;z-index:2}
+  #top{position:fixed;top:26%;left:0;right:0;text-align:center;padding:0 16px;z-index:3;text-shadow:0 0 6px #000}
+  #status{font-size:1.6rem;font-weight:bold}
+  #info{font-size:1rem;color:#b0bec5;margin-top:8px}
+  #bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:10px;justify-content:center;padding:16px 12px calc(20px + env(safe-area-inset-bottom));z-index:3}
+  button{border:0;border-radius:40px;padding:14px 18px;font-size:1.1rem;font-weight:bold;color:#fff;background:#455a64;flex:1;max-width:160px}
+  #end{background:#d32f2f}
+  #start{background:#2e7d32;font-size:1.4rem;max-width:260px}
+  .hide{display:none!important}
+</style>
+</head>
+<body>
+<video id="remote" autoplay playsinline></video>
+<video id="local" autoplay playsinline muted class="hide"></video>
+<div id="top"><div id="status">📹 مكالمة فيديو</div><div id="info"></div></div>
+<div id="bar">
+  <button id="start">📹 ابدأ المكالمة</button>
+  <button id="mic" class="hide">🎤 صوتي</button>
+  <button id="flip" class="hide">🔄 الكاميرا</button>
+  <button id="end" class="hide">📵 إنهاء</button>
+</div>
+<script>
+// Call set-up through a secret ntfy.sh topic (from the link); the phone app (Tawasol) makes the offer, we answer.
+// Only connection details pass through ntfy; voice/video go directly between the two phones.
+const NTFY = 'https://ntfy.sh/';
+const topic = location.hash.slice(1).replace(/[^a-z0-9]/gi, '');
+const $ = id => document.getElementById(id);
+const status = (s, i = '') => { $('status').textContent = s; $('info').textContent = i; };
+const ICE = [{urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302']}];
+
+let stream, pc, es, helloTimer, hellos = 0, answeredOid = '', ended = false, connected = false, facing = 'user';
+const parts = {}, seen = new Set();
+
+const b64 = s => btoa(unescape(encodeURIComponent(s)));
+const unb64 = s => decodeURIComponent(escape(atob(s)));
+
+async function send(m) {
+  const data = b64(JSON.stringify(m)), k = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const n = Math.ceil(data.length / 2800);
+  for (let i = 0; i < n; i++) {
+    const body = JSON.stringify({from: 'web', k, i, n, d: data.slice(i * 2800, (i + 1) * 2800)});
+    for (let t = 0; t < 3; t++) {
+      try { const r = await fetch(NTFY + topic, {method: 'POST', body}); if (r.ok) break; } catch (e) {}
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+}
+
+function listen() {
+  const since = Math.floor(Date.now() / 1000) - 30;
+  es = new EventSource(NTFY + topic + '/sse?since=' + since);
+  es.onmessage = e => {
+    let o; try { o = JSON.parse(e.data); } catch (x) { return; }
+    if (o.event !== 'message' || seen.has(o.id)) return;
+    seen.add(o.id);
+    let w; try { w = JSON.parse(o.message); } catch (x) { return; }
+    if (w.from !== 'phone') return;
+    const p = parts[w.k] = parts[w.k] || new Array(w.n).fill(null);
+    p[w.i] = w.d;
+    if (p.some(x => x === null)) return;
+    delete parts[w.k];
+    try { onSignal(JSON.parse(unb64(p.join('')))); } catch (x) {}
+  };
+}
+
+function hello() {
+  if (ended || connected) return;
+  if (hellos++ > 30) { status('📵 مفيش رد', 'جرّب تاني بعدين'); return; }
+  send({t: 'hello'});
+  helloTimer = setTimeout(hello, 5000);
+}
+
+async function onSignal(m) {
+  if (ended) return;
+  switch (m.t) {
+    case 'ringing': if (!connected) status('🔔 بيرن عندها...', 'مستني ترد'); break;
+    case 'ready': case 'retry': lastOfferAt = 0; clearTimeout(helloTimer); hellos = 0; hello(); status('⏳ بيوصّل...'); break;
+    case 'offer': await answer(m); break;
+    case 'declined': finish('❌ رفضت المكالمة'); break;
+    case 'missed': finish('📵 مردتش'); break;
+    case 'bye': finish('📴 المكالمة خلصت'); break;
+    case 'error': finish('⚠️ الكاميرا مش شغالة على التليفون التاني'); break;
+  }
+}
+let lastOfferAt = 0;
+
+async function answer(m) {
+  if (m.oid === answeredOid) return;
+  answeredOid = m.oid;
+  clearTimeout(helloTimer);
+  if (pc) pc.close();
+  pc = new RTCPeerConnection({iceServers: ICE});
+  stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  pc.ontrack = e => { $('remote').srcObject = e.streams[0] || new MediaStream([e.track]); };
+  pc.oniceconnectionstatechange = () => {
+    const s = pc.iceConnectionState;
+    if (s === 'connected' || s === 'completed') { connected = true; status('', ''); }
+    else if (s === 'disconnected') status('', '📶 النت ضعيف... بيحاول يرجع');
+    else if (s === 'failed') { connected = false; status('⚠️ مقدرش يوصل', 'بيحاول تاني...'); hellos = 0; answeredOid = ''; hello(); }
+  };
+  status('⏳ بيربط الصوت والصورة...');
+  await pc.setRemoteDescription({type: 'offer', sdp: m.sdp});
+  const a = await pc.createAnswer();
+  await pc.setLocalDescription(a);
+  await new Promise(res => {
+    if (pc.iceGatheringState === 'complete') return res();
+    const t = setTimeout(res, 4000);
+    pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } };
+  });
+  send({t: 'answer', oid: m.oid, sdp: pc.localDescription.sdp});
+}
+
+function finish(why) {
+  if (ended) return;
+  ended = true;
+  clearTimeout(helloTimer);
+  status(why, 'تقدر تقفل الصفحة دي');
+  try { pc && pc.close(); } catch (e) {}
+  try { stream && stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+  setTimeout(() => { try { es && es.close(); } catch (e) {} }, 3000);
+  ['mic', 'flip', 'end'].forEach(id => $(id).classList.add('hide'));
+  $('local').classList.add('hide');
+}
+
+async function camera() {
+  return navigator.mediaDevices.getUserMedia({
+    audio: {echoCancellation: true, noiseSuppression: true},
+    // Small picture: the old phone decodes it in software.
+    video: {facingMode: facing, width: {ideal: 320}, height: {ideal: 240}, frameRate: {max: 15}}
+  });
+}
+
+$('start').onclick = async () => {
+  if (!topic) { status('⚠️ اللينك ناقص', 'افتح اللينك اللي البوت بعتهولك بالظبط'); return; }
+  if (!window.RTCPeerConnection || !navigator.mediaDevices) { status('⚠️ المتصفح ده مش بيدعم مكالمات الفيديو', 'افتح اللينك في Chrome'); return; }
+  try { stream = await camera(); } catch (e) { status('⚠️ لازم تسمح بالكاميرا والمايك', String(e.name || e)); return; }
+  $('local').srcObject = stream;
+  $('local').classList.remove('hide');
+  $('start').classList.add('hide');
+  ['mic', 'flip', 'end'].forEach(id => $(id).classList.remove('hide'));
+  try { navigator.wakeLock && navigator.wakeLock.request('screen'); } catch (e) {}
+  status('⏳ بيتصل...');
+  listen();
+  hello();
+};
+
+$('mic').onclick = () => {
+  const t = stream.getAudioTracks()[0];
+  t.enabled = !t.enabled;
+  $('mic').textContent = t.enabled ? '🎤 صوتي' : '🔇 مكتوم';
+};
+
+$('flip').onclick = async () => {
+  facing = facing === 'user' ? 'environment' : 'user';
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({video: {facingMode: facing, width: {ideal: 320}, height: {ideal: 240}, frameRate: {max: 15}}});
+    const nt = s.getVideoTracks()[0], old = stream.getVideoTracks()[0];
+    if (pc) { const snd = pc.getSenders().find(x => x.track && x.track.kind === 'video'); if (snd) await snd.replaceTrack(nt); }
+    stream.removeTrack(old); old.stop(); stream.addTrack(nt);
+    $('local').srcObject = stream;
+    $('local').style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+  } catch (e) {}
+};
+
+$('end').onclick = () => { send({t: 'bye'}); finish('📴 المكالمة خلصت'); };
+window.addEventListener('pagehide', () => { if (!ended) navigator.sendBeacon && navigator.sendBeacon(NTFY + topic,
+  JSON.stringify({from: 'web', k: 'bye' + Date.now(), i: 0, n: 1, d: b64(JSON.stringify({t: 'bye'}))})); });
+
+if (!topic) status('⚠️ اللينك ناقص', 'افتح اللينك اللي البوت بعتهولك بالظبط');
+</script>
+</body>
+</html>

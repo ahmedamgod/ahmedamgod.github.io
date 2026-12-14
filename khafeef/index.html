@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>خفيف · ضغط الصور والفيديو</title>
+<meta name="description" content="صغّر حجم الصور والفيديوهات والصوت من غير ما صيغتها تتغير. كله على جهازك، مفيش رفع لأي سيرفر.">
+<meta name="theme-color" content="#0d1b2a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=6">
+</head>
+<body>
+<header class="top">
+  <img src="icon.svg" alt="" class="logo">
+  <div>
+    <h1>خفيف</h1>
+    <p>صغّر حجم الصور والفيديوهات والصوت… <b>والصيغة زي ما هي</b></p>
+  </div>
+</header>
+
+<main>
+  <section id="app" class="card appc" hidden></section>
+  <label id="drop" class="drop">
+    <input id="pick" type="file" multiple accept="image/*,video/*,audio/*,.mkv,.avi,.flac,.opus,.m4a">
+    <span class="big">＋</span>
+    <span class="t1">اختار صور أو فيديوهات أو صوت</span>
+    <span class="t2">أو اسحبهم هنا · ينفع أكتر من ملف مرة واحدة</span>
+  </label>
+
+  <section class="card opts">
+    <div class="row">
+      <span class="lbl">قوة الضغط</span>
+      <div class="seg" id="level">
+        <button data-v="0">خفيف<small>جودة أعلى</small></button>
+        <button data-v="1" class="on">متوسط<small>الأنسب</small></button>
+        <button data-v="2">قوي<small>أصغر حجم</small></button>
+      </div>
+    </div>
+    <div class="row">
+      <label class="lbl" for="res">أقصى مقاس</label>
+      <select id="res">
+        <option value="auto">تلقائي (حسب قوة الضغط)</option>
+        <option value="0">زي الأصل</option>
+        <option value="1920">1080p · 1920 بكسل</option>
+        <option value="1280">720p · 1280 بكسل</option>
+        <option value="854">480p · 854 بكسل</option>
+      </select>
+    </div>
+    <label class="row chk"><input type="checkbox" id="mute"> <span>شيل الصوت من الفيديوهات (حجم أصغر)</span></label>
+    <label class="row chk app-only"><input type="checkbox" id="delorig"> <span>🗑 امسح الملف الأصلي بعد ما يتضغط ويتحفظ (يوفّر مساحة الموبايل)</span></label>
+  </section>
+
+  <section id="sizes" class="card sizes" hidden>
+    <div class="row">
+      <span class="lbl">ترتيب حسب الحجم</span>
+      <div class="seg" id="sort">
+        <button data-v="add" class="on">زي ما اخترت</button>
+        <button data-v="big">الأكبر الأول</button>
+        <button data-v="small">الأصغر الأول</button>
+      </div>
+    </div>
+    <div class="row">
+      <label class="lbl" for="cuts">التقسيمة (ميجا)</label>
+      <input id="cuts" class="inp" value="1, 10, 50, 200" inputmode="decimal" dir="ltr">
+    </div>
+    <div class="hint">اكتب الأحجام اللي تقسم عندها، مثلاً «20, 100» يعمل 3 مجموعات: أقل من 20، ومن 20 لـ 100، وأكبر من 100.</div>
+    <div id="chips" class="chips"></div>
+    <div class="row range">
+      <span>شيل كل اللي من</span>
+      <input id="rmin" class="inp num" inputmode="decimal" placeholder="0" dir="ltr">
+      <span>لـ</span>
+      <input id="rmax" class="inp num" inputmode="decimal" placeholder="∞" dir="ltr">
+      <span>ميجا</span>
+      <button id="rgo" class="btn small">شيل</button>
+    </div>
+  </section>
+
+  <div id="list"></div>
+
+  <div id="bar" class="actions" hidden>
+    <button id="go" class="btn main">ابدأ الضغط</button>
+    <button id="stop" class="btn warn" hidden>وقّف</button>
+    <button id="all" class="btn" hidden>نزّل الكل</button>
+    <button id="clear" class="btn ghost">امسح القايمة</button>
+  </div>
+  <p id="sum" class="sum"></p>
+
+  <section class="card note">
+    <h2>إزاي بيشتغل؟</h2>
+    <ul>
+      <li>🔒 كل حاجة بتحصل <b>على جهازك</b>، الملفات مش بتترفع على أي سيرفر.</li>
+      <li>🖼️ الصور: JPG · PNG · WebP · GIF</li>
+      <li>🎬 الفيديو: MP4 · MOV · M4V · 3GP · MKV · WebM · AVI</li>
+      <li>🎵 الصوت: MP3 · M4A · AAC · OGG · OPUS · WAV · FLAC</li>
+      <li class="web-only">📦 أول مرة تضغط فيديو أو صوت أو GIF البرنامج بيحمّل المحرك (حوالي 31 ميجا) مرة واحدة بس.</li>
+      <li>⏳ الفيديو بياخد وقت على الموبايل، خلي الصفحة مفتوحة لحد ما يخلص.</li>
+      <li>✅ لو الملف مضغوط أصلاً ومش هيصغر، البرنامج بيقولك ومش بيبوّظه.</li>
+    </ul>
+  </section>
+
+  <div id="ahmed-about"></div>
+</main>
+
+<div id="toast" class="toast"></div>
+<div id="undo" class="undo" hidden><span></span><button>رجّعهم ↩</button></div>
+<script type="module" src="app.js?v=5"></script>
+<!-- «عن المطوّر» card, one shared copy: /shared/web/about.js (the APK bundles it as ahmed-about.js) -->
+<script src="ahmed-about.js"></script>
+<script>window.AhmedAbout||document.write('<script src="https://ahmedamgod.github.io/shared/web/about.js"><\/script>')</script>
+<script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('خفيف',{dark:true}))</script>
+</body>
+</html>

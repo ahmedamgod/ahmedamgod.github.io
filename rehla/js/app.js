@@ -5,7 +5,7 @@ import { solid, scene } from './art.js';
 import { toast, closeTopSheet } from './ui.js';
 import { startScheduler } from './notify.js';
 import { promptInstall, hideBanner, isStandalone } from './install.js';
-import { initUpdates, applyUpdate } from './update.js';
+import { initUpdates, applyUpdate, checkRequired } from './update.js';
 import * as cloud from './cloud.js';
 import { startSync, stopSync, flushSync } from './sync.js';
 import { consentBox, resetAuthMode } from './screens/auth.js';
@@ -29,10 +29,11 @@ import reports from './screens/reports.js';
 import support from './screens/support.js';
 import profile from './screens/profile.js';
 import notifications from './screens/notifications.js';
+import mushaf from './screens/mushaf.js';
 import authScreen from './screens/auth.js';
 import onboarding from './screens/onboarding.js';
 
-const ROUTES = { home, worship, habits, journal, mood, health, journey, achievements, reports, support, profile, notifications };
+const ROUTES = { home, worship, habits, journal, mood, health, journey, achievements, reports, support, profile, notifications, mushaf };
 // نفس ترتيب الصورة المرجعية: حسابي على اليمين وإنجازاتي على الشمال
 const TABS = [
   ['profile', 'حسابي', 'user'],
@@ -300,6 +301,8 @@ window.addEventListener('pagehide', () => { store.flush(); flushSync(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) store.flush(); else if (store.getState()?.onboarded) render({ keepScroll: true }); });
 
 initUpdates();
+checkRequired();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkRequired(); });
 window.addEventListener('rehla:update', () => { if (store.getState()?.onboarded) render({ keepScroll: true }); });
 
 boot();

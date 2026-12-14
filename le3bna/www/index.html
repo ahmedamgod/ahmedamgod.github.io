@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>🎮 لعبنا</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="setup" class="screen setup" style="display:none"></div>
+
+<div id="lobby" class="screen" style="display:none">
+  <div class="top"><span class="title">🎮 لعبنا</span><span id="chatBtn1" class="icbtn">💬<b class="badge"></b></span><span id="gear" class="icbtn">⚙️</span></div>
+  <div id="presence" class="presence"></div>
+  <div id="net" class="net"></div>
+  <div id="grid" class="grid"></div>
+  <div id="ver" class="ver"></div>
+</div>
+
+<div id="game" class="screen" style="display:none">
+  <div class="top"><span id="back" class="icbtn">➜</span><span id="gTitle" class="title"></span><span id="syncBtn" class="icbtn">🔄</span><span id="chatBtn2" class="icbtn">💬<b class="badge"></b></span></div>
+  <div id="gStatus" class="status"></div>
+  <div id="board" class="board"></div>
+  <div id="gOver" class="over-row" style="display:none"></div>
+  <div id="reactions" class="reactions"></div>
+</div>
+
+<div id="modal" class="modal" style="display:none"></div>
+<div id="chat" class="chat" style="display:none"></div>
+<div id="chatPop"></div>
+<div id="toast"></div>
+
+<!-- «عن المطوّر» card, one shared copy: /shared/web/about.js (the APK bundles it as ahmed-about.js) -->
+<script src="ahmed-about.js"></script>
+<script>window.AhmedAbout||document.write('<script src="https://ahmedamgod.github.io/shared/web/about.js"><\/script>')</script>
+<script src="core.js"></script>
+<script src="games/xo.js"></script>
+<script src="games/connect4.js"></script>
+<script src="games/snakes.js"></script>
+<script src="games/dama.js"></script>
+<script src="games/chess.js"></script>
+<script src="games/reversi.js"></script>
+<script src="games/dots.js"></script>
+<script src="games/mancala.js"></script>
+<script src="games/memory.js"></script>
+<script src="games/rps.js"></script>
+<script src="games/domino.js"></script>
+<script src="games/tawla.js"></script>
+<script src="games/five.js"></script>
+<script src="games/bulls.js"></script>
+<script src="games/nim.js"></script>
+<script src="games/pig.js"></script>
+<script src="ai.js"></script>
+</body>
+</html>

@@ -1,0 +1,59 @@
+plugins { id 'com.android.application' }
+
+// Version lives in le3bna/version.json (the app compares it with the release copy to update itself).
+def ver = new groovy.json.JsonSlurper().parse(rootProject.file('../version.json'))
+
+android {
+    namespace 'io.github.ahmedamgod.le3bna'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'io.github.ahmedamgod.le3bna'
+        minSdk 19          // Android 4.4 KitKat
+        targetSdk 34
+        versionCode ver.versionCode
+        versionName ver.versionName
+    }
+    // The games are plain web files in le3bna/www (also served on GitHub Pages for playing in a browser).
+    sourceSets { main { assets.srcDirs = ['../../www-assets'] } }
+    signingConfigs {
+        release {
+            storeFile file('le3bna.jks')
+            storePassword 'le3bna'
+            keyAlias 'le3bna'
+            keyPassword 'le3bna'
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+    // Code shared by all apps (Gate = gate.json switch). Edit it once in /shared, every app gets it.
+    sourceSets { main.java.srcDirs += '../../../shared/android/java' }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+    lint { checkReleaseBuilds false; abortOnError false }
+}
+
+// Copy le3bna/www into the APK as assets/www.
+tasks.register('copyWww', Copy) {
+    from '../../www'
+    into '../../www-assets/www'
+}
+// The shared «عن المطوّر» card (/shared/web/about.js) next to it as ahmed-about.js.
+tasks.register('copyAbout', Copy) {
+    from '../../../shared/web/about.js'
+    into '../../www-assets/www'
+    rename { 'ahmed-about.js' }
+}
+preBuild.dependsOn copyWww
+preBuild.dependsOn copyAbout
+
+dependencies {
+    // Modern TLS for Android 4.4 (2.5.x = last line with minSdk < 21).
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
+}

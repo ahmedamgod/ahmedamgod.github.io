@@ -4,11 +4,14 @@ import { uploadImage } from '../lib/supabase';
 import { useLang } from '../lib/i18n';
 import { errorMessage } from '../lib/format';
 import { useToast } from './ui';
+import { Lightbox, SafeImg } from './Lightbox';
 
 /** Uploads to Supabase Storage (bucket "media", folder = user id) and returns public URLs. */
-export function ImageUpload({ value, onChange, max = 1, folder }: {
-  value: string[]; onChange: (urls: string[]) => void; max?: number; folder: string;
+export function ImageUpload({ value, onChange, max = 1, folder, wide }: {
+  value: string[]; onChange: (urls: string[]) => void; max?: number; folder: string; wide?: boolean;
 }) {
+  const [view, setView] = useState<number | null>(null);
+  const size = wide ? { width: 220, height: 110 } : { width: 110, height: 110 };
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const { tr } = useLang();
@@ -27,17 +30,18 @@ export function ImageUpload({ value, onChange, max = 1, folder }: {
 
   return (
     <div className="img-grid">
-      {value.map((u) => (
+      {value.map((u, i) => (
         <div key={u} className="img-thumb-wrap">
-          <img src={u} alt="" className="img-thumb" />
+          <SafeImg src={u} className="img-thumb" style={{ ...size, cursor: 'zoom-in' }} onClick={() => setView(i)} />
           <button type="button" aria-label={tr('حذف', 'Remove')} onClick={() => onChange(value.filter((x) => x !== u))}><X size={14} /></button>
         </div>
       ))}
       {value.length < max && (
-        <button type="button" className="upload-tile" onClick={() => input.current?.click()} disabled={busy} aria-label={tr('رفع صورة', 'Upload image')}>
+        <button type="button" className="upload-tile" style={size} onClick={() => input.current?.click()} disabled={busy} aria-label={tr('رفع صورة', 'Upload image')}>
           {busy ? <Loader2 className="spin" /> : <ImagePlus />}
         </button>
       )}
+      <Lightbox images={value} index={view} onClose={() => setView(null)} />
       <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" multiple={max > 1} hidden onChange={(e) => pick(e.target.files)} />
     </div>
   );

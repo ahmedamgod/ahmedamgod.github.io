@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أمان (Aman) — حماية هاتفك من السرقة</title>
+<meta name="description" content="أمان: يمنع إيقاف هاتفك أو إعادة تشغيله دون الرمز السري، ويرسل إليك صورة من يحاول ذلك وموقع الهاتف عبر تيليجرام.">
+<style>
+  :root { --blue:#0D47A1; --blue2:#1E88E5; --ink:#1B1F24; --muted:#5F6B7A; --bg:#F2F5FA; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Segoe UI",Tahoma,sans-serif; background:var(--bg); color:var(--ink); line-height:1.7; }
+  header { background:linear-gradient(135deg,var(--blue),var(--blue2)); color:#fff; text-align:center; padding:40px 20px 56px; border-radius:0 0 32px 32px; }
+  header .logo { font-size:56px; }
+  header h1 { margin:4px 0 6px; font-size:34px; }
+  header p { margin:0; opacity:.9; }
+  main { max-width:560px; margin:-32px auto 40px; padding:0 14px; }
+  .card { background:#fff; border-radius:20px; box-shadow:0 2px 10px rgba(0,0,0,.07); padding:18px 20px; margin-bottom:14px; }
+  .dl { display:block; text-align:center; background:#2E7D32; color:#fff; text-decoration:none; font-size:19px; font-weight:700; padding:16px; border-radius:16px; }
+  .small { color:var(--muted); font-size:13.5px; text-align:center; margin-top:8px; }
+  h2 { font-size:18px; margin:0 0 10px; }
+  ul, ol { margin:0; padding-inline-start:22px; }
+  li { margin-bottom:6px; }
+  .price { text-align:center; font-size:15px; }
+  .price b { font-size:28px; color:var(--blue); }
+  code { background:#E8EEF8; padding:1px 6px; border-radius:6px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🛡️</div>
+  <h1>أمان</h1>
+  <p>لا يُوقَف هاتفك ولا يُعاد تشغيله إلا بالرمز السري</p>
+</header>
+<main>
+  <div class="card">
+    <a class="dl" href="https://sroqvkysqdikcaquodko.supabase.co/storage/v1/object/public/app/Aman.apk">⬇️ تنزيل تطبيق أمان</a>
+    <div class="small">لهواتف أندرويد · <span id="ver"></span></div>
+  </div>
+  <div class="card">
+    <h2>👁️ هل سُرق هاتفك؟</h2>
+    <p>ادخل من أي هاتف أو كمبيوتر برقم جهازك وكلمة مرور المتابعة، لترى موقعه وتلتقط صورًا وفيديو وتشغّل إنذارًا أو تقفله.</p>
+    <a class="dl" href="find/">📍 تحديد الهاتف الآن</a>
+    <p class="small" style="margin-top:12px">ولتصلك التنبيهات برنين على هاتف آخر (هاتف أحد أفراد أسرتك مثلًا):
+      <a href="https://sroqvkysqdikcaquodko.supabase.co/storage/v1/object/public/app/AmanWatch.apk">تنزيل تطبيق «أمان — المتابعة»</a></p>
+  </div>
+  <div class="card">
+    <h2>مزايا التطبيق</h2>
+    <ul>
+      <li>🔐 <b>قفل الإيقاف:</b> عند فتح قائمة الإيقاف يُطلب الرمز السري، ولا يمكن إيقاف الهاتف أو إعادة تشغيله بدونه.</li>
+      <li>📸 <b>تصوير فوري:</b> تُلتقط صورة لمن يحاول إيقاف الهاتف فورًا، ثم كل ثانيتين.</li>
+      <li>📍 <b>تحديد الموقع:</b> يصلك موقع الهاتف مع رابط لتتبع مساره على الخريطة.</li>
+      <li>📨 <b>تنبيهات فورية:</b> تصلك جميع التنبيهات على تيليجرام، أو على تطبيق «أمان — المتابعة» وصفحة تحديد الهاتف.</li>
+      <li>🎛️ <b>تحكم عن بُعد:</b> اطلب الموقع أو صورة أو فيديو، وشغّل إنذارًا عاليًا، واقفل الشاشة، من أي جهاز.</li>
+    </ul>
+  </div>
+  <div class="card price">
+    <div>🎁 فترة تجريبية مجانية لمدة <b>٧</b> أيام</div>
+    <div>ثم <b>١٥٠</b> جنيهًا شهريًا</div>
+    <div class="small">القفل بالرمز السري مجاني دائمًا، والاشتراك يشمل التصوير والموقع والتتبع وتنبيهات تيليجرام.</div>
+  </div>
+  <div class="card">
+    <h2>خطوات التثبيت</h2>
+    <ol>
+      <li>اضغط «تنزيل تطبيق أمان»، ثم افتح الملف بعد اكتمال التنزيل.</li>
+      <li>إذا طُلب إذن، اختر <code>Allow from this source</code>.</li>
+      <li>افتح التطبيق وأنشئ رمزًا سريًا.</li>
+      <li>فعّل خدمة «أمان» من <code>Accessibility</code>. إذا ظهرت رسالة <code>Restricted setting</code>: افتح <code>App info</code> ← ⋮ ← <code>Allow restricted settings</code>.</li>
+      <li>في هواتف شاومي: فعّل <code>Autostart</code>، واضبط <code>Battery saver</code> على <code>No restrictions</code>.</li>
+    </ol>
+  </div>
+</main>
+<script>
+fetch('https://sroqvkysqdikcaquodko.supabase.co/storage/v1/object/public/app/version.json?t=' + Date.now())
+  .then(r => r.json()).then(j => document.getElementById('ver').textContent = 'الإصدار ' + j.versionName).catch(() => {});
+</script>
+<p style="text-align:center;color:#66707D;font-size:13px;margin:18px 0 24px">© 2026 أحمد أمجد — جميع الحقوق محفوظة · <a href="terms.html" style="color:#0D47A1">شروط الاستخدام</a></p>
+</body>
+</html>

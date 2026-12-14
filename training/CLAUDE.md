@@ -3,7 +3,7 @@
 Read this first. It is everything the previous session knew about this app.
 
 ## Who and what
-- Owner: Eng. Ahmed Amgad, HSE officer (Egypt). Not a programmer; uses the app and Claude from his phone.
+- Owner: Ahmed Amgad, HSE officer (not an engineer: never write "Eng.") (Egypt). Not a programmer; uses the app and Claude from his phone.
 - **Talk to him in Egyptian Arabic**, short and step by step. He sends screenshots; give exact taps ("دوس كذا ← كذا").
   Never paste Arabic prose inside code he must copy (he once pasted a whole message into Firebase Rules).
 - The app tracks HSE **induction** and **daily toolbox talks** per worker, plus admin **orders** (broadcast announcements).
@@ -82,7 +82,9 @@ Read this first. It is everything the previous session knew about this app.
 
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
-- **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
+- **Android app (new, 2026-12-11)**: `training/android/` = WebView app on the shared `WebShell` (root CLAUDE.md), loads the live site, gate id `training`,
+  APK at releases `training-latest/HSETraining.apk`, package `io.github.ahmedamgod.hsetraining`. speechSynthesis/Notification/camera are bridged natively.
+- **Old Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
 - iPhone: Safari → Add to Home Screen.
 - Firebase free (Spark) limits are shared by all projects (≈50k reads, 20k writes per day, 1 GiB).
 
@@ -93,6 +95,6 @@ Read this first. It is everything the previous session knew about this app.
 - Open question: the Android TWA still showed a Chrome URL bar for him (needs reinstall of the original APK).
 
 ## Style rules he cares about
-- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Eng.Ahmed Amgad" credit.
+- Must feel like a real app: no text selection / Google "touch to search", fills the screen, animated logo splash, "Created by Ahmed Amgad" credit.
 - Don't make people configure things (e.g. auto-zoom instead of asking to turn off Desktop site).
 - No project-specific branding in the generic app; project name comes from the project.

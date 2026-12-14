@@ -44,7 +44,7 @@ export function statusLabel(s: OrderStatus, tr: Tr) {
     PREPARING: ['جاري التجهيز', 'Preparing'],
     READY: ['جاهز', 'Ready'],
     OUT_FOR_DELIVERY: ['في الطريق', 'Out for delivery'],
-    COMPLETED: ['مكتمل', 'Completed'],
+    COMPLETED: ['تم التسليم', 'Delivered'],
     CANCELLED: ['ملغي', 'Cancelled'],
   };
   return tr(...m[s]);
@@ -94,6 +94,9 @@ const ERRORS: Record<string, [string, string]> = {
   COUPON_ALREADY_USED: ['استخدمت الكود ده قبل كده', 'Coupon already used'],
   TOO_MANY_OPEN_ORDERS: ['عندك طلبات كتير مستنية تأكيد', 'Too many unconfirmed orders'],
   PROFILE_PHONE_REQUIRED: ['أضف رقم موبايلك في حسابك', 'Add your phone number first'],
+  MERCHANT_CONTACT_ADMIN: ['عندك محل مسجل — كلم الإدارة علشان نقفل المحل وبعدين نمسح الحساب', 'You have a shop — contact the admin to close it first'],
+  STAFF_CONTACT_ADMIN: ['حسابات الطيارين والموظفين بتتمسح عن طريق الإدارة', 'Courier/staff accounts are removed by the admin'],
+  HAS_OPEN_ORDERS: ['عندك طلب لسه شغال — استنى لما يخلص أو الغيه الأول', 'You have an open order — wait for it to finish or cancel it'],
   PASSWORD_TOO_SHORT: ['كلمة السر لازم 8 حروف/أرقام على الأقل', 'Password must be at least 8 characters'],
   PROFILE_NAME_REQUIRED: ['أضف اسمك في حسابك', 'Add your name in your profile'],
   ORDER_NOT_FOUND: ['الطلب غير موجود', 'Order not found'],
@@ -107,6 +110,8 @@ const ERRORS: Record<string, [string, string]> = {
   CUSTOMER_CANCEL_REQUEST_NOT_RECORDED: ['لازم تسجل مكالمة "العميل طلب الإلغاء" الأول', 'Record a "customer requested cancel" call first'],
   FORBIDDEN_CANCEL_PERMISSION: ['معندكش صلاحية الإلغاء', 'No cancel permission'],
   ALREADY_MERCHANT: ['أنت مسجل كتاجر بالفعل', 'Already registered as merchant'],
+  RECEIPT_NOT_YET: ['الطلب لسه موصلكش', 'The order has not reached you yet'],
+  LOCATION_REQUIRED: ['حدد موقعك على الخريطة علشان نحسب سعر التوصيل', 'Set your location so we can price the delivery'],
   PLAN_PRODUCT_LIMIT: ['وصلت للحد الأقصى للمنتجات في باقتك', 'Plan product limit reached'],
   REVIEW_ONLY_COMPLETED_ORDERS: ['التقييم بعد استلام الطلب فقط', 'Review completed orders only'],
   INVALID_TIMERS: ['التوقيتات غير صحيحة: التذكير < التصعيد < المشرف', 'Invalid timers: reminder < escalation < supervisor'],

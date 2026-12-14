@@ -1,0 +1,5 @@
+game/
+build/
+*.xcodeproj/
+Payload/
+*.ipa

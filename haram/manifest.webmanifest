@@ -1,0 +1,19 @@
+{
+  "name": "ابني الهرم",
+  "short_name": "ابني الهرم",
+  "description": "لعبة بضغطة واحدة: نزّل الحجارة فوق بعض وابني أعلى هرم",
+  "lang": "ar",
+  "dir": "rtl",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#7ec8f0",
+  "theme_color": "#f6c66b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

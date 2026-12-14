@@ -9,6 +9,7 @@ import type { Order } from '../../lib/types';
 import { Empty, Spinner, StatusBadge, Tabs } from '../../components/ui';
 import { useMerchant } from './MerchantApp';
 import { OrderCard } from './OrderCard';
+import { PushCard } from '../../components/PushCard';
 
 export default function MerchantOrders() {
   const { tr, lang } = useLang();
@@ -20,6 +21,7 @@ export default function MerchantOrders() {
 
   return (
     <div>
+      <PushCard />
       {!soundOk && (
         <div className="alert alert-warn row-between">
           <span><BellRing size={16} /> {tr('فعّل صوت التنبيه علشان تسمع الطلبات الجديدة', 'Enable the alert sound to hear new orders')}</span>

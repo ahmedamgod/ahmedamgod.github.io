@@ -1,0 +1,144 @@
+{
+  "_help": [
+    "Remote switch read by every app (shared/android/.../Gate.java, ONE copy for all apps). Edit, push to main, phones see it within ~10-20 min (next time the app opens/resumes; services on their next start).",
+    "all: applies to EVERY app. off: true stops all apps (title/msg = the message). notice: a non-blocking message shown once in every app (change the text to show a new one, \"\" = none).",
+    "dev: who made the apps, shown in every app's «عن المطوّر» card (name, role, phone, phoneText = how the number is written, whatsapp = number for wa.me, msg). Change it here once: every app shows the new one.",
+    "apps.<id>: one app; its non-empty values win over all. min: installed versionCode lower than this gets an 'update required' screen (buttons: update = url, exit).",
+    "offlineDays: if > 0 and the app couldn't read this file for that many days, it asks for internet once (blocks offline use). 0 = off.",
+    "If this file can't be read the apps keep the last answer they saw; never seen = allowed."
+  ],
+  "all": {
+    "off": false,
+    "title": "",
+    "msg": "",
+    "notice": "",
+    "offlineDays": 0
+  },
+  "dev": {
+    "name": "أحمد أمجد",
+    "role": "صاحب ومطوّر التطبيقات",
+    "phone": "+201098924433",
+    "phoneText": "0109 892 4433",
+    "whatsapp": "201098924433",
+    "msg": "لو قابلتك أي مشكلة، أو عندك فكرة ميزة جديدة عايزها تتضاف، كلّمني على طول وأنا هرد عليك 💬"
+  },
+  "apps": {
+    "khafeef": {
+      "name": "خفيف",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/khafeef-latest/Khafeef.apk",
+      "notice": ""
+    },
+    "safety": {
+      "name": "بطل السلامة",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/safety-latest/SafetyHero.apk",
+      "notice": ""
+    },
+    "touchlock": {
+      "name": "Touch Lock",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/touchlock-latest/TouchLock.apk",
+      "notice": ""
+    },
+    "aman": {
+      "name": "أمان",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/powerlock-latest/PowerLock.apk",
+      "notice": ""
+    },
+    "tawasol": {
+      "name": "تواصل",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/tawasol-latest/Tawasol.apk",
+      "notice": ""
+    },
+    "le3bna": {
+      "name": "لعبنا",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/le3bna-latest/Le3bna.apk",
+      "notice": ""
+    },
+    "studio": {
+      "name": "ستوديو الأغاني",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/studio-latest/Studio.apk",
+      "notice": ""
+    },
+    "dawarli": {
+      "name": "دوّرلي",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/dawarli-latest/Dawarli.apk",
+      "notice": ""
+    },
+    "souq": {
+      "name": "سوق المنطقة",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/souq-latest/SouqElMantka.apk",
+      "notice": ""
+    },
+    "haram": {
+      "name": "ابني الهرم",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/haram-latest/Haram.apk",
+      "notice": ""
+    },
+    "rehla": {
+      "name": "رحلة",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/rehla-latest/Rehla.apk",
+      "notice": ""
+    },
+    "training": {
+      "name": "HSE Training",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/training-latest/HSETraining.apk",
+      "notice": ""
+    },
+    "nursy": {
+      "name": "نيرسي",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/nursy-latest/Nursy.apk",
+      "notice": ""
+    }
+  }
+}

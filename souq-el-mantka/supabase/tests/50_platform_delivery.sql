@@ -77,7 +77,12 @@ select pg_temp.check((select count(*) from orders where id = :'o1') = 1 and (sel
 select public.courier_pickup(:'o1', 75.5);
 select pg_temp.check((select status from orders where id = :'o1') = 'OUT_FOR_DELIVERY', 'picked up → out for delivery');
 select public.courier_deliver(:'o1', 90.5);
-select pg_temp.check((select status from orders where id = :'o1') = 'COMPLETED', 'delivered → completed');
+select pg_temp.check((select status = 'OUT_FOR_DELIVERY' and handed_over_by = 'courier' from orders where id = :'o1'), 'delivered → waiting for the customer to confirm');
+select pg_temp.check((public.courier_ledger() ->> 'today_earnings')::numeric = 0, 'courier fee counts after the customer confirms');
+select pg_temp.logout();
+select pg_temp.login(:CUST); select public.customer_confirm_receipt(:'o1', true); select pg_temp.logout();
+select pg_temp.check((select status from orders where id = :'o1') = 'COMPLETED', 'customer confirmed → completed');
+select pg_temp.login(:COUR);
 select pg_temp.check((public.courier_ledger() ->> 'owed_to_platform')::numeric = 5, 'courier owes 90.5 − 75.5 − 10 = 5');
 select pg_temp.check((public.courier_ledger() ->> 'today_earnings')::numeric = 10, 'courier earned 10');
 select pg_temp.logout();

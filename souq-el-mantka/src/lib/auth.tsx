@@ -41,9 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     syncServerClock();
     supabase.auth.getSession().then(async ({ data }) => {
       setSession(data.session);
-      await load(data.session);
-      setReady(true);
-    });
+      try { await load(data.session); } catch { /* offline: roles load later */ }
+    }).catch(() => { /* never block the app on a failed session read */ }).finally(() => setReady(true));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => {
       setSession(s);
       // defer DB calls out of the auth callback (supabase-js recommendation)

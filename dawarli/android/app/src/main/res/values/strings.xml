@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">دوّرلي</string>
+    <string name="tile">دوّرلي 🎤</string>
+    <string name="sc_listen">اتكلم</string>
+    <string name="sc_listen_long">دوّرلي: اتكلم</string>
+</resources>

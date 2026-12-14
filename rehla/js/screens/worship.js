@@ -198,6 +198,7 @@ function quranView() {
   const recent = Object.entries(s.days).filter(([, x]) => x.quran?.length).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 7);
   const weekly = lastNDays(7).map((k) => S.quranPages(peekDay(k)));
   return `
+  <a href="#/mushaf" class="card open-mushaf"><span class="om-ic">۞</span><div class="grow"><b>افتح المصحف الشريف</b><small>اقرا واستمع بصوت القرّاء 🤍</small></div><span class="go">${icon('back', 18)}</span></a>
   <section class="card quran-hero">
     ${ring(q.current / TOTAL_PAGES, 110, 11, 'var(--green)', `${num(q.current)}<small>/${num(TOTAL_PAGES)}</small>`)}
     <div class="col">

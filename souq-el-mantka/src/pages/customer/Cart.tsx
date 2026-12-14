@@ -12,6 +12,8 @@ import { Empty, ErrorBox, Spinner, useToast } from '../../components/ui';
 import { confetti, haptic } from '../../lib/fx';
 import { LocationPicker } from '../../components/LocationPicker';
 
+interface DeliveryQuote { fee: number; km: number | null; source: 'road' | 'straight' | null; shop_located?: boolean; base_fee: number; base_km: number; per_km: number; distance_based: boolean }
+
 export default function Cart() {
   const { tr, lang } = useLang();
   const { session, profile } = useAuth();
@@ -25,6 +27,7 @@ export default function Cart() {
   const [coupon, setCoupon] = useState('');
   const [discount, setDiscount] = useState<{ code: string; amount: number } | null>(null);
   const [hoodId, setHoodId] = useState<number | null>(null);
+  const [cityId, setCityId] = useState<number | null | undefined>(undefined); // undefined = not picked yet, use the profile's city
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // one idempotency key per checkout attempt: retries / double taps can't create duplicates
@@ -46,6 +49,21 @@ export default function Cart() {
   }, [profile]);
   useEffect(() => { if (shop.data && !shop.data.offers_delivery) setFulfillment('pickup'); }, [shop.data]);
   useEffect(() => { setDiscount(null); }, [cart.subtotal]);
+  // delivery fee by distance, priced by the server for this exact pin
+  const [quote, setQuote] = useState<DeliveryQuote | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+  useEffect(() => {
+    if (!cart.shopId) return;
+    let alive = true;
+    if (coords.lat != null) setMeasuring(true);
+    // wait until the pin stops moving, then ask the server for the road distance
+    const t = setTimeout(() => {
+      rpc<DeliveryQuote>('delivery_quote', { p_shop: cart.shopId, p_lat: coords.lat, p_lng: coords.lng })
+        .then((q) => { if (alive) setQuote(q); }).catch(() => { /* fall back to the shop's base fee */ })
+        .finally(() => { if (alive) setMeasuring(false); });
+    }, 600);
+    return () => { alive = false; clearTimeout(t); };
+  }, [cart.shopId, coords.lat, coords.lng]);
 
   if (!cart.count) return (
     <div className="page page-narrow"><Empty icon={<ShoppingCart size={34} />} title={tr('السلة فاضية', 'Your cart is empty')}
@@ -53,7 +71,8 @@ export default function Cart() {
   );
 
   const s = shop.data;
-  const fee = fulfillment === 'delivery' ? Number(s?.delivery_fee ?? 0) : 0;
+  const needPin = fulfillment === 'delivery' && !!quote?.distance_based && (coords.lat == null || coords.lng == null);
+  const fee = fulfillment === 'delivery' ? Number(quote?.fee ?? s?.delivery_fee ?? 0) : 0;
   const below = s && cart.subtotal < Number(s.min_order);
   const total = cart.subtotal - (discount?.amount ?? 0) + fee;
 
@@ -125,8 +144,20 @@ export default function Cart() {
             </div>
             {fulfillment === 'delivery' && (<>
               <LocationPicker addressLabel={tr('عنوان التوصيل *', 'Delivery address *')}
-                value={{ city_id: profile?.city_id ?? null, neighborhood_id: hoodId, lat: coords.lat, lng: coords.lng, address }}
-                onChange={(v) => { setAddress(v.address ?? ''); setCoords({ lat: v.lat, lng: v.lng }); setHoodId(v.neighborhood_id); }} />
+                value={{ city_id: cityId === undefined ? profile?.city_id ?? null : cityId, neighborhood_id: hoodId, lat: coords.lat, lng: coords.lng, address }}
+                onChange={(v) => { setAddress(v.address ?? ''); setCoords({ lat: v.lat, lng: v.lng }); setHoodId(v.neighborhood_id); setCityId(v.city_id); }}
+                below={coords.lat != null && (
+                <div className="dist-strip" aria-live="polite">
+                  <span className="dist-ic">📏</span>
+                  {measuring ? <span className="muted">{tr(`بنحسب المسافة من ${s.name} لمكانك…`, `Measuring the distance from ${s.name}…`)}</span>
+                    : quote?.shop_located === false ? <span className="muted">{tr('المحل لسه محددش مكانه على الخريطة، فمش هنقدر نحسب المسافة.', "The shop hasn't set its map location, so the distance is unknown.")}</span>
+                    : quote?.km != null ? <span>
+                        {tr(`المسافة من ${s.name} لمكانك:`, `Distance from ${s.name} to you:`)} <b className="dist-km">{tr(`${quote.km} كم`, `${quote.km} km`)}</b>{' '}
+                        <small className="muted">{quote.source === 'road' ? tr('بالطريق', 'by road') : tr('خط مستقيم', 'straight line')}</small>
+                        <small style={{ display: 'block' }}>🛵 {tr('التوصيل', 'Delivery')}: <b>{Number(quote.fee) > 0 ? money(quote.fee, lang) : tr('مجاني', 'free')}</b></small>
+                      </span> : null}
+                </div>
+                )} />
             </>)}
             <label className="field" style={{ marginTop: '.9rem' }}><span>{tr('ملاحظات للمحل', 'Notes for the shop')}</span>
               <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} placeholder={tr('مثلاً: من غير بصل، الباب الخلفي...', 'e.g. no onions, back door...')} /></label>
@@ -143,7 +174,11 @@ export default function Cart() {
           <div className="card">
             <div className="kv"><span>{tr('المنتجات', 'Subtotal')}</span><b>{money(cart.subtotal, lang)}</b></div>
             {discount && <div className="kv" style={{ color: 'var(--green)' }}><span>{tr('خصم', 'Discount')} ({discount.code})</span><b>− {money(discount.amount, lang)}</b></div>}
-            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}</span><b>{fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
+            {fulfillment === 'delivery' && <div className="kv"><span>{tr('التوصيل', 'Delivery')}{quote?.km != null && <small className="muted"> ({quote.source === 'road' ? tr(`${quote.km} كم بالطريق`, `${quote.km} km by road`) : tr(`${quote.km} كم خط مستقيم`, `${quote.km} km straight line`)})</small>}</span>
+              <b>{needPin ? tr(`من ${money(quote!.base_fee, lang)}`, `from ${money(quote!.base_fee, lang)}`) : fee ? money(fee, lang) : tr('مجاني', 'Free')}</b></div>}
+            {fulfillment === 'delivery' && quote?.distance_based && <small className="muted" style={{ display: 'block', marginBottom: '.3rem' }}>
+              {needPin ? tr('📍 حدد موقعك فوق علشان نحسب سعر التوصيل بالظبط — السعر على حسب المسافة.', '📍 Set your location above: the delivery fee depends on distance.')
+                : Number(quote.per_km) > 0 && tr(`🛵 ${money(quote.base_fee, lang)} لأول ${Number(quote.base_km)} كم + ${money(quote.per_km, lang)} لكل كيلو زيادة`, `🛵 ${money(quote.base_fee, lang)} for the first ${Number(quote.base_km)} km + ${money(quote.per_km, lang)} per extra km`)}</small>}
             <div className="divider" />
             <div className="kv total-line"><span>{tr('الإجمالي', 'Total')}</span><span>{money(total, lang)}</span></div>
             {s.prep_minutes && <div className="kv"><span>⏱️ {tr('وقت التجهيز المتوقع', 'Estimated preparation')}</span><b>{tr(`حوالي ${s.prep_minutes} دقيقة`, `~${s.prep_minutes} min`)}</b></div>}
@@ -155,7 +190,7 @@ export default function Cart() {
           {!session ? (
             <Link to="/login?next=/cart" className="btn btn-lg btn-block btn-orange">{tr('سجل دخول لإرسال الطلب', 'Sign in to place order')}</Link>
           ) : (
-            <button className="btn btn-lg btn-block btn-orange" onClick={submit} disabled={busy || !!below || !s.is_open_now || (fulfillment === 'delivery' && !address.trim())}>
+            <button className="btn btn-lg btn-block btn-orange" onClick={submit} disabled={busy || !!below || !s.is_open_now || needPin || (fulfillment === 'delivery' && !address.trim())}>
               {busy ? tr('جاري الإرسال...', 'Sending...') : tr(`ابعت الطلب للمحل • ${money(total, lang)}`, `Send order • ${money(total, lang)}`)}
             </button>
           )}

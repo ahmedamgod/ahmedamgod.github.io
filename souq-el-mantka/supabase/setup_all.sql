@@ -3748,6 +3748,1013 @@ end $$;
 revoke all on function public.admin_set_user_password(uuid, text) from public, anon;
 grant execute on function public.admin_set_user_password(uuid, text) to authenticated;
 
+-- ===================== migrations/20261204000012_scale_performance.sql =====================
+-- =====================================================================
+-- Migration 12: performance at scale (found by a load test with 730k orders,
+-- 50k customers, 5M notifications).
+--  1. RLS: evaluate auth.uid() / is_admin() / is_support() ONCE per query
+--     (initplan) instead of once per row, and check shop ownership as a set.
+--     Before: admin orders page > 2 min, courier deliveries 0.4 s.
+--  2. admin_dashboard: one pass over orders instead of ~12 full scans.
+--  3. Retention: notifications older than 90 days are deleted daily.
+-- Idempotent.
+-- =====================================================================
+
+-- shops owned by the current user, as a set (used by RLS policies)
+create or replace function public.my_shop_ids()
+returns setof uuid language sql stable security definer set search_path = public as $$
+  select s.id from public.shops s join public.merchants m on m.id = s.merchant_id where m.user_id = auth.uid()
+$$;
+grant execute on function public.my_shop_ids() to anon, authenticated, service_role;
+
+-- rewrite every policy in schema public
+do $$
+declare p record; q text; c text;
+  function_fix constant text[] := array[
+    -- auth.uid() -> (select auth.uid())   (skip if already wrapped)
+    '(?<!SELECT )auth\.uid\(\)', '(select auth.uid())',
+    '(?<!SELECT )(public\.)?is_admin\(\)', '(select public.is_admin())',
+    '(?<!SELECT )(public\.)?is_support\(\)', '(select public.is_support())',
+    '(public\.)?owns_shop\(([a-z_]+\.)?([a-z_]+)\)', '(\2\3 in (select public.my_shop_ids()))'];
+  i int;
+begin
+  for p in select * from pg_policies where schemaname = 'public' loop
+    q := p.qual; c := p.with_check;
+    for i in 1 .. array_length(function_fix, 1) by 2 loop
+      if q is not null then q := regexp_replace(q, function_fix[i], function_fix[i + 1], 'g'); end if;
+      if c is not null then c := regexp_replace(c, function_fix[i], function_fix[i + 1], 'g'); end if;
+    end loop;
+    if q is distinct from p.qual then execute format('alter policy %I on public.%I using (%s)', p.policyname, p.tablename, q); end if;
+    if c is distinct from p.with_check then execute format('alter policy %I on public.%I with check (%s)', p.policyname, p.tablename, c); end if;
+  end loop;
+end $$;
+
+-- order items / history: staff see everything without a per-row lookup
+alter policy order_items_read on public.order_items using ((select public.is_support()) or public.can_view_order(order_id));
+alter policy order_history_read on public.order_status_history using ((select public.is_support()) or public.can_view_order(order_id));
+
+create index if not exists orders_created_idx on public.orders (created_at desc);
+create index if not exists notifications_created_idx on public.notifications (created_at);
+
+-- ---------------------------------------------------------------- admin dashboard (single pass)
+create or replace function public.admin_dashboard()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare v jsonb; o record; v_esc int := public.setting_num('order_timers', 'escalation_seconds', 60)::int;
+  v_today timestamptz := date_trunc('day', now() at time zone 'Africa/Cairo') at time zone 'Africa/Cairo';
+  v_from date := (now() at time zone 'Africa/Cairo')::date - 13;
+begin
+  perform public._require_admin();
+  select count(*) total,
+         count(*) filter (where status = 'PENDING') pending, count(*) filter (where status = 'ESCALATED') escalated,
+         count(*) filter (where status = 'CANCELLED') cancelled, count(*) filter (where status = 'REJECTED') rejected,
+         count(*) filter (where status = 'COMPLETED') completed,
+         coalesce(sum(total) filter (where status = 'COMPLETED'), 0) sales
+    into o from public.orders;
+  select jsonb_build_object(
+    'customers', (select count(*) from public.user_roles where role = 'customer'),
+    'merchants', (select count(*) from public.merchants),
+    'active_shops', (select count(*) from public.shops where status = 'approved'),
+    'pending_shops', (select count(*) from public.shops where status = 'pending'),
+    'support_employees', (select count(*) from public.support_employees where is_active),
+    'orders_total', o.total,
+    'orders_today', (select count(*) from public.orders where created_at > v_today),
+    'orders_pending', o.pending,
+    'orders_escalated', o.escalated,
+    'orders_delayed', (select count(*) from public.orders where status in ('PENDING','ESCALATED') and created_at < now() - make_interval(secs => v_esc)),
+    'orders_cancelled', o.cancelled,
+    'orders_rejected', o.rejected,
+    'orders_completed', o.completed,
+    'total_sales', o.sales,
+    'sales_30d', (select coalesce(sum(total), 0) from public.orders where status = 'COMPLETED' and created_at > now() - interval '31 days' and completed_at > now() - interval '30 days'),
+    'subscription_revenue', (select coalesce(sum(amount), 0) from public.payments where kind = 'subscription' and status = 'paid'),
+    'commission_earned', (select coalesce(sum(amount), 0) from public.commissions where status <> 'waived'),
+    'commission_collected', (select coalesce(sum(amount), 0) from public.commissions where status = 'paid'),
+    'commission_due', (select coalesce(sum(amount), 0) from public.commissions where status = 'due'),
+    'ads_revenue', (select coalesce(sum(amount), 0) from public.payments where kind in ('advertisement','featured') and status = 'paid'),
+    'complaints_open', (select count(*) from public.support_tickets where type = 'complaint' and status in ('open','in_progress')),
+    'complaints_total', (select count(*) from public.support_tickets where type = 'complaint'),
+    'pending_subscriptions', (select count(*) from public.subscriptions where status = 'pending_payment'),
+    'avg_response_seconds_30d', (select round(avg(extract(epoch from (responded_at - created_at)))::numeric, 1)
+                                   from public.orders where responded_at is not null and created_at > now() - interval '30 days'),
+    'escalation_rate_30d', (select round(100.0 * count(*) filter (where escalated_at is not null) / nullif(count(*), 0), 1)
+                              from public.orders where created_at > now() - interval '30 days'),
+    'daily', (select coalesce(jsonb_agg(jsonb_build_object('day', g.day, 'orders', coalesce(d.cnt, 0), 'sales', coalesce(d.sales, 0), 'escalated', coalesce(d.esc, 0)) order by g.day), '[]')
+                from generate_series(v_from, v_from + 13, interval '1 day') g(day)
+                left join (select (created_at at time zone 'Africa/Cairo')::date as day, count(*) cnt,
+                                  coalesce(sum(total) filter (where status = 'COMPLETED'), 0) sales, count(escalated_at) esc
+                             from public.orders where created_at >= v_from::timestamp at time zone 'Africa/Cairo'
+                            group by 1) d on d.day = g.day::date),
+    'by_status', (select coalesce(jsonb_object_agg(status, c), '{}') from (select status, count(*) c from public.orders group by status) s),
+    'by_category', (select coalesce(jsonb_agg(jsonb_build_object('name', c.name_ar, 'name_en', c.name_en, 'shops', x.n) order by x.n desc), '[]')
+                      from (select category_id, count(*) n from public.shops where status = 'approved' group by category_id) x
+                      join public.categories c on c.id = x.category_id))
+  into v;
+  return v;
+end $$;
+
+-- ---------------------------------------------------------------- retention
+create or replace function public.process_retention()
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare v_n int;
+begin
+  delete from public.notifications where created_at < now() - interval '90 days';
+  get diagnostics v_n = row_count;
+  return jsonb_build_object('notifications_deleted', v_n);
+end $$;
+revoke all on function public.process_retention() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('souq-retention', '17 1 * * *', 'select public.process_retention()');  -- 03:17 Cairo
+  end if;
+end $$;
+
+-- ===================== migrations/20261204000013_delete_account.sql =====================
+-- =====================================================================
+-- Migration 13: users delete their own account (required by Google Play).
+-- Orders stay for the shops' accounting but lose the person's name,
+-- phone and address; the login is disabled and the phone can register again.
+-- =====================================================================
+create or replace function public.delete_my_account()
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user();
+begin
+  if exists (select 1 from public.merchants where user_id = v_uid) then raise exception 'MERCHANT_CONTACT_ADMIN'; end if;
+  if public.is_support(v_uid) or exists (select 1 from public.couriers where user_id = v_uid) then raise exception 'STAFF_CONTACT_ADMIN'; end if;
+  if exists (select 1 from public.orders where customer_id = v_uid
+             and status not in ('COMPLETED', 'CANCELLED', 'REJECTED')) then raise exception 'HAS_OPEN_ORDERS'; end if;
+
+  perform set_config('souq.internal', 'on', true);
+  update public.orders set customer_name = 'عميل محذوف', customer_phone = '-', delivery_address = null,
+         delivery_lat = null, delivery_lng = null, notes = null where customer_id = v_uid;
+  update public.reviews set customer_name = 'عميل' where customer_id = v_uid;
+  delete from public.favorites where customer_id = v_uid;
+  delete from public.notifications where user_id = v_uid;
+  delete from public.post_likes where user_id = v_uid;
+  delete from public.post_comments where user_id = v_uid;
+  delete from public.push_tokens where user_id = v_uid;
+  delete from public.user_roles where user_id = v_uid;
+  perform set_config('souq.internal', 'on', true);  -- triggers above may have switched it off
+  update public.profiles set full_name = 'حساب محذوف', phone = null, email = null, avatar_url = null, address_text = null,
+         lat = null, lng = null, neighborhood_id = null, is_suspended = true where id = v_uid;
+  perform set_config('souq.internal', 'off', true);
+
+  -- disable the login and free the phone number
+  update auth.users set email = 'deleted+' || v_uid || '@deleted.invalid', phone = null, encrypted_password = null,
+         raw_user_meta_data = '{}' where id = v_uid;
+  if exists (select 1 from information_schema.columns where table_schema = 'auth' and table_name = 'users' and column_name = 'banned_until') then
+    execute 'update auth.users set banned_until = ''infinity'' where id = $1' using v_uid;
+  end if;
+  if to_regclass('auth.identities') is not null then execute 'delete from auth.identities where user_id = $1' using v_uid; end if;
+  if to_regclass('auth.sessions') is not null then execute 'delete from auth.sessions where user_id = $1' using v_uid; end if;
+  perform public._audit('delete_account', 'user', v_uid::text, '{}');
+end $$;
+revoke all on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;
+
+-- ===================== migrations/20261205000014_product_layout.sql =====================
+-- =====================================================================
+-- Migration 14: how a shop's products are shown to customers
+-- ('grid' = picture cards, 'list' = rows). Chosen by the merchant.
+-- =====================================================================
+alter table public.shops add column if not exists product_layout text not null default 'grid';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'shops_product_layout_check') then
+    alter table public.shops add constraint shops_product_layout_check check (product_layout in ('grid', 'list'));
+  end if;
+end $$;
+
+-- ===================== migrations/20261205000015_admin_act_as_merchant.sql =====================
+-- Admin "act as the shop": the super admin can run the merchant actions
+-- (accept / reject / move orders, reply to reviews, request a plan) for any
+-- shop, to fix problems on the owner's behalf. Tables already allow is_admin()
+-- in their RLS policies; only these RPCs checked shop ownership alone.
+-- Idempotent: rewrites each function's ownership check once.
+do $$
+declare
+  f record; def text; fixed text;
+begin
+  for f in
+    select p.oid, p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'public'
+       and p.proname in ('merchant_respond_order', 'merchant_update_order_status', 'merchant_reply_review', 'merchant_request_subscription')
+  loop
+    def := pg_get_functiondef(f.oid);
+    fixed := regexp_replace(def,
+      'not public\.owns_shop\(([a-z_.]+), v_uid\)',
+      'not (public.owns_shop(\1, v_uid) or public.is_admin(v_uid))', 'g');
+    if fixed = def then
+      if position('public.is_admin(v_uid)' in def) = 0 then
+        raise exception 'admin_act_as_merchant: ownership check not found in %', f.proname;
+      end if;
+      continue; -- already applied
+    end if;
+    execute fixed;
+  end loop;
+end $$;
+
+-- ===================== migrations/20261206000016_distance_delivery_fee.sql =====================
+-- Delivery fee by distance.
+--   fee = base fee (covers the first base_km) + per_km for every extra started km
+-- Shops delivering themselves set base fee / base km / per km in their settings;
+-- platform-delivered shops use the platform values in app_settings 'delivery'.
+-- per_km = 0 keeps the old flat fee, so nothing changes until a price per km is set.
+-- Distance = straight line from the shop to the customer's pin x road factor (1.3),
+-- because streets are never a straight line. Computed on the server only.
+-- Idempotent.
+
+alter table public.shops add column if not exists delivery_base_km numeric(6,2) not null default 2;
+alter table public.shops add column if not exists delivery_per_km numeric(10,2) not null default 0;
+do $$ begin
+  alter table public.shops add constraint shops_delivery_km_check check (delivery_base_km >= 0 and delivery_per_km >= 0 and delivery_per_km <= 1000);
+exception when duplicate_object then null; end $$;
+alter table public.orders add column if not exists delivery_km numeric(7,2);
+
+-- platform defaults (existing values win)
+update public.app_settings
+   set value = jsonb_build_object('base_km', 2, 'per_km', 0, 'courier_per_km', 0, 'road_factor', 1.3) || value
+ where key = 'delivery';
+
+-- road distance estimate in km (null when either point is unknown)
+create or replace function public.delivery_km(p_shop public.shops, p_lat double precision, p_lng double precision)
+returns numeric language sql stable security definer set search_path = public as $$
+  select case when p_lat is null or p_lng is null or p_shop.lat is null or p_shop.lng is null then null
+    else round((6371 * 2 * asin(sqrt(power(sin(radians(p_shop.lat - p_lat) / 2), 2)
+           + cos(radians(p_lat)) * cos(radians(p_shop.lat)) * power(sin(radians(p_shop.lng - p_lng) / 2), 2)))
+           * public.setting_num('delivery', 'road_factor', 1.3))::numeric, 1)
+  end
+$$;
+
+-- pricing used for a shop: base fee, km included, price per extra km
+create or replace function public.delivery_pricing(p_shop public.shops)
+returns jsonb language sql stable security definer set search_path = public as $$
+  select case when p_shop.delivery_mode = 'platform' then jsonb_build_object(
+      'base_fee', public.setting_num('delivery', 'platform_fee', p_shop.delivery_fee),
+      'base_km', public.setting_num('delivery', 'base_km', 2),
+      'per_km', public.setting_num('delivery', 'per_km', 0))
+    else jsonb_build_object('base_fee', p_shop.delivery_fee, 'base_km', p_shop.delivery_base_km, 'per_km', p_shop.delivery_per_km) end
+$$;
+
+-- fee for a customer point. p_strict: null when the fee depends on distance but
+-- the customer location is unknown (place_order then asks for the location).
+create or replace function public.delivery_fee_for(p_shop public.shops, p_lat double precision, p_lng double precision, p_strict boolean default false)
+returns numeric language plpgsql stable security definer set search_path = public as $$
+declare pr jsonb := public.delivery_pricing(p_shop); v_km numeric := public.delivery_km(p_shop, p_lat, p_lng);
+  v_base numeric := (pr ->> 'base_fee')::numeric; v_per numeric := (pr ->> 'per_km')::numeric;
+begin
+  if coalesce(v_per, 0) = 0 then return v_base; end if;
+  if v_km is null then return case when p_strict and p_shop.lat is not null then null else v_base end; end if;
+  return v_base + v_per * ceil(greatest(0, v_km - (pr ->> 'base_km')::numeric));
+end $$;
+
+-- for the cart: what this customer pays for delivery from this shop
+create or replace function public.delivery_quote(p_shop uuid, p_lat double precision default null, p_lng double precision default null)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare s public.shops;
+begin
+  select * into s from public.shops where id = p_shop and (status = 'approved' or id in (select public.my_shop_ids()) or public.is_admin());
+  if not found then raise exception 'SHOP_NOT_FOUND' using errcode = 'P0002'; end if;
+  return public.delivery_pricing(s) || jsonb_build_object(
+    'km', public.delivery_km(s, p_lat, p_lng),
+    'fee', public.delivery_fee_for(s, p_lat, p_lng),
+    'distance_based', coalesce((public.delivery_pricing(s) ->> 'per_km')::numeric, 0) > 0 and s.lat is not null);
+end $$;
+grant execute on function public.delivery_quote(uuid, double precision, double precision) to anon, authenticated;
+
+-- remember the distance on each delivery order (shown to merchant / courier, used for courier pay)
+create or replace function public.tg_order_delivery_km()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare s public.shops;
+begin
+  if new.fulfillment = 'delivery' and new.delivery_km is null and new.delivery_lat is not null then
+    select * into s from public.shops where id = new.shop_id;
+    new.delivery_km := public.delivery_km(s, new.delivery_lat, new.delivery_lng);
+  end if;
+  return new;
+end $$;
+drop trigger if exists orders_delivery_km on public.orders;
+create trigger orders_delivery_km before insert on public.orders for each row execute function public.tg_order_delivery_km();
+
+-- place_order charges the distance fee; assign_courier pays the courier per extra km too
+do $$
+declare d text; f text;
+begin
+  select pg_get_functiondef(p.oid) into d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'place_order';
+  if position('delivery_fee_for' in d) = 0 then
+    f := replace(d,
+      'v_fee := case when v_platform then public.setting_num(''delivery'', ''platform_fee'', v_shop.delivery_fee) else v_shop.delivery_fee end;',
+      'v_fee := public.delivery_fee_for(v_shop, p_delivery_lat, p_delivery_lng, true);
+    if v_fee is null then raise exception ''LOCATION_REQUIRED''; end if;');
+    if f = d then raise exception 'distance fee: place_order fee line not found'; end if;
+    execute f;
+  end if;
+
+  select pg_get_functiondef(p.oid) into d from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname = 'public' and p.proname = 'assign_courier';
+  if d is not null and position('courier_per_km' in d) = 0 then
+    f := replace(d,
+      'courier_fee = public.setting_num(''delivery'', ''courier_pay'', 10)',
+      'courier_fee = public.setting_num(''delivery'', ''courier_pay'', 10)
+           + public.setting_num(''delivery'', ''courier_per_km'', 0) * ceil(greatest(0, coalesce(delivery_km, 0) - public.setting_num(''delivery'', ''base_km'', 2)))');
+    if f = d then raise exception 'distance fee: assign_courier pay line not found'; end if;
+    execute f;
+  end if;
+end $$;
+
+-- home / category cards show the fee for the customer's location
+create or replace function public.nearby_shops(p_lat double precision default null, p_lng double precision default null, p_city_id bigint default null,
+  p_neighborhood_id bigint default null, p_category_id bigint default null, p_search text default null, p_limit integer default 50)
+returns table(id uuid, name text, name_en text, description text, logo_url text, cover_url text, category_id bigint, city_id bigint,
+  neighborhood_id bigint, address text, phone text, lat double precision, lng double precision, rating_avg numeric, rating_count integer,
+  offers_delivery boolean, offers_pickup boolean, delivery_fee numeric, min_order numeric, is_featured boolean, open_now boolean, distance_km double precision)
+language sql stable security definer set search_path = public as $function$
+  select s.id, s.name, s.name_en, s.description, s.logo_url, s.cover_url,
+         s.category_id, s.city_id, s.neighborhood_id, s.address, s.phone,
+         s.lat, s.lng, s.rating_avg, s.rating_count,
+         s.offers_delivery, s.offers_pickup, public.delivery_fee_for(s, p_lat, p_lng), s.min_order,
+         (s.is_featured and (s.featured_until is null or s.featured_until > now())) as is_featured,
+         public.is_open_now(s) as open_now,
+         case when p_lat is null or p_lng is null or s.lat is null or s.lng is null then null
+              else 6371 * 2 * asin(sqrt(power(sin(radians(s.lat - p_lat) / 2), 2)
+                   + cos(radians(p_lat)) * cos(radians(s.lat)) * power(sin(radians(s.lng - p_lng) / 2), 2)))
+         end as distance_km
+  from public.shops s
+  join public.merchants m on m.id = s.merchant_id and m.status = 'approved'
+  where s.status = 'approved'
+    and (p_city_id is null or s.city_id = p_city_id)
+    and (p_neighborhood_id is null or s.neighborhood_id = p_neighborhood_id)
+    and (p_category_id is null or s.category_id = p_category_id)
+    and (p_search is null or p_search = '' or s.name ilike '%' || p_search || '%'
+         or s.name_en ilike '%' || p_search || '%' or s.description ilike '%' || p_search || '%')
+  order by (s.is_featured and (s.featured_until is null or s.featured_until > now())) desc,
+           public.is_open_now(s) desc,
+           distance_km asc nulls last,
+           s.rating_avg desc
+  limit least(greatest(p_limit, 1), 200)
+$function$;
+
+-- ===================== migrations/20261206000017_road_distance.sql =====================
+-- Real road distance for the delivery fee (replaces the straight line x 1.3 estimate).
+-- The database asks OSRM (OpenStreetMap routing, free, no key) for the driving
+-- route from the shop pin to the customer pin, through the `http` extension.
+-- Results are cached per shop and customer point (~11 m), so a customer who
+-- opens the cart and then orders triggers one request only.
+-- If the routing service can't be reached, the straight-line distance between
+-- the two pins is used (no multiplier) and the quote says so (source = 'straight').
+-- Idempotent.
+
+do $$ begin
+  create schema if not exists extensions;
+  create extension if not exists http with schema extensions;
+exception when others then raise notice 'http extension unavailable (%), straight-line fallback only', sqlerrm;
+end $$;
+
+create table if not exists public.route_cache (
+  shop_id    uuid not null references public.shops(id) on delete cascade,
+  lat        numeric(8,4) not null,
+  lng        numeric(8,4) not null,
+  shop_lat   numeric(8,4) not null,
+  shop_lng   numeric(8,4) not null,
+  km         numeric(7,2) not null,
+  created_at timestamptz not null default now(),
+  primary key (shop_id, lat, lng)
+);
+alter table public.route_cache enable row level security;   -- server functions only
+
+-- driving distance in km between two points from OSRM; null when unavailable
+create or replace function public.route_km(p_from_lat double precision, p_from_lng double precision, p_to_lat double precision, p_to_lng double precision)
+returns numeric language plpgsql volatile security definer set search_path = public as $$
+declare v_schema text; v_status int; v_body text; v_km numeric;
+begin
+  select n.nspname into v_schema from pg_extension e join pg_namespace n on n.oid = e.extnamespace where e.extname = 'http';
+  if v_schema is null then return null; end if;
+  begin
+    execute format('select %I.http_set_curlopt(%L, %L)', v_schema, 'CURLOPT_TIMEOUT_MS', '4000');
+    execute format('select status, content from %I.http_get($1)', v_schema) into v_status, v_body
+      using format('https://router.project-osrm.org/route/v1/driving/%s,%s;%s,%s?overview=false&alternatives=false',
+                   round(p_from_lng::numeric, 6), round(p_from_lat::numeric, 6), round(p_to_lng::numeric, 6), round(p_to_lat::numeric, 6));
+    if v_status = 200 and (v_body::jsonb ->> 'code') = 'Ok' then
+      v_km := round((v_body::jsonb -> 'routes' -> 0 ->> 'distance')::numeric / 1000, 1);
+    end if;
+  exception when others then
+    return null;
+  end;
+  return v_km;
+end $$;
+revoke all on function public.route_km(double precision, double precision, double precision, double precision) from public, anon, authenticated;
+
+-- straight line between the pins, km (no multiplier)
+create or replace function public.straight_km(p_lat1 double precision, p_lng1 double precision, p_lat2 double precision, p_lng2 double precision)
+returns numeric language sql immutable as $$
+  select round((6371 * 2 * asin(sqrt(power(sin(radians(p_lat2 - p_lat1) / 2), 2)
+         + cos(radians(p_lat1)) * cos(radians(p_lat2)) * power(sin(radians(p_lng2 - p_lng1) / 2), 2))))::numeric, 1)
+$$;
+
+-- distance for a delivery: {km, source: road | straight}; p_cached_only never calls the routing service
+create or replace function public.delivery_route(p_shop public.shops, p_lat double precision, p_lng double precision, p_cached_only boolean default false)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare v_lat numeric := round(p_lat::numeric, 4); v_lng numeric := round(p_lng::numeric, 4); v_km numeric;
+begin
+  if p_lat is null or p_lng is null or p_shop.lat is null or p_shop.lng is null then return jsonb_build_object('km', null, 'source', null); end if;
+  select km into v_km from public.route_cache
+   where shop_id = p_shop.id and lat = v_lat and lng = v_lng
+     and shop_lat = round(p_shop.lat::numeric, 4) and shop_lng = round(p_shop.lng::numeric, 4)
+     and created_at > now() - interval '90 days';
+  if v_km is not null then return jsonb_build_object('km', v_km, 'source', 'road'); end if;
+  if p_cached_only then return jsonb_build_object('km', null, 'source', null); end if;
+  v_km := public.route_km(p_shop.lat, p_shop.lng, p_lat, p_lng);
+  if v_km is not null then
+    insert into public.route_cache(shop_id, lat, lng, shop_lat, shop_lng, km)
+    values (p_shop.id, v_lat, v_lng, round(p_shop.lat::numeric, 4), round(p_shop.lng::numeric, 4), v_km)
+    on conflict (shop_id, lat, lng) do update set km = excluded.km, shop_lat = excluded.shop_lat, shop_lng = excluded.shop_lng, created_at = now();
+    return jsonb_build_object('km', v_km, 'source', 'road');
+  end if;
+  return jsonb_build_object('km', public.straight_km(p_shop.lat, p_shop.lng, p_lat, p_lng), 'source', 'straight');
+end $$;
+
+create or replace function public.delivery_km(p_shop public.shops, p_lat double precision, p_lng double precision)
+returns numeric language sql volatile security definer set search_path = public as $$
+  select (public.delivery_route(p_shop, p_lat, p_lng) ->> 'km')::numeric
+$$;
+
+create or replace function public.fee_for_km(p_shop public.shops, p_km numeric)
+returns numeric language plpgsql stable security definer set search_path = public as $$
+declare pr jsonb := public.delivery_pricing(p_shop); v_per numeric := coalesce((pr ->> 'per_km')::numeric, 0);
+begin
+  if v_per = 0 or p_km is null then return (pr ->> 'base_fee')::numeric; end if;
+  return (pr ->> 'base_fee')::numeric + v_per * ceil(greatest(0, p_km - (pr ->> 'base_km')::numeric));
+end $$;
+
+create or replace function public.delivery_fee_for(p_shop public.shops, p_lat double precision, p_lng double precision, p_strict boolean default false)
+returns numeric language plpgsql volatile security definer set search_path = public as $$
+declare v_per numeric := coalesce((public.delivery_pricing(p_shop) ->> 'per_km')::numeric, 0); v_km numeric;
+begin
+  if v_per = 0 then return public.fee_for_km(p_shop, null); end if;
+  v_km := public.delivery_km(p_shop, p_lat, p_lng);
+  if v_km is null and p_strict and p_shop.lat is not null then return null; end if;
+  return public.fee_for_km(p_shop, v_km);
+end $$;
+
+create or replace function public.delivery_quote(p_shop uuid, p_lat double precision default null, p_lng double precision default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; r jsonb; pr jsonb;
+begin
+  select * into s from public.shops where id = p_shop and (status = 'approved' or id in (select public.my_shop_ids()) or public.is_admin());
+  if not found then raise exception 'SHOP_NOT_FOUND' using errcode = 'P0002'; end if;
+  pr := public.delivery_pricing(s);
+  if coalesce((pr ->> 'per_km')::numeric, 0) > 0 then r := public.delivery_route(s, p_lat, p_lng);
+  else r := jsonb_build_object('km', null, 'source', null); end if;
+  return pr || r || jsonb_build_object(
+    'fee', public.fee_for_km(s, (r ->> 'km')::numeric),
+    'distance_based', coalesce((pr ->> 'per_km')::numeric, 0) > 0 and s.lat is not null);
+end $$;
+grant execute on function public.delivery_quote(uuid, double precision, double precision) to anon, authenticated;
+
+-- orders: keep the road distance (cache is warm from the cart quote)
+create or replace function public.tg_order_delivery_km()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare s public.shops;
+begin
+  if new.fulfillment = 'delivery' and new.delivery_km is null and new.delivery_lat is not null then
+    select * into s from public.shops where id = new.shop_id;
+    new.delivery_km := public.delivery_km(s, new.delivery_lat, new.delivery_lng);
+  end if;
+  return new;
+end $$;
+
+-- cards: only already-known routes (no routing calls while listing shops);
+-- delivery_from = true means "from <base fee>", the exact fee shows in the shop / cart
+drop function if exists public.nearby_shops(double precision, double precision, bigint, bigint, bigint, text, integer);
+create function public.nearby_shops(p_lat double precision default null, p_lng double precision default null, p_city_id bigint default null,
+  p_neighborhood_id bigint default null, p_category_id bigint default null, p_search text default null, p_limit integer default 50)
+returns table(id uuid, name text, name_en text, description text, logo_url text, cover_url text, category_id bigint, city_id bigint,
+  neighborhood_id bigint, address text, phone text, lat double precision, lng double precision, rating_avg numeric, rating_count integer,
+  offers_delivery boolean, offers_pickup boolean, delivery_fee numeric, min_order numeric, is_featured boolean, open_now boolean,
+  distance_km double precision, delivery_from boolean)
+language sql volatile security definer set search_path = public as $function$
+  select s.id, s.name, s.name_en, s.description, s.logo_url, s.cover_url,
+         s.category_id, s.city_id, s.neighborhood_id, s.address, s.phone,
+         s.lat, s.lng, s.rating_avg, s.rating_count,
+         s.offers_delivery, s.offers_pickup, public.fee_for_km(s, r.km), s.min_order,
+         (s.is_featured and (s.featured_until is null or s.featured_until > now())),
+         public.is_open_now(s),
+         d.distance_km,
+         coalesce((public.delivery_pricing(s) ->> 'per_km')::numeric, 0) > 0 and s.lat is not null and r.km is null
+  from public.shops s
+  join public.merchants m on m.id = s.merchant_id and m.status = 'approved'
+  cross join lateral (select (public.delivery_route(s, p_lat, p_lng, true) ->> 'km')::numeric as km) r
+  cross join lateral (select case when p_lat is null or p_lng is null or s.lat is null or s.lng is null then null
+              else 6371 * 2 * asin(sqrt(power(sin(radians(s.lat - p_lat) / 2), 2)
+                   + cos(radians(p_lat)) * cos(radians(s.lat)) * power(sin(radians(s.lng - p_lng) / 2), 2)))
+         end as distance_km) d
+  where s.status = 'approved'
+    and (p_city_id is null or s.city_id = p_city_id)
+    and (p_neighborhood_id is null or s.neighborhood_id = p_neighborhood_id)
+    and (p_category_id is null or s.category_id = p_category_id)
+    and (p_search is null or p_search = '' or s.name ilike '%' || p_search || '%'
+         or s.name_en ilike '%' || p_search || '%' or s.description ilike '%' || p_search || '%')
+  order by (s.is_featured and (s.featured_until is null or s.featured_until > now())) desc,
+           public.is_open_now(s) desc,
+           d.distance_km asc nulls last,
+           s.rating_avg desc
+  limit least(greatest(p_limit, 1), 200)
+$function$;
+grant execute on function public.nearby_shops(double precision, double precision, bigint, bigint, bigint, text, integer) to anon, authenticated;
+
+-- admin: test the routing service now (also run once below); result readable in app_settings 'routing'
+create or replace function public.admin_check_routing()
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare k numeric; v jsonb;
+begin
+  if auth.uid() is not null and not public.is_admin() then raise exception 'FORBIDDEN' using errcode = '42501'; end if;
+  -- Kom Ombo centre to a point 3 km north
+  k := public.route_km(24.4766, 32.9465, 24.5036, 32.9465);
+  v := jsonb_build_object('ok', k is not null, 'sample_km', k, 'straight_km', public.straight_km(24.4766, 32.9465, 24.5036, 32.9465),
+         'provider', 'OSRM (router.project-osrm.org)', 'checked_at', now(),
+         'http_extension', exists (select 1 from pg_extension where extname = 'http'));
+  insert into public.app_settings(key, value, description) values ('routing', v, 'Road distance service status')
+  on conflict (key) do update set value = excluded.value, updated_at = now();
+  return v;
+end $$;
+grant execute on function public.admin_check_routing() to authenticated;
+select public.admin_check_routing();
+
+-- ===================== migrations/20261207000018_quote_always_distance.sql =====================
+-- The cart shows the customer how far they are from the shop while they pick
+-- their location, so the quote computes the road distance whenever both pins
+-- are known, not only for shops that price by distance. The fee is unchanged
+-- (flat shops still pay the base fee). Idempotent.
+create or replace function public.delivery_quote(p_shop uuid, p_lat double precision default null, p_lng double precision default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare s public.shops; r jsonb; pr jsonb;
+begin
+  select * into s from public.shops where id = p_shop and (status = 'approved' or id in (select public.my_shop_ids()) or public.is_admin());
+  if not found then raise exception 'SHOP_NOT_FOUND' using errcode = 'P0002'; end if;
+  pr := public.delivery_pricing(s);
+  r := public.delivery_route(s, p_lat, p_lng);
+  return pr || r || jsonb_build_object(
+    'fee', public.fee_for_km(s, (r ->> 'km')::numeric),
+    'distance_based', coalesce((pr ->> 'per_km')::numeric, 0) > 0 and s.lat is not null,
+    'shop_located', s.lat is not null);
+end $$;
+grant execute on function public.delivery_quote(uuid, double precision, double precision) to anon, authenticated;
+
+-- ===================== migrations/20261207000019_customer_confirms_receipt.sql =====================
+-- Who moves an order:
+--   * the shop: accept, preparing, ready (and "on the way" only when it delivers itself)
+--   * the courier: "on the way" (picked up) and "handed over" for platform deliveries
+--   * the customer: "received" -> COMPLETED. Nobody else can complete an order.
+-- When the courier / shop hands the order over, the customer is asked "did you get it?".
+-- Yes -> completed. No -> the order is flagged and support + admins + shop are told.
+-- No answer within orders.auto_confirm_minutes (default 120) -> completed automatically,
+-- so courier pay, commissions and reports never stay stuck. Admin can complete a disputed order.
+-- Idempotent.
+
+alter table public.orders add column if not exists handed_over_at timestamptz;
+alter table public.orders add column if not exists handed_over_by text;
+alter table public.orders add column if not exists receipt_disputed_at timestamptz;
+alter table public.orders add column if not exists receipt_dispute_note text;
+alter table public.orders add column if not exists receipt_confirmed_by text;   -- customer | auto | admin
+
+update public.app_settings set value = jsonb_build_object('auto_confirm_minutes', 120) || value where key = 'orders';
+insert into public.app_settings(key, value) values ('orders', '{"auto_confirm_minutes": 120}')
+  on conflict (key) do nothing;
+
+create or replace function public.order_transition_allowed(p_from order_status, p_to order_status, p_role text, p_fulfillment fulfillment_type)
+returns boolean language sql immutable as $$
+  select case p_role
+    when 'merchant' then
+      (p_from in ('PENDING','ESCALATED') and p_to in ('ACCEPTED','REJECTED'))
+      or (p_from = 'ACCEPTED'  and p_to in ('PREPARING','CANCELLED'))
+      or (p_from = 'PREPARING' and p_to in ('READY','CANCELLED'))
+      or (p_from = 'READY' and p_to = 'OUT_FOR_DELIVERY' and p_fulfillment = 'delivery')
+    when 'customer' then
+      (p_from in ('AWAITING_PAYMENT','PENDING','ESCALATED') and p_to = 'CANCELLED')
+      or (p_from = 'OUT_FOR_DELIVERY' and p_to = 'COMPLETED' and p_fulfillment = 'delivery')
+      or (p_from = 'READY' and p_to = 'COMPLETED' and p_fulfillment = 'pickup')
+    when 'support'  then (p_from in ('AWAITING_PAYMENT','PENDING','ESCALATED') and p_to = 'CANCELLED') or (p_from = 'AWAITING_PAYMENT' and p_to = 'PENDING')
+    when 'admin'    then (p_from not in ('COMPLETED','CANCELLED','REJECTED') and p_to = 'CANCELLED') or (p_from = 'AWAITING_PAYMENT' and p_to = 'PENDING')
+                      or (p_from in ('READY','OUT_FOR_DELIVERY') and p_to = 'COMPLETED')
+    when 'system'   then (p_from = 'PENDING' and p_to = 'ESCALATED') or (p_from in ('READY','OUT_FOR_DELIVERY') and p_to = 'COMPLETED')
+    when 'courier'  then (p_from in ('ACCEPTED','PREPARING','READY') and p_to = 'OUT_FOR_DELIVERY')
+                      or (p_from = 'OUT_FOR_DELIVERY' and p_to = 'CANCELLED')
+    else false
+  end
+$$;
+
+-- shop / courier: "I handed the order to the customer" -> ask the customer
+create or replace function public._hand_over(p_order uuid, p_by text)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare o public.orders; s public.shops;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if o.status not in ('READY','OUT_FOR_DELIVERY')
+     or (o.fulfillment = 'delivery' and o.status <> 'OUT_FOR_DELIVERY') then
+    raise exception 'INVALID_TRANSITION:%->COMPLETED:%', o.status, p_by using errcode = 'P0001';
+  end if;
+  if o.handed_over_at is not null then return o; end if;
+  update public.orders set handed_over_at = now(), handed_over_by = p_by where id = p_order returning * into o;
+  select * into s from public.shops where id = o.shop_id;
+  perform public._notify(o.customer_id, 'confirm_receipt',
+    case when p_by = 'courier' then 'الطيار بيقول إنه سلّمك طلبك #' else s.name || ' بيقول إنه سلّمك طلبك #' end || o.order_number,
+    'استلمت الطلب؟ دوس "استلمت" أو "ما استلمتش" في صفحة الطلب.', p_order, 'critical',
+    jsonb_build_object('title_en', 'Did you receive order #' || o.order_number || '?'));
+  perform public._order_activity(p_order, 'handed_over', p_by, '{}'::jsonb);
+  return o;
+end $$;
+
+create or replace function public.merchant_update_order_status(p_order uuid, p_status order_status, p_note text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); o public.orders;
+begin
+  select * into o from public.orders where id = p_order;
+  if not found or not (public.owns_shop(o.shop_id, v_uid) or public.is_admin(v_uid)) then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  if p_status in ('ACCEPTED','REJECTED') then return public.merchant_respond_order(p_order, p_status = 'ACCEPTED', p_note, null); end if;
+  if o.delivery_mode = 'platform' and o.fulfillment = 'delivery' and p_status in ('OUT_FOR_DELIVERY','COMPLETED') then
+    raise exception 'PLATFORM_COURIER_HANDLES_DELIVERY';
+  end if;
+  -- the shop can't complete an order: it says it handed it over, the customer confirms
+  if p_status = 'COMPLETED' then return public._hand_over(p_order, 'merchant'); end if;
+  if p_status = 'CANCELLED' and coalesce(trim(p_note), '') = '' then raise exception 'CANCEL_REASON_REQUIRED'; end if;
+  return public._change_order_status(p_order, p_status, 'merchant', nullif(trim(p_note), ''));
+end $$;
+
+-- courier: delivered and collected the cash -> the customer confirms
+create or replace function public.courier_deliver(p_order uuid, p_collected numeric)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare o public.orders;
+begin
+  o := public._require_my_delivery(p_order);
+  if p_collected is null or p_collected < 0 then raise exception 'INVALID_AMOUNT'; end if;
+  if o.status <> 'OUT_FOR_DELIVERY' then raise exception 'INVALID_TRANSITION:%->COMPLETED:courier', o.status using errcode = 'P0001'; end if;
+  update public.orders set delivered_at = now(),
+         courier_collected = case when payment_status = 'prepaid' then 0 else p_collected end
+   where id = p_order;
+  o := public._hand_over(p_order, 'courier');
+  perform public._order_activity(p_order, 'courier_delivered', 'courier', jsonb_build_object('collected', o.courier_collected));
+  return o;
+end $$;
+
+-- customer: received (completes the order) or not received (flags it)
+create or replace function public.customer_confirm_receipt(p_order uuid, p_received boolean, p_note text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); o public.orders; s public.shops; v_msg text;
+begin
+  select * into o from public.orders where id = p_order for update;
+  if not found or o.customer_id <> v_uid then raise exception 'ORDER_NOT_FOUND' using errcode = 'P0002'; end if;
+  if o.status = 'COMPLETED' then return o; end if;
+  if p_received then
+    if not public.order_transition_allowed(o.status, 'COMPLETED', 'customer', o.fulfillment) then
+      raise exception 'RECEIPT_NOT_YET' using errcode = 'P0001';
+    end if;
+    o := public._change_order_status(p_order, 'COMPLETED', 'customer', 'العميل أكد إنه استلم الطلب');
+    update public.orders set receipt_confirmed_by = 'customer', delivered_at = coalesce(delivered_at, now()),
+           handed_over_at = coalesce(handed_over_at, now()), receipt_disputed_at = null
+     where id = p_order returning * into o;
+    return o;
+  end if;
+  -- "I didn't get it": only once the shop / courier said they handed it over
+  if o.handed_over_at is null then raise exception 'RECEIPT_NOT_YET' using errcode = 'P0001'; end if;
+  v_msg := coalesce(nullif(trim(p_note), ''), 'العميل بيقول إنه ما استلمش الطلب');
+  update public.orders set receipt_disputed_at = now(), receipt_dispute_note = left(v_msg, 500) where id = p_order returning * into o;
+  select * into s from public.shops where id = o.shop_id;
+  perform public._notify_support(false, 'receipt_disputed', '⚠️ العميل ما استلمش الطلب #' || o.order_number,
+    s.name || ' — ' || v_msg, p_order, 'critical', jsonb_build_object('title_en', 'Customer did not receive order #' || o.order_number));
+  perform public._notify_admins('receipt_disputed', '⚠️ العميل ما استلمش الطلب #' || o.order_number, s.name || ' — ' || v_msg,
+    jsonb_build_object('order_id', p_order));
+  perform public._notify(public.shop_owner(o.shop_id), 'receipt_disputed', 'العميل بيقول إنه ما استلمش الطلب #' || o.order_number,
+    v_msg, p_order, 'critical', jsonb_build_object('title_en', 'Customer says order #' || o.order_number || ' was not received'));
+  if o.courier_id is not null then
+    perform public._notify(o.courier_id, 'receipt_disputed', 'العميل بيقول إنه ما استلمش الطلب #' || o.order_number,
+      v_msg, p_order, 'critical', jsonb_build_object('title_en', 'Customer says order #' || o.order_number || ' was not received'));
+  end if;
+  perform public._order_activity(p_order, 'receipt_disputed', 'customer', jsonb_build_object('note', v_msg));
+  return o;
+end $$;
+grant execute on function public.customer_confirm_receipt(uuid, boolean, text) to authenticated;
+
+-- admin settles a disputed / stuck order as delivered
+create or replace function public.admin_complete_order(p_order uuid, p_note text default null)
+returns public.orders language plpgsql security definer set search_path = public as $$
+declare o public.orders;
+begin
+  if not public.is_admin() then raise exception 'FORBIDDEN' using errcode = '42501'; end if;
+  o := public._change_order_status(p_order, 'COMPLETED', 'admin', coalesce(nullif(trim(p_note), ''), 'الإدارة أكدت التسليم'));
+  update public.orders set receipt_confirmed_by = 'admin', delivered_at = coalesce(delivered_at, now()) where id = p_order returning * into o;
+  return o;
+end $$;
+grant execute on function public.admin_complete_order(uuid, text) to authenticated;
+
+-- no answer from the customer -> completed automatically (not when they said "not received")
+create or replace function public.process_receipt_autoconfirm()
+returns int language plpgsql security definer set search_path = public as $$
+declare r record; n int := 0; v_min numeric := public.setting_num('orders', 'auto_confirm_minutes', 120);
+begin
+  for r in select id from public.orders
+            where status in ('READY','OUT_FOR_DELIVERY') and handed_over_at is not null and receipt_disputed_at is null
+              and handed_over_at < now() - make_interval(mins => v_min::int)
+            for update skip locked loop
+    perform public._change_order_status(r.id, 'COMPLETED', 'system', 'تأكيد تلقائي: العميل ما ردش بعد التسليم');
+    update public.orders set receipt_confirmed_by = 'auto', delivered_at = coalesce(delivered_at, handed_over_at) where id = r.id;
+    n := n + 1;
+  end loop;
+  return n;
+end $$;
+revoke all on function public.process_receipt_autoconfirm() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('souq-receipt-autoconfirm', '*/5 * * * *', 'select public.process_receipt_autoconfirm()');
+  end if;
+end $$;
+
+-- ===================== migrations/20261208000020_web_push.sql =====================
+-- Phone notifications even when the app is closed (Web Push).
+-- A device that turned notifications on is saved in push_tokens (endpoint + keys).
+-- Every new row in notifications for that user is relayed, after the transaction
+-- commits, through pg_net to the Edge Function "send-push", which signs it with the
+-- VAPID key and hands it to the phone's push service (Google / Apple / Mozilla).
+-- New orders, reminders and escalations for the shop are "urgent": they stay on
+-- screen until tapped and vibrate long.
+-- The private config (function URL + shared secret) lives in souq_meta, which the
+-- app can't read; the workflow fills it once (keys are generated on GitHub).
+-- Without pg_net or config the trigger does nothing, so nothing else can break.
+-- Idempotent.
+
+do $$ begin
+  create extension if not exists pg_net;
+exception when others then raise notice 'pg_net unavailable (%), push disabled', sqlerrm;
+end $$;
+
+alter table public.push_tokens add column if not exists p256dh text;
+alter table public.push_tokens add column if not exists auth text;
+alter table public.push_tokens add column if not exists user_agent text;
+alter table public.push_tokens add column if not exists last_seen_at timestamptz not null default now();
+alter table public.push_tokens add column if not exists last_push_at timestamptz;
+create index if not exists push_tokens_user_idx on public.push_tokens(user_id);
+
+create schema if not exists souq_meta;
+revoke all on schema souq_meta from public, anon, authenticated;
+create table if not exists souq_meta.push_config (
+  id          int primary key default 1 check (id = 1),
+  function_url text not null,
+  hook_secret  text,
+  updated_at   timestamptz not null default now()
+);
+insert into souq_meta.push_config(id, function_url)
+values (1, 'https://icwdjjnhmjcmurbudyml.supabase.co/functions/v1/send-push')
+on conflict (id) do nothing;
+
+-- this device: save / refresh its push subscription for the signed-in user
+-- (a shared phone that switched accounts moves to the new user)
+create or replace function public.register_push(p_endpoint text, p_p256dh text, p_auth text, p_user_agent text default null)
+returns void language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user();
+begin
+  if coalesce(p_endpoint, '') !~ '^https://' or length(p_endpoint) > 1000
+     or coalesce(p_p256dh, '') = '' or coalesce(p_auth, '') = '' then
+    raise exception 'INVALID_SUBSCRIPTION';
+  end if;
+  -- at most 10 devices per user: drop the oldest
+  delete from public.push_tokens where id in (
+    select id from public.push_tokens where user_id = v_uid and token <> p_endpoint
+     order by last_seen_at desc offset 9);
+  insert into public.push_tokens(user_id, token, platform, p256dh, auth, user_agent, last_seen_at)
+  values (v_uid, p_endpoint, 'web', p_p256dh, p_auth, left(p_user_agent, 300), now())
+  on conflict (token) do update set user_id = v_uid, p256dh = excluded.p256dh, auth = excluded.auth,
+    user_agent = excluded.user_agent, last_seen_at = now();
+end $$;
+grant execute on function public.register_push(text, text, text, text) to authenticated;
+
+create or replace function public.unregister_push(p_endpoint text)
+returns void language sql security definer set search_path = public as $$
+  delete from public.push_tokens where token = p_endpoint and user_id = auth.uid()
+$$;
+grant execute on function public.unregister_push(text) to authenticated;
+
+-- "try it": sends a notification to my own devices
+create or replace function public.send_test_push()
+returns int language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); n int;
+begin
+  select count(*) into n from public.push_tokens where user_id = v_uid and p256dh is not null;
+  perform public._notify(v_uid, 'push_test', '🔔 تجربة تنبيه سوق المنطقة',
+    'لو شايف الرسالة دي والتطبيق مقفول يبقى التنبيهات شغالة ✓', null, 'critical',
+    jsonb_build_object('title_en', 'Souq El Mantka test alert'));
+  return n;
+end $$;
+grant execute on function public.send_test_push() to authenticated;
+
+-- is push ready on the server? (public key is in app_settings 'push', readable by the app)
+create or replace function public.push_status()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'vapid_public', (select value ->> 'vapid_public' from public.app_settings where key = 'push'),
+    'pg_net', exists (select 1 from pg_extension where extname = 'pg_net'),
+    'configured', exists (select 1 from souq_meta.push_config where hook_secret is not null),
+    'my_devices', (select count(*) from public.push_tokens where user_id = auth.uid() and p256dh is not null))
+$$;
+grant execute on function public.push_status() to authenticated;
+
+-- where tapping the phone notification opens the app
+create or replace function public.push_url(n public.notifications)
+returns text language sql immutable as $$
+  select case
+    when n.type in ('new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'post_comment') then '#/merchant/orders'
+    when n.type = 'courier_assigned' then '#/courier'
+    when n.type in ('order_escalated', 'order_supervisor_alert', 'escalation_assigned', 'escalation_resolved', 'prepay_waiting', 'prepay_reference')
+      then '#/control' || coalesce('?order=' || n.order_id, '')
+    when n.type in ('order_placed', 'order_status', 'order_eta', 'order_delayed', 'courier_on_way', 'courier_assigned_customer',
+                    'confirm_receipt', 'order_prepay', 'prepay_required') and n.order_id is not null
+      then '#/orders/' || n.order_id
+    else '#/notifications'
+  end
+$$;
+
+-- relay a new notification to the user's devices (after commit, via pg_net)
+create or replace function public.tg_notification_push()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare c souq_meta.push_config; v_subs jsonb; v_urgent boolean;
+begin
+  if not exists (select 1 from public.push_tokens where user_id = new.user_id and p256dh is not null) then return null; end if;
+  if not exists (select 1 from pg_extension where extname = 'pg_net') then return null; end if;
+  select * into c from souq_meta.push_config where id = 1;
+  if c.hook_secret is null then return null; end if;
+  select jsonb_agg(jsonb_build_object('id', id, 'endpoint', token, 'p256dh', p256dh, 'auth', auth))
+    into v_subs from public.push_tokens where user_id = new.user_id and p256dh is not null;
+  v_urgent := new.priority = 'critical'
+    or new.type in ('new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'courier_assigned', 'receipt_disputed', 'push_test');
+  begin
+    execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 8000)'
+      using c.function_url,
+            jsonb_build_object('notification_id', new.id, 'subs', v_subs,
+              'msg', jsonb_build_object('title', new.title, 'body', new.body, 'url', public.push_url(new),
+                     'tag', coalesce('order-' || new.order_id, 'n-' || new.id), 'urgent', v_urgent, 'type', new.type)),
+            jsonb_build_object('Content-Type', 'application/json', 'x-souq-secret', c.hook_secret);
+    update public.push_tokens set last_push_at = now() where user_id = new.user_id and p256dh is not null;
+  exception when others then
+    raise warning 'push relay failed: %', sqlerrm;   -- never block the notification itself
+  end;
+  return null;
+end $$;
+revoke all on function public.tg_notification_push() from public, anon, authenticated;
+
+drop trigger if exists notifications_push on public.notifications;
+create trigger notifications_push after insert on public.notifications
+  for each row execute function public.tg_notification_push();
+
+-- the function answers {"gone":[ids]} for phones that uninstalled / turned notifications off;
+-- clean those subscriptions up from pg_net's response log
+create or replace function public.process_push_cleanup()
+returns int language plpgsql security definer set search_path = public as $$
+declare n int := 0;
+begin
+  if not exists (select 1 from pg_extension where extname = 'pg_net') then return 0; end if;
+  execute $q$
+    with gone as (
+      select distinct (g.v)::bigint as id
+        from net._http_response r
+        cross join lateral jsonb_array_elements_text(r.content::jsonb -> 'gone') g(v)
+       where r.created > now() - interval '30 minutes' and r.status_code = 200
+         and r.content like '{"souq_push":%' and jsonb_typeof(r.content::jsonb -> 'gone') = 'array')
+    delete from public.push_tokens t using gone where t.id = gone.id
+  $q$;
+  get diagnostics n = row_count;
+  return n;
+exception when others then
+  raise warning 'push cleanup failed: %', sqlerrm;
+  return 0;
+end $$;
+revoke all on function public.process_push_cleanup() from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    perform cron.schedule('souq-push-cleanup', '*/10 * * * *', 'select public.process_push_cleanup()');
+  end if;
+end $$;
+
+-- ===================== migrations/20261208000021_push_keys_in_db.sql =====================
+-- Web Push keys live in the private souq_meta schema (the GitHub token can't manage
+-- Edge Function secrets). The database sends the VAPID key pair with each relay call,
+-- so the send-push function holds no secrets of its own. Idempotent.
+alter table souq_meta.push_config add column if not exists vapid_public text;
+alter table souq_meta.push_config add column if not exists vapid_private text;
+
+create or replace function public.push_status()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'vapid_public', (select value ->> 'vapid_public' from public.app_settings where key = 'push'),
+    'pg_net', exists (select 1 from pg_extension where extname = 'pg_net'),
+    'configured', exists (select 1 from souq_meta.push_config where vapid_private is not null),
+    'my_devices', (select count(*) from public.push_tokens where user_id = auth.uid() and p256dh is not null))
+$$;
+
+create or replace function public.tg_notification_push()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare c souq_meta.push_config; v_subs jsonb; v_urgent boolean;
+begin
+  if not exists (select 1 from public.push_tokens where user_id = new.user_id and p256dh is not null) then return null; end if;
+  if not exists (select 1 from pg_extension where extname = 'pg_net') then return null; end if;
+  select * into c from souq_meta.push_config where id = 1;
+  if c.vapid_private is null or c.vapid_public is null then return null; end if;
+  select jsonb_agg(jsonb_build_object('id', id, 'endpoint', token, 'p256dh', p256dh, 'auth', auth))
+    into v_subs from public.push_tokens where user_id = new.user_id and p256dh is not null;
+  v_urgent := new.priority = 'critical'
+    or new.type in ('new_order', 'order_reminder', 'confirm_in_app', 'order_escalated_merchant', 'courier_assigned', 'receipt_disputed', 'push_test');
+  begin
+    execute 'select net.http_post(url := $1, body := $2, headers := $3, timeout_milliseconds := 8000)'
+      using c.function_url,
+            jsonb_build_object('notification_id', new.id, 'subs', v_subs,
+              'vapid', jsonb_build_object('public', c.vapid_public, 'private', c.vapid_private),
+              'msg', jsonb_build_object('title', new.title, 'body', new.body, 'url', public.push_url(new),
+                     'tag', coalesce('order-' || new.order_id, 'n-' || new.id), 'urgent', v_urgent, 'type', new.type)),
+            jsonb_build_object('Content-Type', 'application/json');
+    update public.push_tokens set last_push_at = now() where user_id = new.user_id and p256dh is not null;
+  exception when others then
+    raise warning 'push relay failed: %', sqlerrm;   -- never block the notification itself
+  end;
+  return null;
+end $$;
+revoke all on function public.tg_notification_push() from public, anon, authenticated;
+
+-- ===================== migrations/20261209000022_app_alarm_devices.sql =====================
+-- Android app: loud alarm for new orders while the app is closed.
+-- The app's background service can't use the web session (refreshing it there would
+-- sign the user out of the app's web view), so each phone gets its own random key:
+--   register_alarm_device()  (signed in)  -> key, stored here only as a sha256 hash
+--   alarm_poll(key, after)   (no sign-in) -> the user's new notifications since `after`
+-- The key reads nothing but the owner's own recent notifications. Idempotent.
+
+create table if not exists public.alarm_devices (
+  id           bigint generated always as identity primary key,
+  user_id      uuid not null references public.profiles(id) on delete cascade,
+  key_hash     text not null unique,
+  label        text,
+  created_at   timestamptz not null default now(),
+  last_poll_at timestamptz
+);
+create index if not exists alarm_devices_user_idx on public.alarm_devices(user_id);
+alter table public.alarm_devices enable row level security;   -- server functions only
+
+create or replace function public.register_alarm_device(p_label text default null)
+returns text language plpgsql security definer set search_path = public as $$
+declare v_uid uuid := public._require_user(); v_key text;
+begin
+  v_key := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+  -- at most 5 phones per user: drop the oldest
+  delete from public.alarm_devices where id in (
+    select id from public.alarm_devices where user_id = v_uid order by coalesce(last_poll_at, created_at) desc offset 4);
+  insert into public.alarm_devices(user_id, key_hash, label)
+  values (v_uid, encode(sha256(convert_to(v_key, 'UTF8')), 'hex'), left(p_label, 100));
+  return v_key;
+end $$;
+grant execute on function public.register_alarm_device(text) to authenticated;
+
+create or replace function public.unregister_alarm_device(p_key text)
+returns void language sql security definer set search_path = public as $$
+  delete from public.alarm_devices where key_hash = encode(sha256(convert_to(coalesce(p_key, ''), 'UTF8')), 'hex')
+$$;
+grant execute on function public.unregister_alarm_device(text) to anon, authenticated;
+
+-- {ok, last_id, items:[{id,type,title,body,order_id,urgent,url}]}; first call (after = null) returns no items
+create or replace function public.alarm_poll(p_key text, p_after bigint default null)
+returns jsonb language plpgsql security definer set search_path = public as $$
+declare d public.alarm_devices; v_last bigint; v_items jsonb;
+begin
+  select * into d from public.alarm_devices where key_hash = encode(sha256(convert_to(coalesce(p_key, ''), 'UTF8')), 'hex');
+  if not found then return jsonb_build_object('ok', false); end if;
+  update public.alarm_devices set last_poll_at = now() where id = d.id;
+  select coalesce(max(id), 0) into v_last from public.notifications where user_id = d.user_id;
+  if p_after is null then return jsonb_build_object('ok', true, 'last_id', v_last, 'items', '[]'::jsonb); end if;
+  select coalesce(jsonb_agg(x order by (x ->> 'id')::bigint), '[]'::jsonb) into v_items from (
+    select jsonb_build_object('id', n.id, 'type', n.type, 'title', n.title, 'body', n.body, 'order_id', n.order_id,
+             'url', public.push_url(n),
+             'urgent', n.priority = 'critical' or n.type in ('new_order', 'order_reminder', 'confirm_in_app',
+                       'order_escalated_merchant', 'courier_assigned', 'receipt_disputed', 'push_test')) as x
+      from public.notifications n
+     where n.user_id = d.user_id and n.id > p_after and n.created_at > now() - interval '15 minutes'
+     order by n.id limit 10) t;
+  return jsonb_build_object('ok', true, 'last_id', v_last, 'items', v_items);
+end $$;
+grant execute on function public.alarm_poll(text, bigint) to anon, authenticated;
+
+-- deleting the account (profile renamed to "حساب محذوف") removes its phones too
+create or replace function public.tg_alarm_devices_cleanup()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.full_name = 'حساب محذوف' and new.phone is null and old.full_name is distinct from new.full_name then
+    delete from public.alarm_devices where user_id = new.id;
+  end if;
+  return null;
+end $$;
+drop trigger if exists profiles_alarm_devices_cleanup on public.profiles;
+create trigger profiles_alarm_devices_cleanup after update of full_name on public.profiles
+  for each row execute function public.tg_alarm_devices_cleanup();
+
 -- ===================== seed.sql =====================
 -- =====================================================================
 -- SOUQ EL MANTKA – initial reference data

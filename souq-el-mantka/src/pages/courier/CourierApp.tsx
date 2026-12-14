@@ -10,6 +10,7 @@ import { gmapsLink } from '../../lib/geo';
 import { stopAlarm } from '../../lib/sound';
 import type { Order } from '../../lib/types';
 import { DashLayout } from '../../components/Layout';
+import { PushCard } from '../../components/PushCard';
 import { Badge, Empty, Modal, Spinner, StatCard, StatusBadge, Tabs, useAction } from '../../components/ui';
 
 type COrder = Order & { shops: { id: string; name: string; phone: string; address: string; lat: number | null; lng: number | null } };
@@ -50,6 +51,7 @@ export default function CourierApp() {
       {me.loading ? <Spinner /> : !me.data?.is_active ? (
         <Empty title={tr('حسابك مش مفعّل كطيار', 'Your courier account is not active')} hint={tr('كلّم الإدارة علشان تفعّله', 'Contact the admin')} />
       ) : (<>
+        <PushCard who="courier" />
         {!available && <div className="alert alert-warn">{tr('انت "مش متاح" دلوقتي. دوس الزرار فوق لما تبدأ الشغل علشان الإدارة تبعتلك أوردرات.', 'You are offline. Switch to available to receive deliveries.')}</div>}
         {ledger.data && <div className="stats">
           <StatCard label={tr('أوردرات النهارده', 'Today')} value={ledger.data.today_delivered} icon={<Check />} />
@@ -122,7 +124,7 @@ function DeliveryCard({ o, onChange }: { o: COrder; onChange: () => void }) {
         <div className="deliv-ic" style={{ background: 'var(--orange)' }}><User size={18} /></div>
         <div style={{ flex: 1, minWidth: 0 }}>
           <b>{tr('سلّم لـ', 'Deliver to')}: {o.customer_name}</b>
-          <div className="muted" style={{ fontSize: '.85rem' }}>{o.delivery_address}</div>
+          <div className="muted" style={{ fontSize: '.85rem' }}>{o.delivery_address}{o.delivery_km != null && <b> • 📏 {o.delivery_km} {tr('كم', 'km')}</b>}</div>
           {o.notes && <small>📝 {o.notes}</small>}
           <div className="row" style={{ gap: '.35rem', marginTop: '.35rem' }}>
             <a className="btn btn-soft btn-sm" href={telHref(o.customer_phone)}><Phone size={14} /> {localPhone(o.customer_phone)}</a>
@@ -133,8 +135,10 @@ function DeliveryCard({ o, onChange }: { o: COrder; onChange: () => void }) {
       </div>
       <div className="order-items">{o.order_items?.map((i) => <div key={i.id}><span><Package size={12} /> {i.quantity} × {i.product_name}{i.options_text && <small className="opt-text">↳ {i.options_text}</small>}</span></div>)}</div>
       <div className="row" style={{ marginTop: '.6rem' }}>
-        {!picked ? <button className="btn btn-lg" style={{ flex: 1 }} onClick={() => open('pickup')}><Check /> {tr('استلمت الطلب ودفعت للمحل', 'Picked up & paid shop')}</button> : (<>
-          <button className="btn btn-lg" style={{ flex: 2 }} onClick={() => open('deliver')}><Check /> {tr('سلّمت وحصّلت', 'Delivered & collected')}</button>
+        {o.receipt_disputed_at ? <div className="alert alert-danger" style={{ flex: 1, margin: 0 }}>⚠️ {tr('العميل بيقول إنه ما استلمش الطلب', 'The customer says they did not receive it')}{o.receipt_dispute_note ? `: ${o.receipt_dispute_note}` : ''} — {tr('الإدارة هتتواصل معاك', 'the admin will contact you')}</div>
+        : o.handed_over_at ? <div className="alert alert-info" style={{ flex: 1, margin: 0 }}>⏳ {tr('سلّمت الطلب — مستنيين العميل يأكد الاستلام، وبعدها أجرك يتحسب.', 'Handed over — waiting for the customer to confirm; then your fee counts.')}</div>
+        : !picked ? <button className="btn btn-lg" style={{ flex: 1 }} onClick={() => open('pickup')}><Check /> {tr('استلمت الطلب من المحل — الطلب في الطريق', 'Picked up — on the way')}</button> : (<>
+          <button className="btn btn-lg" style={{ flex: 2 }} onClick={() => open('deliver')}><Check /> {tr('سلّمت الطلب وحصّلت', 'Handed over & collected')}</button>
           <button className="btn btn-lg btn-ghost" style={{ flex: 1, color: 'var(--red)' }} onClick={() => open('refuse')}><X /> {tr('العميل رفض', 'Refused')}</button>
         </>)}
       </div>
@@ -146,7 +150,7 @@ function DeliveryCard({ o, onChange }: { o: COrder; onChange: () => void }) {
           else if (step === 'deliver') await rpc('courier_deliver', { p_order: o.id, p_collected: Number(amount) });
           else await rpc('courier_report_refused', { p_order: o.id, p_note: note });
           setStep(null); onChange();
-        }, step === 'deliver' ? tr('عاش! 🎉 الأوردر اتسلم', 'Delivered 🎉') : tr('تم', 'Done'))}>{tr('تأكيد', 'Confirm')}</button>}>
+        }, step === 'deliver' ? tr('عاش! 🎉 مستنيين العميل يأكد الاستلام', 'Done 🎉 waiting for the customer to confirm') : tr('تم', 'Done'))}>{tr('تأكيد', 'Confirm')}</button>}>
         {step === 'refuse' ? (<>
           <p className="muted">{tr('الطلب هيتلغي ويترجع للمحل حسب الاتفاق، والعميل هيتسجل عليه رفض. بعد مرتين لازم يدفع مقدماً.', 'The order is cancelled and counted against the customer; after two refusals they must prepay.')}</p>
           <label className="field"><span>{tr('إيه اللي حصل؟', 'What happened?')}</span><input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={tr('مثلاً: مردش على التليفون / رفض يستلم', 'e.g. no answer / refused')} /></label>

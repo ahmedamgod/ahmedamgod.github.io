@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="listen" android:enabled="true"
+        android:icon="@drawable/ic_launcher"
+        android:shortcutShortLabel="@string/sc_listen"
+        android:shortcutLongLabel="@string/sc_listen_long">
+        <intent android:action="android.intent.action.VIEW"
+            android:targetPackage="io.github.ahmedamgod.dawarli"
+            android:targetClass="io.github.ahmedamgod.dawarli.MainActivity">
+            <extra android:name="listen" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>
