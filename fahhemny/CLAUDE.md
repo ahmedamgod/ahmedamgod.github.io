@@ -89,7 +89,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - Settings «🎤 صوتك»: voice sample (read `MYSAMPLE`, ≥8 s, or upload a file) → IndexedDB `myvoice` {id, blob wav, sec} (`MYV`, `S.myvId`).
 - `el:<voiceId>` ElevenLabs (paid Starter, user's key `S.elKey`): `EL.clone` → POST /v1/voices/add (multipart) → `S.elVid`;
   `EL.tts` → /v1/text-to-speech/{id}?output_format=pcm_24000, model eleven_multilingual_v2. Errors mapped in `EL.err`.
-- `hf` free clone (experimental): `HF` talks to any Gradio Space (`S.hfSpace`, default `coqui/xtts`): reads `/gradio_api/info`
+- `hf` free clone (experimental): coqui/xtts turned out dead on Ahmed's phone → `HF.CANDS` (mohammedaly22/VoiceTut-TTS = Egyptian, k2-fsa/OmniVoice,
+  IbrahimSalah/Arabic-TTS-Spark, silma-ai/silma-tts, coqui/xtts) tried in order (or only `S.hfSpace` if set); the one that answers is kept in
+  `S.hfWork`; optional free HF token `S.hfTok` (bigger ZeroGPU quota) sent as Bearer. These Space ids came from a web search and were NOT
+  reachable from the sandbox. `HF` talks to any Gradio Space: reads `/gradio_api/info`
   (or `/info`), picks an endpoint with a Textbox + Audio/File param, uploads the sample, fills params by type (text, language
   'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key includes space + sample id.
 - Editor (Ahmed: «مش عامل إن الذكاء الاصطناعي ياخد بصمة صوتي»): voice list shows the AI-clone options first («🧬 الذكاء الاصطناعي يتكلم بصوتي»);
