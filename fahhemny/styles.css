@@ -131,3 +131,6 @@ textarea.big{min-height:170px}
 .vrow select{flex:1;min-width:0}
 .vrow .btn{flex:none}
 #oplay{margin-top:10px}
+.scene textarea.arsub{min-height:70px;border-color:#e9c46a}
+select.lang2{margin-top:8px}
+#arwrap .row{margin-top:6px;gap:8px}

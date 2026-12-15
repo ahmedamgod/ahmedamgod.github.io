@@ -31,8 +31,18 @@ const LANGS = {
     rule: 'Arabic. Write ALL narration in simple, clear Modern Standard Arabic (فصحى مبسطة) like a good educational TV program. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen.',
     tts: 'clear Modern Standard Arabic' },
   en: { label: 'English', dir: 'ltr', locale: 'en-US', wpm: 140,
-    rule: 'English. Write ALL narration and on-screen text in simple, clear English.', tts: 'clear, natural English' }
+    rule: 'English. Write ALL narration and on-screen text in simple, clear English.', tts: 'clear, natural English', name: 'English' }
 };
+// لغات تانية (كلها بيدعمها صوت Gemini): [كود، الاسم بالعربي، الاسم بالإنجليزي، locale، كلمة/دقيقة، الاتجاه]
+[['fr', 'Français الفرنساوي', 'French', 'fr-FR', 135], ['de', 'Deutsch الألماني', 'German', 'de-DE', 120], ['es', 'Español الإسباني', 'Spanish', 'es-ES', 140],
+ ['it', 'Italiano الإيطالي', 'Italian', 'it-IT', 135], ['pt', 'Português البرتغالي', 'Portuguese', 'pt-BR', 135], ['tr', 'Türkçe التركي', 'Turkish', 'tr-TR', 115],
+ ['ru', 'Русский الروسي', 'Russian', 'ru-RU', 115], ['nl', 'Nederlands الهولندي', 'Dutch', 'nl-NL', 130], ['pl', 'Polski البولندي', 'Polish', 'pl-PL', 115],
+ ['ro', 'Română الروماني', 'Romanian', 'ro-RO', 125], ['uk', 'Українська الأوكراني', 'Ukrainian', 'uk-UA', 115], ['hi', 'हिन्दी الهندي', 'Hindi', 'hi-IN', 125],
+ ['bn', 'বাংলা البنغالي', 'Bengali', 'bn-BD', 120], ['id', 'Indonesia الإندونيسي', 'Indonesian', 'id-ID', 125], ['vi', 'Tiếng Việt الفيتنامي', 'Vietnamese', 'vi-VN', 140],
+ ['th', 'ไทย التايلاندي', 'Thai', 'th-TH', 120], ['ja', '日本語 الياباني', 'Japanese', 'ja-JP', 120], ['ko', '한국어 الكوري', 'Korean', 'ko-KR', 115]
+].forEach(([k, label, name, locale, wpm]) => { LANGS[k] = { label, name, dir: 'ltr', locale, wpm, rule: name + '. Write ALL narration and on-screen text in simple, clear ' + name + '.', tts: 'clear, natural ' + name }; });
+const MAIN_LANGS = ['egy', 'msa', 'en'];
+const isAr = l => l === 'egy' || l === 'msa';
 const LEVELS = { easy: ['مبتدئ خالص', 'a complete beginner (explain everything from zero)'], mid: ['طالب عادي', 'a regular student studying this subject'], adv: ['متقدّم', 'an advanced student who wants depth and precision'] };
 const TONES = { friendly: ['ودود وهادي', 'warm, calm and friendly'], fun: ['حماسي ومرح', 'energetic and fun, with light humor'], formal: ['رسمي', 'formal and professional'] };
 const MINUTES = [1, 2, 3, 5, 8];
@@ -182,7 +192,7 @@ const G = {
 };
 
 /* ============================== كتابة الشرح ============================== */
-function sceneSchema() {
+function sceneSchema(withAr) {
   return {
     type: 'OBJECT',
     properties: {
@@ -201,10 +211,11 @@ function sceneSchema() {
             value: { type: 'STRING' },
             answer: { type: 'INTEGER' },
             image: { type: 'INTEGER' },
-            narration: { type: 'STRING' }
+            narration: { type: 'STRING' },
+            ...(withAr ? { ar: { type: 'ARRAY', items: { type: 'STRING' } } } : {})
           },
-          required: ['kind', 'heading', 'emoji', 'narration'],
-          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration']
+          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : []),
+          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [])
         }
       }
     },
@@ -213,6 +224,7 @@ function sceneSchema() {
   };
 }
 
+const AR_RULE = '- ar = the narration translated into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle under the spoken subtitle: one array entry per sentence of the narration, in the same order, same number of sentences, each entry short and clear. Keep important technical terms understandable (you may add the original term in parentheses).';
 function buildPrompt(o) {
   const L = LANGS[o.lang];
   const auto = o.minutes === 'auto';
@@ -238,7 +250,7 @@ RULES
 - On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, 2–5 items. It summarizes the narration; it is not a copy of it.
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
 - emoji = exactly one emoji that illustrates the scene.
-${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
+${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
 ` : '- image = 0 in every scene.\n'}- Fields per kind:
   title: heading = the video title; items = [one short subtitle line].
   points / steps / summary: items = the lines (steps in their real order).
@@ -270,7 +282,7 @@ async function writeScript(o) {
   parts.push({ text: buildPrompt(Object.assign({}, o, { text, nImg: imgKeys.length })) });
   const body = {
     contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: sceneSchema(), temperature: 0.7 }
+    generationConfig: { responseMimeType: 'application/json', responseSchema: sceneSchema(!isAr(o.lang)), temperature: 0.7 }
   };
   const { json } = await G.generate(await G.textModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
   const cand = (json.candidates || [])[0];
@@ -283,6 +295,33 @@ async function writeScript(o) {
   return { title: String(data.title || scenes[0].heading || 'فيديو شرح').slice(0, 120), scenes };
 }
 
+/** ترجمة بالذكاء الاصطناعي: mode 'ar' = الترجمة العربي اللي تحت بس، 'all' = الفيديو كله للغة المشروع (+ العربي لو مش عربي). طلب واحد. */
+async function aiTranslate(P, mode) {
+  const L = LANGS[P.lang]; const wantAr = !isAr(P.lang);
+  const src = P.scenes.map(s => mode === 'ar' ? { narration: s.narration } : { kind: s.kind, heading: s.heading, items: s.items, left: s.left, right: s.right, value: s.value, narration: s.narration });
+  const strs = { type: 'ARRAY', items: { type: 'STRING' } };
+  const item = mode === 'ar' ? { type: 'OBJECT', properties: { ar: strs }, required: ['ar'] }
+    : { type: 'OBJECT', properties: Object.assign({ heading: { type: 'STRING' }, items: strs, left: { type: 'STRING' }, right: { type: 'STRING' }, value: { type: 'STRING' }, narration: { type: 'STRING' } }, wantAr ? { ar: strs } : {}),
+      required: ['heading', 'narration'].concat(wantAr ? ['ar'] : []), propertyOrdering: ['heading', 'items', 'left', 'right', 'value', 'narration'].concat(wantAr ? ['ar'] : []) };
+  const prompt = mode === 'ar'
+    ? 'For each scene below, translate its narration into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle. ar = one array entry per sentence of the narration, same order, same number of sentences. Return exactly ' + P.scenes.length + ' scenes in the same order.\n\nSCENES:\n' + JSON.stringify(src)
+    : 'Translate this explainer video into ' + L.rule + ' Keep the meaning, the order, the number of items and the "a || b" format of compare rows, keep numbers/units. heading, items, value, left, right stay SHORT on-screen text; narration is natural speech of a friendly teacher (no emojis or symbols).' + (wantAr ? '\n' + AR_RULE : '') + '\nReturn exactly ' + P.scenes.length + ' scenes in the same order, plus title.\n\nTITLE: ' + P.title + '\nSCENES:\n' + JSON.stringify(src);
+  const schema = { type: 'OBJECT', properties: { title: { type: 'STRING' }, scenes: { type: 'ARRAY', items: item } }, required: mode === 'ar' ? ['scenes'] : ['title', 'scenes'] };
+  const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.3 } };
+  const { json } = await G.generate(await G.textModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
+  const raw = (((json.candidates || [])[0] || {}).content || {}).parts || [];
+  let data; try { data = JSON.parse(raw.map(p => p.text || '').join('')); } catch (e) { throw new GErr('الرد جه ناقص، جرّب تاني', 'x'); }
+  const out = data.scenes || []; if (!out.length) throw new GErr('مرجعش ترجمة، جرّب تاني', 'x');
+  P.scenes.forEach((s, i) => {
+    const o = out[i]; if (!o) return; const c = cleanScene(Object.assign({}, s, o));
+    if (mode === 'ar') { s.ar = c.ar; return; }
+    ['heading', 'left', 'right', 'value', 'narration'].forEach(k => { if (c[k] || !s[k]) s[k] = c[k]; });
+    if (c.items.length || !s.items.length) s.items = c.items;
+    s.ar = wantAr ? c.ar : [];
+  });
+  if (mode !== 'ar' && data.title) P.title = String(data.title).slice(0, 120);
+}
+
 function cleanScene(s) {
   s = s || {};
   const kind = KINDS[s.kind] ? s.kind : 'points';
@@ -291,7 +330,8 @@ function cleanScene(s) {
     id: uid(), kind, heading: String(s.heading || '').trim(), emoji: String(s.emoji || '💡').trim().slice(0, 8) || '💡',
     items, left: String(s.left || '').trim(), right: String(s.right || '').trim(), value: String(s.value || '').trim(),
     answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)), img: typeof s.img === 'string' ? s.img : '',
-    narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()
+    narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim(),
+    ar: Array.isArray(s.ar) ? s.ar.map(x => String(x).replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) : []
   };
 }
 
@@ -561,15 +601,18 @@ function normAr(s) {
     .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 function sceneItems(sc) { return sc.kind === 'title' ? [] : sc.items; }
+function sentences(text) { return String(text || '').split(/(?<=[.!?؟。！？])\s*/).map(x => x.trim()).filter(x => x.replace(/[\s.!?؟。！？"'«»)]/g, '')); }
 function phrases(text) {
   const out = [];
-  String(text || '').split(/(?<=[.!?؟؛:،,])\s+/).forEach(p => {
-    const w = p.split(/\s+/).filter(Boolean);
+  String(text || '').split(/(?<=[.!?؟؛:،,])\s+|(?<=[。！？、，])/).forEach(p => {
+    let w = p.split(/\s+/).filter(Boolean);
+    // لغات من غير مسافات (ياباني، تايلاندي…): نقسم بالحروف
+    if (w.length === 1 && w[0].length > 30) { const c = []; for (let i = 0; i < w[0].length; i += 24) c.push(w[0].slice(i, i + 24)); c.forEach(x => out.push(x)); return; }
     while (w.length > 14) { const n = w.length > 20 ? 10 : Math.ceil(w.length / 2); out.push(w.splice(0, n).join(' ')); }
     if (w.length) out.push(w.join(' '));
   });
   // نلم الجمل القصيرة جدًا مع اللي بعدها
-  const m = []; out.forEach(p => { if (m.length && (m[m.length - 1].split(' ').length < 4) && (m[m.length - 1] + ' ' + p).split(' ').length <= 14) m[m.length - 1] += ' ' + p; else m.push(p); });
+  const m = []; out.forEach(p => { if (m.length && (m[m.length - 1].split(' ').length < 4) && (m[m.length - 1] + ' ' + p).split(' ').length <= 14 && (m[m.length - 1] + p).length <= 60) m[m.length - 1] += ' ' + p; else m.push(p); });
   return m;
 }
 
@@ -611,6 +654,17 @@ function buildTimeline(P, segs, outroAudio) {
     // الترجمة
     const ph = phrases(sc.narration); const tot = ph.reduce((x, p) => x + p.length, 0) || 1; let c = aStart;
     S1.subs = ph.map(p => { const d = ad * p.length / tot; const o = { a: c, b: c + d, t: p }; c += d; return o; });
+    // الترجمة العربي الثابتة تحت (لو اللغة مش عربي): كل جملة عربي على وقت جملتها، ولو العدد مختلف نوزّع بالطول
+    S1.arSubs = [];
+    if (!isAr(P.lang) && P.subAr !== false && sc.ar && sc.ar.length) {
+      const se = sentences(sc.narration); const same = se.length === sc.ar.length;
+      const ws = same ? se.map(x => x.length) : sc.ar.map(x => x.length); const wt = ws.reduce((x, y) => x + y, 0) || 1; let c2 = aStart;
+      sc.ar.forEach((line, k) => {
+        const d = ad * ws[k] / wt; const pp = phrases(line); const pt = pp.reduce((x, y) => x + y.length, 0) || 1; let c3 = c2;
+        pp.forEach(q => { const dd = d * q.length / pt; S1.arSubs.push({ a: c3, b: c3 + dd, t: q }); c3 += dd; });
+        c2 += d;
+      });
+    }
     scenes.push(S1);
   });
   const hasOutro = brand && bo.outro; const oaAt = 1.5;
@@ -649,7 +703,11 @@ class Renderer {
   font(size, w = 700) { return w + ' ' + Math.round(size) + 'px Cairo, "Noto Sans Arabic", system-ui, sans-serif'; }
   wrap(text, maxW) {
     const ctx = this.ctx; const words = String(text || '').split(/\s+/).filter(Boolean); const lines = []; let line = '';
-    words.forEach(w => { const t = line ? line + ' ' + w : w; if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; } else line = t; });
+    words.forEach(w => {
+      const t = line ? line + ' ' + w : w;
+      if (line && ctx.measureText(t).width > maxW) { lines.push(line); line = w; } else line = t;
+      while (ctx.measureText(line).width > maxW && line.length > 1) { let k = line.length - 1; while (k > 1 && ctx.measureText(line.slice(0, k)).width > maxW) k--; lines.push(line.slice(0, k)); line = line.slice(k); }
+    });
     if (line) lines.push(line); return lines;
   }
   fit(text, maxW, maxH, big, small, w = 700, lh = 1.35) {
@@ -804,13 +862,24 @@ class Renderer {
       }
     }
     // الترجمة
-    if (this.P.subs !== false) {
-      const sub = S1.subs.find(s => t >= s.a && t < s.b + 0.15);
-      if (sub) {
-        const maxW = Math.min(W - 2 * m, 1000 * u); const F = this.fit(sub.t, maxW - 40 * u, 2 * 30 * u * 1.35, 28 * u, 20 * u, 700);
-        const bh = F.lines.length * F.lh + 18 * u; const by = H - (this.land ? 30 : 90) * u - bh; const bw = Math.min(maxW, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 700); return ctx.measureText(l).width; })) + 44 * u);
-        this.rr(W / 2 - bw / 2, by, bw, bh, 14 * u, 'rgba(0,0,0,.62)');
-        this.lines(F, W / 2, by + bh / 2, '#fff', 'center', true);
+    {
+      // تحت خالص: الترجمة العربي الثابتة (لو اللغة مش عربي)، وفوقها الكلام اللي بيتقال
+      let base = H - (this.land ? 30 : 90) * u; const maxW = Math.min(W - 2 * m, 1000 * u);
+      const box = (text, rtl, size, color, bg) => {
+        ctx.save(); ctx.direction = rtl ? 'rtl' : 'ltr';
+        const F = this.fit(text, maxW - 40 * u, 2 * size * 1.35, size, size * 0.72, 700);
+        const bh = F.lines.length * F.lh + 16 * u; const by = base - bh; const bw = Math.min(maxW, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 700); return ctx.measureText(l).width; })) + 44 * u);
+        this.rr(W / 2 - bw / 2, by, bw, bh, 14 * u, bg);
+        this.lines(F, W / 2, by + bh / 2, color, 'center', true); ctx.restore();
+        base = by - 8 * u;
+      };
+      if (S1.arSubs && S1.arSubs.length) {
+        const ar = S1.arSubs.find(s => t >= s.a && t < s.b + 0.15) || (t >= S1.arSubs[0].a ? S1.arSubs.filter(s => s.a <= t).pop() : null);
+        if (ar) box(ar.t, true, 26 * u, '#FFE08A', 'rgba(0,0,0,.72)'); else base -= 52 * u;
+      }
+      if (this.P.subs !== false) {
+        const sub = S1.subs.find(s => t >= s.a && t < s.b + 0.15);
+        if (sub) box(sub.t, this.rtl, 28 * u, '#fff', 'rgba(0,0,0,.62)');
       }
     }
     // شريط التقدّم
@@ -821,7 +890,8 @@ class Renderer {
   /** المساحات: نص (يمين في العربي) + صورة/إيموجي (الناحية التانية). في الطولي الإيموجي فوق. */
   regions() {
     const W = this.W, H = this.H, u = this.u, m = 56 * u;
-    const bottom = H - (this.P.subs !== false ? (this.land ? 150 : 250) : (this.land ? 50 : 120)) * u;
+    const two = this.P.subs !== false && !isAr(this.P.lang) && this.P.subAr !== false && this.P.scenes.some(s => s.ar && s.ar.length);
+    const bottom = H - (two ? (this.land ? 205 : 320) : this.P.subs !== false || two ? (this.land ? 150 : 250) : (this.land ? 50 : 120)) * u;
     if (this.land) {
       const tw = W * 0.6; const tx1 = this.rtl ? W - m : m + tw; const tx0 = tx1 - tw;
       const vx = this.rtl ? m + (W - 2 * m - tw) / 2 - 10 * u : W - m - (W - 2 * m - tw) / 2 + 10 * u;
@@ -1274,7 +1344,9 @@ function viewNew() {
     <label class="switch" id="imgopt" hidden><span>🖼️ اعرض الصور اللي رفعتها جوه الفيديو<br><small>الذكاء الاصطناعي يحط كل صورة في المشهد المناسب لها</small></span><input type="checkbox" id="showimgs"${S.showImgs === false ? '' : ' checked'}></label>
   </div>
   <div class="card">
-    <label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', Object.entries(LANGS).map(([k, v]) => [k, v.label]), S.lang)}
+    <label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', MAIN_LANGS.map(k => [k, LANGS[k].label]), S.lang)}
+    <select id="lang2" class="lang2"><option value="">🌍 لغة تانية…</option>${Object.entries(LANGS).filter(([k]) => !MAIN_LANGS.includes(k)).map(([k, v]) => `<option value="${k}"${S.lang === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+    <p class="note" id="arnote"${isAr(S.lang) ? ' hidden' : ''}>🇪🇬 الفيديو هيتقال باللغة دي، وتحت خالص ترجمة عربي ثابتة، وفوقها الكلام اللي بيتقال.</p>
     <label class="f">⏱️ مدة الفيديو تقريبًا</label>${chipGroup('minutes', [['auto', '✨ الذكاء الاصطناعي يختار']].concat(MINUTES.map(m => [m, m === 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : m + ' دقايق'])), S.minutes)}
     <p class="note" id="mnote"${S.minutes === 'auto' ? '' : ' hidden'}>هيحدّد المدة على حسب حجم الموضوع وصعوبته: فكرة بسيطة ≈ دقيقة، درس عادي ٢–٥ دقايق، فصل كبير لحد ١٠ دقايق.</p>
     <label class="f">🎓 مستوى الشرح</label>${chipGroup('level', Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), S.level)}
@@ -1286,7 +1358,8 @@ function viewNew() {
   <button class="btn big" id="go">✨ اكتب الشرح</button>
   <p class="note" style="text-align:center">أو <a href="#" id="manual">اكتب المشاهد بنفسك من غير ذكاء اصطناعي</a></p>`;
   bindGo();
-  bindChips(app, (k, v) => { S[k] = k === 'minutes' && v !== 'auto' ? +v : v; save(); if (k === 'minutes') $('#mnote').hidden = v !== 'auto'; });
+  bindChips(app, (k, v) => { S[k] = k === 'minutes' && v !== 'auto' ? +v : v; save(); if (k === 'minutes') $('#mnote').hidden = v !== 'auto'; if (k === 'lang') { $('#lang2').value = ''; $('#arnote').hidden = isAr(v); } });
+  $('#lang2').onchange = e => { const v = e.target.value; if (!v) return; S.lang = v; save(); $$('.chips[data-name="lang"] .chip').forEach(c => c.classList.remove('on')); $('#arnote').hidden = isAr(v); };
   const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value, lesson: (S.draft && S.draft.lesson) || null }; save(); };
   $('#txt').oninput = saveDraft; $('#notes').oninput = saveDraft;
   lessonSelect(d.lesson && d.lesson.key).then(({ html, ls }) => {
@@ -1328,7 +1401,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, brand: S.brand !== false, lesson: (S.draft && S.draft.lesson) || null };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, lesson: (S.draft && S.draft.lesson) || null };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -1364,7 +1437,7 @@ function viewEdit(P) {
   const save2 = () => { P.t = Date.now(); save(); };
   app.innerHTML = `${header('تعديل الفيديو')}
   <div class="card">
-    <label class="f">العنوان</label><input type="text" id="ttl" value="${esc(P.title)}">
+    <label class="f">العنوان</label><input type="text" id="ttl" dir="auto" value="${esc(P.title)}">
     <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div><label class="f">🗣️ لغة الصوت</label><select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></div>
       <div><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
@@ -1375,6 +1448,11 @@ function viewEdit(P) {
     <label class="f">🎨 الألوان</label>
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
+    <div id="arwrap"${isAr(P.lang) ? ' hidden' : ''}>
+      <label class="switch"><span>🇪🇬 ترجمة عربي ثابتة تحت<br><small>تحت خالص بالعربي، وفوقها الكلام اللي بيتقال باللغة اللي اخترتها</small></span><input type="checkbox" id="subar"${P.subAr !== false ? ' checked' : ''}></label>
+      <div class="row"><button class="btn ghost sm grow" id="mkar" type="button">🇪🇬 اعمل الترجمة العربي</button><button class="btn ghost sm grow" id="trall" type="button">🔁 ترجم الفيديو كله للغة دي</button></div>
+    </div>
+    <button class="btn ghost sm" id="trall2" type="button"${isAr(P.lang) ? '' : ' hidden'}>🔁 ترجم الفيديو كله للغة دي</button>
     <label class="switch"><span>🩺 علامة نيرسورا<br><small>لوجو متحرك في الأول، ولوجو صغير فوق طول الشرح، ونهاية «مقدّم من نيرسورا»</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
     <div id="bopts" class="bopts"${P.brand === true ? '' : ' hidden'}></div>
     <label class="f">📚 درس نيرسورا اللي الفيديو ده بتاعه</label><select id="lesson"><option value="">بيحمّل الدروس…</option></select>
@@ -1393,13 +1471,30 @@ function viewEdit(P) {
   };
   vnote();
   $('#ttl').oninput = e => { P.title = e.target.value; save2(); };
-  $('#lang').onchange = e => { P.lang = e.target.value; save2(); $('#voice').innerHTML = voiceOptions(P); };
+  $('#lang').onchange = e => {
+    P.lang = e.target.value; if (P.subAr == null) P.subAr = true; save2(); $('#voice').innerHTML = voiceOptions(P);
+    $('#arwrap').hidden = isAr(P.lang); $('#trall2').hidden = !isAr(P.lang); drawScenes();
+    toast('الكلام المكتوب لسه بلغته القديمة. دوس «🔁 ترجم الفيديو كله للغة دي» لو عايزه يتترجم');
+  };
+  $('#subar').onchange = e => { P.subAr = e.target.checked; S.subAr = P.subAr; save2(); };
+  const tr = async mode => {
+    if (!S.key) return toast('محتاج مفتاح Gemini الأول (من الإعدادات)');
+    busy.show(mode === 'ar' ? 'بيعمل الترجمة العربي… 🇪🇬' : 'بيترجم الفيديو لـ ' + LANGS[P.lang].label + '… 🌍', '', 0, false);
+    try { await aiTranslate(P, mode); save2(); busy.hide(); viewEdit(P); toast('خلصت ✅ راجعها لو حابب'); } catch (e) { busy.hide(); errorMsg(e); }
+  };
+  $('#mkar').onclick = () => tr('ar');
+  $('#trall').onclick = $('#trall2').onclick = () => { if (confirm('هيترجم العناوين والنقط والكلام كله لـ ' + LANGS[P.lang].label + '. أكمّل؟')) tr('all'); };
   $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
   $('#voice').onchange = e => { P.voice = e.target.value; S.voice = P.voice; save2(); vnote(); };
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
   $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
   $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
-  $('#vplay').onclick = () => previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang);
+  $('#vplay').onclick = () => {
+    if (SAMPLE[P.lang]) return previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang);
+    const sc = P.scenes.find(x => (x.narration || '').trim()); if (!sc) return toast('اكتب كلام في أول مشهد الأول علشان أسمّعهولك');
+    const tx = sentences(sc.narration).slice(0, 2).join(' ').slice(0, 220);
+    previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang, tx, 'prev_' + hash(P.voice + '#' + (P.vstyle || '') + '|' + P.lang + '|' + tx));
+  };
   const drawBo = () => {
     const b = BO(); const box2 = $('#bopts');
     const ov = `<option value="same"${b.voice === 'same' ? ' selected' : ''}>نفس صوت الشرح</option>` + GVOICES.map(([v, l]) => `<option value="g:${v}"${b.voice === 'g:' + v ? ' selected' : ''}>${esc(l)} (${v})</option>`).join('') +
@@ -1435,12 +1530,14 @@ function viewEdit(P) {
 
   const box = $('#scenes');
   const drawScenes = () => {
-    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length)).join('');
+    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length, !isAr(P.lang))).join('');
     $$('.scene', box).forEach(card => {
       const i = +card.dataset.i, sc = P.scenes[i];
+      $$('input[data-k],textarea[data-k]', card).forEach(x => { if (x.dataset.k !== 'ar') x.dir = 'auto'; });
       $$('[data-k]', card).forEach(inp => inp.oninput = inp.onchange = () => {
         const k = inp.dataset.k; let v = inp.value;
         if (k === 'items') { sc.items = v.split('\n').map(x => x.trim()).filter(Boolean); }
+        else if (k === 'ar') { sc.ar = v.split('\n').map(x => x.trim()).filter(Boolean); }
         else if (k === 'answer') sc.answer = clamp((parseInt(v, 10) || 1) - 1, 0, 9);
         else sc[k] = v;
         if (k === 'kind') { save2(); drawScenes(); return; }
@@ -1470,7 +1567,7 @@ function viewEdit(P) {
   $('#make').onclick = () => makeVideo(P);
 }
 
-function sceneCard(sc, i, n) {
+function sceneCard(sc, i, n, showAr) {
   const k = sc.kind;
   const itemsLabel = { image: 'حاجات تلاحظها في الصورة (اختياري، كل واحدة في سطر)', compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
   const headLabel = { image: 'التعليق على الصورة', title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
@@ -1486,18 +1583,25 @@ function sceneCard(sc, i, n) {
     ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
     <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
-    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
+    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
+    <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
   </div>`;
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.scenes, P.brand !== false, P.brand === true ? BO() : 0, P.lesson ? P.lesson.label : ''])); }
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? BO() : 0, P.lesson ? P.lesson.label : ''])); }
 
 async function makeVideo(P) {
   if (P.scenes.some(s => !s.narration.trim()) && P.voice !== 'none') {
     const empty = P.scenes.findIndex(s => !s.narration.trim()); return toast('المشهد ' + (empty + 1) + ' مفيهوش كلام. اكتب الكلام أو امسحه');
   }
-  busy.cancelled = false; busy.show('بيجهّز الصوت… 🎙️', '', 0, true);
+  busy.cancelled = false;
+  // ترجمة عربي ناقصة (مشروع قديم أو اتغيرت اللغة) → طلب واحد يعملها
+  if (!isAr(P.lang) && P.subAr !== false && S.key && P.scenes.some(s => s.narration.trim() && !(s.ar && s.ar.length))) {
+    busy.show('بيعمل الترجمة العربي… 🇪🇬', '', 0, false);
+    try { await aiTranslate(P, 'ar'); P.t = Date.now(); save(); } catch (e) { console.warn(e); }
+  }
+  busy.show('بيجهّز الصوت… 🎙️', '', 0, true);
   try {
     await fontsReady();
     const segs = await prepareAudio(P);

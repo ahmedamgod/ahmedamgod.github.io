@@ -6,7 +6,7 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 
 ## Flow
 1. **Material**: paste text / topic name, and/or attach PDF, images, txt (sent inline to Gemini, ≤18 MB). Options: language
-   (عامية مصرية / فصحى / English), minutes (auto = AI picks by size/difficulty, default; or 1–8), level, tone, shape (landscape 1280×720 / portrait 720×1280), free-text «عايزه إزاي؟».
+   (chips عامية مصرية / فصحى / English + «🌍 لغة تانية» select: fr de es it pt tr ru nl pl ro uk hi bn id vi th ja ko — all Gemini-TTS languages; `LANGS` built from a table, `isAr()`), minutes (auto = AI picks by size/difficulty, default; or 1–8), level, tone, shape (landscape 1280×720 / portrait 720×1280), free-text «عايزه إزاي؟».
 2. **Script**: Gemini (user's FREE key from aistudio.google.com/apikey, stored in localStorage) returns JSON scenes via `responseSchema`.
    Models are discovered with `models?pageSize=1000` (cached a day) and tried newest-first; 429 per-minute → wait `retryDelay`,
    per-day/404 → next model (`G.generate`). Scene: `{kind, heading, emoji, items[], left, right, value, answer, narration}`,
@@ -23,6 +23,15 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
    subtitles by phrase, progress bar); `Player.record` = canvas.captureStream + WebAudio → MediaRecorder (MP4 if supported, else WebM),
    real time, then `fixvideo.js` (`FixVideo.fix`) rewrites the fragmented MP4 (header duration 0 → WhatsApp/Gallery showed ~3 s)
    into a normal MP4 (full moov first, one mdat, no re-encode), or writes Duration into a WebM. Browser: normal download. Android app: `FahhemnyNative.saveBegin/saveChunk/saveEnd` → Movies/Fahhemny (Gallery).
+
+## Languages + fixed Arabic subtitle (Ahmed asked: «العربي ثابت أساسي تحت وفوقه اللي بيتقال»)
+- Non-Arabic project: schema gets `ar` (array, one simple Egyptian-Arabic line per narration sentence, `AR_RULE`), kept by `cleanScene`.
+  `buildTimeline` → `S1.arSubs` (sentence-aligned when counts match, else by length; long lines split with `phrases`).
+  `chrome()` draws the Arabic box (gold text) fixed at the bottom and the spoken-language subtitle above it; `regions()` reserves more room.
+- Project `P.subAr` (default on) «🇪🇬 ترجمة عربي ثابتة تحت»; editor per-scene textarea `data-k="ar"`; buttons «اعمل الترجمة العربي»
+  and «🔁 ترجم الفيديو كله للغة دي» → `aiTranslate(P, 'ar'|'all')` (one Gemini text request). `makeVideo` auto-fills missing `ar` (one request).
+- Languages without spaces (ja/th): `phrases`/`wrap` break by characters. Voice preview for languages without `SAMPLE` reads the first narration sentence.
+  App UI stays Arabic; the language is for the video.
 
 ## Nursora نيرسورا link (Ahmed's nursing study app, `nursy/`)
 - **Intro/outro**: project toggle «مقدمة ونهاية نيرسورا» (`P.brand`, new projects default on via `S.brand`; old projects off).
