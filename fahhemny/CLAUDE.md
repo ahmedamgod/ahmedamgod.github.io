@@ -76,6 +76,11 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   The app polls videos.json (8 s × 30) until `base` matches. Tested with GitHub mocked (browser) and the join script with a fake `gh`;
   the real Actions run was not tested in the sandbox.
 
+- **Reopen = same screen, less data** (Ahmed: after closing/reopening he landed back in the editor; wants low data use): `render()` saves
+  the hash in localStorage `fahhemny_last`; opening with no hash returns to that `#play/<id>` / `#edit/<id>`. Audio + recorded video are
+  in IndexedDB, so nothing is re-requested. Nursora lessons cached in localStorage `fahhemny_bank` (refetched at most once a day).
+  sw.js: files with `?v=` + fonts/icons are cache-first (no download on every launch); index.html stays network-first.
+
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
 `manifest.json`, `icon.svg` (+ PNGs rendered from it), `fonts/` (Cairo). localStorage `fahhemny_v1` = settings + projects (text only).

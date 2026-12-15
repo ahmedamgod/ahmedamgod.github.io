@@ -1210,10 +1210,15 @@ const NUR = {
   _bank: null,
   async bank() {
     if (this._bank) return this._bank;
-    const r = await fetch('../nursy/app.js?t=' + Math.floor(Date.now() / 3600000)); if (!r.ok) throw new Error('مقدرتش أجيب دروس نيرسورا');
+    // ملف نيرسورا كبير (~٢٥٠ ك.ب): نحفظ الدروس على الجهاز ونجيبه تاني مرة في اليوم بس (توفير نت)
+    try { const c = JSON.parse(localStorage.getItem('fahhemny_bank') || 'null'); if (c && Date.now() - c.t < 86400000 && c.b) return (this._bank = c.b); } catch (e) { }
+    const r = await fetch('../nursy/app.js?d=' + Math.floor(Date.now() / 86400000)).catch(() => null);
+    if (!r || !r.ok) { try { const c = JSON.parse(localStorage.getItem('fahhemny_bank') || 'null'); if (c && c.b) return (this._bank = c.b); } catch (e) { } throw new Error('مقدرتش أجيب دروس نيرسورا'); }
     let code = await r.text(); const m = code.indexOf('الجزء (٢): محرك اللعبة'); if (m < 0) throw new Error('شكل ملف نيرسورا اتغيّر');
     code = code.slice(0, code.lastIndexOf('/*', m));
-    this._bank = new Function(code + '\n;return QUESTION_BANK;')(); return this._bank;
+    this._bank = new Function(code + '\n;return QUESTION_BANK;')();
+    try { localStorage.setItem('fahhemny_bank', JSON.stringify({ t: Date.now(), b: this._bank })); } catch (e) { }
+    return this._bank;
   },
   async lessons() {
     const B = await this.bank(); const out = [];
@@ -1389,6 +1394,7 @@ window.addEventListener('hashchange', render);
 
 function render() {
   if (player) { player.destroy(); player = null; }
+  try { localStorage.setItem('fahhemny_last', location.hash); } catch (e) { } // نرجع لنفس الشاشة لو التطبيق اتقفل
   const [v, id] = location.hash.replace(/^#/, '').split('/');
   window.scrollTo(0, 0);
   if (v === 'new') return viewNew();
@@ -1875,5 +1881,10 @@ function viewSettings() {
 
 /* ============================== البداية ============================== */
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
+// فتح التطبيق من غير صفحة معيّنة → نرجع لآخر شاشة كنت فيها (الفيديو، التعديل…)
+try {
+  const last = localStorage.getItem('fahhemny_last') || ''; const m = /^#(play|edit)\/(.+)$/.exec(last);
+  if (!location.hash && m && getProject(m[2])) history.replaceState(null, '', last);
+} catch (e) { }
 render();
 setTimeout(cleanupAudio, 5000);
