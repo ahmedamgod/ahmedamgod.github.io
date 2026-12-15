@@ -727,7 +727,7 @@ const EL = {
 const HF = {
   DEF: 'تلقائي',
   // موديلات مجانية بنجرّبها بالترتيب لحد ما واحد يرد (أول واحد مصري). اللي اشتغل بيتحفظ في S.hfWork.
-  CANDS: ['mohammedaly22/VoiceTut-TTS', 'k2-fsa/OmniVoice', 'IbrahimSalah/Arabic-TTS-Spark', 'silma-ai/silma-tts', 'coqui/xtts'],
+  CANDS: ['mohammedaly22/VoiceTut-TTS', 'k2-fsa/OmniVoice', 'ResembleAI/Chatterbox-Multilingual-TTS', 'IbrahimSalah/Arabic-TTS-Spark', 'silma-ai/silma-tts', 'mrfakename/E2-F5-TTS', 'coqui/xtts'],
   clean(s) { return String(s || '').trim().replace(/^https?:\/\/huggingface\.co\/spaces\//, '').replace(/\/$/, ''); },
   list() { const u = this.clean(S.hfSpace); return u && u !== this.DEF ? [u].filter(x => !this.bad.has(x)) : [S.hfWork].concat(this.CANDS).filter((x, i, a) => x && a.indexOf(x) === i).filter(x => !this.bad.has(x)); },
   bad: new Set(), // موديلات وقعت في المحاولة دي → نتخطاها
@@ -743,14 +743,14 @@ const HF = {
       const host = this.hostOf(sp);
       for (const pre of ['/gradio_api', '']) {
         try {
-          const r = await Promise.race([fetch(host + pre + '/info', { headers: this.hdr() }), sleep(45000).then(() => null)]); if (!r || !r.ok) continue; const info = await r.json();
+          const r = await Promise.race([fetch(host + pre + '/info', { headers: this.hdr() }), sleep(45000).then(() => null)]); if (!r || !r.ok) { this.why[sp] = r ? 'HTTP ' + r.status : 'مردّش'; continue; } const info = await r.json();
           const eps = Object.entries(info.named_endpoints || {}).filter(([, e]) => (e.parameters || []).some(p => /audio|file/i.test(p.component || '')) && (e.parameters || []).some(p => /textbox/i.test(p.component || '')));
-          if (!eps.length) continue;
+          if (!eps.length) { this.why[sp] = 'مش موديل نسخ صوت'; continue; }
           const sc = n => (/clon/i.test(n) ? 2 : 0) + (/tts|predict|synth|infer|generate|run/i.test(n) ? 1 : 0);
           eps.sort((a, b) => sc(b[0]) - sc(a[0]));
           S.hfWork = sp; save();
           return (this._api = { space: sp, host, pre, name: eps[0][0].replace(/^\//, ''), params: eps[0][1].parameters });
-        } catch (e) { }
+        } catch (e) { this.why[sp] = 'النت/CORS'; }
       }
       fails.push(sp); this.bad.add(sp);
     }
@@ -792,8 +792,9 @@ const HF = {
     return decodeToRate(new Uint8Array(await fr.arrayBuffer()));
   },
   /** Ahmed: «لما أدوس اعمل الفيديو يدوّر لغاية ما يلاقي ويحمّل الفيديو»: لو موديل وقع أو مشغول ننقل للي بعده من غير رسالة،
-      ولو كلهم وقعوا نستنى ونلف عليهم تاني — من غير حد (بيقف بس لو داس «إلغاء»). زرار 🧪 جرّب بيحط maxRounds = 1. */
-  maxRounds: Infinity,
+      ولو كلهم وقعوا يلف عليهم تاني على طول ورا بعض (Ahmed: «خليه يلف عليهم علطول») — من غير حد، بيقف بس لو داس «إلغاء».
+      زرار 🧪 جرّب بيحط maxRounds = 1. why = آخر سبب لكل موديل (بيبان تحت علشان نعرف ليه). */
+  maxRounds: Infinity, why: {},
   async tryAll(text, lang) {
     let gpu = false;
     for (let round = 0; round < this.maxRounds; round++) {
@@ -806,13 +807,15 @@ const HF = {
           if (!sp) break; // api() جرّب كل اللي فاضل ومحدش رد
           if (e && e.gpu) gpu = true;
           this.bad.add(sp); this._api = null; this._ref = null; if (S.hfWork === sp) { S.hfWork = ''; save(); }
-          busy.sub('الموديل ' + sp + ' مشغول، بيجرّب موديل تاني…');
+          this.why[sp] = (e && e.gpu) ? 'الحصة' : String((e && e.message) || e).slice(0, 40);
+          busy.sub('الموديل ' + sp + ' مشغول (' + this.why[sp] + ')، بيجرّب موديل تاني…');
         }
       }
       this.bad.clear(); this._api = null;
-      if (round + 1 < this.maxRounds) for (let w = Math.min(30 * (round + 1), 120); w > 0; w--) {
+      if (round + 1 < this.maxRounds) {
         if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
-        busy.sub('كل الموديلات المجانية مشغولة دلوقتي' + (gpu ? ' (الحصة المجانية)' : '') + '… هيلف عليهم تاني بعد ' + w + ' ث (لفّة ' + (round + 2) + '). سيب التطبيق مفتوح، أو دوس إلغاء.'); await sleep(1000);
+        busy.sub('بيلف على الموديلات تاني (لفّة ' + (round + 2) + ')… سيب التطبيق مفتوح، أو دوس إلغاء.\n' + Object.entries(this.why).map(([k, v]) => k.split('/')[1] + ': ' + v).join(' · '));
+        await sleep(1500); // ثانية ونص بس علشان منضغطش على النت
       }
     }
     throw new GErr(gpu ? 'الموديلات المجانية خلّصت حصتها المجانية النهارده (GPU). حط توكن Hugging Face مجاني في الإعدادات علشان تاخد حصة أكبر، أو جرّب بكرة، أو استخدم «أسجّل الكلام بنفسي».'

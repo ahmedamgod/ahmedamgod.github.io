@@ -135,7 +135,7 @@ textarea.big{min-height:170px}
 select.lang2{margin-top:8px}
 #arwrap .row{margin-top:6px;gap:8px}
 .topcard{border:2px solid rgba(91,59,240,.35)}
-#busy-t{white-space:pre-line}
+#busy-t,#busy-s{white-space:pre-line}
 .prompter{font-size:24px;line-height:1.75;font-weight:700;background:var(--bg,#f4f3fb);border-radius:14px;padding:14px;margin:10px 0;max-height:46vh;overflow:auto;text-align:start;white-space:pre-wrap}
 .prompter.small{font-size:16px;line-height:1.7;max-height:none;font-weight:600}
 .recbox{text-align:start}
