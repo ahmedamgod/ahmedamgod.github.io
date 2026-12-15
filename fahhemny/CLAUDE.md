@@ -96,8 +96,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   (or `/info`), picks an endpoint with a Textbox + Audio/File param, uploads the sample, fills params by type (text, language
   'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key = `hf|<sample id>` (same for every Space).
   **Auto-failover** (Ahmed: «ميجرّب من غير ما يقفل لغاية ما يلاقي»): `HF.tryAll` = any Space failure (info/upload/call/`event: error`/no audio)
-  marks it in `HF.bad` and moves to the next silently (busy line «الموديل … مشغول، بيجرّب موديل تاني…»); when all fail it waits 30 s and
-  loops again (3 rounds) before one final message (GPU-quota text suggests an HF token). Tested with mocks (OmniVoice error → IbrahimSalah used).
+  marks it in `HF.bad` and moves to the next silently (busy line «الموديل … مشغول، بيجرّب موديل تاني…»); when all fail it waits (30 s, 60, 90, then 120) and
+  loops again with NO limit (Ahmed: «لما أدوس اعمل فيديو يدوّر لغاية ما يلاقي ويحمّل»), until it works or he presses إلغاء; `HF.maxRounds` = 1 only for the settings 🧪 button.
+  Screen kept on (`keepOn`) while clone scenes are made. Tested with mocks: OmniVoice error → IbrahimSalah used; all 5 down in round 1 → round 2 → video done, no dialog.
 - Editor (Ahmed: «مش عامل إن الذكاء الاصطناعي ياخد بصمة صوتي»): voice list shows the AI-clone options first («🧬 الذكاء الاصطناعي يتكلم بصوتي»);
   choosing one shows `#fpbox` (`fpDraw`): «🔴 سجّل بصمة صوتي» → `sampleRecorder()` overlay (MYSAMPLE teleprompter) → `MYV.set`;
   for ElevenLabs also key + «اعمل النسخة» right there (`el:` with no id until cloned).

@@ -525,12 +525,13 @@ async function prepareAudio(P) {
 
   if (voice === 'rec') throw new GErr('لسه مسجّلتش كلام المشهد ' + need.map(i => i + 1).join('، ') + ' بصوتك. دوس «🎙️ سجّل بصوتك»', 'rec');
   if (voice === 'hf' || voice.startsWith('el:')) { // نسخة صوتك: مشهد مشهد
-    for (let n = 0; n < need.length; n++) {
+    try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { } // الشاشة متطفيش وهو بيدوّر على موديل
+    try { for (let n = 0; n < need.length; n++) {
       if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
       const i = need[n]; busy.sub('بيعمل المشهد ' + (i + 1) + ' بصوتك' + (voice === 'hf' ? ' (الموديل المجاني ممكن يبطّأ)' : ''), n / need.length);
       const f = await cloneSay(P.scenes[i].narration, voice, P.lang);
       segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
-    }
+    } } finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } }
     return segs;
   }
 
@@ -790,11 +791,12 @@ const HF = {
     const fr = await fetch(url, { headers: this.hdr() }); if (!fr.ok) throw new GErr('file ' + fr.status, 'hfbad');
     return decodeToRate(new Uint8Array(await fr.arrayBuffer()));
   },
-  /** Ahmed: «ميجرّبش من غير ما يقفل لغاية ما يلاقي»: لو موديل وقع أو مشغول ننقل للي بعده من غير رسالة خطأ،
-      ولو كلهم وقعوا نستنى ونلف عليهم تاني (3 لفّات) قبل ما نقول. */
+  /** Ahmed: «لما أدوس اعمل الفيديو يدوّر لغاية ما يلاقي ويحمّل الفيديو»: لو موديل وقع أو مشغول ننقل للي بعده من غير رسالة،
+      ولو كلهم وقعوا نستنى ونلف عليهم تاني — من غير حد (بيقف بس لو داس «إلغاء»). زرار 🧪 جرّب بيحط maxRounds = 1. */
+  maxRounds: Infinity,
   async tryAll(text, lang) {
     let gpu = false;
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < this.maxRounds; round++) {
       for (let k = 0; k < 15 && this.list().length; k++) {
         if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
         let sp = null;
@@ -808,10 +810,13 @@ const HF = {
         }
       }
       this.bad.clear(); this._api = null;
-      if (round < 2) for (let w = 30; w > 0; w--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); busy.sub('كل الموديلات المجانية مشغولة دلوقتي… هيلف عليهم تاني بعد ' + w + ' ث'); await sleep(1000); }
+      if (round + 1 < this.maxRounds) for (let w = Math.min(30 * (round + 1), 120); w > 0; w--) {
+        if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+        busy.sub('كل الموديلات المجانية مشغولة دلوقتي' + (gpu ? ' (الحصة المجانية)' : '') + '… هيلف عليهم تاني بعد ' + w + ' ث (لفّة ' + (round + 2) + '). سيب التطبيق مفتوح، أو دوس إلغاء.'); await sleep(1000);
+      }
     }
     throw new GErr(gpu ? 'الموديلات المجانية خلّصت حصتها المجانية النهارده (GPU). حط توكن Hugging Face مجاني في الإعدادات علشان تاخد حصة أكبر، أو جرّب بكرة، أو استخدم «أسجّل الكلام بنفسي».'
-      : 'جرّبت كل الموديلات المجانية 3 مرات ومحدش فيهم رد. الموديلات المجانية بتنام وبتقع كتير: جرّب كمان شوية، أو استخدم ElevenLabs أو «أسجّل الكلام بنفسي».', 'x');
+      : 'جرّبت كل الموديلات المجانية ومحدش فيهم رد دلوقتي. الموديلات المجانية بتنام وبتقع كتير: جرّب كمان شوية، أو استخدم ElevenLabs أو «أسجّل الكلام بنفسي».', 'x');
   },
   /** الموديلات دي بتقبل جمل قصيرة: نقسّم الكلام ونلزقه بسكتة صغيرة */
   async tts(text, lang) {
@@ -2215,9 +2220,9 @@ function viewSettings() {
     S.hfSpace = $('#hfsp').value.trim(); S.hfTok = $('#hftok').value.trim(); save(); HF._api = null; const st = $('#hfst');
     if (!(await MYV.get())) return (st.textContent = 'سجّل عيّنة من صوتك الأول (فوق)');
     st.className = 'note'; st.textContent = '⏳ بيكلّم الموديل المجاني… (ممكن ياخد دقيقة لو كان نايم)';
-    const sub0 = busy.sub; busy.sub = t => { st.textContent = '⏳ ' + t; }; busy.cancelled = false;
-    try { const f = await cloneSay(SAMPLE.egy, 'hf', 'egy'); busy.sub = sub0; st.className = 'ok'; st.textContent = '✅ شغال (' + HF.space() + ')! ده صوتك بالنسخة المجانية'; playBuf(f); }
-    catch (e) { busy.sub = sub0; st.className = 'bad'; st.textContent = '❌ ' + e.message; }
+    const sub0 = busy.sub; busy.sub = t => { st.textContent = '⏳ ' + t; }; busy.cancelled = false; HF.maxRounds = 1;
+    try { const f = await cloneSay(SAMPLE.egy, 'hf', 'egy'); busy.sub = sub0; HF.maxRounds = Infinity; st.className = 'ok'; st.textContent = '✅ شغال (' + HF.space() + ')! ده صوتك بالنسخة المجانية'; playBuf(f); }
+    catch (e) { busy.sub = sub0; HF.maxRounds = Infinity; st.className = 'bad'; st.textContent = '❌ ' + e.message; }
   };
   $('#ghsave').onclick = async () => {
     S.gh = $('#gh').value.trim(); save(); const r = $('#ghres');
