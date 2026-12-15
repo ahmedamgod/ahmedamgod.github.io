@@ -298,6 +298,7 @@ async function writeScript(o) {
 /** ترجمة بالذكاء الاصطناعي: mode 'ar' = الترجمة العربي اللي تحت بس، 'all' = الفيديو كله للغة المشروع (+ العربي لو مش عربي). طلب واحد. */
 async function aiTranslate(P, mode) {
   const L = LANGS[P.lang]; const wantAr = !isAr(P.lang);
+  const ob = PBO(P); const withO = mode !== 'ar' && (ob.text.trim() || ob.sub.trim());
   const src = P.scenes.map(s => mode === 'ar' ? { narration: s.narration } : { kind: s.kind, heading: s.heading, items: s.items, left: s.left, right: s.right, value: s.value, narration: s.narration });
   const strs = { type: 'ARRAY', items: { type: 'STRING' } };
   const item = mode === 'ar' ? { type: 'OBJECT', properties: { ar: strs }, required: ['ar'] }
@@ -305,8 +306,8 @@ async function aiTranslate(P, mode) {
       required: ['heading', 'narration'].concat(wantAr ? ['ar'] : []), propertyOrdering: ['heading', 'items', 'left', 'right', 'value', 'narration'].concat(wantAr ? ['ar'] : []) };
   const prompt = mode === 'ar'
     ? 'For each scene below, translate its narration into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle. NOT word-for-word: translate the MEANING the way a kind Egyptian teacher would say it, natural Egyptian phrasing, short and easy to read fast. ar = one array entry per sentence of the narration, same order, same number of sentences. Return exactly ' + P.scenes.length + ' scenes in the same order.\n\nSCENES:\n' + JSON.stringify(src)
-    : 'Translate this explainer video into ' + L.rule + ' Keep the meaning, the order, the number of items and the "a || b" format of compare rows, keep numbers/units. heading, items, value, left, right stay SHORT on-screen text; narration is natural speech of a friendly teacher (no emojis or symbols).' + (wantAr ? '\n' + AR_RULE : '') + '\nReturn exactly ' + P.scenes.length + ' scenes in the same order, plus title.\n\nTITLE: ' + P.title + '\nSCENES:\n' + JSON.stringify(src);
-  const schema = { type: 'OBJECT', properties: { title: { type: 'STRING' }, scenes: { type: 'ARRAY', items: item } }, required: mode === 'ar' ? ['scenes'] : ['title', 'scenes'] };
+    : 'Translate this explainer video into ' + L.rule + ' Keep the meaning, the order, the number of items and the "a || b" format of compare rows, keep numbers/units. heading, items, value, left, right stay SHORT on-screen text; narration is natural speech of a friendly teacher (no emojis or symbols).' + (wantAr ? '\n' + AR_RULE : '') + '\nReturn exactly ' + P.scenes.length + ' scenes in the same order, plus title.' + (withO ? ' Also translate the closing sentence (outro) and the small line under it (outroSub); keep brand names like Nursora as they are (in Latin letters if the target is not Arabic); empty stays empty.\nOUTRO: ' + ob.text + '\nOUTROSUB: ' + ob.sub : '') + '\n\nTITLE: ' + P.title + '\nSCENES:\n' + JSON.stringify(src);
+  const schema = { type: 'OBJECT', properties: Object.assign({ title: { type: 'STRING' }, scenes: { type: 'ARRAY', items: item } }, withO ? { outro: { type: 'STRING' }, outroSub: { type: 'STRING' } } : {}), required: mode === 'ar' ? ['scenes'] : ['title', 'scenes'].concat(withO ? ['outro', 'outroSub'] : []) };
   const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.3 } };
   const { json } = await G.generate(await G.textModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
   const raw = (((json.candidates || [])[0] || {}).content || {}).parts || [];
@@ -320,6 +321,7 @@ async function aiTranslate(P, mode) {
     s.ar = wantAr ? c.ar : [];
   });
   if (mode !== 'ar' && data.title) P.title = String(data.title).slice(0, 120);
+  if (withO) { if (typeof data.outro === 'string') P.otext = data.outro.trim(); if (typeof data.outroSub === 'string') P.osub = data.outroSub.trim(); }
 }
 
 function cleanScene(s) {
@@ -518,7 +520,7 @@ async function prepareAudio(P) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
     const grp = groups[gi];
     busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length, gi / groups.length);
-    const text = 'Read the following lesson aloud in ' + L.tts + ', ' + (VSTYLES[style] || VSTYLES[''])[1] + '. Make a clear pause of about one second between paragraphs. Read only the lesson text:\n\n' +
+    const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nMake a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
     const { json } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
@@ -535,7 +537,11 @@ async function prepareAudio(P) {
 
 /** صوت الجملة الأخيرة («الفيديو ده مقدّم من نيرسورا»): طلب واحد بس، وبيتحفظ ويستخدم في كل الفيديوهات. */
 function outroVoice(P) { const b = BO(); const v = b.voice === 'same' ? P.voice : b.voice; return { v, style: b.voice === 'same' ? (P.vstyle || '') : b.style }; }
-function outroKey(P) { const b = BO(); const o = P ? outroVoice(P) : { v: b.voice, style: b.style }; return 'outro_' + hash(o.v + '#' + o.style + '|' + b.text); }
+/** اختيارات النهاية للفيديو ده: الجملة والسطر اللي تحتها ممكن يتكتبوا لكل فيديو (P.otext / P.osub)، والباقي من BO(). */
+function PBO(P) { const b = BO(); if (P && P.otext != null) b.text = P.otext; if (P && P.osub != null) b.sub = P.osub; return b; }
+/** لغة صوت جملة النهاية: عربي لو مكتوبة بالعربي، وإلا لغة الفيديو */
+function outroLang(P, text) { return /[\u0600-\u06FF]/.test(text || '') || !P ? 'egy' : P.lang; }
+function outroKey(P) { const b = PBO(P); const o = P ? outroVoice(P) : { v: b.voice, style: b.style }; const l = outroLang(P, b.text); return 'outro_' + hash('v3|' + o.v + '#' + o.style + '|' + b.text + (l === 'egy' ? '' : '|' + l)); }
 /** يسجّل جملة واحدة بصوت معيّن (Gemini أو الموبايل) ويرجّع الصوت. how = 'outro' أو 'sample'. */
 async function synthText(text, v, style, lang, how, onWait) {
   const L = LANGS[lang] || LANGS.egy; const st = (VSTYLES[style] || VSTYLES[''])[1];
@@ -543,22 +549,33 @@ async function synthText(text, v, style, lang, how, onWait) {
     if (!NATIVE) throw new GErr('صوت الموبايل بيشتغل في تطبيق الأندرويد بس', 'x');
     return trim(await decodeToRate(b64ToBytes(await nativeSynth(text, L.locale, v.slice(2), style))));
   }
-  const say = how === 'outro' ? 'Say exactly this one sentence in ' + L.tts + ', ' + st + ', proudly, like the closing line of a TV program. Say only the sentence:'
-    : 'Read this short text aloud in ' + L.tts + ', ' + st + '. Read only the text:';
-  const body = { contents: [{ parts: [{ text: say + '\n\n' + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
-  const { json } = await G.generate(await G.ttsModels(), body, onWait);
-  const inl = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.inlineData).find(Boolean);
-  if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
-  const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
-  return trim(/wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE));
+  // صيغة قصيرة زي أمثلة جوجل («Say cheerfully: …»): التعليمات الطويلة كانت بتخلّي الصوت يقول كلام زيادة عن المكتوب
+  // جوجل كان ساعات بيقرا التعليمات نفسها بصوت عالي («Say in clear…»). الصيغة دي (ملاحظات المخرج + TRANSCRIPT) من دليل جوجل
+  // بتخليه ينطق اللي تحت TRANSCRIPT بس. ولو الصوت طلع أطول من المتوقع نبعت الجملة لوحدها من غير أي تعليمات.
+  const say = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + st + (how === 'outro' ? ', proud, like the closing line of a TV program' : '') +
+    '.\nSpeak ONLY the transcript below, exactly as written, nothing before or after it.\n\n#### TRANSCRIPT\n' + text;
+  const once = async plain => {
+    const body = { contents: [{ parts: [{ text: plain ? text : say }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
+    const { json } = await G.generate(await G.ttsModels(), body, onWait);
+    const inl = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.inlineData).find(Boolean);
+    if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
+    const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
+    return trim(/wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE));
+  };
+  // لو الصوت أطول بكتير من الجملة (قال كلام زيادة) نجرّب مرة كمان وناخد الأقصر
+  const words = String(text).split(/\s+/).filter(Boolean).length || Math.ceil(String(text).length / 3);
+  const maxSec = words / (L.wpm / 60) * 1.4 + 1.3;
+  let f = await once(false);
+  if (f.length / RATE > maxSec) { try { const g = await once(true); if (g.length < f.length) f = g; } catch (e) { if (e && e.status === 'cancel') throw e; } }
+  return f;
 }
 async function prepareOutro(P, fetchIt) {
-  const b = BO(); if (P.brand !== true || !b.outro || !b.say || !b.text.trim()) return null;
+  const b = PBO(P); if (P.brand !== true || !b.outro || !b.say || !b.text.trim()) return null;
   const { v, style } = outroVoice(P); if (!v || v === 'none') return null;
   const key = outroKey(P); const c = await DB.get(key); if (c || !fetchIt) return c;
   try {
     busy.sub('بيسجّل الجملة الأخيرة…');
-    const f = await synthText(b.text, v, style, 'egy', 'outro', s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
+    const f = await synthText(b.text, v, style, outroLang(P, b.text), 'outro', s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
     await DB.put(key, f); return f;
   } catch (e) { if (e && e.status === 'cancel') throw e; toast('الجملة الأخيرة متسجّلتش بالصوت (' + (e.message || 'خطأ') + ')، هتظهر مكتوبة بس', 5000); return null; }
 }
@@ -580,7 +597,7 @@ function playBuf(f) {
 async function previewVoice(btn, v, style, lang, text, key) {
   if (!v || v === 'none') return toast('اختار صوت الأول');
   if (btn.dataset.playing) { try { prevSrc && prevSrc.stop(); } catch (e) { } return; }
-  key = key || 'prev_' + hash(v + '#' + (style || '') + '|' + lang);
+  key = key || 'prev_' + hash('v3|' + v + '#' + (style || '') + '|' + lang);
   const old = btn.textContent; btn.disabled = true; btn.textContent = '⏳';
   try {
     let f = await DB.get(key);
@@ -628,7 +645,7 @@ function chime(buf, at, notes) { // صوت "تِنج" هادي من نغمات �
   });
 }
 function buildTimeline(P, segs, outroAudio) {
-  const brand = P.brand !== false && P.brand != null ? true : false; const bo = BO();
+  const brand = P.brand !== false && P.brand != null ? true : false; const bo = PBO(P);
   const intro = brand && bo.intro ? BRAND.intro : 0;
   let t = intro + 0.3; const scenes = [];
   P.scenes.forEach((sc, i) => {
@@ -817,12 +834,14 @@ class Renderer {
     const sa = ease((lt - (intro ? 1.6 : 1.0)) / 0.5); ctx.globalAlpha = sa; y += 62 * u;
     if (!intro && bo.text) { // «الفيديو ده مقدّم من نيرسورا» بتظهر مع الصوت
       const pa = ease((lt - 1.3) / 0.5); ctx.save(); ctx.globalAlpha = pa;
+      ctx.direction = /[\u0600-\u06FF]/.test(bo.text) ? 'rtl' : 'ltr';
       const F0 = this.fit(bo.text, Math.min(W - 100 * u, 1000 * u), 2 * 44 * u * 1.3, 42 * u, 24 * u, 900, 1.3);
-      this.lines(F0, W / 2, y + (1 - pa) * 14 * u, '#FFD36B', 'center'); ctx.restore();
+      this.lines(F0, W / 2, y + (1 - pa) * 14 * u, '#FFD36B', 'center'); ctx.restore(); ctx.direction = 'rtl';
       y += F0.lines.length * F0.lh + 22 * u; ctx.globalAlpha = ease((lt - 1.9) / 0.5);
     }
     const line = intro ? (this.TL.lesson || this.TL.title || '') : (bo.sub || '');
     if (line) {
+      ctx.direction = /[\u0600-\u06FF]/.test(line) || !/[A-Za-z\u00C0-\u024F\u0400-\u04FF]/.test(line) ? 'rtl' : 'ltr';
       const F = this.fit(line, Math.min(W - 120 * u, 900 * u), 90 * u, 30 * u, 20 * u, 800);
       const bw = Math.min(W - 80 * u, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 800); return ctx.measureText(l).width; })) + 56 * u), bh = F.lines.length * F.lh + 22 * u;
       this.rr(W / 2 - bw / 2, y - 6 * u, bw, bh, bh / 2 > 30 * u ? 26 * u : bh / 2, 'rgba(255,255,255,.16)'); this.lines(F, W / 2, y - 6 * u + bh / 2, '#fff', 'center', true); y += bh + 24 * u;
@@ -1449,12 +1468,21 @@ function voiceOptions(P) {
 function viewEdit(P) {
   if (P.voice.startsWith('p:') && !NATIVE) P.voice = 'g:Charon';
   const save2 = () => { P.t = Date.now(); save(); };
+  const pb = PBO(P);
   app.innerHTML = `${header('تعديل الفيديو')}
+  <div class="card topcard">
+    <label class="f">🌍 لغة الفيديو كله</label>
+    <select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+    <p class="note">لما تغيّرها، الذكاء الاصطناعي بيحوّل كل حاجة للغة دي: العنوان والنقط والكلام اللي بيتقال وجملة النهاية${isAr(P.lang) ? '' : '، وبيعمل الترجمة العربي اللي تحت'}.</p>
+    <label class="f">🔚 الكلام اللي هيتقال في الآخر</label>
+    <div class="vrow"><input type="text" id="otext" dir="auto" value="${esc(pb.text)}" placeholder="مثلاً: الفيديو ده مقدّم من نيرسورا"><button class="btn sm" id="oplay2" type="button">▶️ اسمع</button></div>
+    <label class="f" style="font-size:.85em">سطر صغير مكتوب تحته (اختياري)</label><input type="text" id="osub" dir="auto" value="${esc(pb.sub)}">
+    <p class="note">بيظهر ويتقال في نهاية الفيديو مع لوجو نيرسورا. سيبه فاضي لو مش عايز جملة.</p>
+  </div>
   <div class="card">
     <label class="f">العنوان</label><input type="text" id="ttl" dir="auto" value="${esc(P.title)}">
     <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-      <div><label class="f">🗣️ لغة الصوت</label><select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></div>
-      <div><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
+      <div style="grid-column:1/-1"><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
     </div>
     <label class="f">🎙️ الصوت</label><div class="vrow"><select id="voice">${voiceOptions(P)}</select><button class="btn sm" id="vplay" type="button">▶️ اسمع</button></div>
     <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
@@ -1464,9 +1492,8 @@ function viewEdit(P) {
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
     <div id="arwrap"${isAr(P.lang) ? ' hidden' : ''}>
       <label class="switch"><span>🇪🇬 ترجمة عربي ثابتة تحت<br><small>تحت خالص بالعربي، وفوقها الكلام اللي بيتقال باللغة اللي اخترتها</small></span><input type="checkbox" id="subar"${P.subAr !== false ? ' checked' : ''}></label>
-      <div class="row"><button class="btn ghost sm grow" id="mkar" type="button">🇪🇬 اعمل الترجمة العربي</button><button class="btn ghost sm grow" id="trall" type="button">🔁 ترجم الفيديو كله للغة دي</button></div>
+      <div class="row"><button class="btn ghost sm grow" id="mkar" type="button">🇪🇬 اعمل الترجمة العربي من جديد</button></div>
     </div>
-    <button class="btn ghost sm" id="trall2" type="button"${isAr(P.lang) ? '' : ' hidden'}>🔁 ترجم الفيديو كله للغة دي</button>
     <label class="switch"><span>🩺 علامة نيرسورا<br><small>لوجو متحرك في الأول، ولوجو صغير فوق طول الشرح، ونهاية «مقدّم من نيرسورا»</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
     <div id="bopts" class="bopts"${P.brand === true ? '' : ' hidden'}></div>
     <label class="f">📚 درس نيرسورا اللي الفيديو ده بتاعه</label><select id="lesson"><option value="">بيحمّل الدروس…</option></select>
@@ -1485,11 +1512,19 @@ function viewEdit(P) {
   };
   vnote();
   $('#ttl').oninput = e => { P.title = e.target.value; save2(); };
-  $('#lang').onchange = e => {
-    P.lang = e.target.value; if (P.subAr == null) P.subAr = true; save2(); $('#voice').innerHTML = voiceOptions(P);
-    $('#arwrap').hidden = isAr(P.lang); $('#trall2').hidden = !isAr(P.lang); drawScenes();
-    toast('الكلام المكتوب لسه بلغته القديمة. دوس «🔁 ترجم الفيديو كله للغة دي» لو عايزه يتترجم');
+  $('#lang').onchange = async e => {
+    const to = e.target.value, from = P.lang; if (to === from) return;
+    if (!S.key) { e.target.value = from; return toast('محتاج مفتاح Gemini الأول (من الإعدادات) علشان أحوّل الفيديو للغة تانية'); }
+    if (!confirm('هحوّل كل حاجة في الفيديو لـ ' + LANGS[to].label + ': العنوان والنقط والكلام اللي بيتقال وجملة النهاية' + (isAr(to) ? '' : ' + ترجمة عربي تحت') + '. أكمّل؟')) { e.target.value = from; return; }
+    P.lang = to; if (P.subAr == null) P.subAr = true;
+    busy.show('بيحوّل الفيديو لـ ' + LANGS[to].label + '… 🌍', '', 0, false);
+    try { await aiTranslate(P, 'all'); save2(); busy.hide(); viewEdit(P); toast('اتحوّل لـ ' + LANGS[to].label + ' ✅ راجعه لو حابب'); }
+    catch (err) { P.lang = from; busy.hide(); e.target.value = from; errorMsg(err); }
   };
+  $('#otext').oninput = e => { P.otext = e.target.value; if (P.otext.trim() && P.brand !== true) { P.brand = true; $('#brand').checked = true; $('#bopts').hidden = false; } if (P.otext.trim() && !BO().outro) { S.bo = Object.assign(BO(), { outro: true }); drawBo(); } save2(); };
+  $('#osub').oninput = e => { P.osub = e.target.value; save2(); };
+  const playOutro = btn => { const b = PBO(P); const o = outroVoice(P); if (!b.text.trim()) return toast('اكتب الجملة الأول'); if (!b.say) return toast('شغّل «الجملة تتقال بالصوت» من اختيارات علامة نيرسورا'); previewVoice(btn, o.v, o.style, outroLang(P, b.text), b.text, outroKey(P)); };
+  $('#oplay2').onclick = () => playOutro($('#oplay2'));
   $('#subar').onchange = e => { P.subAr = e.target.checked; S.subAr = P.subAr; save2(); };
   const tr = async mode => {
     if (!S.key) return toast('محتاج مفتاح Gemini الأول (من الإعدادات)');
@@ -1497,7 +1532,6 @@ function viewEdit(P) {
     try { await aiTranslate(P, mode); save2(); busy.hide(); viewEdit(P); toast('خلصت ✅ راجعها لو حابب'); } catch (e) { busy.hide(); errorMsg(e); }
   };
   $('#mkar').onclick = () => tr('ar');
-  $('#trall').onclick = $('#trall2').onclick = () => { if (confirm('هيترجم العناوين والنقط والكلام كله لـ ' + LANGS[P.lang].label + '. أكمّل؟')) tr('all'); };
   $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
   $('#voice').onchange = e => { P.voice = e.target.value; S.voice = P.voice; save2(); vnote(); };
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
@@ -1507,7 +1541,7 @@ function viewEdit(P) {
     if (SAMPLE[P.lang]) return previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang);
     const sc = P.scenes.find(x => (x.narration || '').trim()); if (!sc) return toast('اكتب كلام في أول مشهد الأول علشان أسمّعهولك');
     const tx = sentences(sc.narration).slice(0, 2).join(' ').slice(0, 220);
-    previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang, tx, 'prev_' + hash(P.voice + '#' + (P.vstyle || '') + '|' + P.lang + '|' + tx));
+    previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang, tx, 'prev_' + hash('v3|' + P.voice + '#' + (P.vstyle || '') + '|' + P.lang + '|' + tx));
   };
   const drawBo = () => {
     const b = BO(); const box2 = $('#bopts');
@@ -1518,8 +1552,7 @@ function viewEdit(P) {
       <label class="switch"><span>🔝 لوجو صغير فوق طول الشرح</span><input type="checkbox" data-b="mark"${b.mark ? ' checked' : ''}></label>
       <label class="switch"><span>🏁 نهاية باللوجو</span><input type="checkbox" data-b="outro"${b.outro ? ' checked' : ''}></label>
       <div${b.outro ? '' : ' hidden'}>
-        <label>جملة النهاية (بتتكتب وبتتقال)</label><input type="text" data-b="text" value="${esc(b.text)}">
-        <label>سطر صغير تحتها (اختياري)</label><input type="text" data-b="sub" value="${esc(b.sub)}">
+        <small class="note">جملة النهاية نفسها بتتكتب فوق في «🔚 الكلام اللي هيتقال في الآخر».</small>
         <label class="switch"><span>🗣️ الجملة تتقال بالصوت</span><input type="checkbox" data-b="say"${b.say ? ' checked' : ''}></label>
         <div class="grid2"${b.say ? '' : ' hidden'}><div><label>صوت الجملة</label><select data-b="voice">${ov}</select></div>
         <div><label>طريقة الكلام</label><select data-b="style">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${b.style === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></div></div>
@@ -1532,9 +1565,7 @@ function viewEdit(P) {
   };
   drawBo();
   $('#bopts').addEventListener('click', e => {
-    if (e.target.id !== 'oplay') return; const b = BO(); const o = outroVoice(P);
-    if (!b.text.trim()) return toast('اكتب جملة النهاية الأول');
-    previewVoice(e.target, o.v, o.style, 'egy', b.text, outroKey(P)); // بتتحفظ وتتستخدم في الفيديو نفسه
+    if (e.target.id !== 'oplay') return; playOutro(e.target);
   });
   lessonSelect(P.lesson && P.lesson.key).then(({ html, ls }) => {
     const sel = $('#lesson'); if (!sel) return; sel.innerHTML = html;
@@ -1603,7 +1634,7 @@ function sceneCard(sc, i, n, showAr) {
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? BO() : 0, P.lesson ? P.lesson.label : ''])); }
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : ''])); }
 
 async function makeVideo(P) {
   if (P.scenes.some(s => !s.narration.trim()) && P.voice !== 'none') {
