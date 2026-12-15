@@ -679,6 +679,53 @@ async function micStart() {
     })
   };
 }
+/* ---------- تنقية الصوت (Ahmed: «صوتي بيطلع مش نقي والـAI بياخده كده… نقّيه واسمعه قبل ما يتطبق») ----------
+   ببلاش وعلى الموبايل نفسه: فلتر يشيل الزنّة/الهوا الواطي (high-pass 80Hz) + spectral gating: بنعرف «بصمة الدوشة» من أهدى
+   أجزاء التسجيل ونطرحها من كل حتة (FFT 512، تنعيم في الوقت والترددات علشان ميطلعش صوت معدني) + بنوطّي الحتت الساكتة. */
+const DENOISE = [['0', 'من غير تنقية'], ['1', 'خفيفة'], ['2', 'متوسطة (مستحسن)'], ['3', 'قوية']];
+function dnLevel() { return S.denoise == null ? 2 : +S.denoise; }
+function fftIn(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang), h = len >> 1;
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < h; k++) { const a = i + k, b = a + h; const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr; re[b] = re[a] - tr; im[b] = im[a] - ti; re[a] += tr; im[a] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+  }
+}
+function denoise(src, level = dnLevel()) {
+  if (!level || !src || src.length < 2048) return src;
+  const L = src.length, x = new Float32Array(L);
+  { // high-pass 80Hz (biquad)
+    const w = 2 * Math.PI * 80 / RATE, al = Math.sin(w) / (2 * 0.707), c = Math.cos(w), a0 = 1 + al;
+    const b0 = (1 + c) / 2 / a0, b1 = -(1 + c) / a0, b2 = b0, a1 = -2 * c / a0, a2 = (1 - al) / a0; let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < L; i++) { const y = b0 * src[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = src[i]; y2 = y1; y1 = y; x[i] = y; }
+  }
+  const N = 512, H = 128, B = N / 2 + 1, F = Math.ceil(L / H) + 3, win = new Float32Array(N);
+  for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / N);
+  const re = new Float64Array(N), im = new Float64Array(N);
+  const frame = f => { const o = f * H - N; for (let i = 0; i < N; i++) { const j = o + i; re[i] = j >= 0 && j < L ? x[j] * win[i] : 0; im[i] = 0; } fftIn(re, im); };
+  // ١) بصمة الدوشة = متوسط أهدى ١٥٪ من الفريمات
+  const E = new Float32Array(F), pw = [];
+  for (let f = 0; f < F; f++) { frame(f); const p = new Float32Array(B); let e = 0; for (let k = 0; k < B; k++) { p[k] = re[k] * re[k] + im[k] * im[k]; e += p[k]; } E[f] = e; pw.push(p); }
+  const ord = Array.from(E.keys()).filter(f => E[f] > 0).sort((a, b) => E[a] - E[b]); const q = ord.slice(0, Math.max(3, Math.round(ord.length * 0.15)));
+  const noise = new Float64Array(B); q.forEach(f => { for (let k = 0; k < B; k++) noise[k] += pw[f][k] / q.length; });
+  const nE = noise.reduce((a, b) => a + b, 0);
+  const over = [0, 1.4, 2.2, 3.5][level], floor = [1, 0.25, 0.12, 0.06][level];
+  // ٢) نطرح الدوشة من كل فريم + تنعيم
+  const out = new Float64Array(L + N), nrm = new Float64Array(L + N), g = new Float32Array(B), prev = new Float32Array(B).fill(1);
+  for (let f = 0; f < F; f++) {
+    frame(f); const p = pw[f];
+    for (let k = 0; k < B; k++) { const r = p[k] > 0 ? 1 - over * noise[k] / p[k] : 0; g[k] = Math.max(floor, Math.sqrt(Math.max(0, r))); }
+    for (let k = 1; k < B - 1; k++) g[k] = Math.max(floor, (g[k - 1] + 2 * g[k] + g[k + 1]) / 4);
+    const quiet = E[f] < nE * (1.5 + level) ? floor / Math.max(floor, 0.5) : 1; // حتة ساكتة → نوطّيها أكتر
+    for (let k = 0; k < B; k++) { let v = g[k] < prev[k] ? 0.55 * prev[k] + 0.45 * g[k] : g[k]; v *= quiet; prev[k] = v; g[k] = v; }
+    for (let k = 0; k < B; k++) { re[k] *= g[k]; im[k] *= g[k]; if (k && k < N / 2) { re[N - k] = re[k]; im[N - k] = -im[k]; } }
+    for (let i = 0; i < N; i++) im[i] = -im[i]; fftIn(re, im); // iFFT
+    const o = f * H - N; for (let i = 0; i < N; i++) { const j = o + i; if (j < 0 || j >= L) continue; out[j] += re[i] / N * win[i]; nrm[j] += win[i] * win[i]; }
+  }
+  const y = new Float32Array(L); for (let i = 0; i < L; i++) y[i] = nrm[i] > 1e-6 ? out[i] / nrm[i] : 0;
+  return y;
+}
 /** يشيل السكوت ويعلّي الصوت لمستوى ثابت */
 function cleanVoice(f) {
   f = trim(f); let pk = 0; for (let i = 0; i < f.length; i++) pk = Math.max(pk, Math.abs(f[i]));
@@ -694,8 +741,35 @@ function wavBlob(f) {
 }
 const MYV = {
   async get() { return DB.get('myvoice'); },
-  async set(f) { const s = { id: uid(), blob: wavBlob(f), sec: f.length / RATE }; await DB.put('myvoice', s); S.myvId = s.id; save(); return s; }
+  async set(f, raw) { const s = { id: uid(), blob: wavBlob(f), raw: raw ? wavBlob(raw) : null, sec: f.length / RATE, dn: dnLevel() }; await DB.put('myvoice', s); S.myvId = s.id; save(); return s; },
+  async rawF() { const v = await this.get(); return v && decodeToRate(new Uint8Array(await (v.raw || v.blob).arrayBuffer())); }
 };
+/** نسخة نضيفة: تنقية + شيل السكوت + تعلية */
+function polish(raw, lv = dnLevel()) { return cleanVoice(lv ? denoise(raw, lv) : raw.slice()); }
+/** شاشة «اسمع قبل وبعد التنقية» واختار القوة → بترجّع الصوت النضيف (أو null لو قال سجّل تاني) */
+function voiceCheck(raw, title = '🎚️ تنقية صوتك') {
+  return new Promise(resolve => {
+    const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
+    let lv = dnLevel(), out = polish(raw, lv);
+    const stop = () => { try { prevSrc && prevSrc.stop(); } catch (e) { } };
+    let unback = null; const end = v => { stop(); if (unback) unback(); d.remove(); resolve(v); };
+    unback = backClose(() => { unback = null; end(null); });
+    d.innerHTML = `<div class="ovl-box recbox"><b>${title}</b>
+      <p class="note">الموبايل بينقّي صوتك من الدوشة والزنّة قبل ما الذكاء الاصطناعي ياخده. اسمع الفرق واختار القوة اللي صوتك فيها أحلى:</p>
+      <div class="row dnlv">${DENOISE.map(([v, l]) => `<button class="btn ghost sm grow" data-lv="${v}">${l}</button>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost grow" id="vcb">▶️ قبل (الأصلي)</button><button class="btn grow" id="vca">▶️ بعد التنقية</button></div>
+      <p class="note" id="vcn"></p>
+      <button class="btn big" id="vcok">✅ تمام، استخدم الصوت النضيف</button>
+      <button class="btn ghost" id="vcre" style="width:100%;margin-top:8px">🔁 لا، هسجّل تاني</button></div>`;
+    const mark = () => { $$('[data-lv]', d).forEach(b => b.classList.toggle('ghost', +b.dataset.lv !== lv)); $('#vcn', d).textContent = (lv ? 'التنقية: ' + DENOISE[lv][1] : 'من غير تنقية') + ' — ' + Math.round(out.length / RATE) + ' ثانية. ' + (lv === 3 ? 'لو صوتك بقى معدني أو مكتوم، خليها متوسطة.' : ''); };
+    $$('[data-lv]', d).forEach(b => b.onclick = () => { lv = +b.dataset.lv; out = polish(raw, lv); mark(); stop(); playBuf(out); });
+    $('#vcb', d).onclick = () => playBuf(raw);
+    $('#vca', d).onclick = () => playBuf(out);
+    $('#vcok', d).onclick = () => { S.denoise = lv; save(); end(out); };
+    $('#vcre', d).onclick = () => end(null);
+    mark();
+  });
+}
 
 /** ElevenLabs (مدفوع): نسخ الصوت + الكلام بيه */
 const EL = {
@@ -893,7 +967,7 @@ function recorder(P, start = 0) {
         if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } draw(); tick = setInterval(() => { const x = $('#rst', d); if (x) x.textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث'; }, 500); return; }
         clearInterval(tick); const m = mic; mic = null; $('#rst', d).textContent = 'بيحفظ…';
         try {
-          const f = cleanVoice(await m.stop()); if (f.length < RATE * 0.4) { toast('التسجيل قصير أوي أو مفيهوش صوت، جرّب تاني'); return draw(); }
+          const f = polish(await m.stop()); if (f.length < RATE * 0.4) { toast('التسجيل قصير أوي أو مفيهوش صوت، جرّب تاني'); return draw(); }
           if (s.outro) await DB.put(outroKey(P), f); else { s.sc.recT = Date.now(); await DB.put(recKey(s.sc), f); }
           P.t = Date.now(); save(); if (i < steps.length - 1) i++;
         } catch (e) { errorMsg(e); }
@@ -908,11 +982,12 @@ function recorder(P, start = 0) {
   });
 }
 /** زرار الرجوع في الموبايل يقفل المربع المفتوح بدل ما يطلع من التطبيق. بيرجّع دالة تتنادي لما المربع يتقفل بزرار. */
+let bcDepth = 0; // مربعات فوق بعض (تسجيل البصمة ← التنقية): الرجوع يقفل اللي فوق بس
 function backClose(onBack) {
-  let done = false; history.pushState({ fhOvl: 1 }, '', location.href);
-  const h = () => { if (done) return; done = true; window.removeEventListener('popstate', h); onBack(); };
+  let done = false; const my = ++bcDepth; history.pushState({ fhOvl: my }, '', location.href);
+  const h = () => { if (done) return; const cur = (history.state && history.state.fhOvl) || 0; if (cur >= my) return; done = true; bcDepth = my - 1; window.removeEventListener('popstate', h); onBack(); };
   window.addEventListener('popstate', h);
-  return () => { if (done) return; done = true; window.removeEventListener('popstate', h); if (history.state && history.state.fhOvl) history.back(); };
+  return () => { if (done) return; done = true; bcDepth = my - 1; window.removeEventListener('popstate', h); if (history.state && history.state.fhOvl === my) history.back(); };
 }
 /** شاشة تسجيل بصمة صوتك (الفقرة قدامك كبيرة) → بتحفظها في MYV */
 function sampleRecorder() {
@@ -928,9 +1003,11 @@ function sampleRecorder() {
       if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } $('#sgo', d).textContent = '⏹️ خلّصت'; tick = setInterval(() => { $('#sst', d).textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث'; }, 500); return; }
       clearInterval(tick); const m = mic; mic = null; $('#sst', d).textContent = 'بيحفظ…';
       try {
-        const f = cleanVoice(await m.stop());
-        if (f.length < RATE * 8) { $('#sst', d).textContent = '⚠️ قصيرة أوي (' + Math.round(f.length / RATE) + ' ث). اقرا الفقرة كلها، جرّب تاني'; $('#sgo', d).textContent = '🔴 ابدأ التسجيل'; return; }
-        await MYV.set(f); toast('✅ بصمة صوتك اتحفظت'); end(true);
+        const raw = await m.stop(); const f0 = trim(raw.slice());
+        if (f0.length < RATE * 8) { $('#sst', d).textContent = '⚠️ قصيرة أوي (' + Math.round(f0.length / RATE) + ' ث). اقرا الفقرة كلها، جرّب تاني'; $('#sgo', d).textContent = '🔴 ابدأ التسجيل'; return; }
+        d.hidden = true; const f = await voiceCheck(raw); d.hidden = false;
+        if (!f) { $('#sst', d).textContent = 'دوس 🔴 وسجّل تاني، في مكان أهدى لو تقدر.'; $('#sgo', d).textContent = '🔴 ابدأ التسجيل'; return; }
+        await MYV.set(f, raw); toast('✅ بصمة صوتك اتحفظت (نضيفة)'); end(true);
       } catch (e) { errorMsg(e); $('#sgo', d).textContent = '🔴 ابدأ التسجيل'; }
     };
   });
@@ -1934,10 +2011,12 @@ function viewEdit(P) {
     const box = $('#fpbox'); const clone = P.voice === 'hf' || P.voice.startsWith('el:'); box.hidden = !clone; if (!clone) return;
     const smp = await MYV.get(); const el = P.voice.startsWith('el:');
     let h = '<b>🧬 بصمة صوتك</b>';
-    h += smp ? `<p class="note">✅ الذكاء الاصطناعي عنده بصمة صوتك (${Math.round(smp.sec)} ثانية). ${el ? '' : 'دوس «▶️ اسمع» فوق علشان تسمع صوتك بيقول جملة.'}</p><button class="btn ghost sm" id="fprec">🔁 سجّل البصمة من جديد</button>`
+    h += smp ? `<p class="note">✅ الذكاء الاصطناعي عنده بصمة صوتك (${Math.round(smp.sec)} ثانية). البصمة متنقّية من الدوشة.</p><div class="row"><button class="btn sm grow" id="fpai">🧪 اسمع الذكاء الاصطناعي بصوتي</button><button class="btn ghost sm grow" id="fpdn">🎚️ اسمع/نقّي البصمة</button></div><button class="btn ghost sm" id="fprec" style="margin-top:6px">🔁 سجّل البصمة من جديد</button>`
       : '<p class="note">علشان الذكاء الاصطناعي يتكلم بصوتك لازم يسمعك الأول: اقرا فقرة قصيرة (٣٠–٦٠ ثانية) مرة واحدة بس، وبعدها بيقول أي كلام في أي فيديو بصوتك.</p><button class="btn rec" id="fprec" style="width:100%">🔴 سجّل بصمة صوتي</button>';
     if (el && !S.elVid) h += `<p class="note">⚠️ ElevenLabs محتاج اشتراك مدفوع (~٥$ في الشهر) ومفتاح.</p><div class="keybox"><input type="password" id="fpkey" placeholder="ElevenLabs API key (sk_…)" value="${esc(S.elKey || '')}"><button class="btn sm" id="fpclone"${smp ? '' : ' disabled'}>🧬 اعمل النسخة</button></div><p class="note"><a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">هات المفتاح من هنا</a> بعد ما تشترك.</p>`;
     box.innerHTML = h;
+    const ai = $('#fpai', box); if (ai) ai.onclick = () => { if (el && !S.elVid) return toast('اعمل النسخة الأول (تحت)'); $('#vplay').scrollIntoView({ block: 'center' }); $('#vplay').click(); };
+    const dn = $('#fpdn', box); if (dn) dn.onclick = async () => { const raw = await MYV.rawF(); if (!raw) return; const f = await voiceCheck(raw); if (f) { await MYV.set(f, raw); if (el) { S.elVid = ''; P.voice = 'el:'; save2(); $('#voice').innerHTML = voiceOptions(P); } toast('✅ البصمة اتحدّثت'); fpDraw(); } };
     $('#fprec', box).onclick = async () => { if (await sampleRecorder()) { if (el) { S.elVid = ''; P.voice = 'el:'; save2(); $('#voice').innerHTML = voiceOptions(P); } fpDraw(); } };
     const c = $('#fpclone', box); if (c) c.onclick = async () => {
       S.elKey = $('#fpkey', box).value.trim(); save(); if (!S.elKey) return toast('الصق مفتاح ElevenLabs');
@@ -2239,11 +2318,11 @@ function viewSettings() {
     const b = $('#mvrec');
     if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } b.textContent = '⏹️ وقّف'; mt = setInterval(() => { $('#mvst').textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث (اقرا الفقرة كلها)'; }, 500); return; }
     clearInterval(mt); const m = mic; mic = null; b.textContent = '🔴 سجّل العيّنة'; $('#mvst').textContent = 'بيحفظ…';
-    try { const f = cleanVoice(await m.stop()); if (f.length < RATE * 8) { $('#mvst').textContent = '⚠️ قصيرة أوي (' + Math.round(f.length / RATE) + ' ث). اقرا الفقرة كلها (٣٠ ثانية على الأقل)'; return; } await MYV.set(f); S.elVid = ''; save(); $('#elst').textContent = ''; } catch (e) { errorMsg(e); }
+    try { const raw = await m.stop(); const n = trim(raw.slice()).length; if (n < RATE * 8) { $('#mvst').textContent = '⚠️ قصيرة أوي (' + Math.round(n / RATE) + ' ث). اقرا الفقرة كلها (٣٠ ثانية على الأقل)'; return; } const f = await voiceCheck(raw); if (f) { await MYV.set(f, raw); S.elVid = ''; save(); $('#elst').textContent = ''; } } catch (e) { errorMsg(e); }
     mvShow();
   };
   $('#mvup').onclick = () => $('#mvfile').click();
-  $('#mvfile').onchange = async e => { const f0 = e.target.files[0]; if (!f0) return; try { const f = cleanVoice(await decodeToRate(new Uint8Array(await f0.arrayBuffer()))); await MYV.set(f.length > RATE * 120 ? f.slice(0, RATE * 120) : f); S.elVid = ''; save(); } catch (er) { toast('الملف ده مش صوت مفهوم'); } mvShow(); };
+  $('#mvfile').onchange = async e => { const f0 = e.target.files[0]; if (!f0) return; let raw; try { raw = await decodeToRate(new Uint8Array(await f0.arrayBuffer())); if (raw.length > RATE * 150) raw = raw.slice(0, RATE * 150); } catch (er) { toast('الملف ده مش صوت مفهوم'); return; } const f = await voiceCheck(raw); if (f) { await MYV.set(f, raw); S.elVid = ''; save(); } mvShow(); };
   $('#mvplay').onclick = async () => { const v = await MYV.get(); if (v) playBuf(await decodeToRate(new Uint8Array(await v.blob.arrayBuffer()))); };
   $('#elsave').onclick = () => { S.elKey = $('#elkey').value.trim(); save(); toast(S.elKey ? 'اتحفظ ✅' : 'اتمسح'); };
   $('#elclone').onclick = async () => {

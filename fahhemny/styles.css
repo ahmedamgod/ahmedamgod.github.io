@@ -142,3 +142,4 @@ select.lang2{margin-top:8px}
 .btn.rec{background:#e5484d;color:#fff}
 #myvcard hr{border:0;border-top:1px solid rgba(0,0,0,.08);margin:14px 0}
 .fpbox{margin-top:10px;padding:12px;border-radius:14px;background:rgba(91,59,240,.07)}
+.dnlv{flex-wrap:wrap;gap:6px}.dnlv .btn{min-width:30%}
