@@ -791,12 +791,14 @@ function recorder(P, start = 0) {
     const b = PBO(P); const ov = outroVoice(P);
     const steps = P.scenes.map((sc, i) => ({ t: 'المشهد ' + (i + 1) + ' من ' + P.scenes.length, text: sc.narration, sc }))
       .concat(P.brand === true && b.outro && b.say && b.text.trim() && ov.v === 'rec' ? [{ t: 'جملة النهاية', text: b.text, outro: true }] : []);
-    let i = Math.min(start, steps.length - 1), mic = null, tick = null;
+    let i = Math.min(start, steps.length - 1), mic = null, tick = null, n = 0;
     const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
+    const close = () => { clearInterval(tick); if (mic) { mic.stop().catch(() => { }); mic = null; } try { prevSrc && prevSrc.stop(); } catch (e) { } d.remove(); resolve(n === steps.length); };
+    const unback = backClose(close);
     const has = async s => !!(await DB.get(s.outro ? outroKey(P) : recKey(s.sc)));
     const draw = async () => {
-      const s = steps[i]; const got = await has(s); const n = (await Promise.all(steps.map(has))).filter(Boolean).length;
-      d.innerHTML = `<div class="ovl-box recbox"><div class="row" style="justify-content:space-between"><b>${s.t}</b><small>✅ ${n} من ${steps.length}</small></div>
+      const s = steps[i]; const got = await has(s); n = (await Promise.all(steps.map(has))).filter(Boolean).length;
+      d.innerHTML = `<div class="ovl-box recbox"><div class="row" style="justify-content:space-between;align-items:center"><b>${s.t}</b><small>✅ ${n} من ${steps.length}</small><button class="icon-btn" id="rx" aria-label="اقفل">✕</button></div>
         <div class="prompter" dir="auto">${esc(s.text || '(المشهد ده مفيهوش كلام)')}</div>
         <p class="note" id="rst">${got ? '✅ متسجّل. تقدر تسمعه أو تسجّله تاني.' : 'دوس 🔴 واقرا الكلام اللي فوق بصوتك، وبعدين ⏹️.'}</p>
         <button class="btn big rec" id="rgo">${mic ? '⏹️ وقّف التسجيل' : got ? '🔴 سجّل تاني' : '🔴 سجّل'}</button>
@@ -816,10 +818,17 @@ function recorder(P, start = 0) {
       $('#rprev', d).onclick = () => { if (!mic && i) { i--; draw(); } };
       $('#rnext', d).onclick = () => { if (!mic && i < steps.length - 1) { i++; draw(); } };
       $('#rplay', d).onclick = async () => { const f = await DB.get(s.outro ? outroKey(P) : recKey(s.sc)); if (f) playBuf(f); };
-      $('#rdone', d).onclick = () => { if (mic) return toast('وقّف التسجيل الأول'); try { prevSrc && prevSrc.stop(); } catch (e) { } d.remove(); resolve(n === steps.length); };
+      $('#rdone', d).onclick = $('#rx', d).onclick = () => { if (mic) return toast('وقّف التسجيل الأول'); unback(); close(); };
     };
     draw();
   });
+}
+/** زرار الرجوع في الموبايل يقفل المربع المفتوح بدل ما يطلع من التطبيق. بيرجّع دالة تتنادي لما المربع يتقفل بزرار. */
+function backClose(onBack) {
+  let done = false; history.pushState({ fhOvl: 1 }, '', location.href);
+  const h = () => { if (done) return; done = true; window.removeEventListener('popstate', h); onBack(); };
+  window.addEventListener('popstate', h);
+  return () => { if (done) return; done = true; window.removeEventListener('popstate', h); if (history.state && history.state.fhOvl) history.back(); };
 }
 /** شاشة تسجيل بصمة صوتك (الفقرة قدامك كبيرة) → بتحفظها في MYV */
 function sampleRecorder() {
@@ -828,7 +837,8 @@ function sampleRecorder() {
     d.innerHTML = `<div class="ovl-box recbox"><b>🧬 بصمة صوتك</b><p class="note">اقرا الفقرة دي بصوتك العادي وبهدوء، في مكان مفيهوش دوشة:</p>
       <div class="prompter" dir="rtl">${MYSAMPLE}</div><p class="note" id="sst">دوس 🔴 وابدأ تقرا، ولما تخلّص دوس ⏹️.</p>
       <button class="btn big rec" id="sgo">🔴 ابدأ التسجيل</button><button class="btn ghost" id="sx" style="width:100%;margin-top:8px">إلغاء</button></div>`;
-    const end = v => { clearInterval(tick); d.remove(); resolve(v); };
+    let unback = null; const end = v => { clearInterval(tick); if (unback) unback(); d.remove(); resolve(v); };
+    unback = backClose(() => { unback = null; if (mic) { mic.stop().catch(() => { }); mic = null; } end(false); });
     $('#sx', d).onclick = async () => { if (mic) { try { await mic.stop(); } catch (e) { } } end(false); };
     $('#sgo', d).onclick = async () => {
       if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } $('#sgo', d).textContent = '⏹️ خلّصت'; tick = setInterval(() => { $('#sst', d).textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث'; }, 500); return; }
@@ -1569,14 +1579,15 @@ function ghSetup() {
       <p class="note" id="ghqr"></p>
       <div class="row"><button class="btn grow" data-y>✅ احفظ وكمّل</button><button class="btn ghost grow" data-n>بعدين</button></div></div>`;
     document.body.appendChild(d);
-    $('[data-n]', d).onclick = () => { d.remove(); res(false); };
+    const unback = backClose(() => { d.remove(); res(false); });
+    $('[data-n]', d).onclick = () => { unback(); d.remove(); res(false); };
     $('[data-y]', d).onclick = async () => {
       const v = $('#ghq', d).value.trim(); const r = $('#ghqr', d); if (!v) return (r.textContent = 'الصق الـ token الأول');
       r.className = 'note'; r.textContent = 'بيجرّب…'; const old = S.gh; S.gh = v;
       try {
         const x = await NUR.api(`repos/${NUR.owner}/${NUR.repo}`); if (!x.ok) throw new Error('الـ token مش شايف ' + NUR.repo + ' (' + x.status + ')');
         const j = await x.json(); if (j.permissions && !j.permissions.push) throw new Error('الـ token مالوش صلاحية كتابة (Contents: Read and write)');
-        save(); d.remove(); toast('✅ اتربط. مش هيتطلب تاني'); res(true);
+        save(); unback(); d.remove(); toast('✅ اتربط. مش هيتطلب تاني'); res(true);
       } catch (e) { S.gh = old; r.className = 'bad'; r.textContent = '❌ ' + e.message; }
     };
   });
@@ -1587,7 +1598,8 @@ function confirmBox(html, yes, no) {
     const d = document.createElement('div'); d.className = 'ovl';
     d.innerHTML = `<div class="ovl-box">${html}<div class="row" style="margin-top:12px"><button class="btn grow" data-y>${yes}</button><button class="btn ghost grow" data-n>${no}</button></div></div>`;
     document.body.appendChild(d);
-    const end = v => { $$('video', d).forEach(x => { try { x.pause(); } catch (e) { } }); d.remove(); res(v); };
+    let unback = null; const end = v => { $$('video', d).forEach(x => { try { x.pause(); } catch (e) { } }); if (unback) unback(); d.remove(); res(v); };
+    unback = backClose(() => { unback = null; end(false); });
     $('[data-y]', d).onclick = () => end(true); $('[data-n]', d).onclick = () => end(false);
   });
 }
@@ -1735,7 +1747,8 @@ function errorMsg(e) {
 function alertBox(msg) {
   busy.show('⚠️', '', null, false); $('#busy-t').textContent = msg; $('#busy-s').textContent = '';
   $('.busy-box .spin').style.display = 'none'; const x = $('#busy-x'); x.hidden = false; x.textContent = 'تمام';
-  x.onclick = () => { busy.hide(); $('.busy-box .spin').style.display = ''; x.textContent = 'إلغاء'; x.onclick = () => { busy.cancelled = true; busy.sub('بيلغي…'); }; };
+  const close = () => { busy.hide(); $('.busy-box .spin').style.display = ''; x.textContent = 'إلغاء'; x.onclick = () => { busy.cancelled = true; busy.sub('بيلغي…'); }; };
+  const unback = backClose(close); x.onclick = () => { unback(); close(); };
 }
 
 function voiceOptions(P) {

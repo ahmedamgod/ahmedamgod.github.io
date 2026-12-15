@@ -98,6 +98,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - All three tested only with a fake mic and mocked ElevenLabs/HF in Chromium; real ElevenLabs/HF (hosts not reachable from the
   sandbox) and the mic in the APK (RECORD_AUDIO added, versionCode 3) not tested.
 
+- **Phone back button closes overlays** (Ahmed: back left the app from the recorder): `backClose(onBack)` pushes a history state;
+  popstate closes the overlay; closing by button calls the returned function (history.back). Used by recorder (+ ✕), sampleRecorder,
+  ghSetup, confirmBox, alertBox.
+
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
 `manifest.json`, `icon.svg` (+ PNGs rendered from it), `fonts/` (Cairo). localStorage `fahhemny_v1` = settings + projects (text only).
