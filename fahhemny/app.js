@@ -377,10 +377,14 @@ const DB = {
     } catch (e) { }
   }
 };
-function audioKey(sc, voice, lang, style) { return hash(voice + (style ? '#' + style : '') + '|' + lang + '|' + sc.narration); }
+function audioKey(sc, voice, lang, style) {
+  if (voice === 'rec') return recKey(sc);
+  if (voice === 'hf') voice = 'hf|' + HF.space() + '|' + (S.myvId || '');
+  return hash(voice + (style ? '#' + style : '') + '|' + lang + '|' + sc.narration); }
 function cleanupAudio() {
   const keys = new Set();
   S.projects.forEach(p => p.scenes.forEach(sc => keys.add(audioKey(sc, p.voice, p.lang, p.vstyle))));
+  S.projects.forEach(p => p.scenes.forEach(sc => keys.add(recKey(sc)))); keys.add('myvoice'); // تسجيلاتك وعيّنة صوتك بيفضلوا
   S.projects.forEach(p => { keys.add(outroKey(p)); keys.add('vid_' + p.id); }); // vid_ = آخر فيديو متسجّل (علشان الرفع يكمّل)
   DB.keep(keys);
   const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); })); DB.keep(ik, 'img');
@@ -519,6 +523,17 @@ async function prepareAudio(P) {
   }
   if (!need.length) return segs;
 
+  if (voice === 'rec') throw new GErr('لسه مسجّلتش كلام المشهد ' + need.map(i => i + 1).join('، ') + ' بصوتك. دوس «🎙️ سجّل بصوتك»', 'rec');
+  if (voice === 'hf' || voice.startsWith('el:')) { // نسخة صوتك: مشهد مشهد
+    for (let n = 0; n < need.length; n++) {
+      if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+      const i = need[n]; busy.sub('بيعمل المشهد ' + (i + 1) + ' بصوتك' + (voice === 'hf' ? ' (الموديل المجاني ممكن يبطّأ)' : ''), n / need.length);
+      const f = await cloneSay(P.scenes[i].narration, voice, P.lang);
+      segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
+    }
+    return segs;
+  }
+
   if (voice.startsWith('p:')) {
     if (!NATIVE) throw new GErr('صوت الموبايل بيشتغل في تطبيق الأندرويد بس. اختار صوت من أصوات Gemini.', 'x');
     for (let n = 0; n < need.length; n++) {
@@ -565,6 +580,8 @@ function outroKey(P) { const b = PBO(P); const o = P ? outroVoice(P) : { v: b.vo
 /** يسجّل جملة واحدة بصوت معيّن (Gemini أو الموبايل) ويرجّع الصوت. how = 'outro' أو 'sample'. */
 async function synthText(text, v, style, lang, how, onWait) {
   const L = LANGS[lang] || LANGS.egy; const st = (VSTYLES[style] || VSTYLES[''])[1];
+  if (v === 'rec') throw new GErr('ده صوتك انت: سجّله بنفسك من «🎙️ سجّل بصوتك»', 'x');
+  if (v === 'hf' || v.startsWith('el:')) return cloneSay(text, v, lang);
   if (v.startsWith('p:')) {
     if (!NATIVE) throw new GErr('صوت الموبايل بيشتغل في تطبيق الأندرويد بس', 'x');
     return trim(await decodeToRate(b64ToBytes(await nativeSynth(text, L.locale, v.slice(2), style))));
@@ -592,7 +609,7 @@ async function synthText(text, v, style, lang, how, onWait) {
 async function prepareOutro(P, fetchIt) {
   const b = PBO(P); if (P.brand !== true || !b.outro || !b.say || !b.text.trim()) return null;
   const { v, style } = outroVoice(P); if (!v || v === 'none') return null;
-  const key = outroKey(P); const c = await DB.get(key); if (c || !fetchIt) return c;
+  const key = outroKey(P); const c = await DB.get(key); if (c || !fetchIt || v === 'rec') return c;
   try {
     busy.sub('بيسجّل الجملة الأخيرة…');
     const f = await synthText(b.text, v, style, outroLang(P, b.text), 'outro', s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
@@ -631,6 +648,177 @@ async function previewVoice(btn, v, style, lang, text, key) {
   } catch (e) { errorMsg(e); }
   finally { btn.disabled = false; btn.textContent = old; delete btn.dataset.playing; }
 }
+
+/* ============================== صوتك أنت ==============================
+   ٣ طرق، وانت تختار من قائمة الصوت:
+   - rec  = «صوتي أنا»: بتقرا كلام كل مشهد وتسجّله (مجاني، أحسن جودة). كل تسجيل في IndexedDB تحت recKey(sc).
+   - el:<id> = نسخة صوتك على ElevenLabs (مدفوع ~٥$ في الشهر، المفتاح بتاعك S.elKey): عيّنة صوتك → /v1/voices/add → بيقول أي كلام.
+   - hf   = نسخة صوتك ببلاش من موديل مفتوح على Hugging Face (S.hfSpace، تجريبي: ممكن يبقى بطيء أو واقف).
+   عيّنة صوتك (للنسخ) محفوظة في IndexedDB 'myvoice' = { id, blob(wav), sec }. */
+const MYSAMPLE = 'أهلاً، أنا بسجّل العيّنة دي علشان التطبيق يتعلّم صوتي. النهارده هشرح درس بسيط بهدوء ووضوح. أول حاجة لازم نفهم الفكرة الأساسية، وبعدين ناخد أمثلة من الحياة اليومية. لو فيه حاجة صعبة، هنقسّمها خطوة بخطوة لحد ما تبقى سهلة. ركّز معايا، وخد بالك من الأرقام والمصطلحات المهمة، لأننا هنراجعهم في الآخر. يلا بينا نبدأ.';
+const recKey = sc => 'rec_' + sc.id + '_' + (sc.recT || 0);
+
+/** تسجيل من المايك → {stop(): Promise<Float32Array>} */
+async function micStart() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new GErr('الجهاز ده مش مديني المايك. جرّب من تطبيق الأندرويد أو كروم.', 'x');
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+  catch (e) { throw new GErr('محتاج إذن المايك 🎙️. وافق عليه، ولو اترفض قبل كده: Settings › Apps › فهّمني › Permissions › Microphone › Allow', 'x'); }
+  const mime = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg'].find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+  const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined); const ch = [];
+  rec.ondataavailable = e => { if (e.data && e.data.size) ch.push(e.data); }; rec.start(250);
+  return {
+    t0: Date.now(),
+    stop: () => new Promise((res, rej) => {
+      rec.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        try { res(await decodeToRate(new Uint8Array(await new Blob(ch, { type: rec.mimeType }).arrayBuffer()))); } catch (e) { rej(new GErr('التسجيل مش مفهوم، جرّب تاني', 'x')); }
+      };
+      rec.stop();
+    })
+  };
+}
+/** يشيل السكوت ويعلّي الصوت لمستوى ثابت */
+function cleanVoice(f) {
+  f = trim(f); let pk = 0; for (let i = 0; i < f.length; i++) pk = Math.max(pk, Math.abs(f[i]));
+  if (pk > 0.02) { const g = Math.min(6, 0.89 / pk); for (let i = 0; i < f.length; i++) f[i] *= g; }
+  return f;
+}
+function wavBlob(f) {
+  const b = new ArrayBuffer(44 + f.length * 2), v = new DataView(b), w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + f.length * 2, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, RATE, true); v.setUint32(28, RATE * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, f.length * 2, true);
+  for (let i = 0; i < f.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, f[i])) * 32767, true);
+  return new Blob([b], { type: 'audio/wav' });
+}
+const MYV = {
+  async get() { return DB.get('myvoice'); },
+  async set(f) { const s = { id: uid(), blob: wavBlob(f), sec: f.length / RATE }; await DB.put('myvoice', s); S.myvId = s.id; save(); return s; }
+};
+
+/** ElevenLabs (مدفوع): نسخ الصوت + الكلام بيه */
+const EL = {
+  base: 'https://api.elevenlabs.io/v1',
+  err(code, body) {
+    if (code === 401) return 'مفتاح ElevenLabs غلط. انسخه تاني من الإعدادات.';
+    if (/voice_clon|subscription|plan|upgrade/i.test(body) || code === 402) return 'نسخ الصوت محتاج اشتراك مدفوع في ElevenLabs (Starter ~٥$ في الشهر). الخطة المجانية مفيهاش نسخ صوت.';
+    if (/quota|character/i.test(body)) return 'رصيد الحروف في ElevenLabs خلص الشهر ده. استنى الشهر الجاي أو زوّد الاشتراك، أو اختار صوت تاني.';
+    return 'ElevenLabs رجّع خطأ (' + code + ')';
+  },
+  async clone(blob) {
+    const fd = new FormData(); fd.append('name', 'Fahhemny — صوتي'); fd.append('files', blob, 'my-voice.wav'); fd.append('remove_background_noise', 'true');
+    const r = await fetch(this.base + '/voices/add', { method: 'POST', headers: { 'xi-api-key': S.elKey }, body: fd });
+    const t = await r.text(); if (!r.ok) throw new GErr(this.err(r.status, t), 'x');
+    return JSON.parse(t).voice_id;
+  },
+  async tts(text, vid) {
+    if (!S.elKey) throw new GErr('محتاج مفتاح ElevenLabs (من الإعدادات › صوتك)', 'x');
+    const r = await fetch(this.base + '/text-to-speech/' + encodeURIComponent(vid) + '?output_format=pcm_24000', {
+      method: 'POST', headers: { 'xi-api-key': S.elKey, 'Content-Type': 'application/json', Accept: 'audio/pcm' },
+      body: JSON.stringify({ text, model_id: 'eleven_multilingual_v2', voice_settings: { stability: 0.5, similarity_boost: 0.85 } })
+    });
+    if (!r.ok) throw new GErr(this.err(r.status, await r.text()), 'x');
+    return pcm16ToFloat(new Uint8Array(await r.arrayBuffer()), 24000);
+  }
+};
+
+/** نسخ الصوت ببلاش: أي Space على Hugging Face فيه Gradio (نص + صوت مرجعي ← صوت). بنقرا شكل الـ API من /info ونملاه لوحدنا. */
+const HF = {
+  DEF: 'coqui/xtts',
+  space() { return (S.hfSpace || this.DEF).trim().replace(/^https?:\/\/huggingface\.co\/spaces\//, '').replace(/\/$/, ''); },
+  host() { const s = this.space(); return /^https?:/.test(s) ? s.replace(/\/$/, '') : 'https://' + s.toLowerCase().replace(/[\/._]/g, '-') + '.hf.space'; },
+  _api: null, _ref: null,
+  async api() {
+    if (this._api && this._api.host === this.host()) return this._api;
+    for (const pre of ['/gradio_api', '']) {
+      try {
+        const r = await fetch(this.host() + pre + '/info'); if (!r.ok) continue; const info = await r.json();
+        const eps = Object.entries(info.named_endpoints || {}).filter(([, e]) => (e.parameters || []).some(p => /audio|file/i.test(p.component || '')) && (e.parameters || []).some(p => /textbox/i.test(p.component || '')));
+        if (!eps.length) continue;
+        eps.sort((a, b) => (/tts|predict|synth|infer|generate/i.test(b[0]) ? 1 : 0) - (/tts|predict|synth|infer|generate/i.test(a[0]) ? 1 : 0));
+        return (this._api = { host: this.host(), pre, name: eps[0][0].replace(/^\//, ''), params: eps[0][1].parameters });
+      } catch (e) { }
+    }
+    throw new GErr('الموديل المجاني (' + this.space() + ') مش شغال دلوقتي أو نايم. جرّب كمان شوية، أو حط Space تاني في الإعدادات.', 'x');
+  },
+  async ref() {
+    const s = await MYV.get(); if (!s) throw new GErr('سجّل عيّنة من صوتك الأول (الإعدادات › صوتك)', 'x');
+    const a = await this.api(); if (this._ref && this._ref.id === s.id && this._ref.host === a.host) return this._ref.file;
+    const fd = new FormData(); fd.append('files', s.blob, 'my-voice.wav');
+    const r = await fetch(a.host + a.pre + '/upload', { method: 'POST', body: fd }); if (!r.ok) throw new GErr('رفع عيّنة صوتك للموديل المجاني فشل (' + r.status + ')', 'x');
+    const path = (await r.json())[0]; const file = { path, orig_name: 'my-voice.wav', meta: { _type: 'gradio.FileData' } };
+    this._ref = { id: s.id, host: a.host, file }; return file;
+  },
+  async once(text, lang) {
+    const a = await this.api(); const file = await this.ref(); const code = isAr(lang) ? 'ar' : lang; let usedText = false;
+    const data = a.params.map(p => {
+      const c = p.component || '', lbl = (p.label || p.parameter_name || '') + '', def = p.parameter_has_default ? p.parameter_default : null;
+      if (/audio|file/i.test(c)) return file;
+      if (/textbox/i.test(c)) { if (/ref|transcri|prompt.?text/i.test(lbl) || usedText) return def || ''; usedText = true; return text; }
+      if (/dropdown|radio/i.test(c)) { const ch = ((p.type || {}).enum) || (p.choices || []); const m = ch.find(x => String(Array.isArray(x) ? x[1] : x).toLowerCase() === code); return m != null ? (Array.isArray(m) ? m[1] : m) : def; }
+      if (/checkbox/i.test(c)) return /agree|accept|terms/i.test(lbl) ? true : def != null ? def : false;
+      return def;
+    });
+    const r = await fetch(a.host + a.pre + '/call/' + a.name, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ data }) });
+    if (!r.ok) throw new GErr('الموديل المجاني رفض الطلب (' + r.status + ')', 'x');
+    const { event_id } = await r.json();
+    const ev = await (await fetch(a.host + a.pre + '/call/' + a.name + '/' + event_id)).text();
+    if (/event:\s*error/.test(ev)) throw new GErr('الموديل المجاني مشغول أو وقع. جرّب كمان شوية.', 'x');
+    const m = ev.match(/event:\s*complete\s*\ndata:\s*(.*)/); if (!m) throw new GErr('الموديل المجاني مرجعش صوت', 'x');
+    const out = JSON.parse(m[1]); const f = (Array.isArray(out) ? out : [out]).find(x => x && (x.url || x.path));
+    if (!f) throw new GErr('الموديل المجاني مرجعش صوت', 'x');
+    const url = f.url || a.host + a.pre + '/file=' + f.path;
+    return decodeToRate(new Uint8Array(await (await fetch(url)).arrayBuffer()));
+  },
+  /** الموديلات دي بتقبل جمل قصيرة: نقسّم الكلام ونلزقه بسكتة صغيرة */
+  async tts(text, lang) {
+    const parts = []; let cur = '';
+    sentences(text).forEach(s => { if (cur && (cur + ' ' + s).length > 220) { parts.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s; });
+    if (cur) parts.push(cur); if (!parts.length) parts.push(text);
+    const out = []; for (const p of parts) { out.push(trim(await this.once(p, lang)), new Float32Array(Math.round(RATE * 0.25))); }
+    const all = new Float32Array(out.reduce((x, y) => x + y.length, 0)); let o = 0; out.forEach(a => { all.set(a, o); o += a.length; }); return all;
+  }
+};
+/** كلام بصوت النسخة (ElevenLabs أو المجاني) */
+async function cloneSay(text, v, lang) { return trim(v === 'hf' ? await HF.tts(text, lang) : await EL.tts(text, v.slice(3))); }
+
+/** شاشة التسجيل (زي التلبرومبتر): الكلام كبير قدامك، تسجّل مشهد مشهد. last = جملة النهاية لو صوتها «صوتي أنا» */
+function recorder(P, start = 0) {
+  return new Promise(resolve => {
+    const b = PBO(P); const ov = outroVoice(P);
+    const steps = P.scenes.map((sc, i) => ({ t: 'المشهد ' + (i + 1) + ' من ' + P.scenes.length, text: sc.narration, sc }))
+      .concat(P.brand === true && b.outro && b.say && b.text.trim() && ov.v === 'rec' ? [{ t: 'جملة النهاية', text: b.text, outro: true }] : []);
+    let i = Math.min(start, steps.length - 1), mic = null, tick = null;
+    const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
+    const has = async s => !!(await DB.get(s.outro ? outroKey(P) : recKey(s.sc)));
+    const draw = async () => {
+      const s = steps[i]; const got = await has(s); const n = (await Promise.all(steps.map(has))).filter(Boolean).length;
+      d.innerHTML = `<div class="ovl-box recbox"><div class="row" style="justify-content:space-between"><b>${s.t}</b><small>✅ ${n} من ${steps.length}</small></div>
+        <div class="prompter" dir="auto">${esc(s.text || '(المشهد ده مفيهوش كلام)')}</div>
+        <p class="note" id="rst">${got ? '✅ متسجّل. تقدر تسمعه أو تسجّله تاني.' : 'دوس 🔴 واقرا الكلام اللي فوق بصوتك، وبعدين ⏹️.'}</p>
+        <button class="btn big rec" id="rgo">${mic ? '⏹️ وقّف التسجيل' : got ? '🔴 سجّل تاني' : '🔴 سجّل'}</button>
+        <div class="row" style="margin-top:8px"><button class="btn ghost grow" id="rprev"${i ? '' : ' disabled'}>→ اللي قبله</button><button class="btn ghost grow" id="rplay"${got ? '' : ' disabled'}>▶️ اسمع</button><button class="btn ghost grow" id="rnext"${i < steps.length - 1 ? '' : ' disabled'}>اللي بعده ←</button></div>
+        <button class="btn ${n === steps.length ? '' : 'ghost'}" id="rdone" style="margin-top:8px;width:100%">${n === steps.length ? '✅ خلّصت' : 'اقفل (اللي اتسجّل محفوظ)'}</button></div>`;
+      $('#rgo', d).onclick = async () => {
+        if (!s.text) return;
+        if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } draw(); tick = setInterval(() => { const x = $('#rst', d); if (x) x.textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث'; }, 500); return; }
+        clearInterval(tick); const m = mic; mic = null; $('#rst', d).textContent = 'بيحفظ…';
+        try {
+          const f = cleanVoice(await m.stop()); if (f.length < RATE * 0.4) { toast('التسجيل قصير أوي أو مفيهوش صوت، جرّب تاني'); return draw(); }
+          if (s.outro) await DB.put(outroKey(P), f); else { s.sc.recT = Date.now(); await DB.put(recKey(s.sc), f); }
+          P.t = Date.now(); save(); if (i < steps.length - 1) i++;
+        } catch (e) { errorMsg(e); }
+        draw();
+      };
+      $('#rprev', d).onclick = () => { if (!mic && i) { i--; draw(); } };
+      $('#rnext', d).onclick = () => { if (!mic && i < steps.length - 1) { i++; draw(); } };
+      $('#rplay', d).onclick = async () => { const f = await DB.get(s.outro ? outroKey(P) : recKey(s.sc)); if (f) playBuf(f); };
+      $('#rdone', d).onclick = () => { if (mic) return toast('وقّف التسجيل الأول'); try { prevSrc && prevSrc.stop(); } catch (e) { } d.remove(); resolve(n === steps.length); };
+    };
+    draw();
+  });
+}
+async function recCount(P) { let n = 0; for (const sc of P.scenes) if (sc.narration && await DB.get(recKey(sc))) n++; return n; }
 
 /* ============================== التوقيت ============================== */
 function normAr(s) {
@@ -1534,6 +1722,8 @@ function voiceOptions(P) {
     const vs = nativeVoices().filter(v => (v.lang || '').toLowerCase().startsWith(pre));
     h += `<optgroup label="صوت الموبايل (من غير حد)"><option value="p:"${P.voice === 'p:' ? ' selected' : ''}>صوت الموبايل الافتراضي</option>${vs.map(v => `<option value="p:${esc(v.name)}"${P.voice === 'p:' + v.name ? ' selected' : ''}>${esc(v.name)}${v.net ? ' (محتاج نت)' : ''}</option>`).join('')}</optgroup>`;
   }
+  const o = (v, l) => `<option value="${v}"${P.voice === v ? ' selected' : ''}>${l}</option>`;
+  h += `<optgroup label="صوتك انت">${o('rec', '🎙️ صوتي أنا (أسجّله بنفسي — ببلاش)')}${S.elVid ? o('el:' + S.elVid, '🧬 نسخة صوتي (ElevenLabs)') : ''}${o('hf', '🧪 نسخة صوتي ببلاش (تجريبي)')}</optgroup>`;
   h += `<option value="none"${P.voice === 'none' ? ' selected' : ''}>من غير صوت (ترجمة بس)</option>`;
   return h;
 }
@@ -1558,6 +1748,7 @@ function viewEdit(P) {
       <div style="grid-column:1/-1"><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
     </div>
     <label class="f">🎙️ الصوت</label><div class="vrow"><select id="voice">${voiceOptions(P)}</select><button class="btn sm" id="vplay" type="button">▶️ اسمع</button></div>
+    <button class="btn rec" id="recbtn" type="button" style="width:100%;margin-top:8px"${P.voice === 'rec' ? '' : ' hidden'}>🎙️ سجّل الكلام بصوتك</button>
     <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
     <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
@@ -1583,7 +1774,13 @@ function viewEdit(P) {
   bindGo();
   const vnote = () => {
     $('#vnote').textContent = P.voice.startsWith('g:') ? 'دوس «▶️ اسمع» علشان تسمع الصوت بطريقة الكلام اللي مختارها قبل ما تعمل الفيديو (أول مرة لكل صوت بتاخد طلب واحد من حصة جوجل، وبعد كده بتتحفظ). صوت Gemini مجاني بس ليه عدد طلبات قليل في اليوم (الفيديو بياخد طلب لـ ٣).'
-      : P.voice.startsWith('p:') ? 'صوت الموبايل: مجاني ومن غير حد ويشتغل من غير نت (لو الصوت متنزّل).' : 'الفيديو هيبقى من غير صوت، والترجمة هي اللي بتشرح.';
+      : P.voice.startsWith('p:') ? 'صوت الموبايل: مجاني ومن غير حد ويشتغل من غير نت (لو الصوت متنزّل).'
+      : P.voice === 'rec' ? 'صوتك انت: هتقرا كلام كل مشهد وتسجّله (الكلام بيظهرلك كبير زي التلبرومبتر). ببلاش ومن غير نت.'
+      : P.voice.startsWith('el:') ? 'نسخة صوتك على ElevenLabs: بتقول أي كلام بصوتك. بتاخد من رصيد الحروف الشهري بتاعك (كل مشهد مرة واحدة وبعدين بيتحفظ).'
+      : P.voice === 'hf' ? 'نسخة صوتك ببلاش من موديل مفتوح (تجريبي): ممكن يبقى بطيء أو مشغول، والعربي المصري مش دايمًا مظبوط. محتاج عيّنة صوتك من الإعدادات.'
+      : 'الفيديو هيبقى من غير صوت، والترجمة هي اللي بتشرح.';
+    const rb = $('#recbtn'); rb.hidden = P.voice !== 'rec';
+    if (P.voice === 'rec') recCount(P).then(n => { const t = P.scenes.filter(s => s.narration).length; rb.textContent = '🎙️ سجّل الكلام بصوتك (' + n + ' من ' + t + ' متسجّل)'; });
   };
   vnote();
   $('#ttl').oninput = e => { P.title = e.target.value; save2(); };
@@ -1609,11 +1806,14 @@ function viewEdit(P) {
   };
   $('#mkar').onclick = () => tr('ar');
   $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
-  $('#voice').onchange = e => { P.voice = e.target.value; S.voice = P.voice; save2(); vnote(); };
+  $('#voice').onchange = e => { P.voice = e.target.value; if (P.voice !== 'rec') S.voice = P.voice; save2(); vnote(); };
+  $('#recbtn').onclick = async () => { await recorder(P); vnote(); };
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
   $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
   $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
-  $('#vplay').onclick = () => {
+  $('#vplay').onclick = async () => {
+    if (P.voice === 'rec') { const sc = P.scenes.find(x => x.narration); const f = sc && await DB.get(recKey(sc)); return f ? playBuf(f) : toast('لسه مسجّلتش. دوس «🎙️ سجّل الكلام بصوتك»'); }
+    if (P.voice === 'hf' || P.voice.startsWith('el:')) { const sm = SAMPLE[P.lang] || sentences((P.scenes.find(x => x.narration) || {}).narration || '').slice(0, 2).join(' ') || SAMPLE.egy; return previewVoice($('#vplay'), P.voice, '', P.lang, sm, 'prev_' + hash(audioKey({ narration: sm }, P.voice, P.lang, ''))); }
     if (SAMPLE[P.lang]) return previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang);
     const sc = P.scenes.find(x => (x.narration || '').trim()); if (!sc) return toast('اكتب كلام في أول مشهد الأول علشان أسمّعهولك');
     const tx = sentences(sc.narration).slice(0, 2).join(' ').slice(0, 220);
@@ -1726,7 +1926,14 @@ async function makeVideo(P) {
   busy.show('بيجهّز الصوت… 🎙️', '', 0, true);
   try {
     await fontsReady();
-    const segs = await prepareAudio(P);
+    let segs;
+    try { segs = await prepareAudio(P); }
+    catch (e) {
+      if (e && e.status !== 'rec') throw e;
+      busy.hide(); toast(e.message, 4000); const first = P.scenes.findIndex(s => s.narration);
+      const all = await recorder(P, Math.max(0, first)); if (!all && P.scenes.some(s => s.narration)) { const n = await recCount(P); if (n < P.scenes.filter(s => s.narration).length) return; }
+      busy.show('بيجهّز الصوت… 🎙️', '', 0, true); segs = await prepareAudio(P);
+    }
     const oa = await prepareOutro(P, true);
     MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs, oa), imgs: await loadImgs(P), autoSend: P.autoSend === true && !(P.sent && P.sent.sig === sig(P)) };
     busy.hide(); go('#play/' + P.id);
@@ -1846,6 +2053,34 @@ function viewSettings() {
     <div class="keybox"><input type="password" id="gh" placeholder="github_pat_…" value="${esc(S.gh || '')}" autocomplete="off"><button class="btn sm" id="ghsave">احفظ</button></div>
     <p id="ghres" class="note">بيتحفظ على جهازك بس، ومحدش يقدر يشوفه.</p>
   </div>
+  <div class="card" id="myvcard">
+    <b>🎤 صوتك في الفيديوهات</b>
+    <p class="note" style="font-size:14px">٣ طرق، وبعدين تختار اللي عايزه من قائمة «الصوت» في أي فيديو:</p>
+    <p class="note"><b>١. 🎙️ صوتي أنا (ببلاش، أحسن جودة):</b> مش محتاج حاجة هنا. اختاره من قائمة الصوت، والتطبيق يوريك كلام كل مشهد تقراه وتسجّله.</p>
+    <hr>
+    <b>عيّنة من صوتك</b> <small class="note">(للطريقتين ٢ و ٣)</small>
+    <p class="note">اقرا الفقرة دي بصوت واضح وهادي في مكان مفيهوش دوشة (٣٠–٦٠ ثانية):</p>
+    <div class="prompter small" dir="rtl">${MYSAMPLE}</div>
+    <div class="row"><button class="btn rec grow" id="mvrec">🔴 سجّل العيّنة</button><button class="btn ghost grow" id="mvup">📁 ارفع ملف صوت</button><button class="btn ghost" id="mvplay" disabled>▶️</button></div>
+    <input type="file" id="mvfile" accept="audio/*" hidden>
+    <p class="note" id="mvst">…</p>
+    <hr>
+    <b>٢. 🧬 نسخة صوتك على ElevenLabs (مدفوع)</b>
+    <p class="note">أحسن نسخ لصوتك وبيعرف عربي. محتاج اشتراك <b dir="ltr">Starter</b> (حوالي ٥$ في الشهر)، الخطة المجانية مفيهاش نسخ صوت.</p>
+    <ol class="steps">
+      <li>اعمل حساب في <a href="https://elevenlabs.io/app/subscription" target="_blank" rel="noopener">elevenlabs.io</a> واشترك في <b dir="ltr">Starter</b></li>
+      <li>افتح <a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">API Keys</a> ← <b dir="ltr">Create API Key</b> وانسخه والصقه هنا</li>
+      <li>سجّل العيّنة اللي فوق ودوس «اعمل نسخة من صوتي»</li>
+    </ol>
+    <div class="keybox"><input type="password" id="elkey" placeholder="sk_…" value="${esc(S.elKey || '')}" autocomplete="off"><button class="btn sm" id="elsave">احفظ</button></div>
+    <button class="btn" id="elclone" style="width:100%;margin-top:8px">🧬 اعمل نسخة من صوتي</button>
+    <p class="note" id="elst">${S.elVid ? '✅ نسخة صوتك جاهزة. اختار «🧬 نسخة صوتي» من قائمة الصوت.' : ''}</p>
+    <hr>
+    <b>٣. 🧪 نسخة صوتك ببلاش (تجريبي)</b>
+    <p class="note">موديل مفتوح على Hugging Face. ببلاش، بس ممكن يبقى بطيء أو عليه طابور أو واقف، والعربي المصري مش دايمًا مظبوط. لو الافتراضي واقف حط اسم Space تاني فيه نسخ صوت (زي <span dir="ltr">owner/space-name</span>).</p>
+    <div class="keybox"><input type="text" id="hfsp" dir="ltr" placeholder="${HF.DEF}" value="${esc(S.hfSpace || '')}"><button class="btn sm" id="hftry">🧪 جرّب</button></div>
+    <p class="note" id="hfst"></p>
+  </div>
   <div class="card">
     <b>💡 نصايح</b>
     <ul class="steps" style="font-size:14px">
@@ -1857,6 +2092,33 @@ function viewSettings() {
   </div>
   <div id="about"></div>`;
   bindGo(); aboutSlot($('#about'));
+  // صوتك
+  const mvShow = async () => { const v = await MYV.get(); $('#mvst').textContent = v ? '✅ العيّنة محفوظة (' + Math.round(v.sec) + ' ثانية)' : 'لسه مفيش عيّنة'; $('#mvplay').disabled = !v; };
+  mvShow(); let mic = null, mt = null;
+  $('#mvrec').onclick = async () => {
+    const b = $('#mvrec');
+    if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } b.textContent = '⏹️ وقّف'; mt = setInterval(() => { $('#mvst').textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث (اقرا الفقرة كلها)'; }, 500); return; }
+    clearInterval(mt); const m = mic; mic = null; b.textContent = '🔴 سجّل العيّنة'; $('#mvst').textContent = 'بيحفظ…';
+    try { const f = cleanVoice(await m.stop()); if (f.length < RATE * 8) { $('#mvst').textContent = '⚠️ قصيرة أوي (' + Math.round(f.length / RATE) + ' ث). اقرا الفقرة كلها (٣٠ ثانية على الأقل)'; return; } await MYV.set(f); S.elVid = ''; save(); $('#elst').textContent = ''; } catch (e) { errorMsg(e); }
+    mvShow();
+  };
+  $('#mvup').onclick = () => $('#mvfile').click();
+  $('#mvfile').onchange = async e => { const f0 = e.target.files[0]; if (!f0) return; try { const f = cleanVoice(await decodeToRate(new Uint8Array(await f0.arrayBuffer()))); await MYV.set(f.length > RATE * 120 ? f.slice(0, RATE * 120) : f); S.elVid = ''; save(); } catch (er) { toast('الملف ده مش صوت مفهوم'); } mvShow(); };
+  $('#mvplay').onclick = async () => { const v = await MYV.get(); if (v) playBuf(await decodeToRate(new Uint8Array(await v.blob.arrayBuffer()))); };
+  $('#elsave').onclick = () => { S.elKey = $('#elkey').value.trim(); save(); toast(S.elKey ? 'اتحفظ ✅' : 'اتمسح'); };
+  $('#elclone').onclick = async () => {
+    S.elKey = $('#elkey').value.trim(); save(); if (!S.elKey) return toast('الصق مفتاح ElevenLabs الأول');
+    const v = await MYV.get(); if (!v) return toast('سجّل عيّنة من صوتك الأول');
+    busy.show('بيعمل نسخة من صوتك… 🧬', '', null);
+    try { S.elVid = await EL.clone(v.blob); save(); busy.hide(); $('#elst').textContent = '✅ نسخة صوتك جاهزة. اختار «🧬 نسخة صوتي» من قائمة الصوت في الفيديو.'; } catch (e) { busy.hide(); errorMsg(e); }
+  };
+  $('#hftry').onclick = async () => {
+    S.hfSpace = $('#hfsp').value.trim(); save(); HF._api = null; const st = $('#hfst');
+    if (!(await MYV.get())) return (st.textContent = 'سجّل عيّنة من صوتك الأول (فوق)');
+    st.className = 'note'; st.textContent = '⏳ بيكلّم الموديل المجاني… (ممكن ياخد دقيقة لو كان نايم)';
+    try { const f = await cloneSay(SAMPLE.egy, 'hf', 'egy'); st.className = 'ok'; st.textContent = '✅ شغال! ده صوتك بالنسخة المجانية'; playBuf(f); }
+    catch (e) { st.className = 'bad'; st.textContent = '❌ ' + e.message; }
+  };
   $('#ghsave').onclick = async () => {
     S.gh = $('#gh').value.trim(); save(); const r = $('#ghres');
     if (!S.gh) { r.className = 'note'; r.textContent = 'اتمسح'; return; }

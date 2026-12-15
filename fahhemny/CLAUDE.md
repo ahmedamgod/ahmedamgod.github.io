@@ -81,6 +81,20 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   in IndexedDB, so nothing is re-requested. Nursora lessons cached in localStorage `fahhemny_bank` (refetched at most once a day).
   sw.js: files with `?v=` + fonts/icons are cache-first (no download on every launch); index.html stays network-first.
 
+## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
+- `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
+  `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =
+  `rec_<sceneId>_<sc.recT>` (= `audioKey` for voice rec, so re-recording changes `sig`). Outro with voice rec is recorded as the last
+  step under `outroKey`. `makeVideo` opens the recorder when scenes are missing (`GErr` status `rec`). Editor button «سجّل الكلام بصوتك (n من m)».
+- Settings «🎤 صوتك»: voice sample (read `MYSAMPLE`, ≥8 s, or upload a file) → IndexedDB `myvoice` {id, blob wav, sec} (`MYV`, `S.myvId`).
+- `el:<voiceId>` ElevenLabs (paid Starter, user's key `S.elKey`): `EL.clone` → POST /v1/voices/add (multipart) → `S.elVid`;
+  `EL.tts` → /v1/text-to-speech/{id}?output_format=pcm_24000, model eleven_multilingual_v2. Errors mapped in `EL.err`.
+- `hf` free clone (experimental): `HF` talks to any Gradio Space (`S.hfSpace`, default `coqui/xtts`): reads `/gradio_api/info`
+  (or `/info`), picks an endpoint with a Textbox + Audio/File param, uploads the sample, fills params by type (text, language
+  'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key includes space + sample id.
+- All three tested only with a fake mic and mocked ElevenLabs/HF in Chromium; real ElevenLabs/HF (hosts not reachable from the
+  sandbox) and the mic in the APK (RECORD_AUDIO added, versionCode 3) not tested.
+
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
 `manifest.json`, `icon.svg` (+ PNGs rendered from it), `fonts/` (Cairo). localStorage `fahhemny_v1` = settings + projects (text only).
