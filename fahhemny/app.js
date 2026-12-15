@@ -311,7 +311,7 @@ const DB = {
   async keep(keys, name = 'audio') { // يمسح الصوت/الصور اللي مبقتش مستخدمة في أي مشروع
     try {
       const d = await this.open(); const st = d.transaction(name, 'readwrite').objectStore(name);
-      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k)) st.delete(k); });
+      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k) && !String(k).startsWith('prev_')) st.delete(k); }); // prev_ = عينات الأصوات، بتفضل
     } catch (e) { }
   }
 };
@@ -496,26 +496,63 @@ async function prepareAudio(P) {
 /** صوت الجملة الأخيرة («الفيديو ده مقدّم من نيرسورا»): طلب واحد بس، وبيتحفظ ويستخدم في كل الفيديوهات. */
 function outroVoice(P) { const b = BO(); const v = b.voice === 'same' ? P.voice : b.voice; return { v, style: b.voice === 'same' ? (P.vstyle || '') : b.style }; }
 function outroKey(P) { const b = BO(); const o = P ? outroVoice(P) : { v: b.voice, style: b.style }; return 'outro_' + hash(o.v + '#' + o.style + '|' + b.text); }
+/** يسجّل جملة واحدة بصوت معيّن (Gemini أو الموبايل) ويرجّع الصوت. how = 'outro' أو 'sample'. */
+async function synthText(text, v, style, lang, how, onWait) {
+  const L = LANGS[lang] || LANGS.egy; const st = (VSTYLES[style] || VSTYLES[''])[1];
+  if (v.startsWith('p:')) {
+    if (!NATIVE) throw new GErr('صوت الموبايل بيشتغل في تطبيق الأندرويد بس', 'x');
+    return trim(await decodeToRate(b64ToBytes(await nativeSynth(text, L.locale, v.slice(2), style))));
+  }
+  const say = how === 'outro' ? 'Say exactly this one sentence in ' + L.tts + ', ' + st + ', proudly, like the closing line of a TV program. Say only the sentence:'
+    : 'Read this short text aloud in ' + L.tts + ', ' + st + '. Read only the text:';
+  const body = { contents: [{ parts: [{ text: say + '\n\n' + text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
+  const { json } = await G.generate(await G.ttsModels(), body, onWait);
+  const inl = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.inlineData).find(Boolean);
+  if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
+  const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
+  return trim(/wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE));
+}
 async function prepareOutro(P, fetchIt) {
   const b = BO(); if (P.brand !== true || !b.outro || !b.say || !b.text.trim()) return null;
   const { v, style } = outroVoice(P); if (!v || v === 'none') return null;
   const key = outroKey(P); const c = await DB.get(key); if (c || !fetchIt) return c;
   try {
-    let f;
-    if (v.startsWith('p:')) {
-      if (!NATIVE) return null;
-      f = trim(await decodeToRate(b64ToBytes(await nativeSynth(b.text, 'ar-EG', v.slice(2), style))));
-    } else {
-      busy.sub('بيسجّل الجملة الأخيرة…');
-      const body = { contents: [{ parts: [{ text: 'Say exactly this one sentence in natural Egyptian Arabic, ' + (VSTYLES[style] || VSTYLES[''])[1] + ', proudly, like the closing line of a TV program. Say only the sentence:\n\n' + b.text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
-      const { json } = await G.generate(await G.ttsModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
-      const inl = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.inlineData).find(Boolean);
-      if (!inl) return null;
-      const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
-      f = trim(/wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE));
-    }
+    busy.sub('بيسجّل الجملة الأخيرة…');
+    const f = await synthText(b.text, v, style, 'egy', 'outro', s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
     await DB.put(key, f); return f;
   } catch (e) { if (e && e.status === 'cancel') throw e; toast('الجملة الأخيرة متسجّلتش بالصوت (' + (e.message || 'خطأ') + ')، هتظهر مكتوبة بس', 5000); return null; }
+}
+
+/* ============================== اسمع الصوت قبل ما تختاره ============================== */
+const SAMPLE = {
+  egy: 'أهلاً بيك! أنا اللي هشرحلك الدرس النهارده، خطوة بخطوة وبطريقة بسيطة.',
+  msa: 'أهلاً بك! سأشرح لك هذا الدرس اليوم خطوة بخطوة وبطريقة بسيطة.',
+  en: "Hi there! I'll walk you through today's lesson, step by step, in a simple way."
+};
+let prevSrc = null;
+function playBuf(f) {
+  const c = actx(); if (prevSrc) try { prevSrc.stop(); } catch (e) { }
+  const b = c.createBuffer(1, f.length, RATE); b.copyToChannel(f, 0);
+  const src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(); prevSrc = src;
+  return new Promise(res => { src.onended = res; });
+}
+/** زرار ▶️: أول مرة لصوت Gemini بياخد طلب واحد من الحصة، وبعد كده العيّنة بتتحفظ على الجهاز. */
+async function previewVoice(btn, v, style, lang, text, key) {
+  if (!v || v === 'none') return toast('اختار صوت الأول');
+  if (btn.dataset.playing) { try { prevSrc && prevSrc.stop(); } catch (e) { } return; }
+  key = key || 'prev_' + hash(v + '#' + (style || '') + '|' + lang);
+  const old = btn.textContent; btn.disabled = true; btn.textContent = '⏳';
+  try {
+    let f = await DB.get(key);
+    if (!f) {
+      if (v.startsWith('g:') && !S.key) { toast('محتاج مفتاح Gemini الأول (من الإعدادات)'); return; }
+      f = await synthText(text || SAMPLE[lang] || SAMPLE.egy, v, style, lang, key.startsWith('outro_') ? 'outro' : 'sample', s => { btn.textContent = '⏳ ' + s; });
+      await DB.put(key, f);
+    }
+    btn.disabled = false; btn.textContent = '⏹️ وقّف'; btn.dataset.playing = '1';
+    await playBuf(f);
+  } catch (e) { errorMsg(e); }
+  finally { btn.disabled = false; btn.textContent = old; delete btn.dataset.playing; }
 }
 
 /* ============================== التوقيت ============================== */
@@ -1332,7 +1369,7 @@ function viewEdit(P) {
       <div><label class="f">🗣️ لغة الصوت</label><select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${v.label}</option>`).join('')}</select></div>
       <div><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
     </div>
-    <label class="f">🎙️ الصوت</label><select id="voice">${voiceOptions(P)}</select>
+    <label class="f">🎙️ الصوت</label><div class="vrow"><select id="voice">${voiceOptions(P)}</select><button class="btn sm" id="vplay" type="button">▶️ اسمع</button></div>
     <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
     <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
@@ -1351,7 +1388,7 @@ function viewEdit(P) {
   <div class="sticky"><div class="in"><button class="btn big" id="make">🎬 اعمل الفيديو</button></div></div>`;
   bindGo();
   const vnote = () => {
-    $('#vnote').textContent = P.voice.startsWith('g:') ? 'صوت Gemini مجاني، بس جوجل بتدي عدد طلبات قليل في اليوم (الفيديو الواحد بياخد طلب لـ ٣ تقريبًا). اللي اتسجّل بيتحفظ ومش بيتعاد.'
+    $('#vnote').textContent = P.voice.startsWith('g:') ? 'دوس «▶️ اسمع» علشان تسمع الصوت بطريقة الكلام اللي مختارها قبل ما تعمل الفيديو (أول مرة لكل صوت بتاخد طلب واحد من حصة جوجل، وبعد كده بتتحفظ). صوت Gemini مجاني بس ليه عدد طلبات قليل في اليوم (الفيديو بياخد طلب لـ ٣).'
       : P.voice.startsWith('p:') ? 'صوت الموبايل: مجاني ومن غير حد ويشتغل من غير نت (لو الصوت متنزّل).' : 'الفيديو هيبقى من غير صوت، والترجمة هي اللي بتشرح.';
   };
   vnote();
@@ -1362,6 +1399,7 @@ function viewEdit(P) {
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
   $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
   $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
+  $('#vplay').onclick = () => previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang);
   const drawBo = () => {
     const b = BO(); const box2 = $('#bopts');
     const ov = `<option value="same"${b.voice === 'same' ? ' selected' : ''}>نفس صوت الشرح</option>` + GVOICES.map(([v, l]) => `<option value="g:${v}"${b.voice === 'g:' + v ? ' selected' : ''}>${esc(l)} (${v})</option>`).join('') +
@@ -1376,6 +1414,7 @@ function viewEdit(P) {
         <label class="switch"><span>🗣️ الجملة تتقال بالصوت</span><input type="checkbox" data-b="say"${b.say ? ' checked' : ''}></label>
         <div class="grid2"${b.say ? '' : ' hidden'}><div><label>صوت الجملة</label><select data-b="voice">${ov}</select></div>
         <div><label>طريقة الكلام</label><select data-b="style">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${b.style === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></div></div>
+        <button class="btn sm ghost" id="oplay" type="button"${b.say ? '' : ' hidden'}>▶️ اسمع جملة النهاية</button>
       </div>`;
     $$('[data-b]', box2).forEach(inp => inp.onchange = () => {
       const k = inp.dataset.b; S.bo = Object.assign(BO(), { [k]: inp.type === 'checkbox' ? inp.checked : inp.value }); save2();
@@ -1383,6 +1422,11 @@ function viewEdit(P) {
     });
   };
   drawBo();
+  $('#bopts').addEventListener('click', e => {
+    if (e.target.id !== 'oplay') return; const b = BO(); const o = outroVoice(P);
+    if (!b.text.trim()) return toast('اكتب جملة النهاية الأول');
+    previewVoice(e.target, o.v, o.style, 'egy', b.text, outroKey(P)); // بتتحفظ وتتستخدم في الفيديو نفسه
+  });
   lessonSelect(P.lesson && P.lesson.key).then(({ html, ls }) => {
     const sel = $('#lesson'); if (!sel) return; sel.innerHTML = html;
     sel.onchange = () => { const l = ls.find(x => x.key === sel.value); P.lesson = l ? { sid: l.sid, li: l.li, key: l.key, label: l.label } : null; save2(); };

@@ -34,6 +34,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `prepareOutro` = one TTS request, cached in IndexedDB under `outroKey` (voice+style+text) → reused by every video; on failure the sentence is only written.
 - **Voice style** `P.vstyle` (`VSTYLES`: عادي / جهوري وفخم / هادي / حماسي) goes into the Gemini TTS prompt and is part of the audio cache key;
   phone voice uses its rate/pitch (جهوري = pitch 0.8). More male voices (Alnilam, Algenib, Orus, Rasalgethi, Schedar) + Gacrux.
+- **Hear a voice first**: «▶️ اسمع» next to the voice (editor) plays `SAMPLE[lang]` with the chosen voice + style (`previewVoice` →
+  `synthText`); cached in IndexedDB as `prev_<hash>` (never cleaned), so each voice+style costs ONE Gemini request only once.
+  «▶️ اسمع جملة النهاية» records the real outro under `outroKey`, so the video reuses it.
 - **Lessons**: `NUR.bank()` fetches `../nursy/app.js`, cuts it before «الجزء (٢): محرك اللعبة» and evals part 1 → QUESTION_BANK.
   New video screen: «هات المادة من درس في نيرسورا» fills the material with the lesson's facts and links the project; editor: lesson select
   (`P.lesson = {sid, li, key, label}`, key = `<subjectId>-<level from 1>`).

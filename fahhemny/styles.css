@@ -127,3 +127,7 @@ textarea.big{min-height:170px}
 .bopts label{display:block;font-size:13px;font-weight:800;margin:8px 2px 4px;color:var(--muted)}
 .bopts label.switch{display:flex;color:var(--text);font-size:15px;margin:0}
 .bopts .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.vrow{display:flex;gap:8px;align-items:center}
+.vrow select{flex:1;min-width:0}
+.vrow .btn{flex:none}
+#oplay{margin-top:10px}
