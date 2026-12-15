@@ -94,7 +94,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `S.hfWork`; optional free HF token `S.hfTok` (bigger ZeroGPU quota) sent as Bearer. These Space ids came from a web search and were NOT
   reachable from the sandbox. `HF` talks to any Gradio Space: reads `/gradio_api/info`
   (or `/info`), picks an endpoint with a Textbox + Audio/File param, uploads the sample, fills params by type (text, language
-  'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key includes space + sample id.
+  'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key = `hf|<sample id>` (same for every Space).
+  **Auto-failover** (Ahmed: «ميجرّب من غير ما يقفل لغاية ما يلاقي»): `HF.tryAll` = any Space failure (info/upload/call/`event: error`/no audio)
+  marks it in `HF.bad` and moves to the next silently (busy line «الموديل … مشغول، بيجرّب موديل تاني…»); when all fail it waits 30 s and
+  loops again (3 rounds) before one final message (GPU-quota text suggests an HF token). Tested with mocks (OmniVoice error → IbrahimSalah used).
 - Editor (Ahmed: «مش عامل إن الذكاء الاصطناعي ياخد بصمة صوتي»): voice list shows the AI-clone options first («🧬 الذكاء الاصطناعي يتكلم بصوتي»);
   choosing one shows `#fpbox` (`fpDraw`): «🔴 سجّل بصمة صوتي» → `sampleRecorder()` overlay (MYSAMPLE teleprompter) → `MYV.set`;
   for ElevenLabs also key + «اعمل النسخة» right there (`el:` with no id until cloned).

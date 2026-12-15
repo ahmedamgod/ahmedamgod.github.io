@@ -379,7 +379,7 @@ const DB = {
 };
 function audioKey(sc, voice, lang, style) {
   if (voice === 'rec') return recKey(sc);
-  if (voice === 'hf') voice = 'hf|' + HF.space() + '|' + (S.myvId || '');
+  if (voice === 'hf') voice = 'hf|' + (S.myvId || ''); // نفس الكاش أيّاً كان الموديل اللي اشتغل
   return hash(voice + (style ? '#' + style : '') + '|' + lang + '|' + sc.narration); }
 function cleanupAudio() {
   const keys = new Set();
@@ -515,7 +515,6 @@ async function prepareAudio(P) {
   const voice = P.voice; const L = LANGS[P.lang]; const style = P.vstyle || '';
   const segs = new Array(P.scenes.length).fill(null);
   if (voice === 'none') return segs;
-  if (voice === 'hf') await HF.api(t => busy.sub(t)); // نعرف الموديل الشغال الأول (مفتاح الكاش بيعتمد عليه)
   const need = [];
   for (let i = 0; i < P.scenes.length; i++) {
     const sc = P.scenes[i]; if (!sc.narration) continue;
@@ -729,7 +728,8 @@ const HF = {
   // موديلات مجانية بنجرّبها بالترتيب لحد ما واحد يرد (أول واحد مصري). اللي اشتغل بيتحفظ في S.hfWork.
   CANDS: ['mohammedaly22/VoiceTut-TTS', 'k2-fsa/OmniVoice', 'IbrahimSalah/Arabic-TTS-Spark', 'silma-ai/silma-tts', 'coqui/xtts'],
   clean(s) { return String(s || '').trim().replace(/^https?:\/\/huggingface\.co\/spaces\//, '').replace(/\/$/, ''); },
-  list() { const u = this.clean(S.hfSpace); return u && u !== this.DEF ? [u] : [S.hfWork].concat(this.CANDS).filter((x, i, a) => x && a.indexOf(x) === i); },
+  list() { const u = this.clean(S.hfSpace); return u && u !== this.DEF ? [u].filter(x => !this.bad.has(x)) : [S.hfWork].concat(this.CANDS).filter((x, i, a) => x && a.indexOf(x) === i).filter(x => !this.bad.has(x)); },
+  bad: new Set(), // موديلات وقعت في المحاولة دي → نتخطاها
   space() { return (this._api && this._api.space) || this.list()[0]; },
   hostOf(s) { return /^https?:/.test(s) ? s.replace(/\/$/, '') : 'https://' + s.toLowerCase().replace(/[\/._]/g, '-') + '.hf.space'; },
   hdr(h = {}) { return S.hfTok ? Object.assign({ Authorization: 'Bearer ' + S.hfTok }, h) : h; },
@@ -751,15 +751,15 @@ const HF = {
           return (this._api = { space: sp, host, pre, name: eps[0][0].replace(/^\//, ''), params: eps[0][1].parameters });
         } catch (e) { }
       }
-      fails.push(sp);
+      fails.push(sp); this.bad.add(sp);
     }
-    throw new GErr('ولا موديل مجاني رد دلوقتي (جرّبت: ' + fails.join('، ') + '). الموديلات المجانية بتنام وبتقع كتير: جرّب كمان شوية، أو استخدم ElevenLabs أو «أسجّل الكلام بنفسي».', 'x');
+    throw new GErr('ولا موديل مجاني رد دلوقتي (جرّبت: ' + fails.join('، ') + ').', 'hfnone');
   },
   async ref() {
-    const s = await MYV.get(); if (!s) throw new GErr('سجّل عيّنة من صوتك الأول (الإعدادات › صوتك)', 'x');
+    const s = await MYV.get(); if (!s) throw new GErr('سجّل بصمة صوتك الأول (تحت قائمة الصوت: «🔴 سجّل بصمة صوتي»)', 'nosample');
     const a = await this.api(); if (this._ref && this._ref.id === s.id && this._ref.host === a.host) return this._ref.file;
     const fd = new FormData(); fd.append('files', s.blob, 'my-voice.wav');
-    const r = await fetch(a.host + a.pre + '/upload', { method: 'POST', body: fd, headers: this.hdr() }); if (!r.ok) throw new GErr('رفع عيّنة صوتك للموديل المجاني فشل (' + r.status + ')', 'x');
+    const r = await fetch(a.host + a.pre + '/upload', { method: 'POST', body: fd, headers: this.hdr() }); if (!r.ok) throw new GErr('upload ' + r.status, 'hfbad');
     const path = (await r.json())[0]; const file = { path, orig_name: 'my-voice.wav', meta: { _type: 'gradio.FileData' } };
     this._ref = { id: s.id, host: a.host, file }; return file;
   },
@@ -779,22 +779,46 @@ const HF = {
       return def;
     });
     const r = await fetch(a.host + a.pre + '/call/' + a.name, { method: 'POST', headers: this.hdr({ 'Content-Type': 'application/json' }), body: JSON.stringify({ data }) });
-    if (!r.ok) throw new GErr('الموديل المجاني رفض الطلب (' + r.status + ')', 'x');
+    if (!r.ok) throw new GErr('call ' + r.status, 'hfbad');
     const { event_id } = await r.json();
     const ev = await (await fetch(a.host + a.pre + '/call/' + a.name + '/' + event_id, { headers: this.hdr() })).text();
-    if (/event:\s*error/.test(ev)) { this._api = null; S.hfWork = ''; save(); throw new GErr(/quota|zerogpu|gpu/i.test(ev) ? 'الموديل المجاني خلّص الحصة المجانية بتاعته النهارده (GPU). حط توكن Hugging Face مجاني في الإعدادات علشان تاخد حصة أكبر، أو جرّب بكرة.' : 'الموديل المجاني مشغول أو وقع. جرّب تاني (هيجرّب موديل تاني).', 'x'); }
-    const m = ev.match(/event:\s*complete\s*\ndata:\s*(.*)/); if (!m) throw new GErr('الموديل المجاني مرجعش صوت', 'x');
+    if (/event:\s*error/.test(ev)) throw new GErr(ev.slice(0, 200), 'hfbad', { gpu: /quota|zerogpu|gpu/i.test(ev) });
+    const m = ev.match(/event:\s*complete\s*\ndata:\s*(.*)/); if (!m) throw new GErr('no complete', 'hfbad');
     const out = JSON.parse(m[1]); const f = (Array.isArray(out) ? out : [out]).find(x => x && (x.url || x.path));
-    if (!f) throw new GErr('الموديل المجاني مرجعش صوت', 'x');
+    if (!f) throw new GErr('no file', 'hfbad');
     const url = f.url || a.host + a.pre + '/file=' + f.path;
-    return decodeToRate(new Uint8Array(await (await fetch(url, { headers: this.hdr() })).arrayBuffer()));
+    const fr = await fetch(url, { headers: this.hdr() }); if (!fr.ok) throw new GErr('file ' + fr.status, 'hfbad');
+    return decodeToRate(new Uint8Array(await fr.arrayBuffer()));
+  },
+  /** Ahmed: «ميجرّبش من غير ما يقفل لغاية ما يلاقي»: لو موديل وقع أو مشغول ننقل للي بعده من غير رسالة خطأ،
+      ولو كلهم وقعوا نستنى ونلف عليهم تاني (3 لفّات) قبل ما نقول. */
+  async tryAll(text, lang) {
+    let gpu = false;
+    for (let round = 0; round < 3; round++) {
+      for (let k = 0; k < 15 && this.list().length; k++) {
+        if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+        let sp = null;
+        try { const a = await this.api(t => busy.sub(t)); sp = a.space; return await this.once(text, lang); }
+        catch (e) {
+          if (e && (e.status === 'nosample' || e.status === 'cancel')) throw e;
+          if (!sp) break; // api() جرّب كل اللي فاضل ومحدش رد
+          if (e && e.gpu) gpu = true;
+          this.bad.add(sp); this._api = null; this._ref = null; if (S.hfWork === sp) { S.hfWork = ''; save(); }
+          busy.sub('الموديل ' + sp + ' مشغول، بيجرّب موديل تاني…');
+        }
+      }
+      this.bad.clear(); this._api = null;
+      if (round < 2) for (let w = 30; w > 0; w--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); busy.sub('كل الموديلات المجانية مشغولة دلوقتي… هيلف عليهم تاني بعد ' + w + ' ث'); await sleep(1000); }
+    }
+    throw new GErr(gpu ? 'الموديلات المجانية خلّصت حصتها المجانية النهارده (GPU). حط توكن Hugging Face مجاني في الإعدادات علشان تاخد حصة أكبر، أو جرّب بكرة، أو استخدم «أسجّل الكلام بنفسي».'
+      : 'جرّبت كل الموديلات المجانية 3 مرات ومحدش فيهم رد. الموديلات المجانية بتنام وبتقع كتير: جرّب كمان شوية، أو استخدم ElevenLabs أو «أسجّل الكلام بنفسي».', 'x');
   },
   /** الموديلات دي بتقبل جمل قصيرة: نقسّم الكلام ونلزقه بسكتة صغيرة */
   async tts(text, lang) {
     const parts = []; let cur = '';
     sentences(text).forEach(s => { if (cur && (cur + ' ' + s).length > 220) { parts.push(cur); cur = s; } else cur = cur ? cur + ' ' + s : s; });
     if (cur) parts.push(cur); if (!parts.length) parts.push(text);
-    const out = []; for (const p of parts) { out.push(trim(await this.once(p, lang)), new Float32Array(Math.round(RATE * 0.25))); }
+    const out = []; for (const p of parts) { out.push(trim(await this.tryAll(p, lang)), new Float32Array(Math.round(RATE * 0.25))); }
     const all = new Float32Array(out.reduce((x, y) => x + y.length, 0)); let o = 0; out.forEach(a => { all.set(a, o); o += a.length; }); return all;
   }
 };
@@ -2191,8 +2215,9 @@ function viewSettings() {
     S.hfSpace = $('#hfsp').value.trim(); S.hfTok = $('#hftok').value.trim(); save(); HF._api = null; const st = $('#hfst');
     if (!(await MYV.get())) return (st.textContent = 'سجّل عيّنة من صوتك الأول (فوق)');
     st.className = 'note'; st.textContent = '⏳ بيكلّم الموديل المجاني… (ممكن ياخد دقيقة لو كان نايم)';
-    try { await HF.api(t => { st.textContent = '⏳ ' + t; }); st.textContent = '⏳ ' + HF.space() + ' رد، بيعمل صوتك…'; const f = await cloneSay(SAMPLE.egy, 'hf', 'egy'); st.className = 'ok'; st.textContent = '✅ شغال (' + HF.space() + ')! ده صوتك بالنسخة المجانية'; playBuf(f); }
-    catch (e) { st.className = 'bad'; st.textContent = '❌ ' + e.message; }
+    const sub0 = busy.sub; busy.sub = t => { st.textContent = '⏳ ' + t; }; busy.cancelled = false;
+    try { const f = await cloneSay(SAMPLE.egy, 'hf', 'egy'); busy.sub = sub0; st.className = 'ok'; st.textContent = '✅ شغال (' + HF.space() + ')! ده صوتك بالنسخة المجانية'; playBuf(f); }
+    catch (e) { busy.sub = sub0; st.className = 'bad'; st.textContent = '❌ ' + e.message; }
   };
   $('#ghsave').onclick = async () => {
     S.gh = $('#gh').value.trim(); save(); const r = $('#ghres');
