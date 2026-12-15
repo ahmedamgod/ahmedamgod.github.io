@@ -97,6 +97,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key = `hf|<sample id>` (same for every Space).
   **Auto-failover** (Ahmed: «ميجرّب من غير ما يقفل لغاية ما يلاقي»): `HF.tryAll` = any Space failure (info/upload/call/`event: error`/no audio)
   marks it in `HF.bad` and moves to the next silently (busy line «الموديل … مشغول، بيجرّب موديل تاني…»); when all fail it loops again right away (1.5 s pause; Ahmed: «خليه يلف عليهم علطول ورا بعض») with NO limit (Ahmed: «لما أدوس اعمل فيديو يدوّر لغاية ما يلاقي ويحمّل»), until it works or he presses إلغاء; `HF.maxRounds` = 1 only for the settings 🧪 button.
+  **More models** (Ahmed: «ضيف موديلات كتيرة… المهم تكون شغالة»): `HF.CANDS` has 17 known Spaces, plus `HF.discover()` which searches
+  `huggingface.co/api/spaces?search=…&expand[]=runtime&expand[]=sdk` from the phone (18 queries in parallel, once per 6 h, localStorage
+  `fahhemny_hfdisc`), keeps only gradio Spaces with runtime.stage RUNNING (skips whisper/asr/music/rvc…), Arabic/multilingual first → `HF.disc`
+  (up to 80) added to `list()`; re-discovered every 3 rounds. huggingface.co was NOT reachable from the sandbox; tested with a mocked API.
   Screen kept on (`keepOn`) while clone scenes are made. `HF.why[space]` = last failure reason, shown under the busy text each round (to diagnose from his screenshots). Tested with mocks: OmniVoice error → IbrahimSalah used; all 5 down in round 1 → round 2 → video done, no dialog.
 - Editor (Ahmed: «مش عامل إن الذكاء الاصطناعي ياخد بصمة صوتي»): voice list shows the AI-clone options first («🧬 الذكاء الاصطناعي يتكلم بصوتي»);
   choosing one shows `#fpbox` (`fpDraw`): «🔴 سجّل بصمة صوتي» → `sampleRecorder()` overlay (MYSAMPLE teleprompter) → `MYV.set`;

@@ -727,9 +727,39 @@ const EL = {
 const HF = {
   DEF: 'تلقائي',
   // موديلات مجانية بنجرّبها بالترتيب لحد ما واحد يرد (أول واحد مصري). اللي اشتغل بيتحفظ في S.hfWork.
-  CANDS: ['mohammedaly22/VoiceTut-TTS', 'k2-fsa/OmniVoice', 'ResembleAI/Chatterbox-Multilingual-TTS', 'IbrahimSalah/Arabic-TTS-Spark', 'silma-ai/silma-tts', 'mrfakename/E2-F5-TTS', 'coqui/xtts'],
+  CANDS: ['mohammedaly22/VoiceTut-TTS', 'k2-fsa/OmniVoice', 'ResembleAI/Chatterbox-Multilingual-TTS', 'IbrahimSalah/Arabic-TTS-Spark', 'silma-ai/silma-tts', 'coqui/xtts',
+    'tonyassi/voice-clone', 'myshell-ai/OpenVoiceV2', 'mrfakename/E2-F5-TTS', 'ResembleAI/Chatterbox', 'Zyphra/Zonos', 'IndexTeam/IndexTTS', 'FunAudioLLM/CosyVoice2-0.5B',
+    'amphion/maskgct', 'fishaudio/fish-speech-1', 'Plachta/VALL-E-X', 'lj1995/GPT-SoVITS-v2'],
+  disc: null, // موديلات لقيناها بالبحث في Hugging Face وهي شغالة دلوقتي (Ahmed: «ضيف موديلات كتيرة… المهم تكون شغالة»)
+  /** بيدوّر في Hugging Face على مساحات صوت/نسخ صوت حالتها RUNNING (شغالة مش نايمة) — من الموبايل نفسه، ومحفوظة ٦ ساعات */
+  async discover(onWait) {
+    try { const c = JSON.parse(localStorage.getItem('fahhemny_hfdisc') || 'null'); if (c && Date.now() - c.t < 6 * 3600e3 && c.ids.length) return (this.disc = c.ids); } catch (e) { }
+    onWait && onWait('بيدوّر في Hugging Face على موديلات صوت شغالة دلوقتي…');
+    const qs = ['voice clone', 'voice cloning', 'clone voice', 'zero shot tts', 'xtts', 'f5-tts', 'chatterbox', 'cosyvoice', 'spark-tts', 'openvoice', 'index-tts', 'arabic tts', 'egyptian', 'fish speech', 'zonos', 'maskgct', 'gpt-sovits', 'tts'];
+    const found = new Map(), skip = /whisper|asr|stt|transcri|separat|music|song|singing|rvc|svc|lip|avatar|video|talking/i;
+    await Promise.all(qs.map(async q => {
+      for (const ex of [true, false]) {
+        try {
+          const u = 'https://huggingface.co/api/spaces?search=' + encodeURIComponent(q) + '&sort=likes&direction=-1&limit=40' + (ex ? '&expand[]=runtime&expand[]=sdk&expand[]=likes' : '');
+          const r = await Promise.race([fetch(u), sleep(15000).then(() => null)]); if (!r || !r.ok) continue;
+          const arr = await r.json(); if (!Array.isArray(arr)) continue;
+          arr.forEach(x => {
+            const id = x && x.id; if (!id || skip.test(id)) return;
+            const st = x.runtime && x.runtime.stage; if (ex && st && !/^RUNNING/.test(st)) return; // نايم/واقع → منضيّعش وقت
+            if (x.sdk && x.sdk !== 'gradio') return;
+            const sc = (x.likes || 0) + (/arab|egypt|masri|multiling|xtts|chatterbox/i.test(id) ? 100000 : 0) + (/clon/i.test(id) ? 5000 : 0);
+            found.set(id, Math.max(found.get(id) || 0, sc));
+          });
+          return;
+        } catch (e) { }
+      }
+    }));
+    const ids = [...found.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 80);
+    if (ids.length) try { localStorage.setItem('fahhemny_hfdisc', JSON.stringify({ t: Date.now(), ids })); } catch (e) { }
+    return (this.disc = ids);
+  },
   clean(s) { return String(s || '').trim().replace(/^https?:\/\/huggingface\.co\/spaces\//, '').replace(/\/$/, ''); },
-  list() { const u = this.clean(S.hfSpace); return u && u !== this.DEF ? [u].filter(x => !this.bad.has(x)) : [S.hfWork].concat(this.CANDS).filter((x, i, a) => x && a.indexOf(x) === i).filter(x => !this.bad.has(x)); },
+  list() { const u = this.clean(S.hfSpace); return u && u !== this.DEF ? [u].filter(x => !this.bad.has(x)) : [S.hfWork].concat(this.CANDS, this.disc || []).filter((x, i, a) => x && a.indexOf(x) === i).filter(x => !this.bad.has(x)); },
   bad: new Set(), // موديلات وقعت في المحاولة دي → نتخطاها
   space() { return (this._api && this._api.space) || this.list()[0]; },
   hostOf(s) { return /^https?:/.test(s) ? s.replace(/\/$/, '') : 'https://' + s.toLowerCase().replace(/[\/._]/g, '-') + '.hf.space'; },
@@ -743,7 +773,7 @@ const HF = {
       const host = this.hostOf(sp);
       for (const pre of ['/gradio_api', '']) {
         try {
-          const r = await Promise.race([fetch(host + pre + '/info', { headers: this.hdr() }), sleep(45000).then(() => null)]); if (!r || !r.ok) { this.why[sp] = r ? 'HTTP ' + r.status : 'مردّش'; continue; } const info = await r.json();
+          const r = await Promise.race([fetch(host + pre + '/info', { headers: this.hdr() }), sleep(25000).then(() => null)]); if (!r || !r.ok) { this.why[sp] = r ? 'HTTP ' + r.status : 'مردّش'; continue; } const info = await r.json();
           const eps = Object.entries(info.named_endpoints || {}).filter(([, e]) => (e.parameters || []).some(p => /audio|file/i.test(p.component || '')) && (e.parameters || []).some(p => /textbox/i.test(p.component || '')));
           if (!eps.length) { this.why[sp] = 'مش موديل نسخ صوت'; continue; }
           const sc = n => (/clon/i.test(n) ? 2 : 0) + (/tts|predict|synth|infer|generate|run/i.test(n) ? 1 : 0);
@@ -798,7 +828,10 @@ const HF = {
   async tryAll(text, lang) {
     let gpu = false;
     for (let round = 0; round < this.maxRounds; round++) {
-      for (let k = 0; k < 15 && this.list().length; k++) {
+      if (!S.hfSpace || this.clean(S.hfSpace) === this.DEF) {
+        if (!this.disc || (round && round % 3 === 0)) { if (round) localStorage.removeItem('fahhemny_hfdisc'); await this.discover(t => busy.sub(t)); } // كل ٣ لفّات ندوّر تاني على الجديد
+      }
+      for (let k = 0; k < 120 && this.list().length; k++) {
         if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
         let sp = null;
         try { const a = await this.api(t => busy.sub(t)); sp = a.space; return await this.once(text, lang); }
@@ -814,7 +847,7 @@ const HF = {
       this.bad.clear(); this._api = null;
       if (round + 1 < this.maxRounds) {
         if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
-        busy.sub('بيلف على الموديلات تاني (لفّة ' + (round + 2) + ')… سيب التطبيق مفتوح، أو دوس إلغاء.\n' + Object.entries(this.why).map(([k, v]) => k.split('/')[1] + ': ' + v).join(' · '));
+        busy.sub('بيلف على الموديلات تاني (لفّة ' + (round + 2) + ', جرّب ' + Object.keys(this.why).length + ' موديل)… سيب التطبيق مفتوح، أو دوس إلغاء.\n' + Object.entries(this.why).slice(-5).map(([k, v]) => k.split('/')[1] + ': ' + v).join(' · '));
         await sleep(1500); // ثانية ونص بس علشان منضغطش على النت
       }
     }
