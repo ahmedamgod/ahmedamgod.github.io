@@ -1,0 +1,38 @@
+# فهّمني بيرفع الفيديو أجزاء (علشان لو النت فصل يكمّل من مكان ما وقف) وبيكتب طلب في nursy/videos-queue/.
+# هنا بنلزق الأجزاء فيديو واحد ونربطه بدرس نيرسورا في nursy/videos.json.
+name: Nursora join videos
+on:
+  push:
+    branches: [main]
+    paths: ['nursy/videos-queue/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: nursora-join
+  cancel-in-progress: false
+jobs:
+  join:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Join parts and link to lessons
+        id: j
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/nursora_join.py
+      - name: Commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A nursy/videos.json nursy/videos-queue
+          git diff --cached --quiet && exit 0
+          git commit -m "nursora: link videos ${{ steps.j.outputs.done }}"
+          for i in 1 2 3 4 5; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+          # ننبّه GitHub Pages يحدّث الموقع (commits بالـ GITHUB_TOKEN ممكن ماتعملش build لوحدها)
+          gh api -X POST repos/${{ github.repository }}/pages/builds || true

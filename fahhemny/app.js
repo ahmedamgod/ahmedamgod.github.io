@@ -381,7 +381,7 @@ function audioKey(sc, voice, lang, style) { return hash(voice + (style ? '#' + s
 function cleanupAudio() {
   const keys = new Set();
   S.projects.forEach(p => p.scenes.forEach(sc => keys.add(audioKey(sc, p.voice, p.lang, p.vstyle))));
-  S.projects.forEach(p => keys.add(outroKey(p)));
+  S.projects.forEach(p => { keys.add(outroKey(p)); keys.add('vid_' + p.id); }); // vid_ = آخر فيديو متسجّل (علشان الرفع يكمّل)
   DB.keep(keys);
   const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); })); DB.keep(ik, 'img');
 }
@@ -1263,24 +1263,51 @@ const NUR = {
     for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
     return this.api(`repos/${this.owner}/${this.repo}/contents/${this.file}`, { method: 'PUT', body: JSON.stringify(Object.assign({ message: msg, content: btoa(bin), branch: 'main' }, sha ? { sha } : {})) });
   },
-  /** الخطوة الكاملة: رفع + كتابة الرابط في الدرس (+ مسح الفيديو القديم بتاع نفس الدرس) */
-  async publish(P, blob, onStep) {
-    const L = P.lesson; const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
-    onStep('بيجهّز مكان الفيديوهات…', 0.02); const rel = await this.release();
-    onStep('بيرفع الفيديو… ⬆️', 0.05);
-    const mb = (blob.size / 1048576).toFixed(1);
-    const asset = await this.upload(rel, blob, `${L.key}-${Date.now().toString(36)}.${ext}`, p => onStep(p >= 0.999 ? 'بيستنى GitHub يستلم آخر جزء… (' + mb + ' ميجا)' : 'بيرفع الفيديو… ⬆️ ' + Math.round(p * 100) + '% من ' + mb + ' ميجا', 0.05 + p * 0.85));
-    onStep('بيربطه بالدرس…', 0.93);
-    let old = null;
-    for (let k = 0; k < 3; k++) { // لو حد عدّل الملف في نفس اللحظة نعيد
-      const { sha, data } = await this.readJson(); old = data[L.key];
-      data[L.key] = { url: asset.browser_download_url, title: P.title, date: new Date().toISOString().slice(0, 10), asset: asset.id, type: blob.type };
-      const r = await this.writeJson(data, sha, `nursora: video for ${L.key}`);
-      if (r.ok) break; if (r.status !== 409 && r.status !== 422 || k === 2) throw new Error('الفيديو اترفع بس الربط بالدرس فشل (' + r.status + ')');
+  async assets(rel) {
+    const out = [];
+    for (let pg = 1; pg < 20; pg++) {
+      const r = await this.api(`repos/${this.owner}/${this.repo}/releases/${rel.id}/assets?per_page=100&page=${pg}&t=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) break; const a = await r.json(); out.push(...a); if (a.length < 100) break;
     }
-    if (old && old.asset && old.asset !== asset.id) try { await this.api(`repos/${this.owner}/${this.repo}/releases/assets/${old.asset}`, { method: 'DELETE' }); } catch (e) { }
-    P.sent = { key: L.key, at: Date.now(), sig: sig(P) }; save();
-    return asset.browser_download_url;
+    return out;
+  },
+  /** الرفع على أجزاء (كل جزء ميجا): الجزء اللي اترفع بيفضل، ولو النت فصل وبدأت تاني بيكمّل من الجزء اللي وقف عنده.
+      بعد آخر جزء بنكتب طلب صغير في nursy/videos-queue/ → GitHub Actions (nursora-join.yml) يلزق الأجزاء فيديو واحد ويربطه بالدرس. */
+  async publish(P, blob, vid, onStep) {
+    const L = P.lesson; const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'; const PART = this.PART || 1048576;
+    const mb = (blob.size / 1048576).toFixed(1);
+    onStep('بيجهّز مكان الفيديوهات…', 0.02); const rel = await this.release();
+    let st = P.up;
+    if (!st || st.vid !== vid || st.size !== blob.size || st.key !== L.key) { st = P.up = { vid, key: L.key, base: `${L.key}-${Date.now().toString(36)}`, size: blob.size, n: Math.max(1, Math.ceil(blob.size / PART)), ext }; save(); }
+    const pname = i => `${st.base}.p${String(i).padStart(3, '0')}`;
+    const have = new Set((await this.assets(rel)).filter(a => a.name.startsWith(st.base + '.p') && a.state === 'uploaded').map(a => a.name));
+    const doneBytes = () => { let b = 0; for (let i = 0; i < st.n; i++) if (have.has(pname(i))) b += Math.min(PART, blob.size - i * PART); return b; };
+    if (have.size) onStep('بيكمّل من ' + Math.round(doneBytes() / blob.size * 100) + '% (اللي اترفع قبل كده محفوظ)', 0.05);
+    for (let i = 0; i < st.n; i++) {
+      if (have.has(pname(i))) continue;
+      const part = blob.slice(i * PART, Math.min(blob.size, (i + 1) * PART), 'application/octet-stream');
+      for (let k = 0; ; k++) {
+        try {
+          await this.upload(rel, part, pname(i), p => { const d = (doneBytes() + p * part.size) / blob.size; onStep('بيرفع الفيديو… ⬆️ ' + Math.round(d * 100) + '% من ' + mb + ' ميجا', 0.05 + d * 0.85); });
+          have.add(pname(i)); break;
+        } catch (e) {
+          if (k >= 2 || /token|401|صلاحية/.test(e.message)) throw new Error(e.message + '\n\nاللي اترفع (' + Math.round(doneBytes() / blob.size * 100) + '%) محفوظ: لما تدوس «ابعته» تاني هيكمّل من مكان ما وقف.');
+          onStep('النت فصل… بيحاول تاني الجزء ده بس', 0.05 + doneBytes() / blob.size * 0.85); await sleep(3000 * (k + 1));
+        }
+      }
+    }
+    onStep('بيربطه بالدرس…', 0.92);
+    const q = { key: L.key, base: st.base, n: st.n, ext, type: blob.type, size: blob.size, title: P.title, date: new Date().toISOString().slice(0, 10) };
+    const txt = JSON.stringify(q, null, 1); const by = new TextEncoder().encode(txt); let bin = ''; by.forEach(c => bin += String.fromCharCode(c));
+    const qr = await this.api(`repos/${this.owner}/${this.repo}/contents/nursy/videos-queue/${st.base}.json`, { method: 'PUT', body: JSON.stringify({ message: `nursora: queue video for ${L.key}`, content: btoa(bin), branch: 'main' }) });
+    if (!qr.ok && qr.status !== 422) throw new Error('الفيديو اترفع بس الربط بالدرس فشل (' + qr.status + '). دوس «ابعته» تاني (مش هيرفع تاني)');
+    P.sent = { key: L.key, at: Date.now(), sig: sig(P) }; P.up = null; save();
+    // GitHub بيلزق الأجزاء في دقيقة تقريبًا: نستنى نشوفه اتربط (طلبات صغيرة جدًا)
+    for (let w = 0; w < 30; w++) {
+      onStep('GitHub بيجمّع الفيديو ويحطه في الدرس… ⏳', 0.93 + w * 0.002); await sleep(8000);
+      try { const { data } = await this.readJson(); if (data[L.key] && data[L.key].base === st.base) return data[L.key].url; } catch (e) { }
+    }
+    return null;
   }
 };
 /** رسالة مفهومة لفشل الرفع */
@@ -1739,12 +1766,15 @@ async function viewPlay(P) {
   // التسجيل مرة واحدة: نفس الملف ينفع للتنزيل وللبعت لنيرسورا
   const getBlob = async () => {
     if (mem.blob) return mem.blob;
+    const kept = await DB.get('vid_' + P.id); // متسجّل قبل كده (حتى لو التطبيق اتقفل) → من غير تسجيل تاني
+    if (kept && kept.sig === sig(P) && kept.blob) { mem.vid = kept.id; return (mem.blob = kept.blob); }
     busy.cancelled = false; busy.show('بيسجّل الفيديو… 🎬', 'سيب الشاشة مفتوحة', 0, true);
     let blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
     $('#pp').textContent = '▶️';
     if (!blob) { busy.hide(); toast('اتلغى'); return null; }
     busy.show('بيجهّز الملف… 🎞️', 'علشان المدة تبان صح في واتساب والمعرض', null);
     if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
+    mem.vid = uid(); await DB.put('vid_' + P.id, { id: mem.vid, sig: sig(P), blob });
     busy.hide(); return (mem.blob = blob);
   };
   // زرار واحد: يربط GitHub لو أول مرة، يعرف الدرس لو مش متحدد، يسجّل الفيديو ويبعته
@@ -1761,9 +1791,9 @@ async function viewPlay(P) {
       }
       const blob = await getBlob(); if (!blob) return;
       busy.show('بيبعت الفيديو لنيرسورا…', '', 0);
-      await NUR.publish(P, blob, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة', p); });
+      const done = await NUR.publish(P, blob, mem.vid, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة', p); });
       busy.hide(); $('#sendnote').textContent = 'الدرس: ' + P.lesson.label + ' · ✅ اتبعت';
-      alertBox('✅ الفيديو اتبعت لدرس «' + P.lesson.label + '» (' + (blob.size / 1048576).toFixed(1) + ' ميجا). هيظهر في نيرسورا خلال دقيقة أو اتنين.');
+      alertBox('✅ الفيديو اتبعت لدرس «' + P.lesson.label + '» (' + (blob.size / 1048576).toFixed(1) + ' ميجا). ' + (done ? 'ظاهر في نيرسورا دلوقتي (ممكن ياخد دقيقة كمان علشان الموقع يتحدّث).' : 'GitHub لسه بيجهّزه، هيظهر في نيرسورا خلال كام دقيقة.'));
     } catch (e) { busy.hide(); errorMsg(e); }
   };
   $('#send').onclick = () => sendNow(false);

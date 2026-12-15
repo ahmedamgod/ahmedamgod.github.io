@@ -66,6 +66,16 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   → play screen starts `sendNow(true)` by itself (skipped if already sent with the same `sig`). `makeVideo` calls `actx()` first (gesture).
 - **Smaller files**: recording at 24 fps, video 0.55 Mb/s (landscape) / 0.5 Mb/s (portrait), audio 48 kb/s ≈ 4.5 MB a minute (was 30 fps, 1.8/1.6 Mb/s, 96k). A 3:42 video at 0.96 Mb/s got HTTP 408 from uploads.github.com on mobile data (slow upload → GitHub timed out); `upErr` explains 408/timeouts, the recorded blob is kept so retrying does not re-record.
 
+- **Resumable upload** (Ahmed: «لو وصل ١٠٪ يثبت، ولو فصل يكمّل من مكان ما وقف»): `NUR.publish(P, blob, vid, onStep)` uploads 1 MB parts
+  as release assets `<lessonKey>-<t36>.p000…` (state in `P.up` = {vid, key, base, size, n}; on retry lists `assets(rel)` and skips
+  uploaded parts; each part retried 3× then stops with «هيكمّل من مكان ما وقف»). The recorded video is kept in IndexedDB
+  `audio/vid_<projectId>` = {id, sig, blob} (kept by `cleanupAudio`) → even after closing the app nothing is re-recorded.
+  Then a queue file `nursy/videos-queue/<base>.json` is PUT on main → `.github/workflows/nursora-join.yml` runs
+  `.github/scripts/nursora_join.py` (gh CLI): downloads the parts, joins them, uploads `<base>.mp4`, writes `nursy/videos.json[key]`
+  (+ `base`), deletes parts + the lesson's old video + the queue file, commits, asks Pages to build. Parts older than 3 days are cleaned.
+  The app polls videos.json (8 s × 30) until `base` matches. Tested with GitHub mocked (browser) and the join script with a fake `gh`;
+  the real Actions run was not tested in the sandbox.
+
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
 `manifest.json`, `icon.svg` (+ PNGs rendered from it), `fonts/` (Cairo). localStorage `fahhemny_v1` = settings + projects (text only).
