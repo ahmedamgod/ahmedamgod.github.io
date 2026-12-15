@@ -1177,7 +1177,7 @@ class Player {
     const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const mime = types.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
     if (!mime) throw new Error('المتصفح ده مبيعرفش يسجّل فيديو. جرّب كروم أو تطبيق الأندرويد.');
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: this.R.land ? 900000 : 800000, audioBitsPerSecond: 64000 });
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: this.R.land ? 550000 : 500000, audioBitsPerSecond: 48000 });
     const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const done = new Promise(res => { rec.onstop = res; });
     let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
@@ -1247,7 +1247,7 @@ const NUR = {
     if (NATIVE && NATIVE.upBegin) return nativeUpload(url, blob, onP); // تطبيق الأندرويد: الرفع من Java (أضمن للملفات الكبيرة)
     onP && onP(0.1);
     const r = await fetch(url, { method: 'POST', body: blob, headers: { Authorization: 'Bearer ' + S.gh, 'Content-Type': blob.type || 'video/mp4', Accept: 'application/vnd.github+json' } });
-    if (!r.ok) throw new Error('رفع الفيديو فشل (' + r.status + ')');
+    if (!r.ok) throw new Error(upErr(r.status));
     return r.json();
   },
   async readJson() {
@@ -1268,7 +1268,8 @@ const NUR = {
     const L = P.lesson; const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
     onStep('بيجهّز مكان الفيديوهات…', 0.02); const rel = await this.release();
     onStep('بيرفع الفيديو… ⬆️', 0.05);
-    const asset = await this.upload(rel, blob, `${L.key}-${Date.now().toString(36)}.${ext}`, p => onStep('بيرفع الفيديو… ⬆️ ' + Math.round(p * 100) + '%', 0.05 + p * 0.85));
+    const mb = (blob.size / 1048576).toFixed(1);
+    const asset = await this.upload(rel, blob, `${L.key}-${Date.now().toString(36)}.${ext}`, p => onStep(p >= 0.999 ? 'بيستنى GitHub يستلم آخر جزء… (' + mb + ' ميجا)' : 'بيرفع الفيديو… ⬆️ ' + Math.round(p * 100) + '% من ' + mb + ' ميجا', 0.05 + p * 0.85));
     onStep('بيربطه بالدرس…', 0.93);
     let old = null;
     for (let k = 0; k < 3; k++) { // لو حد عدّل الملف في نفس اللحظة نعيد
@@ -1282,6 +1283,12 @@ const NUR = {
     return asset.browser_download_url;
   }
 };
+/** رسالة مفهومة لفشل الرفع */
+function upErr(code) {
+  if (code === 401) return 'رفع الفيديو فشل: الـ token غلط أو اتمسح (401). اربطه تاني من الإعدادات';
+  if (code === 408 || code <= 0 || code === 504 || code === 502) return 'النت كان بطيء والرفع خد وقت طويل، فـ GitHub قفل الاتصال قبل ما الفيديو يوصل كله (' + code + '). الفيديو نفسه محفوظ ومش هيتسجّل تاني: جرّب «ابعته» تاني وانت على Wi‑Fi أو نت أقوى.';
+  return 'رفع الفيديو فشل (' + code + ')';
+}
 /** تطبيق الأندرويد: الفيديو يتبعت لـ Java على أجزاء، وهي اللي ترفعه (من غير مشاكل CORS أو ذاكرة). */
 function nativeUpload(url, blob, onP) {
   return new Promise(async (res, rej) => {
@@ -1300,7 +1307,7 @@ function nativeUpload(url, blob, onP) {
         if (rid !== id) return; window.__fhUp = null;
         let body = ''; try { body = new TextDecoder().decode(Uint8Array.from(atob(body64 || ''), c => c.charCodeAt(0))); } catch (e) { }
         if (code >= 200 && code < 300) { try { res(JSON.parse(body)); } catch (e) { rej(new Error('رد GitHub مش مفهوم')); } }
-        else rej(new Error('رفع الفيديو فشل (' + code + ')' + (code === 401 ? ' — الـ token غلط' : '')));
+        else rej(new Error(upErr(code)));
       };
       NATIVE.upSend(id, url, S.gh, blob.type || 'video/mp4');
     } catch (e) { rej(e); }

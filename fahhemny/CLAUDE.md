@@ -64,7 +64,7 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `writeScript` gets `o.lessons` → top-level schema field `lesson` → new project's `P.lesson` + `P.lessonAI` (editor note).
   `P.autoSend` (default on via `S.autoSend`, editor switch «🚀 أول ما الفيديو يخلص ابعته…»): `makeVideo` sets `MEM.autoSend`
   → play screen starts `sendNow(true)` by itself (skipped if already sent with the same `sig`). `makeVideo` calls `actx()` first (gesture).
-- **Smaller files**: recording at 24 fps, video 0.9 Mb/s (landscape) / 0.8 Mb/s (portrait), audio 64 kb/s (was 30 fps, 1.8/1.6 Mb/s, 96k).
+- **Smaller files**: recording at 24 fps, video 0.55 Mb/s (landscape) / 0.5 Mb/s (portrait), audio 48 kb/s ≈ 4.5 MB a minute (was 30 fps, 1.8/1.6 Mb/s, 96k). A 3:42 video at 0.96 Mb/s got HTTP 408 from uploads.github.com on mobile data (slow upload → GitHub timed out); `upErr` explains 408/timeouts, the recorded blob is kept so retrying does not re-record.
 
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
