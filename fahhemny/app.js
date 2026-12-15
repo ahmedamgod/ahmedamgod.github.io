@@ -520,7 +520,7 @@ async function prepareAudio(P) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
     const grp = groups[gi];
     busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length, gi / groups.length);
-    const text = 'Read the following lesson aloud in ' + L.tts + ', ' + (VSTYLES[style] || VSTYLES[''])[1] + '. Make a clear pause of about one second between paragraphs. Read only the lesson text:\n\n' +
+    const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nMake a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
     const { json } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
@@ -541,7 +541,7 @@ function outroVoice(P) { const b = BO(); const v = b.voice === 'same' ? P.voice 
 function PBO(P) { const b = BO(); if (P && P.otext != null) b.text = P.otext; if (P && P.osub != null) b.sub = P.osub; return b; }
 /** لغة صوت جملة النهاية: عربي لو مكتوبة بالعربي، وإلا لغة الفيديو */
 function outroLang(P, text) { return /[\u0600-\u06FF]/.test(text || '') || !P ? 'egy' : P.lang; }
-function outroKey(P) { const b = PBO(P); const o = P ? outroVoice(P) : { v: b.voice, style: b.style }; const l = outroLang(P, b.text); return 'outro_' + hash('v2|' + o.v + '#' + o.style + '|' + b.text + (l === 'egy' ? '' : '|' + l)); }
+function outroKey(P) { const b = PBO(P); const o = P ? outroVoice(P) : { v: b.voice, style: b.style }; const l = outroLang(P, b.text); return 'outro_' + hash('v3|' + o.v + '#' + o.style + '|' + b.text + (l === 'egy' ? '' : '|' + l)); }
 /** يسجّل جملة واحدة بصوت معيّن (Gemini أو الموبايل) ويرجّع الصوت. how = 'outro' أو 'sample'. */
 async function synthText(text, v, style, lang, how, onWait) {
   const L = LANGS[lang] || LANGS.egy; const st = (VSTYLES[style] || VSTYLES[''])[1];
@@ -550,9 +550,12 @@ async function synthText(text, v, style, lang, how, onWait) {
     return trim(await decodeToRate(b64ToBytes(await nativeSynth(text, L.locale, v.slice(2), style))));
   }
   // صيغة قصيرة زي أمثلة جوجل («Say cheerfully: …»): التعليمات الطويلة كانت بتخلّي الصوت يقول كلام زيادة عن المكتوب
-  const say = 'Say in ' + L.tts + ', ' + st + (how === 'outro' ? ', proudly' : '') + ', word for word, nothing before or after: ' + text;
-  const once = async () => {
-    const body = { contents: [{ parts: [{ text: say }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
+  // جوجل كان ساعات بيقرا التعليمات نفسها بصوت عالي («Say in clear…»). الصيغة دي (ملاحظات المخرج + TRANSCRIPT) من دليل جوجل
+  // بتخليه ينطق اللي تحت TRANSCRIPT بس. ولو الصوت طلع أطول من المتوقع نبعت الجملة لوحدها من غير أي تعليمات.
+  const say = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + st + (how === 'outro' ? ', proud, like the closing line of a TV program' : '') +
+    '.\nSpeak ONLY the transcript below, exactly as written, nothing before or after it.\n\n#### TRANSCRIPT\n' + text;
+  const once = async plain => {
+    const body = { contents: [{ parts: [{ text: plain ? text : say }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: v.slice(2) } } } } };
     const { json } = await G.generate(await G.ttsModels(), body, onWait);
     const inl = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.inlineData).find(Boolean);
     if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
@@ -561,9 +564,9 @@ async function synthText(text, v, style, lang, how, onWait) {
   };
   // لو الصوت أطول بكتير من الجملة (قال كلام زيادة) نجرّب مرة كمان وناخد الأقصر
   const words = String(text).split(/\s+/).filter(Boolean).length || Math.ceil(String(text).length / 3);
-  const maxSec = words / (L.wpm / 60) * 1.8 + 2.5;
-  let f = await once();
-  if (f.length / RATE > maxSec) { try { const g = await once(); if (g.length < f.length) f = g; } catch (e) { if (e && e.status === 'cancel') throw e; } }
+  const maxSec = words / (L.wpm / 60) * 1.4 + 1.3;
+  let f = await once(false);
+  if (f.length / RATE > maxSec) { try { const g = await once(true); if (g.length < f.length) f = g; } catch (e) { if (e && e.status === 'cancel') throw e; } }
   return f;
 }
 async function prepareOutro(P, fetchIt) {
@@ -594,7 +597,7 @@ function playBuf(f) {
 async function previewVoice(btn, v, style, lang, text, key) {
   if (!v || v === 'none') return toast('اختار صوت الأول');
   if (btn.dataset.playing) { try { prevSrc && prevSrc.stop(); } catch (e) { } return; }
-  key = key || 'prev_' + hash('v2|' + v + '#' + (style || '') + '|' + lang);
+  key = key || 'prev_' + hash('v3|' + v + '#' + (style || '') + '|' + lang);
   const old = btn.textContent; btn.disabled = true; btn.textContent = '⏳';
   try {
     let f = await DB.get(key);
@@ -1524,7 +1527,7 @@ function viewEdit(P) {
     if (SAMPLE[P.lang]) return previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang);
     const sc = P.scenes.find(x => (x.narration || '').trim()); if (!sc) return toast('اكتب كلام في أول مشهد الأول علشان أسمّعهولك');
     const tx = sentences(sc.narration).slice(0, 2).join(' ').slice(0, 220);
-    previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang, tx, 'prev_' + hash('v2|' + P.voice + '#' + (P.vstyle || '') + '|' + P.lang + '|' + tx));
+    previewVoice($('#vplay'), P.voice, P.vstyle || '', P.lang, tx, 'prev_' + hash('v3|' + P.voice + '#' + (P.vstyle || '') + '|' + P.lang + '|' + tx));
   };
   const drawBo = () => {
     const b = BO(); const box2 = $('#bopts');
