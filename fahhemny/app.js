@@ -224,7 +224,7 @@ function sceneSchema(withAr) {
   };
 }
 
-const AR_RULE = '- ar = the narration translated into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle under the spoken subtitle: one array entry per sentence of the narration, in the same order, same number of sentences, each entry short and clear. Keep important technical terms understandable (you may add the original term in parentheses).';
+const AR_RULE = '- ar = the narration translated into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle under the spoken subtitle. NOT word-for-word: translate the MEANING the way a kind Egyptian teacher would say it, with natural Egyptian phrasing and word order (no awkward literal calques), short and easy to read fast: one array entry per sentence of the narration, in the same order, same number of sentences, each entry short and clear. Keep important technical terms understandable (you may add the original term in parentheses).';
 function buildPrompt(o) {
   const L = LANGS[o.lang];
   const auto = o.minutes === 'auto';
@@ -304,7 +304,7 @@ async function aiTranslate(P, mode) {
     : { type: 'OBJECT', properties: Object.assign({ heading: { type: 'STRING' }, items: strs, left: { type: 'STRING' }, right: { type: 'STRING' }, value: { type: 'STRING' }, narration: { type: 'STRING' } }, wantAr ? { ar: strs } : {}),
       required: ['heading', 'narration'].concat(wantAr ? ['ar'] : []), propertyOrdering: ['heading', 'items', 'left', 'right', 'value', 'narration'].concat(wantAr ? ['ar'] : []) };
   const prompt = mode === 'ar'
-    ? 'For each scene below, translate its narration into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle. ar = one array entry per sentence of the narration, same order, same number of sentences. Return exactly ' + P.scenes.length + ' scenes in the same order.\n\nSCENES:\n' + JSON.stringify(src)
+    ? 'For each scene below, translate its narration into simple, natural Egyptian Arabic (عامية مصرية بسيطة) for a fixed Arabic subtitle. NOT word-for-word: translate the MEANING the way a kind Egyptian teacher would say it, natural Egyptian phrasing, short and easy to read fast. ar = one array entry per sentence of the narration, same order, same number of sentences. Return exactly ' + P.scenes.length + ' scenes in the same order.\n\nSCENES:\n' + JSON.stringify(src)
     : 'Translate this explainer video into ' + L.rule + ' Keep the meaning, the order, the number of items and the "a || b" format of compare rows, keep numbers/units. heading, items, value, left, right stay SHORT on-screen text; narration is natural speech of a friendly teacher (no emojis or symbols).' + (wantAr ? '\n' + AR_RULE : '') + '\nReturn exactly ' + P.scenes.length + ' scenes in the same order, plus title.\n\nTITLE: ' + P.title + '\nSCENES:\n' + JSON.stringify(src);
   const schema = { type: 'OBJECT', properties: { title: { type: 'STRING' }, scenes: { type: 'ARRAY', items: item } }, required: mode === 'ar' ? ['scenes'] : ['title', 'scenes'] };
   const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.3 } };
