@@ -92,6 +92,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - `hf` free clone (experimental): `HF` talks to any Gradio Space (`S.hfSpace`, default `coqui/xtts`): reads `/gradio_api/info`
   (or `/info`), picks an endpoint with a Textbox + Audio/File param, uploads the sample, fills params by type (text, language
   'ar'/code, agree checkboxes true, defaults), `/call/<name>` + SSE result → audio. Text split ≤220 chars. Cache key includes space + sample id.
+- Editor (Ahmed: «مش عامل إن الذكاء الاصطناعي ياخد بصمة صوتي»): voice list shows the AI-clone options first («🧬 الذكاء الاصطناعي يتكلم بصوتي»);
+  choosing one shows `#fpbox` (`fpDraw`): «🔴 سجّل بصمة صوتي» → `sampleRecorder()` overlay (MYSAMPLE teleprompter) → `MYV.set`;
+  for ElevenLabs also key + «اعمل النسخة» right there (`el:` with no id until cloned).
 - All three tested only with a fake mic and mocked ElevenLabs/HF in Chromium; real ElevenLabs/HF (hosts not reachable from the
   sandbox) and the mic in the APK (RECORD_AUDIO added, versionCode 3) not tested.
 

@@ -780,7 +780,10 @@ const HF = {
   }
 };
 /** كلام بصوت النسخة (ElevenLabs أو المجاني) */
-async function cloneSay(text, v, lang) { return trim(v === 'hf' ? await HF.tts(text, lang) : await EL.tts(text, v.slice(3))); }
+async function cloneSay(text, v, lang) {
+  if (v === 'el:' || (v.startsWith('el:') && !S.elKey)) throw new GErr('اعمل نسخة صوتك على ElevenLabs الأول (تحت قائمة الصوت: «🧬 بصمة صوتك»)', 'x');
+  if (v === 'hf' && !(await MYV.get())) throw new GErr('سجّل بصمة صوتك الأول (تحت قائمة الصوت: «🔴 سجّل بصمة صوتي»)', 'x');
+  return trim(v === 'hf' ? await HF.tts(text, lang) : await EL.tts(text, v.slice(3))); }
 
 /** شاشة التسجيل (زي التلبرومبتر): الكلام كبير قدامك، تسجّل مشهد مشهد. last = جملة النهاية لو صوتها «صوتي أنا» */
 function recorder(P, start = 0) {
@@ -816,6 +819,26 @@ function recorder(P, start = 0) {
       $('#rdone', d).onclick = () => { if (mic) return toast('وقّف التسجيل الأول'); try { prevSrc && prevSrc.stop(); } catch (e) { } d.remove(); resolve(n === steps.length); };
     };
     draw();
+  });
+}
+/** شاشة تسجيل بصمة صوتك (الفقرة قدامك كبيرة) → بتحفظها في MYV */
+function sampleRecorder() {
+  return new Promise(resolve => {
+    const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d); let mic = null, tick = null;
+    d.innerHTML = `<div class="ovl-box recbox"><b>🧬 بصمة صوتك</b><p class="note">اقرا الفقرة دي بصوتك العادي وبهدوء، في مكان مفيهوش دوشة:</p>
+      <div class="prompter" dir="rtl">${MYSAMPLE}</div><p class="note" id="sst">دوس 🔴 وابدأ تقرا، ولما تخلّص دوس ⏹️.</p>
+      <button class="btn big rec" id="sgo">🔴 ابدأ التسجيل</button><button class="btn ghost" id="sx" style="width:100%;margin-top:8px">إلغاء</button></div>`;
+    const end = v => { clearInterval(tick); d.remove(); resolve(v); };
+    $('#sx', d).onclick = async () => { if (mic) { try { await mic.stop(); } catch (e) { } } end(false); };
+    $('#sgo', d).onclick = async () => {
+      if (!mic) { try { mic = await micStart(); } catch (e) { return errorMsg(e); } $('#sgo', d).textContent = '⏹️ خلّصت'; tick = setInterval(() => { $('#sst', d).textContent = '🔴 بيسجّل… ' + Math.round((Date.now() - mic.t0) / 1000) + ' ث'; }, 500); return; }
+      clearInterval(tick); const m = mic; mic = null; $('#sst', d).textContent = 'بيحفظ…';
+      try {
+        const f = cleanVoice(await m.stop());
+        if (f.length < RATE * 8) { $('#sst', d).textContent = '⚠️ قصيرة أوي (' + Math.round(f.length / RATE) + ' ث). اقرا الفقرة كلها، جرّب تاني'; $('#sgo', d).textContent = '🔴 ابدأ التسجيل'; return; }
+        await MYV.set(f); toast('✅ بصمة صوتك اتحفظت'); end(true);
+      } catch (e) { errorMsg(e); $('#sgo', d).textContent = '🔴 ابدأ التسجيل'; }
+    };
   });
 }
 async function recCount(P) { let n = 0; for (const sc of P.scenes) if (sc.narration && await DB.get(recKey(sc))) n++; return n; }
@@ -1723,7 +1746,7 @@ function voiceOptions(P) {
     h += `<optgroup label="صوت الموبايل (من غير حد)"><option value="p:"${P.voice === 'p:' ? ' selected' : ''}>صوت الموبايل الافتراضي</option>${vs.map(v => `<option value="p:${esc(v.name)}"${P.voice === 'p:' + v.name ? ' selected' : ''}>${esc(v.name)}${v.net ? ' (محتاج نت)' : ''}</option>`).join('')}</optgroup>`;
   }
   const o = (v, l) => `<option value="${v}"${P.voice === v ? ' selected' : ''}>${l}</option>`;
-  h += `<optgroup label="صوتك انت">${o('rec', '🎙️ صوتي أنا (أسجّله بنفسي — ببلاش)')}${S.elVid ? o('el:' + S.elVid, '🧬 نسخة صوتي (ElevenLabs)') : ''}${o('hf', '🧪 نسخة صوتي ببلاش (تجريبي)')}</optgroup>`;
+  h += `<optgroup label="صوتك انت">${o('hf', '🧬 الذكاء الاصطناعي يتكلم بصوتي — ببلاش (تجريبي)')}${o(S.elVid ? 'el:' + S.elVid : 'el:', '🧬 الذكاء الاصطناعي يتكلم بصوتي — ElevenLabs (مدفوع)')}${o('rec', '🎙️ أسجّل الكلام بنفسي')}</optgroup>`;
   h += `<option value="none"${P.voice === 'none' ? ' selected' : ''}>من غير صوت (ترجمة بس)</option>`;
   return h;
 }
@@ -1749,6 +1772,7 @@ function viewEdit(P) {
     </div>
     <label class="f">🎙️ الصوت</label><div class="vrow"><select id="voice">${voiceOptions(P)}</select><button class="btn sm" id="vplay" type="button">▶️ اسمع</button></div>
     <button class="btn rec" id="recbtn" type="button" style="width:100%;margin-top:8px"${P.voice === 'rec' ? '' : ' hidden'}>🎙️ سجّل الكلام بصوتك</button>
+    <div class="fpbox" id="fpbox" hidden></div>
     <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
     <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
@@ -1779,7 +1803,7 @@ function viewEdit(P) {
       : P.voice.startsWith('el:') ? 'نسخة صوتك على ElevenLabs: بتقول أي كلام بصوتك. بتاخد من رصيد الحروف الشهري بتاعك (كل مشهد مرة واحدة وبعدين بيتحفظ).'
       : P.voice === 'hf' ? 'نسخة صوتك ببلاش من موديل مفتوح (تجريبي): ممكن يبقى بطيء أو مشغول، والعربي المصري مش دايمًا مظبوط. محتاج عيّنة صوتك من الإعدادات.'
       : 'الفيديو هيبقى من غير صوت، والترجمة هي اللي بتشرح.';
-    const rb = $('#recbtn'); rb.hidden = P.voice !== 'rec';
+    const rb = $('#recbtn'); rb.hidden = P.voice !== 'rec'; fpDraw();
     if (P.voice === 'rec') recCount(P).then(n => { const t = P.scenes.filter(s => s.narration).length; rb.textContent = '🎙️ سجّل الكلام بصوتك (' + n + ' من ' + t + ' متسجّل)'; });
   };
   vnote();
@@ -1808,6 +1832,22 @@ function viewEdit(P) {
   $('#shape').onchange = e => { P.shape = e.target.value; S.shape = P.shape; save2(); };
   $('#voice').onchange = e => { P.voice = e.target.value; if (P.voice !== 'rec') S.voice = P.voice; save2(); vnote(); };
   $('#recbtn').onclick = async () => { await recorder(P); vnote(); };
+  // بصمة صوتك: الذكاء الاصطناعي بيتعلّم صوتك من عيّنة، وبعدين يقول أي كلام بيه
+  async function fpDraw() {
+    const box = $('#fpbox'); const clone = P.voice === 'hf' || P.voice.startsWith('el:'); box.hidden = !clone; if (!clone) return;
+    const smp = await MYV.get(); const el = P.voice.startsWith('el:');
+    let h = '<b>🧬 بصمة صوتك</b>';
+    h += smp ? `<p class="note">✅ الذكاء الاصطناعي عنده بصمة صوتك (${Math.round(smp.sec)} ثانية). ${el ? '' : 'دوس «▶️ اسمع» فوق علشان تسمع صوتك بيقول جملة.'}</p><button class="btn ghost sm" id="fprec">🔁 سجّل البصمة من جديد</button>`
+      : '<p class="note">علشان الذكاء الاصطناعي يتكلم بصوتك لازم يسمعك الأول: اقرا فقرة قصيرة (٣٠–٦٠ ثانية) مرة واحدة بس، وبعدها بيقول أي كلام في أي فيديو بصوتك.</p><button class="btn rec" id="fprec" style="width:100%">🔴 سجّل بصمة صوتي</button>';
+    if (el && !S.elVid) h += `<p class="note">⚠️ ElevenLabs محتاج اشتراك مدفوع (~٥$ في الشهر) ومفتاح.</p><div class="keybox"><input type="password" id="fpkey" placeholder="ElevenLabs API key (sk_…)" value="${esc(S.elKey || '')}"><button class="btn sm" id="fpclone"${smp ? '' : ' disabled'}>🧬 اعمل النسخة</button></div><p class="note"><a href="https://elevenlabs.io/app/settings/api-keys" target="_blank" rel="noopener">هات المفتاح من هنا</a> بعد ما تشترك.</p>`;
+    box.innerHTML = h;
+    $('#fprec', box).onclick = async () => { if (await sampleRecorder()) { if (el) { S.elVid = ''; P.voice = 'el:'; save2(); $('#voice').innerHTML = voiceOptions(P); } fpDraw(); } };
+    const c = $('#fpclone', box); if (c) c.onclick = async () => {
+      S.elKey = $('#fpkey', box).value.trim(); save(); if (!S.elKey) return toast('الصق مفتاح ElevenLabs');
+      busy.show('بيعمل نسخة من صوتك… 🧬', '', null);
+      try { S.elVid = await EL.clone((await MYV.get()).blob); P.voice = 'el:' + S.elVid; save2(); busy.hide(); $('#voice').innerHTML = voiceOptions(P); toast('✅ نسخة صوتك جاهزة'); fpDraw(); } catch (e) { busy.hide(); errorMsg(e); }
+    };
+  }
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
   $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
   $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
@@ -2058,7 +2098,7 @@ function viewSettings() {
     <p class="note" style="font-size:14px">٣ طرق، وبعدين تختار اللي عايزه من قائمة «الصوت» في أي فيديو:</p>
     <p class="note"><b>١. 🎙️ صوتي أنا (ببلاش، أحسن جودة):</b> مش محتاج حاجة هنا. اختاره من قائمة الصوت، والتطبيق يوريك كلام كل مشهد تقراه وتسجّله.</p>
     <hr>
-    <b>عيّنة من صوتك</b> <small class="note">(للطريقتين ٢ و ٣)</small>
+    <b>🧬 بصمة صوتك</b> <small class="note">(الذكاء الاصطناعي بيتعلّم صوتك منها، للطريقتين ٢ و ٣)</small>
     <p class="note">اقرا الفقرة دي بصوت واضح وهادي في مكان مفيهوش دوشة (٣٠–٦٠ ثانية):</p>
     <div class="prompter small" dir="rtl">${MYSAMPLE}</div>
     <div class="row"><button class="btn rec grow" id="mvrec">🔴 سجّل العيّنة</button><button class="btn ghost grow" id="mvup">📁 ارفع ملف صوت</button><button class="btn ghost" id="mvplay" disabled>▶️</button></div>
