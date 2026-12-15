@@ -81,6 +81,20 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   in IndexedDB, so nothing is re-requested. Nursora lessons cached in localStorage `fahhemny_bank` (refetched at most once a day).
   sw.js: files with `?v=` + fonts/icons are cache-first (no download on every launch); index.html stays network-first.
 
+## Live explanation «🎬 شرح حي» (Ahmed: «ممرض بيشرح للطلبة، ماشي مع الممرضين، بيدخل على المريض… مش كلام مكتوب بس»)
+- Real AI video costs money per second, so the free way: one realistic AI PHOTO per scene of the same nurse (ممرضة محجبة `f` / ممرض `m`,
+  `LIVE.CAST`) doing what the scene says, full-screen with a slow camera move (`Renderer.liveBg`, direction by scene index), text panel
+  darkened on the text side (landscape text width 47 %, portrait text from y=560), compare/quiz/title get a full dim. Theme forced dark.
+- `P.live`, `P.liveWho`, `P.seed` (new projects from `S.live`/`S.liveWho`; switch on the new-video page + editor «🎬 شرح حي بصور ناس حقيقية»).
+  `liveRule()` makes Gemini write `shot` (English photo description, no face/clothes, no text) per scene; old/manual scenes get shots from
+  one Gemini request (`LIVE.shots`). Editor per scene: «🎬 اللي بيحصل في الصورة» (`data-k="shot"`) + thumb + «🔄 صورة تانية» (`relive`,
+  new `sc.seedX`). «🔄 كل الصور من جديد» = new seed.
+- `LIVE.make` (in `makeVideo` before audio): for scenes whose `sc.live` is missing or whose prompt hash `sc.liveP` changed →
+  Pollinations `image.pollinations.ai/prompt/…?width&height&seed&nologo&model=flux` (free, no key, 3 tries with waits) → else a Gemini
+  image model if the key has quota → `saveImage` → `sc.live`. Failures are non-fatal (that scene uses the normal look, toast). Uploaded-picture
+  scenes (`kind image` + `img`) keep their picture. `cleanupAudio` keeps `sc.live`; `loadImgs` loads them.
+- Tested with Pollinations + Gemini mocked (photo stand-in); the real Pollinations/Gemini image output was NOT reachable from the sandbox.
+
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
   `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =

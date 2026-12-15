@@ -192,7 +192,7 @@ const G = {
 };
 
 /* ============================== كتابة الشرح ============================== */
-function sceneSchema(withAr) {
+function sceneSchema(withAr, live) {
   return {
     type: 'OBJECT',
     properties: {
@@ -212,10 +212,11 @@ function sceneSchema(withAr) {
             answer: { type: 'INTEGER' },
             image: { type: 'INTEGER' },
             narration: { type: 'STRING' },
-            ...(withAr ? { ar: { type: 'ARRAY', items: { type: 'STRING' } } } : {})
+            ...(withAr ? { ar: { type: 'ARRAY', items: { type: 'STRING' } } } : {}),
+            ...(live ? { shot: { type: 'STRING' } } : {})
           },
-          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : []),
-          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [])
+          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shot'] : []),
+          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shot'] : [])
         }
       }
     },
@@ -251,7 +252,7 @@ RULES
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
 - emoji = exactly one emoji that illustrates the scene.
 ${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
-` : '- image = 0 in every scene.\n'}- Fields per kind:
+` : '- image = 0 in every scene.\n'}${o.live ? liveRule(o.liveWho) + '\n' : ''}- Fields per kind:
   title: heading = the video title; items = [one short subtitle line].
   points / steps / summary: items = the lines (steps in their real order).
   compare: left = name of the first thing, right = name of the second thing; items = 2–4 rows written "first side || second side".
@@ -281,7 +282,7 @@ async function writeScript(o) {
   }
   const ls = o.lessons || [];
   parts.push({ text: buildPrompt(Object.assign({}, o, { text, nImg: imgKeys.length })) + (ls.length ? '\n\n' + lessonRule(ls) : '') });
-  const schema = sceneSchema(!isAr(o.lang));
+  const schema = sceneSchema(!isAr(o.lang), o.live);
   if (ls.length) { schema.properties.lesson = { type: 'STRING' }; schema.propertyOrdering = ['title', 'scenes', 'lesson']; }
   const body = {
     contents: [{ role: 'user', parts }],
@@ -353,7 +354,8 @@ function cleanScene(s) {
     items, left: String(s.left || '').trim(), right: String(s.right || '').trim(), value: String(s.value || '').trim(),
     answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)), img: typeof s.img === 'string' ? s.img : '',
     narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim(),
-    ar: Array.isArray(s.ar) ? s.ar.map(x => String(x).replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) : []
+    ar: Array.isArray(s.ar) ? s.ar.map(x => String(x).replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) : [],
+    shot: String(s.shot || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : ''
   };
 }
 
@@ -387,7 +389,7 @@ function cleanupAudio() {
   S.projects.forEach(p => p.scenes.forEach(sc => keys.add(recKey(sc)))); keys.add('myvoice'); // تسجيلاتك وعيّنة صوتك بيفضلوا
   S.projects.forEach(p => { keys.add(outroKey(p)); keys.add('vid_' + p.id); }); // vid_ = آخر فيديو متسجّل (علشان الرفع يكمّل)
   DB.keep(keys);
-  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); })); DB.keep(ik, 'img');
+  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); if (sc.live) ik.add(sc.live); })); DB.keep(ik, 'img');
 }
 
 /* ============================== الصور ============================== */
@@ -403,12 +405,80 @@ async function saveImage(file) {
 }
 async function loadImgs(P) {
   const out = {};
-  for (const sc of P.scenes) {
-    if (!sc.img || out[sc.img]) continue;
-    const b = await DB.get(sc.img, 'img'); if (!b) continue;
-    try { out[sc.img] = await createImageBitmap(b); } catch (e) { out[sc.img] = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); }); }
+  for (const sc of P.scenes) for (const key of [sc.img, P.live ? sc.live : '']) {
+    if (!key || out[key]) continue;
+    const b = await DB.get(key, 'img'); if (!b) continue;
+    try { out[key] = await createImageBitmap(b); } catch (e) { out[key] = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); }); }
   }
   return out;
+}
+/* ============================== شرح حي (Ahmed: «ممرض بيشرح للطلبة، ماشي مع الممرضين، بيدخل على المريض… مش كلام مكتوب بس») ==============================
+   فيديو ذكاء اصطناعي متحرك بجد غالي (فلوس لكل ثانية)، فالطريقة المجانية: لكل مشهد صورة واقعية بالذكاء الاصطناعي لنفس الممرض/الممرضة
+   (sc.shot = وصف اللقطة بالإنجليزي، بيكتبه Gemini مع الشرح) + حركة كاميرا بطيئة + الكلام والنقاط فوقها.
+   الصور: Pollinations (ببلاش من غير مفتاح)، ولو فشل → موديل صور Gemini لو المفتاح عنده حصة. كل صورة بتتعمل مرة واحدة وتتحفظ (sc.live). */
+const LIVE = {
+  CAST: {
+    f: 'the same friendly Egyptian female nurse in her late 20s, wearing a white hijab and teal nursing scrubs with a stethoscope around her neck',
+    m: 'the same friendly Egyptian male nurse in his early 30s, short black hair and a neat short beard, wearing teal nursing scrubs with a stethoscope around his neck'
+  },
+  PLACES: ['explaining to a small group of nursing students in a bright hospital skills lab', 'walking down a hospital ward corridor talking with two other nurses', 'standing at a patient\'s bedside in a hospital room, kindly explaining to the patient', 'checking a patient\'s vital signs monitor in a hospital room', 'at the nurses station showing a chart to nursing students', 'holding medical equipment and showing it to nursing students'],
+  cast(P) { return this.CAST[P.liveWho === 'm' ? 'm' : 'f']; },
+  prompt(P, sc, i) { return 'Photorealistic photo: ' + (sc.shot || ('the nurse ' + this.PLACES[i % this.PLACES.length])) + '. The nurse is ' + this.cast(P) + '. Modern clean hospital in Egypt, natural soft light, candid documentary style, cinematic 35mm, sharp focus, realistic faces and hands. No text, no letters, no captions, no watermark.'; },
+  size(P) { return P.shape === 'port' ? [720, 1280] : [1280, 720]; },
+  async pollin(P, prompt, seed) {
+    const [w, h] = this.size(P);
+    const u = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 1200)) + '?width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true&model=flux';
+    for (let a = 0; a < 3; a++) {
+      if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+      try {
+        const r = await Promise.race([fetch(u), sleep(120000).then(() => null)]);
+        if (r && r.ok && /image/.test(r.headers.get('content-type') || '')) return await r.blob();
+        if (r && r.status !== 429 && r.status < 500) break;
+      } catch (e) { }
+      for (let w2 = 8 * (a + 1); w2 > 0; w2--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); await sleep(1000); }
+    }
+    return null;
+  },
+  async gemini(P, prompt) {
+    if (!S.key) return null;
+    try {
+      const ms = (await G.models()).filter(n => /gemini.*image|imagen/.test(n) && !/edit/.test(n)); if (!ms.length) return null;
+      const { json } = await G.generate(ms, { contents: [{ role: 'user', parts: [{ text: prompt + (P.shape === 'port' ? ' Vertical 9:16 photo.' : ' Wide 16:9 photo.') }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } });
+      const im = ((((json.candidates || [])[0] || {}).content || {}).parts || []).find(x => x.inlineData && /image/.test(x.inlineData.mimeType || ''));
+      if (!im) return null; const bin = atob(im.inlineData.data), a = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);
+      return new Blob([a], { type: im.inlineData.mimeType });
+    } catch (e) { if (e && e.status === 'cancel') throw e; return null; }
+  },
+  /** صورة مشهد واحد. again = صورة تانية (seed جديد) */
+  async one(P, sc, i, again) {
+    const prompt = this.prompt(P, sc, i); if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
+    if (again) sc.seedX = Math.floor(Math.random() * 99999);
+    const seed = P.seed + i * 101 + (sc.seedX || 0);
+    const b = (await this.pollin(P, prompt, seed)) || (await this.gemini(P, prompt));
+    if (!b) return false;
+    sc.live = await saveImage(b); sc.liveP = hash(prompt); return true;
+  },
+  /** المشاهد اللي ملهاش وصف لقطة (مشروع قديم أو اتكتب بالإيد) → طلب Gemini واحد يكتبها */
+  async shots(P) {
+    const miss = P.scenes.map((sc, i) => [sc, i]).filter(([sc]) => !sc.shot); if (!miss.length || !S.key) return;
+    try {
+      const body = { contents: [{ role: 'user', parts: [{ text: liveRule(P.liveWho) + '\nWrite shot for each of these scenes of a nursing explainer video. Return JSON {"shots":[...]} in the same order.\n' + miss.map(([sc], k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 300)).join('\n') }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { shots: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['shots'] } } };
+      const { json } = await G.generate(await G.textModels(), body);
+      const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
+      miss.forEach(([sc], k) => { if (d.shots && d.shots[k]) sc.shot = String(d.shots[k]).trim(); });
+    } catch (e) { if (e && e.status === 'cancel') throw e; }
+  },
+  async make(P, onStep) {
+    await this.shots(P);
+    const need = []; for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (sc.kind === 'image' && sc.img) continue; if (!sc.live || sc.liveP !== hash(this.prompt(P, sc, i)) || !(await DB.get(sc.live, 'img'))) need.push(i); }
+    let ok = 0;
+    for (let n = 0; n < need.length; n++) { onStep && onStep(n + 1, need.length); if (await this.one(P, P.scenes[need[n]], need[n])) { ok++; save(); } }
+    return { need: need.length, ok };
+  }
+};
+function liveRule(who) {
+  return `- LIVE VIDEO: the video is told by a real-looking ${who === 'm' ? 'male' : 'female'} NURSE who walks through a hospital: teaching nursing students, walking the ward with other nurses, entering patients' rooms and explaining at the bedside, showing equipment, checking monitors. For EVERY scene write shot = an English description (15–40 words) of one realistic PHOTO for that scene that shows "the nurse" DOING what the narration talks about in a fitting place (skills lab, classroom, ward corridor, patient room, nurses station, ICU, pharmacy…), with students/nurses/patients when it fits. Vary places, actions and camera angles (wide shot, medium shot, close-up of hands/equipment) from scene to scene. Never describe the nurse's face/clothes (that is added automatically), never ask for text, letters, labels or diagrams in the photo. The narration may speak like a nurse guiding the students ("come with me to the patient's room…").`;
 }
 function pickImage() {
   return new Promise(res => {
@@ -1314,11 +1384,11 @@ class Renderer {
     const two = this.P.subs !== false && !isAr(this.P.lang) && this.P.subAr !== false && this.P.scenes.some(s => s.ar && s.ar.length);
     const bottom = H - (two ? (this.land ? 205 : 320) : this.P.subs !== false || two ? (this.land ? 150 : 250) : (this.land ? 50 : 120)) * u;
     if (this.land) {
-      const tw = W * 0.6; const tx1 = this.rtl ? W - m : m + tw; const tx0 = tx1 - tw;
+      const tw = W * (this._live ? 0.47 : 0.6); const tx1 = this.rtl ? W - m : m + tw; const tx0 = tx1 - tw;
       const vx = this.rtl ? m + (W - 2 * m - tw) / 2 - 10 * u : W - m - (W - 2 * m - tw) / 2 + 10 * u;
       return { tx0, tx1, ty0: 92 * u, ty1: bottom, vx, vy: (92 * u + bottom) / 2, vs: 150 * u, vw: W - 2 * m - tw - 24 * u, vh: bottom - 92 * u - 10 * u, full0: m, full1: W - m, bottom };
     }
-    return { tx0: m * 0.8, tx1: W - m * 0.8, ty0: 330 * u, ty1: bottom, vx: W / 2, vy: 205 * u, vs: 120 * u, vw: W - m * 1.6, vh: 250 * u, full0: m * 0.8, full1: W - m * 0.8, bottom };
+    return { tx0: m * 0.8, tx1: W - m * 0.8, ty0: (this._live ? 560 : 330) * u, ty1: bottom, vx: W / 2, vy: 205 * u, vs: 120 * u, vw: W - m * 1.6, vh: 250 * u, full0: m * 0.8, full1: W - m * 0.8, bottom };
   }
   startX(R) { return this.rtl ? R.tx1 : R.tx0; }
 
@@ -1346,9 +1416,35 @@ class Renderer {
     ctx.restore();
   }
 
+  /** شرح حي: الصورة مالية الشاشة + حركة كاميرا بطيئة (كل مشهد اتجاه) + تغميق ناحية الكلام علشان يتقري */
+  liveBg(img, S1, lt, full) {
+    const ctx = this.ctx, W = this.W, H = this.H; const p = clamp(lt / Math.max(3, S1.dur), 0, 1); const z = 1.06 + 0.09 * p;
+    const k = Math.max(W / img.width, H / img.height) * z, w = img.width * k, h = img.height * k;
+    const d = [[1, 0.3], [-1, -0.3], [0.3, 1], [-0.3, -1]][S1.i % 4];
+    const x = (W - w) / 2 + d[0] * (p - 0.5) * (w - W), y = (H - h) / 2 + d[1] * (p - 0.5) * (h - H);
+    ctx.drawImage(img, x, y, w, h);
+    let g;
+    if (full) { ctx.fillStyle = 'rgba(6,8,20,.58)'; ctx.fillRect(0, 0, W, H); }
+    else if (this.land) {
+      g = this.rtl ? ctx.createLinearGradient(W, 0, 0, 0) : ctx.createLinearGradient(0, 0, W, 0);
+      g.addColorStop(0, 'rgba(6,8,20,.9)'); g.addColorStop(0.42, 'rgba(6,8,20,.78)'); g.addColorStop(0.62, 'rgba(6,8,20,.15)'); g.addColorStop(1, 'rgba(6,8,20,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else {
+      g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, 'rgba(6,8,20,.25)'); g.addColorStop(0.36, 'rgba(6,8,20,0)'); g.addColorStop(0.5, 'rgba(6,8,20,.7)'); g.addColorStop(1, 'rgba(6,8,20,.92)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    g = ctx.createLinearGradient(0, H * 0.72, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.72, W, H * 0.28); // الترجمة
+  }
   drawScene(S1, lt) {
+    const sc = S1.sc; const live = this.P.live && sc.live && !(sc.kind === 'image' && sc.img) ? this.imgs[sc.live] : null; // صورتك اللي رفعتها بتفضل زي ما هي
+    if (!live) return this.drawScene2(S1, lt);
+    const T0 = this.T; this.T = Object.assign({}, T0.light ? THEMES.grape : T0, { card: 'rgba(255,255,255,.13)', cardLine: 'rgba(255,255,255,.22)' }); this._live = true;
+    try { this.liveBg(live, S1, lt, sc.kind === 'compare' || sc.kind === 'quiz' || sc.kind === 'title'); return this.drawScene2(S1, lt); }
+    finally { this.T = T0; this._live = false; }
+  }
+  drawScene2(S1, lt) {
     const sc = S1.sc; const R0 = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
-    const t = S1.start + lt; const img = sc.img ? this.imgs[sc.img] : null;
+    const t = S1.start + lt; const img = sc.img && !this._live ? this.imgs[sc.img] : null;
     if (sc.kind === 'title') return this.sTitle(sc, R0, lt, t, img, S1.dur);
     if (sc.kind === 'image' && img) return this.sImage(sc, S1, R0, lt, img);
     const fullWidth = sc.kind === 'compare';
@@ -1356,9 +1452,9 @@ class Renderer {
     if (!fullWidth && img) {
       if (this.land) this.photo(img, R.vx, R.vy, R.vw, R.vh, lt, S1.dur);
       else { const ph = 380 * u; this.photo(img, W / 2, 80 * u + ph / 2, R.vw, ph, lt, S1.dur); R = Object.assign({}, R, { ty0: 80 * u + ph + 28 * u }); }
-    } else if (!fullWidth) this.emoji(sc.emoji, R.vx, R.vy, R.vs, t, (lt - 0.15) / 0.6);
+    } else if (!fullWidth && !this._live) this.emoji(sc.emoji, R.vx, R.vy, R.vs, t, (lt - 0.15) / 0.6);
     const R2 = fullWidth ? Object.assign({}, R, { tx0: R.full0, tx1: R.full1, ty0: this.land ? R.ty0 : 140 * u }) : R;
-    if (fullWidth) this.emoji(sc.emoji, this.rtl ? R2.tx0 + 50 * u : R2.tx1 - 50 * u, R2.ty0 + 32 * u, 56 * u, t, (lt - 0.15) / 0.6);
+    if (fullWidth && !this._live) this.emoji(sc.emoji, this.rtl ? R2.tx0 + 50 * u : R2.tx1 - 50 * u, R2.ty0 + 32 * u, 56 * u, t, (lt - 0.15) / 0.6);
     const R3 = fullWidth ? Object.assign({}, R2, this.rtl ? { tx0: R2.tx0 + 110 * u } : { tx1: R2.tx1 - 110 * u }) : R2;
     const hh = this.heading(sc, R3, lt, sc.kind === 'quiz' ? 40 : 46);
     const top = R2.ty0 + hh + 6 * u;
@@ -1407,8 +1503,8 @@ class Renderer {
     if (img) {
       const ph = (this.land ? 0.36 : 0.32) * H; this.photo(img, W / 2, (this.land ? 0.27 : 0.25) * H, W * 0.8, ph, lt, dur);
     }
-    const cy = img ? H * (this.land ? 0.62 : 0.56) : this.land ? H * 0.43 : H * 0.42;
-    if (!img) this.emoji(sc.emoji, W / 2, cy - (this.land ? 150 : 230) * u, (this.land ? 110 : 140) * u, t, (lt - 0.1) / 0.7);
+    const cy = this._live ? H * (this.land ? 0.6 : 0.62) : img ? H * (this.land ? 0.62 : 0.56) : this.land ? H * 0.43 : H * 0.42;
+    if (!img && !this._live) this.emoji(sc.emoji, W / 2, cy - (this.land ? 150 : 230) * u, (this.land ? 110 : 140) * u, t, (lt - 0.1) / 0.7);
     const p = ease((lt - 0.35) / 0.6); ctx.save(); ctx.globalAlpha *= p;
     const F = this.fit(sc.heading, W * (this.land ? 0.8 : 0.86), (this.land ? 2.3 : 3.3) * 64 * u, (this.land ? 64 : 58) * u, 32 * u, 900, 1.25);
     const h = this.lines(F, W / 2, cy + (1 - p) * 20 * u, T.text, 'center', true);
@@ -1840,6 +1936,8 @@ function viewNew() {
     <label class="f">🎓 مستوى الشرح</label>${chipGroup('level', Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), S.level)}
     <label class="f">😊 الأسلوب</label>${chipGroup('tone', Object.entries(TONES).map(([k, v]) => [k, v[0]]), S.tone)}
     <label class="f">📐 شكل الفيديو</label>${chipGroup('shape', [['land', '▭ عرضي (يوتيوب)'], ['port', '▯ طولي (ريلز/تيك توك)']], S.shape)}
+    <label class="switch"><span>🎬 شرح حي بصور ناس حقيقية<br><small>${'ممرض/ممرضة بيشرح للطلبة، ماشي مع الممرضين، وبيدخل على المريض… صورة واقعية بالذكاء الاصطناعي لكل مشهد، ببلاش'}</small></span><input type="checkbox" id="live"${S.live ? ' checked' : ''}></label>
+    <div id="livewho"${S.live ? '' : ' hidden'}>${chipGroup('liveWho', [['f', '👩‍⚕️ ممرضة'], ['m', '👨‍⚕️ ممرض']], S.liveWho || 'f')}</div>
     <label class="f">✍️ عايزه إزاي؟ (اختياري)</label>
     <textarea id="notes" placeholder="مثلاً: ركّز على الأعراض والعلاج بس، وهات أمثلة من الحياة، واختم بسؤالين">${esc(d.notes || '')}</textarea>
   </div>
@@ -1861,6 +1959,7 @@ function viewNew() {
   }).catch(() => { const sel = $('#nles'); if (sel) sel.hidden = true; });
   const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); $('#imgopt').hidden = !draftFiles.some(f => /^image\//.test(f.type)); };
   $('#showimgs').onchange = e => { S.showImgs = e.target.checked; save(); };
+  $('#live').onchange = e => { S.live = e.target.checked; save(); $('#livewho').hidden = !S.live; };
   showFiles();
   $('#drop').onclick = () => $('#file').click();
   $('#file').onchange = e => { draftFiles = draftFiles.concat(Array.from(e.target.files)); e.target.value = ''; showFiles(); };
@@ -1881,7 +1980,7 @@ function viewNew() {
       if ($('#showimgs').checked) for (const f of draftFiles) if (/^image\//.test(f.type)) { busy.sub('بيجهّز الصور…'); imgKeys.push(await saveImage(f)); }
       busy.sub('ده بياخد من ١٠ ثواني لدقيقة');
       const lessons = S.draft && S.draft.lesson ? [] : await lessonList();
-      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone, lessons });
+      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone, lessons, live: !!S.live, liveWho: S.liveWho || 'f' });
       const P = newProject(r.title, r.scenes);
       if (!P.lesson && r.lesson) { P.lesson = lessonRef(r.lesson); P.lessonAI = true; save(); }
       draftFiles = []; S.draft = {}; save(); busy.hide();
@@ -1891,7 +1990,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null, live: !!S.live, liveWho: S.liveWho || 'f', seed: 1 + Math.floor(Math.random() * 99999) };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -1951,6 +2050,8 @@ function viewEdit(P) {
     <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
+    <label class="switch"><span>🎬 شرح حي بصور ناس حقيقية<br><small>صورة واقعية لكل مشهد: ممرض/ممرضة بيشرح للطلبة، مع المرضى، في العنبر… ببلاش، وبتتعمل مرة واحدة وتتحفظ</small></span><input type="checkbox" id="elive"${P.live ? ' checked' : ''}></label>
+    <div id="elivebox" class="row"${P.live ? '' : ' hidden'}><select id="elwho" class="grow"><option value="f"${P.liveWho !== 'm' ? ' selected' : ''}>👩‍⚕️ ممرضة</option><option value="m"${P.liveWho === 'm' ? ' selected' : ''}>👨‍⚕️ ممرض</option></select><button class="btn ghost sm" id="elall" type="button">🔄 كل الصور من جديد</button></div>
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
     <div id="arwrap"${isAr(P.lang) ? ' hidden' : ''}>
       <label class="switch"><span>🇪🇬 ترجمة عربي ثابتة تحت<br><small>تحت خالص بالعربي، وفوقها الكلام اللي بيتقال باللغة اللي اخترتها</small></span><input type="checkbox" id="subar"${P.subAr !== false ? ' checked' : ''}></label>
@@ -1997,6 +2098,9 @@ function viewEdit(P) {
   $('#oplay2').onclick = () => playOutro($('#oplay2'));
   $('#autosend').onchange = e => { P.autoSend = e.target.checked; S.autoSend = P.autoSend; save2(); };
   $('#subar').onchange = e => { P.subAr = e.target.checked; S.subAr = P.subAr; save2(); };
+  $('#elive').onchange = e => { P.live = e.target.checked; S.live = P.live; save2(); $('#elivebox').hidden = !P.live; drawScenes(); if (P.live) toast('صور المشاهد هتتعمل لما تدوس «اعمل الفيديو» 🎬', 3500); };
+  $('#elwho').onchange = e => { P.liveWho = e.target.value; S.liveWho = P.liveWho; save2(); toast('الصور هتتعمل من جديد بالشخصية دي لما تعمل الفيديو'); };
+  $('#elall').onclick = () => { if (!confirm('تعمل كل صور المشاهد من جديد؟ (بتاخد نت ووقت)')) return; P.seed = 1 + Math.floor(Math.random() * 99999); P.scenes.forEach(sc => { sc.live = ''; sc.seedX = 0; }); save2(); drawScenes(); toast('هتتعمل لما تدوس «اعمل الفيديو»'); };
   const tr = async mode => {
     if (!S.key) return toast('محتاج مفتاح Gemini الأول (من الإعدادات)');
     busy.show(mode === 'ar' ? 'بيعمل الترجمة العربي… 🇪🇬' : 'بيترجم الفيديو لـ ' + LANGS[P.lang].label + '… 🌍', '', 0, false);
@@ -2067,7 +2171,7 @@ function viewEdit(P) {
 
   const box = $('#scenes');
   const drawScenes = () => {
-    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length, !isAr(P.lang))).join('');
+    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length, !isAr(P.lang), P.live)).join('');
     $$('.scene', box).forEach(card => {
       const i = +card.dataset.i, sc = P.scenes[i];
       $$('input[data-k],textarea[data-k]', card).forEach(x => { if (x.dataset.k !== 'ar') x.dir = 'auto'; });
@@ -2083,6 +2187,12 @@ function viewEdit(P) {
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
+        if (a === 'relive') {
+          busy.cancelled = false; busy.show('بيعمل صورة المشهد ' + (i + 1) + '… 🎬', 'ممكن تاخد دقيقة', null, true);
+          try { if (!sc.shot) await LIVE.shots(P); const ok = await LIVE.one(P, sc, i, !!sc.live); busy.hide(); if (!ok) toast('الصورة مطلعتش دلوقتي، جرّب كمان شوية', 4000); save2(); drawScenes(); }
+          catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+          return;
+        }
         if (a === 'noimg') { sc.img = ''; if (sc.kind === 'image') sc.kind = 'points'; save2(); drawScenes(); return; }
         if (a === 'up' && i > 0) [P.scenes[i - 1], P.scenes[i]] = [P.scenes[i], P.scenes[i - 1]];
         if (a === 'down' && i < P.scenes.length - 1) [P.scenes[i + 1], P.scenes[i]] = [P.scenes[i], P.scenes[i + 1]];
@@ -2104,7 +2214,7 @@ function viewEdit(P) {
   $('#make').onclick = () => makeVideo(P);
 }
 
-function sceneCard(sc, i, n, showAr) {
+function sceneCard(sc, i, n, showAr, live) {
   const k = sc.kind;
   const itemsLabel = { image: 'حاجات تلاحظها في الصورة (اختياري، كل واحدة في سطر)', compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
   const headLabel = { image: 'التعليق على الصورة', title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
@@ -2120,13 +2230,15 @@ function sceneCard(sc, i, n, showAr) {
     ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
     <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
+    ${live ? `<label>🎬 اللي بيحصل في الصورة (بالإنجليزي أحسن)</label><textarea data-k="shot" rows="2" placeholder="the nurse explaining to nursing students in a skills lab">${esc(sc.shot || '')}</textarea>
+    <div class="imgrow">${sc.live ? `<img class="thumb live" data-thumb="${esc(sc.live)}" alt="">` : '<small class="note">الصورة هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${sc.live ? '🔄 صورة تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
   </div>`;
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : ''])); }
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0])); }
 
 async function makeVideo(P) {
   actx(); // من الضغطة نفسها، علشان التسجيل التلقائي بعد كده يشتغل
@@ -2138,6 +2250,14 @@ async function makeVideo(P) {
   if (!isAr(P.lang) && P.subAr !== false && S.key && P.scenes.some(s => s.narration.trim() && !(s.ar && s.ar.length))) {
     busy.show('بيعمل الترجمة العربي… 🇪🇬', '', 0, false);
     try { await aiTranslate(P, 'ar'); P.t = Date.now(); save(); } catch (e) { console.warn(e); }
+  }
+  if (P.live) {
+    busy.show('بيعمل صور المشاهد… 🎬', '', 0, true);
+    try {
+      const r = await LIVE.make(P, (n, m) => busy.sub('صورة ' + n + ' من ' + m + ' — أول مرة بس، بعد كده محفوظة على الموبايل', (n - 1) / m));
+      if (r.need && !r.ok) toast('صور المشاهد مطلعتش دلوقتي (موقع الصور مشغول). الفيديو هيتعمل بالشكل العادي، وجرّب تاني بعدين', 5000);
+      else if (r.ok < r.need) toast((r.need - r.ok) + ' صورة مطلعتش، المشاهد دي هتبقى بالشكل العادي', 4000);
+    } catch (e) { if (e && e.status === 'cancel') { busy.hide(); return; } console.warn(e); }
   }
   busy.show('بيجهّز الصوت… 🎙️', '', 0, true);
   try {
