@@ -279,10 +279,13 @@ async function writeScript(o) {
     if (imgKeys.length && /^image\//.test(f.type)) parts.push({ text: 'IMAGE ' + (++ni) + ':' });
     parts.push({ inlineData: { mimeType: f.type || (/\.pdf$/i.test(f.name) ? 'application/pdf' : 'image/jpeg'), data: await readFileB64(f) } });
   }
-  parts.push({ text: buildPrompt(Object.assign({}, o, { text, nImg: imgKeys.length })) });
+  const ls = o.lessons || [];
+  parts.push({ text: buildPrompt(Object.assign({}, o, { text, nImg: imgKeys.length })) + (ls.length ? '\n\n' + lessonRule(ls) : '') });
+  const schema = sceneSchema(!isAr(o.lang));
+  if (ls.length) { schema.properties.lesson = { type: 'STRING' }; schema.propertyOrdering = ['title', 'scenes', 'lesson']; }
   const body = {
     contents: [{ role: 'user', parts }],
-    generationConfig: { responseMimeType: 'application/json', responseSchema: sceneSchema(!isAr(o.lang)), temperature: 0.7 }
+    generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.7 }
   };
   const { json } = await G.generate(await G.textModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
   const cand = (json.candidates || [])[0];
@@ -292,7 +295,24 @@ async function writeScript(o) {
   try { data = JSON.parse(raw); } catch (e) { const m = raw.match(/\{[\s\S]*\}/); if (!m) throw new GErr('الرد جه ناقص، جرّب تاني', 'x'); data = JSON.parse(m[0]); }
   const scenes = (data.scenes || []).map(x => { const c = cleanScene(x); const n = parseInt(x && x.image, 10); if (n >= 1 && n <= imgKeys.length) c.img = imgKeys[n - 1]; if (c.kind === 'image' && !c.img) c.kind = 'points'; return c; }).filter(s => s.narration || s.heading);
   if (!scenes.length) throw new GErr('مقدرش يطلع مشاهد من المادة دي، جرّب تكتب نص أوضح', 'x');
-  return { title: String(data.title || scenes[0].heading || 'فيديو شرح').slice(0, 120), scenes };
+  return { title: String(data.title || scenes[0].heading || 'فيديو شرح').slice(0, 120), scenes, lesson: ls.find(l => l.key === String(data.lesson || '').trim()) || null };
+}
+/** الذكاء الاصطناعي يختار درس نيرسورا اللي المادة بتاعته (من القائمة بس) */
+function lessonRule(ls) {
+  return 'NURSORA LESSON (top-level field "lesson"): this video may belong to one lesson of the Nursora nursing app. If the material clearly is the topic of one of these lessons, set lesson = its key EXACTLY as written (before the colon); if none clearly fits, lesson = "".\n' + ls.map(l => l.key + ': ' + l.subj + ' — ' + l.title).join('\n');
+}
+async function lessonList() { try { return await Promise.race([NUR.lessons(), sleep(8000).then(() => [])]); } catch (e) { return []; } }
+const lessonRef = l => l ? { sid: l.sid, li: l.li, key: l.key, label: l.label } : null;
+/** لمشروع مالوش درس: طلب صغير يختار الدرس من العنوان والمشاهد */
+async function guessLesson(P) {
+  const ls = await lessonList(); if (!ls.length) return null;
+  const about = 'VIDEO TITLE: ' + P.title + '\nSCENES: ' + P.scenes.map(s => s.heading + (s.items.length ? ' (' + s.items.join('; ') + ')' : '')).join(' | ').slice(0, 3000) +
+    '\nSTART OF NARRATION: ' + P.scenes.slice(0, 3).map(s => s.narration).join(' ').slice(0, 1200);
+  const body = { contents: [{ role: 'user', parts: [{ text: about + '\n\n' + lessonRule(ls) }] }],
+    generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { lesson: { type: 'STRING' } }, required: ['lesson'] }, temperature: 0 } };
+  const { json } = await G.generate(await G.textModels(), body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث'));
+  let d = {}; try { d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(p => p.text || '').join('')); } catch (e) { }
+  return lessonRef(ls.find(l => l.key === String(d.lesson || '').trim()));
 }
 
 /** ترجمة بالذكاء الاصطناعي: mode 'ar' = الترجمة العربي اللي تحت بس، 'all' = الفيديو كله للغة المشروع (+ العربي لو مش عربي). طلب واحد. */
@@ -1153,11 +1173,11 @@ class Player {
   /** يسجّل الفيديو كله (بياخد نفس مدته). */
   async record(onProg) {
     const c = actx(); const dest = c.createMediaStreamDestination();
-    const stream = this.R.cv.captureStream(30); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
+    const stream = this.R.cv.captureStream(24); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
     const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
     const mime = types.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
     if (!mime) throw new Error('المتصفح ده مبيعرفش يسجّل فيديو. جرّب كروم أو تطبيق الأندرويد.');
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: this.R.land ? 1800000 : 1600000, audioBitsPerSecond: 96000 });
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: this.R.land ? 900000 : 800000, audioBitsPerSecond: 64000 });
     const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
     const done = new Promise(res => { rec.onstop = res; });
     let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
@@ -1286,6 +1306,31 @@ function nativeUpload(url, blob, onP) {
     } catch (e) { rej(e); }
   });
 }
+const GH_NEW = 'https://github.com/settings/personal-access-tokens/new?name=Fahhemny&description=Send%20Fahhemny%20videos%20to%20Nursora&target_name=ahmedamgod&expires_in=none&contents=write';
+/** ربط GitHub مرة واحدة بس (من غير ما تروح للإعدادات): يفتح الصفحة متظبطة، تلصق الـ token، نجرّبه ونكمّل */
+function ghSetup() {
+  return new Promise(res => {
+    const d = document.createElement('div'); d.className = 'ovl';
+    d.innerHTML = `<div class="ovl-box" style="text-align:start"><b>🔗 مرة واحدة بس: اربط نيرسورا</b>
+      <p class="note">علشان الفيديوهات تترفع على نيرسورا محتاجين «مفتاح» من GitHub بتاعك. بعد كده الزرار بيبعت لوحده على طول.</p>
+      <a class="btn" href="${GH_NEW}" target="_blank" rel="noopener" style="display:block;text-align:center">1️⃣ افتح صفحة GitHub (متظبطة جاهزة)</a>
+      <p class="note">هناك: في <b dir="ltr">Repository access</b> اختار <b dir="ltr">Only select repositories</b> ← <span dir="ltr">ahmedamgod.github.io</span>، واتأكد إن <b dir="ltr">Contents</b> = <b dir="ltr">Read and write</b>، ودوس <b dir="ltr">Generate token</b> وانسخه.</p>
+      <label class="f">2️⃣ الصقه هنا</label><input type="text" id="ghq" dir="ltr" placeholder="github_pat_…" autocomplete="off">
+      <p class="note" id="ghqr"></p>
+      <div class="row"><button class="btn grow" data-y>✅ احفظ وكمّل</button><button class="btn ghost grow" data-n>بعدين</button></div></div>`;
+    document.body.appendChild(d);
+    $('[data-n]', d).onclick = () => { d.remove(); res(false); };
+    $('[data-y]', d).onclick = async () => {
+      const v = $('#ghq', d).value.trim(); const r = $('#ghqr', d); if (!v) return (r.textContent = 'الصق الـ token الأول');
+      r.className = 'note'; r.textContent = 'بيجرّب…'; const old = S.gh; S.gh = v;
+      try {
+        const x = await NUR.api(`repos/${NUR.owner}/${NUR.repo}`); if (!x.ok) throw new Error('الـ token مش شايف ' + NUR.repo + ' (' + x.status + ')');
+        const j = await x.json(); if (j.permissions && !j.permissions.push) throw new Error('الـ token مالوش صلاحية كتابة (Contents: Read and write)');
+        save(); d.remove(); toast('✅ اتربط. مش هيتطلب تاني'); res(true);
+      } catch (e) { S.gh = old; r.className = 'bad'; r.textContent = '❌ ' + e.message; }
+    };
+  });
+}
 /** مربع تأكيد فيه معاينة للفيديو قبل ما يتبعت */
 function confirmBox(html, yes, no) {
   return new Promise(res => {
@@ -1411,8 +1456,10 @@ function viewNew() {
       const imgKeys = [];
       if ($('#showimgs').checked) for (const f of draftFiles) if (/^image\//.test(f.type)) { busy.sub('بيجهّز الصور…'); imgKeys.push(await saveImage(f)); }
       busy.sub('ده بياخد من ١٠ ثواني لدقيقة');
-      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone });
+      const lessons = S.draft && S.draft.lesson ? [] : await lessonList();
+      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone, lessons });
       const P = newProject(r.title, r.scenes);
+      if (!P.lesson && r.lesson) { P.lesson = lessonRef(r.lesson); P.lessonAI = true; save(); }
       draftFiles = []; S.draft = {}; save(); busy.hide();
       toast('الشرح جاهز ✨ راجعه وعدّل اللي انت عايزه'); go('#edit/' + P.id);
     } catch (e) { busy.hide(); errorMsg(e); }
@@ -1420,7 +1467,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, lesson: (S.draft && S.draft.lesson) || null };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -1483,6 +1530,8 @@ function viewEdit(P) {
     <label class="switch"><span>🩺 علامة نيرسورا<br><small>لوجو متحرك في الأول، ولوجو صغير فوق طول الشرح، ونهاية «مقدّم من نيرسورا»</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
     <div id="bopts" class="bopts"${P.brand === true ? '' : ' hidden'}></div>
     <label class="f">📚 درس نيرسورا اللي الفيديو ده بتاعه</label><select id="lesson"><option value="">بيحمّل الدروس…</option></select>
+    ${P.lessonAI && P.lesson ? '<p class="note">🤖 الذكاء الاصطناعي اختار الدرس ده من المادة. غيّره لو مش هو.</p>' : ''}
+    <label class="switch"><span>🚀 أول ما الفيديو يخلص ابعته لدرسه في نيرسورا لوحده<br><small>لو مفيش درس متحدد، الذكاء الاصطناعي بيعرفه</small></span><input type="checkbox" id="autosend"${P.autoSend !== false && P.autoSend != null ? ' checked' : ''}></label>
     <p class="note">لما تخلّص الفيديو وتتأكد إنه تمام، دوس «ابعته لدرس نيرسورا» ويظهر للطلبة في شاشة شرح الدرس ده.</p>
   </div>
   <h3>المشاهد (${P.scenes.length})</h3>
@@ -1511,6 +1560,7 @@ function viewEdit(P) {
   $('#osub').oninput = e => { P.osub = e.target.value; save2(); };
   const playOutro = btn => { const b = PBO(P); const o = outroVoice(P); if (!b.text.trim()) return toast('اكتب الجملة الأول'); if (!b.say) return toast('شغّل «الجملة تتقال بالصوت» من اختيارات علامة نيرسورا'); previewVoice(btn, o.v, o.style, outroLang(P, b.text), b.text, outroKey(P)); };
   $('#oplay2').onclick = () => playOutro($('#oplay2'));
+  $('#autosend').onchange = e => { P.autoSend = e.target.checked; S.autoSend = P.autoSend; save2(); };
   $('#subar').onchange = e => { P.subAr = e.target.checked; S.subAr = P.subAr; save2(); };
   const tr = async mode => {
     if (!S.key) return toast('محتاج مفتاح Gemini الأول (من الإعدادات)');
@@ -1555,7 +1605,7 @@ function viewEdit(P) {
   });
   lessonSelect(P.lesson && P.lesson.key).then(({ html, ls }) => {
     const sel = $('#lesson'); if (!sel) return; sel.innerHTML = html;
-    sel.onchange = () => { const l = ls.find(x => x.key === sel.value); P.lesson = l ? { sid: l.sid, li: l.li, key: l.key, label: l.label } : null; save2(); };
+    sel.onchange = () => { const l = ls.find(x => x.key === sel.value); P.lesson = lessonRef(l); P.lessonAI = false; save2(); };
   }).catch(() => { const sel = $('#lesson'); if (sel) sel.innerHTML = '<option value="">مقدرتش أجيب الدروس (محتاج نت)</option>'; });
   $$('.sw').forEach(b => b.onclick = () => { $$('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); P.theme = b.dataset.th; S.theme = P.theme; save2(); });
 
@@ -1623,6 +1673,7 @@ const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مش�
 function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : ''])); }
 
 async function makeVideo(P) {
+  actx(); // من الضغطة نفسها، علشان التسجيل التلقائي بعد كده يشتغل
   if (P.scenes.some(s => !s.narration.trim()) && P.voice !== 'none') {
     const empty = P.scenes.findIndex(s => !s.narration.trim()); return toast('المشهد ' + (empty + 1) + ' مفيهوش كلام. اكتب الكلام أو امسحه');
   }
@@ -1637,7 +1688,7 @@ async function makeVideo(P) {
     await fontsReady();
     const segs = await prepareAudio(P);
     const oa = await prepareOutro(P, true);
-    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs, oa), imgs: await loadImgs(P) };
+    MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs, oa), imgs: await loadImgs(P), autoSend: P.autoSend === true && !(P.sent && P.sent.sig === sig(P)) };
     busy.hide(); go('#play/' + P.id);
   } catch (e) { busy.hide(); errorMsg(e); }
 }
@@ -1665,7 +1716,7 @@ async function viewPlay(P) {
   <div class="ctrl"><button class="icon-btn" id="pp" aria-label="تشغيل">▶️</button><input type="range" id="seek" min="0" max="${TL.total}" step="0.05" value="0"><span class="t" id="tm">0:00 / ${fmt(TL.total)}</span></div>
   <button class="btn big" id="dl">⬇️ نزّل الفيديو</button>
   <button class="btn big nur" id="send">📤 ابعته لدرس نيرسورا</button>
-  <p class="note" id="sendnote" style="text-align:center">${P.lesson ? 'الدرس: ' + esc(P.lesson.label) : 'اختار الدرس من «عدّل» الأول'}${P.sent && P.sent.sig === sig(P) ? ' · ✅ اتبعت قبل كده' : ''}</p>
+  <p class="note" id="sendnote" style="text-align:center">${P.lesson ? 'الدرس: ' + esc(P.lesson.label) : '🤖 الذكاء الاصطناعي هيعرف الدرس لوحده'}${P.sent && P.sent.sig === sig(P) ? ' · ✅ اتبعت قبل كده' : ''}</p>
   <p class="note" style="text-align:center">التنزيل بياخد نفس مدة الفيديو (${fmt(TL.total)}). سيب الشاشة مفتوحة وماتقفلش التطبيق لحد ما يخلص.</p>
   <div class="row" style="margin-top:10px"><button class="btn ghost grow" data-go="#edit/${P.id}">✏️ عدّل الشرح أو الشكل</button></div>`;
   bindGo();
@@ -1689,21 +1740,27 @@ async function viewPlay(P) {
     if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
     busy.hide(); return (mem.blob = blob);
   };
-  $('#send').onclick = async () => {
-    if (!P.lesson) { toast('اختار الدرس الأول'); return go('#edit/' + P.id); }
-    if (!S.gh) { toast('محتاج GitHub token مرة واحدة (في الإعدادات)'); return go('#settings'); }
+  // زرار واحد: يربط GitHub لو أول مرة، يعرف الدرس لو مش متحدد، يسجّل الفيديو ويبعته
+  const sendNow = async auto => {
+    if (!S.gh && !(await ghSetup())) return;
     try {
+      if (!P.lesson) {
+        if (!S.key) { toast('اختار الدرس من «عدّل»'); return go('#edit/' + P.id); }
+        busy.show('بيعرف الفيديو ده بتاع أنهي درس… 🤖', '', null);
+        const l = await guessLesson(P); busy.hide();
+        if (!l) { toast('مقدرتش أعرف الدرس من الفيديو. اختاره من «عدّل»', 5000); return go('#edit/' + P.id); }
+        if (!auto && !confirm('الفيديو ده بتاع درس:\n' + l.label + '\n\nابعته؟')) return;
+        P.lesson = l; P.lessonAI = true; save();
+      }
       const blob = await getBlob(); if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const ok = await confirmBox(`<b>متأكد إن الفيديو ده تمام؟</b><video src="${url}" controls playsinline></video>
-        <p class="note">هيتنشر في نيرسورا في درس:<br><b>${esc(P.lesson.label)}</b>${P.brand === true ? '' : '<br>⚠️ مقدمة ونهاية نيرسورا مقفولة'}</p>`, '✅ تمام، ابعته', 'لأ، هعدّل');
-      URL.revokeObjectURL(url); if (!ok) return;
       busy.show('بيبعت الفيديو لنيرسورا…', '', 0);
       await NUR.publish(P, blob, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة', p); });
       busy.hide(); $('#sendnote').textContent = 'الدرس: ' + P.lesson.label + ' · ✅ اتبعت';
-      alertBox('✅ الفيديو اتبعت لدرس «' + P.lesson.label + '». هيظهر في نيرسورا خلال دقيقة أو اتنين.');
+      alertBox('✅ الفيديو اتبعت لدرس «' + P.lesson.label + '» (' + (blob.size / 1048576).toFixed(1) + ' ميجا). هيظهر في نيرسورا خلال دقيقة أو اتنين.');
     } catch (e) { busy.hide(); errorMsg(e); }
   };
+  $('#send').onclick = () => sendNow(false);
+  if (mem.autoSend) { mem.autoSend = false; setTimeout(() => sendNow(true), 400); }
   $('#dl').onclick = async () => {
     try {
       const blob = await getBlob(); if (!blob) return;
@@ -1737,7 +1794,7 @@ function viewSettings() {
     <b>📤 البعت لنيرسورا (GitHub token)</b>
     <p class="note" style="font-size:14px">علشان زرار «ابعته لدرس نيرسورا» يرفع الفيديو ويربطه بالدرس لوحده. بتعمله مرة واحدة:</p>
     <ol class="steps">
-      <li>افتح <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+      <li>افتح <a href="${GH_NEW}" target="_blank" rel="noopener">صفحة GitHub (متظبطة جاهزة)</a></li>
       <li><b dir="ltr">Token name</b>: فهّمني · <b dir="ltr">Expiration</b>: <span dir="ltr">No expiration</span> (أو سنة)</li>
       <li><b dir="ltr">Repository access</b> ← <b dir="ltr">Only select repositories</b> ← <span dir="ltr">ahmedamgod.github.io</span></li>
       <li><b dir="ltr">Permissions</b> ← <b dir="ltr">Contents</b> ← <b dir="ltr">Read and write</b></li>

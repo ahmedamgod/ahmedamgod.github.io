@@ -58,6 +58,13 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `upBegin/upChunk/upSend` → `window.__fhUp`) → GET+PUT `nursy/videos.json` on main (retries on 409) → deletes the lesson's old asset.
   Needs a fine-grained GitHub token (this repo, Contents: Read and write) saved in settings (`S.gh`, localStorage only, never in the repo).
   Tested with GitHub mocked; real token/CORS of uploads.github.com and the native upload were not tested in the sandbox.
+- **One button** (Ahmed: «عايز زرار بس» + auto-send + AI knows the lesson): `sendNow(auto)` in `viewPlay`: no token → `ghSetup()`
+  dialog (opens `GH_NEW`, the token page pre-filled by URL params, paste + verify, then continues); no lesson → `guessLesson(P)`
+  (one small Gemini request over `lessonRule(lessonList())`, confirm() only when sent by hand); then record + publish, no preview box.
+  `writeScript` gets `o.lessons` → top-level schema field `lesson` → new project's `P.lesson` + `P.lessonAI` (editor note).
+  `P.autoSend` (default on via `S.autoSend`, editor switch «🚀 أول ما الفيديو يخلص ابعته…»): `makeVideo` sets `MEM.autoSend`
+  → play screen starts `sendNow(true)` by itself (skipped if already sent with the same `sig`). `makeVideo` calls `actx()` first (gesture).
+- **Smaller files**: recording at 24 fps, video 0.9 Mb/s (landscape) / 0.8 Mb/s (portrait), audio 64 kb/s (was 30 fps, 1.8/1.6 Mb/s, 96k).
 
 ## Files
 `index.html`, `fixvideo.js`, `app.js` (everything, sections marked), `styles.css`, `sw.js` (network-first; cache `fahhemny-vN`, never caches Gemini),
