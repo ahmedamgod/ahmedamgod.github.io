@@ -6,7 +6,7 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 
 ## Flow
 1. **Material**: paste text / topic name, and/or attach PDF, images, txt (sent inline to Gemini, ≤18 MB). Options: language
-   (عامية مصرية / فصحى / English), minutes (auto = AI picks by size/difficulty, default; or 1–8), level, tone, shape (landscape 1280×720 / portrait 720×1280), free-text «عايزه إزاي؟».
+   (chips عامية مصرية / فصحى / English + «🌍 لغة تانية» select: fr de es it pt tr ru nl pl ro uk hi bn id vi th ja ko — all Gemini-TTS languages; `LANGS` built from a table, `isAr()`), minutes (auto = AI picks by size/difficulty, default; or 1–8), level, tone, shape (landscape 1280×720 / portrait 720×1280), free-text «عايزه إزاي؟».
 2. **Script**: Gemini (user's FREE key from aistudio.google.com/apikey, stored in localStorage) returns JSON scenes via `responseSchema`.
    Models are discovered with `models?pageSize=1000` (cached a day) and tried newest-first; 429 per-minute → wait `retryDelay`,
    per-day/404 → next model (`G.generate`). Scene: `{kind, heading, emoji, items[], left, right, value, answer, narration}`,
@@ -24,10 +24,28 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
    real time, then `fixvideo.js` (`FixVideo.fix`) rewrites the fragmented MP4 (header duration 0 → WhatsApp/Gallery showed ~3 s)
    into a normal MP4 (full moov first, one mdat, no re-encode), or writes Duration into a WebM. Browser: normal download. Android app: `FahhemnyNative.saveBegin/saveChunk/saveEnd` → Movies/Fahhemny (Gallery).
 
+## Languages + fixed Arabic subtitle (Ahmed asked: «العربي ثابت أساسي تحت وفوقه اللي بيتقال»)
+- Non-Arabic project: schema gets `ar` (array, one simple Egyptian-Arabic line per narration sentence, `AR_RULE`), kept by `cleanScene`.
+  `buildTimeline` → `S1.arSubs` (sentence-aligned when counts match, else by length; long lines split with `phrases`).
+  `chrome()` draws the Arabic box (gold text) fixed at the bottom and the spoken-language subtitle above it; `regions()` reserves more room.
+- Project `P.subAr` (default on) «🇪🇬 ترجمة عربي ثابتة تحت»; editor per-scene textarea `data-k="ar"`; buttons «اعمل الترجمة العربي»
+  and «🔁 ترجم الفيديو كله للغة دي» → `aiTranslate(P, 'ar'|'all')` (one Gemini text request). `makeVideo` auto-fills missing `ar` (one request).
+- Languages without spaces (ja/th): `phrases`/`wrap` break by characters. Voice preview for languages without `SAMPLE` reads the first narration sentence.
+  App UI stays Arabic; the language is for the video.
+
 ## Nursora نيرسورا link (Ahmed's nursing study app, `nursy/`)
 - **Intro/outro**: project toggle «مقدمة ونهاية نيرسورا» (`P.brand`, new projects default on via `S.brand`; old projects off).
   `buildTimeline` adds `BRAND.intro` 3.2 s before and `BRAND.outro` 4.6 s after the scenes (+ a synthesized chime in the audio);
   `Renderer.brandFrame` draws the animated Nursora logo (`logo()`, same drawing as nursy/brand/logo.svg) + lesson name / call to action.
+- **Brand options** (editor, under «علامة نيرسورا», global `S.bo` via `BO()` / `BO_DEF`): intro on/off, small logo top corner during the
+  lesson (`TL.mark`, drawn in `chrome`), outro on/off, outro sentence (`bo.text`, default «الفيديو ده مقدّم من نيرسورا», shown in gold and
+  SPOKEN at outro+1.5 s), small line under it (`bo.sub`), voice for the sentence (`same` or a Gemini/phone voice, default Alnilam) + style.
+  `prepareOutro` = one TTS request, cached in IndexedDB under `outroKey` (voice+style+text) → reused by every video; on failure the sentence is only written.
+- **Voice style** `P.vstyle` (`VSTYLES`: عادي / جهوري وفخم / هادي / حماسي) goes into the Gemini TTS prompt and is part of the audio cache key;
+  phone voice uses its rate/pitch (جهوري = pitch 0.8). More male voices (Alnilam, Algenib, Orus, Rasalgethi, Schedar) + Gacrux.
+- **Hear a voice first**: «▶️ اسمع» next to the voice (editor) plays `SAMPLE[lang]` with the chosen voice + style (`previewVoice` →
+  `synthText`); cached in IndexedDB as `prev_<hash>` (never cleaned), so each voice+style costs ONE Gemini request only once.
+  «▶️ اسمع جملة النهاية» records the real outro under `outroKey`, so the video reuses it.
 - **Lessons**: `NUR.bank()` fetches `../nursy/app.js`, cuts it before «الجزء (٢): محرك اللعبة» and evals part 1 → QUESTION_BANK.
   New video screen: «هات المادة من درس في نيرسورا» fills the material with the lesson's facts and links the project; editor: lesson select
   (`P.lesson = {sid, li, key, label}`, key = `<subjectId>-<level from 1>`).
@@ -52,4 +70,4 @@ APK on the phone were not tested in the sandbox.
 ## Nursora languages
 A project with voice language `en` is published to videos.json key `<lesson>.en` (Nursora shows it when its app language is English);
 «هات المادة من درس» with English selected builds the material from `../nursy/lang/en.json` (English explanations + level title);
-the outro line is English for `en` projects and the intro shows the project title instead of the Arabic lesson label.
+(the outro sentence is editable in the project's brand options, so write it in English there for English videos).
