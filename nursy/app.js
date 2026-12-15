@@ -1054,7 +1054,7 @@ const RANKS = [
   [8000, 'بروفيسور التمريض'], [10500, 'أسطورة التمريض']
 ];
 
-const TYPE_NAME = { mcq: 'اختيار من متعدد', tf: 'صح ولا غلط', match: 'توصيل', fill: 'املأ الفراغ' };
+const TYPE_NAME = { mcq: 'اختيار من متعدد', tf: 'صح ولا غلط', match: 'توصيل', fill: 'املأ الفراغ' }; // بتتترجم بـ L()
 const PRAISE = ['ممتاز!', 'برافو عليك!', 'إجابة صح!', 'أحسنت!', 'عاش يا بطل!', 'كده تمام!', 'شغل عالي!', 'مذاكرة نضيفة!'];
 const CHEER = ['ولا يهمك، ركّز في الشرح', 'قربت! اقرا الشرح كويس', 'غلطة النهارده = معلومة ثابتة بكرة'];
 
@@ -1082,7 +1082,7 @@ const DEF_STATE = {
   review: {},          // بنك المراجعة { 'مادة|مستوى|سؤال': { box, due } }
   reviewOk: 0, quickPerfect: 0, year: 1,
   watched: {},         // فيديوهات الشرح اللي اتشافت { 'مادة-مستوى': تاريخ }
-  settings: { sound: true, dark: null, calm: false }
+  settings: { sound: true, dark: null, calm: false, lang: 'ar', qlang: 'en' }
 };
 let st = load();
 function load() {
@@ -1094,6 +1094,68 @@ function load() {
   return base;
 }
 function save() { try { localStorage.setItem(APP.storeKey, JSON.stringify(st)); } catch (e) {} }
+/* ---------- ٢-٣ب اللغات (حزم بتتحمّل عند الطلب) ----------
+   لغتين منفصلين في الإعدادات:
+   - st.settings.lang  = لغة التطبيق (الشاشات + شرح الإجابات + الفيديوهات): 'ar' (الأساسي) أو 'en'.
+   - st.settings.qlang = لغة الأسئلة نفسها: 'en' (زي الامتحان، الأساسي) أو 'ar'.
+   الحزم في فولدر lang/ ومش جوه التطبيق علشان يفضل خفيف: بتتحمّل أول مرة تختار اللغة، وبعدها بتتحفظ
+   على الجهاز وتشتغل من غير نت. الترجمة معمولة بالمعنى (مش حرفية) والمصطلحات الطبية فضلت إنجليزي.
+   - lang/en.json   : { v, ui:{نص عربي: English}, levels:{مادة:[عناوين]}, e:{مادة:[[شرح]]}, mq:{مادة:[[سؤال توصيل]]} }
+   - lang/q-ar.json : { v, q:{مادة:[[ {h, q, o|p} | null ]]} } — h = بصمة نص السؤال الإنجليزي (لو السؤال اتغيّر الترجمة بتتجاهل) */
+const PACK_VER = { en: 1, ar: 1 };
+const PACK_FILE = { en: 'lang/en.json', ar: 'lang/q-ar.json' };
+const PACK = { en: null, ar: null };
+function packLoadLocal(k) { try { const j = JSON.parse(localStorage.getItem('nursora_pack_' + k) || 'null'); if (j && j.v >= PACK_VER[k]) PACK[k] = j; } catch (e) {} return PACK[k]; }
+async function packFetch(k, force) {
+  if (PACK[k] && !force) return PACK[k];
+  const r = await fetch(PACK_FILE[k] + '?v=' + PACK_VER[k], { cache: 'no-cache' });
+  if (!r.ok) throw new Error('http ' + r.status);
+  const j = await r.json(); PACK[k] = j;
+  try { localStorage.setItem('nursora_pack_' + k, JSON.stringify(j)); } catch (e) {}
+  return j;
+}
+const isEn = () => st.settings.lang === 'en' && !!PACK.en;
+/** ترجمة نص من الواجهة: L('المستوى {n}', {n: 2}) */
+function L(ar, vars) {
+  let t = (isEn() && PACK.en.ui && PACK.en.ui[ar]) || ar;
+  if (vars) for (const k in vars) t = t.split('{' + k + '}').join(vars[k]);
+  return t;
+}
+function qHash(t) { let x = 2166136261; for (const c of t) { x ^= c.charCodeAt(0); x = Math.imul(x, 16777619); } return (x >>> 0).toString(36); }
+const subjTitle = s => isEn() ? (s.en || s.title) : s.title;
+const lvTitle = (s, li) => (isEn() && PACK.en.levels[s.id] && PACK.en.levels[s.id][li]) || s.levels[li].title;
+const yearTitle = Y => isEn() ? ['', 'First year', 'Second year', 'Third year', 'Fourth year'][Y.id] || Y.title : Y.title;
+/** السؤال باللغة المختارة (من غير ما نغيّر البنك الأصلي) */
+function locQ(q, ref) {
+  const [sid, li, qi] = ref.split('|'), out = Object.assign({}, q);
+  if (st.settings.qlang === 'ar' && PACK.ar) {
+    const a = ((PACK.ar.q[sid] || [])[li] || [])[qi];
+    if (a && a.h === qHash(q.q)) {
+      out.q = a.q;
+      if (a.o) { out.o = a.o; if (q.t === 'fill') out.a = a.o[q.o.indexOf(q.a)]; }
+      if (a.p) out.p = a.p;
+    }
+  } else if (q.t === 'match' && PACK.en) { const m = ((PACK.en.mq[sid] || [])[li] || [])[qi]; if (m) out.q = m; }
+  if (isEn()) { const e = ((PACK.en.e[sid] || [])[li] || [])[qi]; if (e) out.e = e; }
+  return out;
+}
+function applyLang() {
+  const en = isEn(); document.documentElement.lang = en ? 'en' : 'ar'; document.documentElement.dir = en ? 'ltr' : 'rtl';
+  document.title = en ? 'Nursora — nursing study game' : 'نيرسورا — ذاكر تمريض وانت بتلعب';
+  const nav = { home: 'الرئيسية', badges: 'إنجازاتي', settings: 'الإعدادات' };
+  $$('.nav [data-go]').forEach(b => { const sp = b.querySelector('span'); if (sp && nav[b.dataset.go]) sp.textContent = L(nav[b.dataset.go]); });
+}
+/** تغيير اللغة: لو الحزمة مش موجودة نحمّلها الأول */
+async function setLang(kind, val) {
+  const need = kind === 'lang' ? (val === 'en' ? 'en' : null) : (val === 'ar' ? 'ar' : null);
+  if (need && !PACK[need] && !packLoadLocal(need)) {
+    toast(L('بيحمّل حزمة اللغة…'));
+    try { await packFetch(need); } catch (e) { SND.bad(); toast(L('محتاج نت مرة واحدة علشان تحمّل حزمة اللغة')); return; }
+  }
+  st.settings[kind] = val; save(); applyLang(); render(); SND.tap();
+  toast(kind === 'lang' ? (val === 'en' ? 'English ✓' : 'العربي ✓') : L(val === 'ar' ? 'الأسئلة بقت بالعربي ✓' : 'الأسئلة بقت بالإنجليزي ✓'));
+}
+
 function subjRec(id) { return st.subj[id] || (st.subj[id] = { played: false, done: false, lv: {} }); }
 
 /* ---------- ٢-٤ الأصوات (WebAudio، من غير ملفات) ---------- */
@@ -1318,6 +1380,7 @@ const IC = (() => {
     gear: S('<path d="M4 6h10M18 6h2M4 12h3M11 12h9M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>'),
     back: S('<path d="M5 12h14M13 6l6 6-6 6"/>'),
     close: S('<path d="M6 6l12 12M18 6 6 18"/>'),
+    globe: S('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>'),
     flame: S('<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-6 0 2 1 3 2 3 0-4-1-6 1-9z"/>', 1),
     bolt: S('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', 1),
     star: S('<path d="M12 2l3 6.5 7 .8-5.2 4.8 1.4 7L12 17.6 5.8 21l1.4-7L2 9.3l7-.8z"/>', 1),
@@ -1392,7 +1455,7 @@ function nextModal() {
   const m = MODALS.shift(); if (!m) { modalOpen = false; return; }
   modalOpen = true;
   const w = document.createElement('div'); w.className = 'modal';
-  w.innerHTML = `<div class="box">${m.html}<div class="btns">${m.opts.yes ? `<button class="btn ${m.opts.danger ? 'bad' : ''}" data-m="yes">${m.opts.yes}</button>` : ''}<button class="btn ${m.opts.yes ? 'ghost' : ''}" data-m="no">${m.opts.no || 'تمام'}</button></div></div>`;
+  w.innerHTML = `<div class="box">${m.html}<div class="btns">${m.opts.yes ? `<button class="btn ${m.opts.danger ? 'bad' : ''}" data-m="yes">${m.opts.yes}</button>` : ''}<button class="btn ${m.opts.yes ? 'ghost' : ''}" data-m="no">${m.opts.no || L('تمام')}</button></div></div>`;
   w.addEventListener('click', e => {
     const b = e.target.closest('[data-m]'); if (!b) return;
     w.remove(); if (b.dataset.m === 'yes' && m.opts.onYes) m.opts.onYes(); if (m.opts.onClose) m.opts.onClose();
@@ -1401,13 +1464,13 @@ function nextModal() {
   document.body.appendChild(w);
   if (m.opts.onShow) m.opts.onShow(w);
 }
-function confirmBox(title, msg, yes, onYes, danger) { modal(`${ART.mascot('wow', 'class="big"')}<h2>${title}</h2><p>${msg}</p>`, { yes, no: 'لا، رجوع', onYes, danger }); }
+function confirmBox(title, msg, yes, onYes, danger) { modal(`${ART.mascot('wow', 'class="big"')}<h2>${title}</h2><p>${msg}</p>`, { yes, no: L('لا، رجوع'), onYes, danger }); }
 
 /* ---------- ٢-٨ التقدّم والرتب ---------- */
 function rankOf(xp) {
   let i = 0; while (i + 1 < RANKS.length && xp >= RANKS[i + 1][0]) i++;
   const cur = RANKS[i][0], nxt = RANKS[i + 1] ? RANKS[i + 1][0] : null;
-  return { lvl: i + 1, title: RANKS[i][1], cur, nxt, pct: nxt ? (xp - cur) / (nxt - cur) : 1 };
+  return { lvl: i + 1, title: L(RANKS[i][1]), cur, nxt, pct: nxt ? (xp - cur) / (nxt - cur) : 1 };
 }
 function lvRec(sid, li) { return (subjRec(sid).lv[li]) || {}; }
 function isUnlocked(sid, li) { return li === 0 || !!lvRec(sid, li - 1).passed; }
@@ -1449,15 +1512,16 @@ const BADGES = [
   { id: 'grad1', t: 'خريج الفرقة الأولى', d: 'خلّص كل مواد الفرقة الأولى', c: '#0f766e', g: 'cap', ok: s => yearDone(s, 1) }
 ];
 /* + شارة لكل مادة لما تخلّصها (بتتعمل لوحدها من بنك الأسئلة) */
-QUESTION_BANK.forEach(b => BADGES.push({ id: 'done-' + b.id, t: b.title, d: 'خلّصت المادة كلها', c: b.color, art: b.icon, ok: s => !!(s.subj[b.id] && s.subj[b.id].done) }));
+QUESTION_BANK.forEach(b => BADGES.push({ id: 'done-' + b.id, sid: b.id, t: b.title, d: 'خلّصت المادة كلها', c: b.color, art: b.icon, ok: s => !!(s.subj[b.id] && s.subj[b.id].done) }));
+const bT = b => b.sid ? subjTitle(subjById(b.sid)) : L(b.t);
 function checkBadges() {
   const fresh = [];
   for (const b of BADGES) if (!st.badges[b.id] && b.ok(st)) { st.badges[b.id] = Date.now(); fresh.push(b); }
   return fresh;
 }
 function showBadge(b) {
-  modal(`${medal(b.c, b.g, b.art, 'class="big a-bounce"')}<h2>شارة جديدة!</h2><p><b>${esc(b.t)}</b><br>${esc(b.d)}</p>`,
-    { no: 'الله! تمام', onShow: () => { SND.badge(); FX.burst(innerWidth / 2, innerHeight / 2.6, 50, 9); } });
+  modal(`${medal(b.c, b.g, b.art, 'class="big a-bounce"')}<h2>${L('شارة جديدة!')}</h2><p><b>${esc(bT(b))}</b><br>${esc(L(b.d))}</p>`,
+    { no: L('الله! تمام'), onShow: () => { SND.badge(); FX.burst(innerWidth / 2, innerHeight / 2.6, 50, 9); } });
 }
 
 /* ---------- ٢-١٠ التنقل بين الشاشات (زر الرجوع في الموبايل بيشتغل) ---------- */
@@ -1477,7 +1541,7 @@ addEventListener('popstate', e => {
   if (VIEW.name === 'quiz' || VIEW.name === 'result') VIEW = { name: 'home', p: {} };
   render();
 });
-function askQuit() { confirmBox('تخرج من الجولة؟', 'لو خرجت دلوقتي النتيجة مش هتتحسب، بس النقاط اللي جمعتها محفوظة.', 'أيوه، اخرج', quitQuiz, true); }
+function askQuit() { confirmBox(L('تخرج من الجولة؟'), L('لو خرجت دلوقتي النتيجة مش هتتحسب، بس النقاط اللي جمعتها محفوظة.'), L('أيوه، اخرج'), quitQuiz, true); }
 function quitQuiz() { closeSheet(); S.over = true; const back = S.mode === 'level' ? { name: 'subject', p: { id: S.sid } } : { name: 'home', p: {} }; go(back.name, back.p, true); }
 
 function render() {
@@ -1499,36 +1563,36 @@ const AFTER = {};
 VIEWS.home = () => {
   const r = rankOf(st.xp), due = dueReviews().length, sk = streakNow();
   const y = st.year || 1, subs = QUESTION_BANK.filter(s => s.year === y);
-  const hr = new Date().getHours(), hi = hr < 12 ? 'صباح الفل' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير';
+  const hr = new Date().getHours(), hi = L(hr < 12 ? 'صباح الفل' : hr < 18 ? 'نهارك سعيد' : 'مساء الخير');
   return `
-  <div class="topbar"><div class="brand">${ART.logo()}<span>نيرسورا</span></div><div class="spacer"></div>
-    <span class="pill flame" title="أيام متتالية">${IC.flame}${sk}</span><span class="pill xp" title="نقاط">${IC.bolt}${st.xp}</span></div>
+  <div class="topbar"><div class="brand">${ART.logo()}<span>${L('نيرسورا')}</span></div><div class="spacer"></div>
+    <span class="pill flame" title="${L('أيام متتالية')}">${IC.flame}${sk}</span><span class="pill xp" title="${L('نقاط')}">${IC.bolt}${st.xp}</span></div>
   <section class="hero">
     ${ART.cell('class="bg-art a-drift" style="width:180px;height:180px;left:-40px;bottom:-60px"')}
     ${ART.mascot('happy', 'class="mascot"')}
     <div style="flex:1;position:relative">
-      <h1>${hi}! جاهز تذاكر وتلعب؟</h1>
-      <span class="rank">المستوى ${r.lvl} · ${r.title}</span>
+      <h1>${L('{hi}! جاهز تذاكر وتلعب؟', { hi })}</h1>
+      <span class="rank">${L('المستوى {n}', { n: r.lvl })} · ${r.title}</span>
       <div class="xpbar"><i style="width:${Math.round(r.pct * 100)}%"></i></div>
-      <small>${r.nxt ? `${st.xp} / ${r.nxt} نقطة للرتبة الجاية` : 'وصلت لأعلى رتبة!'}</small>
+      <small>${r.nxt ? L('{a} / {b} نقطة للرتبة الجاية', { a: st.xp, b: r.nxt }) : L('وصلت لأعلى رتبة!')}</small>
     </div>
   </section>
   <div class="quick">
-    <button class="qbtn" data-act="quick"><span class="qi" style="background:#fff3d6;color:#d97706">${IC.target}</span><span><b>تحدي سريع</b><small>${APP.quickCount} أسئلة عشوائية من كل المواد</small></span></button>
-    <button class="qbtn" data-act="review"><span class="qi" style="background:#e0f2fe;color:#0284c7">${IC.repeat}</span><span><b>مراجعة الأخطاء</b><small>${due ? 'أسئلة مستنياك' : (Object.keys(st.review).length ? 'مفيش حاجة مستحقة النهارده' : 'لسه مفيش أخطاء')}</small></span>${due ? `<span class="badge-n">${due}</span>` : ''}</button>
+    <button class="qbtn" data-act="quick"><span class="qi" style="background:#fff3d6;color:#d97706">${IC.target}</span><span><b>${L('تحدي سريع')}</b><small>${L('{n} أسئلة عشوائية من كل المواد', { n: APP.quickCount })}</small></span></button>
+    <button class="qbtn" data-act="review"><span class="qi" style="background:#e0f2fe;color:#0284c7">${IC.repeat}</span><span><b>${L('مراجعة الأخطاء')}</b><small>${L(due ? 'أسئلة مستنياك' : (Object.keys(st.review).length ? 'مفيش حاجة مستحقة النهارده' : 'لسه مفيش أخطاء'))}</small></span>${due ? `<span class="badge-n">${due}</span>` : ''}</button>
   </div>
-  <div class="years">${YEARS.map(Y => { const has = QUESTION_BANK.some(s => s.year === Y.id); return `<button class="ytab ${Y.id === y ? 'on' : ''}" data-act="year" data-y="${Y.id}">${Y.title}${has ? '' : '<span class="soon">قريبًا</span>'}</button>`; }).join('')}</div>
-  <h2 class="sec">${IC.book} المواد</h2>
+  <div class="years">${YEARS.map(Y => { const has = QUESTION_BANK.some(s => s.year === Y.id); return `<button class="ytab ${Y.id === y ? 'on' : ''}" data-act="year" data-y="${Y.id}">${yearTitle(Y)}${has ? '' : `<span class="soon">${L('قريبًا')}</span>`}</button>`; }).join('')}</div>
+  <h2 class="sec">${IC.book} ${L('المواد')}</h2>
   ${subs.length ? `<div class="grid">${subs.map((s, i) => subjCard(s, i)).join('')}</div>`
-    : `<div class="empty-year">${ART.book()}<h3>مواد ${esc((YEARS.find(Y => Y.id === y) || {}).title || '')} جاية قريب</h3><p>أول ما تتضاف هتلاقيها هنا بنفس الشكل.</p></div>`}
+    : `<div class="empty-year">${ART.book()}<h3>${L('مواد {y} جاية قريب', { y: esc(yearTitle(YEARS.find(Y => Y.id === y) || { id: 0, title: '' })) })}</h3><p>${L('أول ما تتضاف هتلاقيها هنا بنفس الشكل.')}</p></div>`}
   `;
 };
 function subjCard(s, i) {
   const p = subjProgress(s), done = subjRec(s.id).done;
   return `<button class="scard" data-act="subject" data-id="${s.id}" style="--c1:${shade(s.color, .15)};--c2:${shade(s.color, -.3)};--cc:${s.color};animation-delay:${i * 70}ms">
-    <div class="art-wrap">${done ? `<span class="done-flag">${IC.star} خلصت</span>` : ''}${art(s.icon)}</div>
-    <div class="body"><b>${esc(s.title)}</b><span class="en">${esc(s.en || '')}</span>
-    <div class="pbar"><i style="width:${p.pct}%"></i></div><div class="pinfo"><span>${p.passed}/${p.total} مستوى</span><span>${p.pct}%</span></div></div></button>`;
+    <div class="art-wrap">${done ? `<span class="done-flag">${IC.star} ${L('خلصت')}</span>` : ''}${art(s.icon)}</div>
+    <div class="body"><b>${esc(subjTitle(s))}</b><span class="en">${isEn() ? '' : esc(s.en || '')}</span>
+    <div class="pbar"><i style="width:${p.pct}%"></i></div><div class="pinfo"><span>${L('{a}/{b} مستوى', { a: p.passed, b: p.total })}</span><span>${p.pct}%</span></div></div></button>`;
 }
 
 /* شاشة المادة: خريطة المستويات */
@@ -1537,12 +1601,12 @@ VIEWS.subject = () => {
   const p = subjProgress(s), C = 2 * Math.PI * 22;
   let firstOpen = s.levels.findIndex((_, i) => isUnlocked(s.id, i) && !lvRec(s.id, i).passed);
   return `
-  <div class="topbar"><button class="iconbtn" data-act="home" aria-label="رجوع">${IC.back}</button><div class="spacer"></div>
+  <div class="topbar"><button class="iconbtn" data-act="home" aria-label="${L('رجوع')}">${IC.back}</button><div class="spacer"></div>
     <span class="pill" style="color:var(--gold)">${IC.star}${p.stars}/${p.total * 3}</span></div>
   <section class="shead" style="--c1:${shade(s.color, .1)};--c2:${shade(s.color, -.35)}">
     ${art(s.icon, 'class="big"')}
-    <div style="flex:1"><h1>${esc(s.title)}</h1><div class="en">${esc(s.en || '')}</div>
-      <small>${p.total} مستويات · ${p.qs} سؤال</small></div>
+    <div style="flex:1"><h1>${esc(subjTitle(s))}</h1><div class="en">${isEn() ? esc(s.title) : esc(s.en || '')}</div>
+      <small>${L('{a} مستويات · {b} سؤال', { a: p.total, b: p.qs })}</small></div>
     <svg class="ring" viewBox="0 0 56 56"><circle cx="28" cy="28" r="22" fill="none" stroke="rgba(255,255,255,.25)" stroke-width="6"/>
       <circle cx="28" cy="28" r="22" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p.pct / 100)}" transform="rotate(-90 28 28)" style="transition:stroke-dashoffset 1s"/>
       <text x="28" y="33" text-anchor="middle" font-size="13" font-weight="900" fill="#fff" font-family="Cairo">${p.pct}%</text></svg>
@@ -1552,10 +1616,10 @@ VIEWS.subject = () => {
     const rec = lvRec(s.id, i), open = isUnlocked(s.id, i), cls = !open ? 'locked' : (i === firstOpen ? 'current' : '');
     const node = !open ? IC.lock : rec.passed ? IC.check : (i + 1);
     return `<div class="lvl ${cls}" style="animation-delay:${i * 60}ms">
-      <button class="node" data-act="level" data-id="${s.id}" data-i="${i}" aria-label="المستوى ${i + 1}">${node}</button>
-      <button class="info" data-act="level" data-id="${s.id}" data-i="${i}"><b>${i + 1}. ${esc(l.title)}</b>
-        <small>${l.questions.length} سؤال ${rec.best != null ? ` · أفضل نتيجة ${rec.best}%` : ''}${VIDEOS[lessonKey(s.id, i)] ? ' · <span style="color:var(--pri2);font-weight:800">فيه فيديو شرح</span>' : ''}</small>
-        ${rec.passed ? `<div class="stars">${[1, 2, 3].map(k => star(k <= rec.stars)).join('')}</div>` : (open ? '<div><small style="color:var(--pri2);font-weight:800">الشرح والأسئلة ←</small></div>' : '')}</button></div>`;
+      <button class="node" data-act="level" data-id="${s.id}" data-i="${i}" aria-label="${L('المستوى {n}', { n: i + 1 })}">${node}</button>
+      <button class="info" data-act="level" data-id="${s.id}" data-i="${i}"><b>${i + 1}. ${esc(lvTitle(s, i))}</b>
+        <small>${L('{n} سؤال', { n: l.questions.length })}${rec.best != null ? ' · ' + L('أفضل نتيجة {n}%', { n: rec.best }) : ''}${lessonVideo(s.id, i) ? ` · <span style="color:var(--pri2);font-weight:800">${L('فيه فيديو شرح')}</span>` : ''}</small>
+        ${rec.passed ? `<div class="stars">${[1, 2, 3].map(k => star(k <= rec.stars)).join('')}</div>` : (open ? `<div><small style="color:var(--pri2);font-weight:800">${L('الشرح والأسئلة ←')}</small></div>` : '')}</button></div>`;
   }).join('')}
   </div>`;
 };
@@ -1566,6 +1630,13 @@ VIEWS.subject = () => {
 let VIDEOS = {};
 try { VIDEOS = JSON.parse(localStorage.getItem('nursora_videos') || '{}') || {}; } catch (e) {}
 const lessonKey = (sid, li) => sid + '-' + (li + 1);
+/** فيديو الدرس بلغة التطبيق ('…-1' عربي، '…-1.en' إنجليزي)، ولو مش موجود ناخد اللغة التانية */
+function lessonVideo(sid, li) {
+  const k = lessonKey(sid, li), want = isEn() ? k + '.en' : k, other = isEn() ? k : k + '.en';
+  if (VIDEOS[want] && VIDEOS[want].url) return { v: VIDEOS[want], key: want, other: false };
+  if (VIDEOS[other] && VIDEOS[other].url) return { v: VIDEOS[other], key: other, other: true };
+  return null;
+}
 async function loadVideos() {
   try {
     const r = await fetch('videos.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
@@ -1577,42 +1648,44 @@ async function loadVideos() {
 }
 function openLesson(sid, li) {
   const s = subjById(sid); if (!s || !s.levels[li]) return;
-  if (!isUnlocked(sid, li)) { SND.bad(); toast(`المستوى ده مقفول — عدّي المستوى اللي قبله بـ ${APP.passPercent}% الأول`); return; }
+  if (!isUnlocked(sid, li)) { SND.bad(); toast(L('المستوى ده مقفول — عدّي المستوى اللي قبله بـ {n}% الأول', { n: APP.passPercent })); return; }
   go('lesson', { id: sid, i: li });
 }
+/** سؤال مترجم عربي؟ ناخد اتجاهه يمين لشمال حتى لو التطبيق إنجليزي */
+const qDirAttr = q => /[\u0600-\u06FF]{3}/.test(String(q.q).replace(/\([^)]*\)/g, '')) ? ' dir="rtl"' : '';
 function factHtml(q) { // كل سؤال بيتحوّل لمعلومة: الإجابة الصح + الشرح
   let top;
   if (q.t === 'mcq') top = `<span class="fq" dir="auto">${esc(q.q)}</span><b class="fa">${esc(q.o[q.a])}</b>`;
-  else if (q.t === 'tf') top = `<span class="fq" dir="auto">${esc(q.q)}</span><b class="fa ${q.a ? '' : 'no'}">${q.a ? 'True — صح' : 'False — غلط'}</b>`;
+  else if (q.t === 'tf') top = `<span class="fq" dir="auto">${esc(q.q)}</span><b class="fa ${q.a ? '' : 'no'}">${q.a ? (isEn() ? 'True' : 'True — صح') : (isEn() ? 'False' : 'False — غلط')}</b>`;
   else if (q.t === 'fill') top = `<span class="fq" dir="auto">${esc(q.q).replace('____', '<b class="fa">' + esc(q.a) + '</b>')}</span>`;
   else top = `<span class="fq" dir="auto">${esc(q.q)}</span><span class="fpairs">${q.p.map(x => `<span><b>${esc(x[0])}</b> → ${esc(x[1])}</span>`).join('')}</span>`;
-  return `<details class="fact"><summary>${top}</summary><p dir="rtl">${esc(q.e)}</p></details>`;
+  return `<details class="fact"><summary${qDirAttr(q)}>${top}</summary><p dir="auto">${esc(q.e)}</p></details>`;
 }
 VIEWS.lesson = () => {
   const s = subjById(VIEW.p.id), li = +VIEW.p.i, l = s && s.levels[li]; if (!l) return VIEWS.home();
-  const key = lessonKey(s.id, li), v = VIDEOS[key];
-  const video = v && v.url
+  const LV = lessonVideo(s.id, li), v = LV && LV.v, key = lessonKey(s.id, li);
+  const video = v
     ? `<div class="vbox"><video id="lvid" controls playsinline preload="metadata" src="${esc(v.url)}"></video></div>
-       <p class="vnote">${esc(v.title || '')}${st.watched[key] ? ' · <b>اتفرجت عليه</b>' : ' · اتفرج للآخر وخد +15 نقطة'}</p>`
-    : `<div class="vbox empty">${ART.mascot('happy', 'class="vm"')}<div><b>فيديو شرح الدرس ده جاي قريب</b><small>لحد ما ينزل، اقرا أهم المعلومات تحت وبعدين ادخل على الأسئلة.</small></div></div>`;
+       <p class="vnote">${esc(v.title || '')}${LV.other ? ' · ' + L(isEn() ? 'الفيديو ده بالعربي (الإنجليزي جاي قريب)' : 'الفيديو ده بالإنجليزي') : ''}${st.watched[key] ? ' · <b>' + L('اتفرجت عليه') + '</b>' : ' · ' + L('اتفرج للآخر وخد +15 نقطة')}</p>`
+    : `<div class="vbox empty">${ART.mascot('happy', 'class="vm"')}<div><b>${L('فيديو شرح الدرس ده جاي قريب')}</b><small>${L('لحد ما ينزل، اقرا أهم المعلومات تحت وبعدين ادخل على الأسئلة.')}</small></div></div>`;
   return `
-  <div class="topbar"><button class="iconbtn" data-act="subject" data-id="${s.id}" aria-label="رجوع">${IC.back}</button>
-    <div style="flex:1;min-width:0"><small style="color:var(--mut);font-weight:700">${esc(s.title)} · المستوى ${li + 1}</small><div style="font-weight:900;font-size:17px;line-height:1.3">${esc(l.title)}</div></div></div>
-  <h2 class="sec">${IC.play} فيديو الشرح</h2>
+  <div class="topbar"><button class="iconbtn" data-act="subject" data-id="${s.id}" aria-label="${L('رجوع')}">${IC.back}</button>
+    <div style="flex:1;min-width:0"><small style="color:var(--mut);font-weight:700">${esc(subjTitle(s))} · ${L('المستوى {n}', { n: li + 1 })}</small><div style="font-weight:900;font-size:17px;line-height:1.3">${esc(lvTitle(s, li))}</div></div></div>
+  <h2 class="sec">${IC.play} ${L('فيديو الشرح')}</h2>
   ${video}
-  <h2 class="sec">${IC.book} أهم المعلومات (${l.questions.length})</h2>
-  <p class="mhint" style="margin:-4px 2px 10px">دي الإجابات الصح للأسئلة اللي جاية. دوس على أي معلومة تشوف شرحها.</p>
-  <div class="facts">${l.questions.map(factHtml).join('')}</div>
-  <div class="startbar"><button class="btn" data-act="play" data-id="${s.id}" data-i="${li}">${IC.play} ابدأ الأسئلة (${l.questions.length})</button></div>`;
+  <h2 class="sec">${IC.book} ${L('أهم المعلومات')} (${l.questions.length})</h2>
+  <p class="mhint" style="margin:-4px 2px 10px">${L('دي الإجابات الصح للأسئلة اللي جاية. دوس على أي معلومة تشوف شرحها.')}</p>
+  <div class="facts">${l.questions.map((q, qi) => factHtml(locQ(q, `${s.id}|${li}|${qi}`))).join('')}</div>
+  <div class="startbar"><button class="btn" data-act="play" data-id="${s.id}" data-i="${li}">${IC.play} ${L('ابدأ الأسئلة ({n})', { n: l.questions.length })}</button></div>`;
 };
 AFTER.lesson = () => {
   const vid = $('#lvid'); if (!vid) return;
   const key = lessonKey(VIEW.p.id, +VIEW.p.i);
   vid.addEventListener('ended', () => {
     if (st.watched[key]) return;
-    st.watched[key] = Date.now(); st.xp += 15; save(); SND.win(); FX.rain(60); toast('برافو! خلّصت فيديو الشرح: +15 نقطة');
+    st.watched[key] = Date.now(); st.xp += 15; save(); SND.win(); FX.rain(60); toast(L('برافو! خلّصت فيديو الشرح: +15 نقطة'));
   });
-  vid.addEventListener('error', () => { const n = $('.vnote'); if (n) n.textContent = 'الفيديو محتاج نت علشان يشتغل'; });
+  vid.addEventListener('error', () => { const n = $('.vnote'); if (n) n.textContent = L('الفيديو محتاج نت علشان يشتغل'); });
 };
 
 /* شاشة السؤال */
@@ -1626,24 +1699,24 @@ VIEWS.quiz = () => {
     S.cur.order = shuffle(q.o.map((_, i) => i));
     body = `<div class="opts" id="opts">${S.cur.order.map((oi, k) => `<button class="opt" data-act="opt" data-i="${oi}"><span class="k">${'ABCDEF'[k]}</span><span>${esc(q.o[oi])}</span></button>`).join('')}</div>`;
   } else if (q.t === 'tf') {
-    body = `<div class="opts tf" id="opts"><button class="opt" data-act="tf" data-v="1">${IC.true}<span>صح<br><small class="ltr">True</small></span></button><button class="opt" data-act="tf" data-v="0">${IC.false}<span>خطأ<br><small class="ltr">False</small></span></button></div>`;
+    body = `<div class="opts tf" id="opts"><button class="opt" data-act="tf" data-v="1">${IC.true}<span>${isEn() ? 'True' : 'صح<br><small class="ltr">True</small>'}</span></button><button class="opt" data-act="tf" data-v="0">${IC.false}<span>${isEn() ? 'False' : 'خطأ<br><small class="ltr">False</small>'}</span></button></div>`;
   } else if (q.t === 'match') {
     S.cur.sel = null; S.cur.mistakes = 0; S.cur.left = 0;
     const L = shuffle(q.p.map((_, i) => i)), R = shuffle(q.p.map((_, i) => i));
-    body = `<p class="mhint">اختار كلمة من العمود الأول وبعدين معناها من التاني</p><div class="match">
+    body = `<p class="mhint">${L('اختار كلمة من العمود الأول وبعدين معناها من التاني')}</p><div class="match">
       <div class="col left">${L.map(i => `<button class="mitem" data-act="m" data-side="L" data-i="${i}">${esc(q.p[i][0])}</button>`).join('')}</div>
       <div class="col right">${R.map(i => `<button class="mitem" data-act="m" data-side="R" data-i="${i}">${esc(q.p[i][1])}</button>`).join('')}</div></div>`;
   } else if (q.t === 'fill') {
     body = `<div class="chips" id="chips">${shuffle(q.o.map((_, i) => i)).map(i => `<button class="chip" data-act="chip" data-i="${i}">${esc(q.o[i])}</button>`).join('')}</div>`;
   }
   const qtxt = q.t === 'fill' ? esc(q.q).replace('____', '<span class="blank" id="blank">&nbsp;</span>') : esc(q.q);
-  const sub = S.mode !== 'level' && s ? `<span class="tag" style="background:${shade(s.color, .8)};color:${shade(s.color, -.35)}">${esc(s.title)}</span>` : '';
+  const sub = S.mode !== 'level' && s ? `<span class="tag" style="background:${shade(s.color, .8)};color:${shade(s.color, -.35)}">${esc(subjTitle(s))}</span>` : '';
   return `
-  <div class="qtop"><button class="iconbtn" data-act="quit" aria-label="خروج">${IC.close}</button>
+  <div class="qtop"><button class="iconbtn" data-act="quit" aria-label="${L('خروج')}">${IC.close}</button>
     <div class="qprog"><i style="width:${pct}%"></i></div>
     <span class="combo" id="combo">${S.combo >= 2 ? IC.flame + S.combo : ''}</span></div>
-  <div class="qmeta"><span class="tag">${TYPE_NAME[q.t]}</span>${it.retry ? '<span class="tag retry">سؤال غلطت فيه — فرصة تانية</span>' : ''}${sub}</div>
-  <div class="qcard" id="qcard"><p class="qtext" dir="auto">${qtxt}</p>${body}</div>`;
+  <div class="qmeta"><span class="tag">${L(TYPE_NAME[q.t])}</span>${it.retry ? `<span class="tag retry">${L('سؤال غلطت فيه — فرصة تانية')}</span>` : ''}${sub}</div>
+  <div class="qcard" id="qcard"${qDirAttr(q)}><p class="qtext" dir="auto">${qtxt}</p>${body}</div>`;
 };
 
 /* شاشة النتيجة */
@@ -1651,24 +1724,24 @@ VIEWS.result = () => {
   const R = S && S.result; if (!R) return VIEWS.home();
   const s = S.sid && subjById(S.sid);
   const isLevel = S.mode === 'level', hasNext = isLevel && R.passed && s && S.li + 1 < s.levels.length;
-  const title = isLevel ? (R.subjectDone ? 'خلّصت المادة كلها!' : R.passed ? 'عدّيت المستوى!' : R.pct >= 50 ? 'قربت جدًا!' : 'محتاج تراجع شوية') : (S.mode === 'quick' ? 'خلّصت التحدي!' : 'خلّصت المراجعة!');
-  const sub = isLevel ? (R.passed ? esc(s.levels[S.li].title) : `محتاج ${APP.passPercent}% علشان تعدّي — الأسئلة اللي غلطت فيها اتحفظت في المراجعة`) : 'كل غلطة بقت معلومة';
+  const title = L(isLevel ? (R.subjectDone ? 'خلّصت المادة كلها!' : R.passed ? 'عدّيت المستوى!' : R.pct >= 50 ? 'قربت جدًا!' : 'محتاج تراجع شوية') : (S.mode === 'quick' ? 'خلّصت التحدي!' : 'خلّصت المراجعة!'));
+  const sub = isLevel ? (R.passed ? esc(lvTitle(s, S.li)) : L('محتاج {n}% علشان تعدّي — الأسئلة اللي غلطت فيها اتحفظت في المراجعة', { n: APP.passPercent })) : L('كل غلطة بقت معلومة');
   const bigArt = (!isLevel || R.passed) ? ART.trophy('class="big a-bounce"') : ART.mascot('sad', 'class="big a-bounce"');
   return `<div class="result">
     ${bigArt}
     <h1>${title}</h1><p class="sub">${sub}</p>
     ${isLevel ? `<div class="rstars">${[1, 2, 3].map((k, i) => star(k <= R.stars, `style="animation-delay:${.3 + i * .25}s"`)).join('')}</div>` : ''}
     <div class="rstats">
-      <div class="rstat" style="--sc:var(--ok)"><b>${R.pct}%</b><small>صح من أول مرة</small></div>
-      <div class="rstat" style="--sc:var(--xp)"><b>+${R.xp}</b><small>نقطة</small></div>
-      <div class="rstat" style="--sc:var(--flame)"><b>${R.firstOk}/${R.total}</b><small>إجابة</small></div>
+      <div class="rstat" style="--sc:var(--ok)"><b>${R.pct}%</b><small>${L('صح من أول مرة')}</small></div>
+      <div class="rstat" style="--sc:var(--xp)"><b>+${R.xp}</b><small>${L('نقطة')}</small></div>
+      <div class="rstat" style="--sc:var(--flame)"><b>${R.firstOk}/${R.total}</b><small>${L('إجابة')}</small></div>
     </div>
     <div class="btns">
-      ${hasNext ? `<button class="btn" data-act="level" data-id="${s.id}" data-i="${S.li + 1}">${IC.play} المستوى اللي بعده</button>` : ''}
-      ${isLevel ? `<button class="btn ${R.passed ? 'ghost' : ''}" data-act="play" data-id="${s.id}" data-i="${S.li}">${IC.repeat} ${R.passed ? 'العب المستوى تاني' : 'حاول تاني'}</button>
-        <button class="btn ghost" data-act="level" data-id="${s.id}" data-i="${S.li}">${IC.book} راجع الشرح</button>
-        <button class="btn ghost" data-act="subject" data-id="${s.id}">${IC.back} رجوع للمادة</button>`
-      : `<button class="btn" data-act="${S.mode}">${IC.repeat} ${S.mode === 'quick' ? 'تحدي جديد' : 'كمّل مراجعة'}</button><button class="btn ghost" data-act="home">${IC.home} الرئيسية</button>`}
+      ${hasNext ? `<button class="btn" data-act="level" data-id="${s.id}" data-i="${S.li + 1}">${IC.play} ${L('المستوى اللي بعده')}</button>` : ''}
+      ${isLevel ? `<button class="btn ${R.passed ? 'ghost' : ''}" data-act="play" data-id="${s.id}" data-i="${S.li}">${IC.repeat} ${L(R.passed ? 'العب المستوى تاني' : 'حاول تاني')}</button>
+        <button class="btn ghost" data-act="level" data-id="${s.id}" data-i="${S.li}">${IC.book} ${L('راجع الشرح')}</button>
+        <button class="btn ghost" data-act="subject" data-id="${s.id}">${IC.back} ${L('رجوع للمادة')}</button>`
+      : `<button class="btn" data-act="${S.mode}">${IC.repeat} ${L(S.mode === 'quick' ? 'تحدي جديد' : 'كمّل مراجعة')}</button><button class="btn ghost" data-act="home">${IC.home} ${L('الرئيسية')}</button>`}
     </div></div>`;
 };
 AFTER.result = () => {
@@ -1676,8 +1749,8 @@ AFTER.result = () => {
   if (R.subjectDone) { SND.win(); FX.fireworks(8); FX.rain(160); }
   else if (S.mode !== 'level' || R.passed) { SND.win(); FX.rain(R.stars >= 3 ? 170 : 110); }
   else SND.fail();
-  if (R.subjectDone) { const s = subjById(S.sid); modal(`${art(s.icon, 'class="big a-bounce"')}<h2>مبروك يا بطل!</h2><p>خلّصت كل مستويات <b>${esc(s.title)}</b></p>`, { no: 'الحمد لله', onShow: () => FX.fireworks(4) }); }
-  if (R.rankUp) modal(`${ART.mascot('wow', 'class="big a-bounce"')}<h2>ترقية!</h2><p>بقيت دلوقتي: <b>${esc(rankOf(st.xp).title)}</b> (المستوى ${rankOf(st.xp).lvl})</p>`, { no: 'يلا نكمّل', onShow: () => SND.badge() });
+  if (R.subjectDone) { const s = subjById(S.sid); modal(`${art(s.icon, 'class="big a-bounce"')}<h2>${L('مبروك يا بطل!')}</h2><p>${L('خلّصت كل مستويات {s}', { s: '<b>' + esc(subjTitle(s)) + '</b>' })}</p>`, { no: L('الحمد لله'), onShow: () => FX.fireworks(4) }); }
+  if (R.rankUp) modal(`${ART.mascot('wow', 'class="big a-bounce"')}<h2>${L('ترقية!')}</h2><p>${L('بقيت دلوقتي:')} <b>${esc(rankOf(st.xp).title)}</b> (${L('المستوى {n}', { n: rankOf(st.xp).lvl })})</p>`, { no: L('يلا نكمّل'), onShow: () => SND.badge() });
   R.newBadges.forEach(showBadge);
 };
 
@@ -1685,49 +1758,58 @@ AFTER.result = () => {
 VIEWS.badges = () => {
   const acc = st.answered ? Math.round(st.correct / st.answered * 100) : 0, got = BADGES.filter(b => st.badges[b.id]).length;
   const stat = (ic, col, bg, v, l) => `<div class="stat"><span class="si" style="background:${bg};color:${col}">${ic}</span><div><b>${v}</b><small>${l}</small></div></div>`;
-  return `<div class="topbar"><div class="brand">${IC.medal}<span>إنجازاتك</span></div></div>
+  return `<div class="topbar"><div class="brand">${IC.medal}<span>${L('إنجازاتك')}</span></div></div>
   <div class="statgrid">
-    ${stat(IC.bolt, '#7c3aed', '#ede9fe', st.xp, 'نقطة')}${stat(IC.check, '#16a34a', '#dcfce7', st.correct, 'إجابة صحيحة')}
-    ${stat(IC.target, '#0284c7', '#e0f2fe', acc + '%', 'نسبة الصح')}${stat(IC.flame, '#f97316', '#ffedd5', st.bestCombo, 'أطول سلسلة')}
-    ${stat(IC.flame, '#dc2626', '#fee2e2', streakNow(), 'أيام متتالية')}${stat(IC.repeat, '#0891b2', '#cffafe', Object.keys(st.review).length, 'سؤال في المراجعة')}
+    ${stat(IC.bolt, '#7c3aed', '#ede9fe', st.xp, L('نقطة'))}${stat(IC.check, '#16a34a', '#dcfce7', st.correct, L('إجابة صحيحة'))}
+    ${stat(IC.target, '#0284c7', '#e0f2fe', acc + '%', L('نسبة الصح'))}${stat(IC.flame, '#f97316', '#ffedd5', st.bestCombo, L('أطول سلسلة'))}
+    ${stat(IC.flame, '#dc2626', '#fee2e2', streakNow(), L('أيام متتالية'))}${stat(IC.repeat, '#0891b2', '#cffafe', Object.keys(st.review).length, L('سؤال في المراجعة'))}
   </div>
-  <h2 class="sec">${IC.medal} الشارات (${got}/${BADGES.length})</h2>
-  <div class="badges">${BADGES.map((b, i) => `<div class="bdg ${st.badges[b.id] ? '' : 'off'}" style="animation-delay:${i * 35}ms">${medal(b.c, b.g, b.art)}<b>${esc(b.t)}</b><small>${esc(b.d)}</small></div>`).join('')}</div>`;
+  <h2 class="sec">${IC.medal} ${L('الشارات')} (${got}/${BADGES.length})</h2>
+  <div class="badges">${BADGES.map((b, i) => `<div class="bdg ${st.badges[b.id] ? '' : 'off'}" style="animation-delay:${i * 35}ms">${medal(b.c, b.g, b.art)}<b>${esc(bT(b))}</b><small>${esc(L(b.d))}</small></div>`).join('')}</div>`;
 };
 
 /* الإعدادات + عن التطبيق + «عن المطوّر» */
 VIEWS.settings = () => {
   const sw = on => `<span class="switch ${on ? 'on' : ''}"></span>`;
   const row = (act, ic, col, bg, t, d, right = '') => `<button class="row" data-act="${act}"><span class="ri" style="background:${bg};color:${col}">${ic}</span><span><b>${t}</b><small>${d}</small></span>${right}</button>`;
-  return `<div class="topbar"><div class="brand">${IC.gear}<span>الإعدادات</span></div></div>
+  return `<div class="topbar"><div class="brand">${IC.gear}<span>${L('الإعدادات')}</span></div></div>
+  <h2 class="sec">${IC.globe} ${L('اللغة')}</h2>
   <div class="list">
-    ${row('sound', IC.sound, '#0284c7', '#e0f2fe', 'الأصوات', 'صوت للإجابة الصح والغلط والاحتفال', sw(st.settings.sound))}
-    ${row('dark', IC.moon, '#6d28d9', '#ede9fe', 'الوضع الليلي', 'ألوان غامقة مريحة بالليل', sw(isDark()))}
-    ${row('calm', IC.calm, '#0f766e', '#ccfbf1', 'تقليل الحركة', 'رسومات أهدى ومؤثرات أقل', sw(st.settings.calm))}
-    ${installEvt ? row('install', IC.download, '#16a34a', '#dcfce7', 'ثبّت التطبيق', 'يتفتح زي أي تطبيق ويشتغل من غير نت') : ''}
+    <div class="row lrow"><span class="ri" style="background:#e0f2fe;color:#0369a1">${IC.globe}</span><span><b>${L('لغة التطبيق')}</b><small>${L('الشاشات وشرح الإجابات والفيديوهات')}</small></span>
+      <span class="seg"><button data-act="lang" data-k="lang" data-v="ar" class="${st.settings.lang !== 'en' ? 'on' : ''}">عربي</button><button data-act="lang" data-k="lang" data-v="en" class="${st.settings.lang === 'en' ? 'on' : ''}">English</button></span></div>
+    <div class="row lrow"><span class="ri" style="background:#fef3c7;color:#b45309">${IC.book}</span><span><b>${L('لغة الأسئلة')}</b><small>${L('الإنجليزي زي الامتحان، أو العربي للفهم')}</small></span>
+      <span class="seg"><button data-act="lang" data-k="qlang" data-v="en" class="${st.settings.qlang !== 'ar' ? 'on' : ''}">English</button><button data-act="lang" data-k="qlang" data-v="ar" class="${st.settings.qlang === 'ar' ? 'on' : ''}">عربي</button></span></div>
+    <p class="mhint" style="margin:6px 4px 0">${L('كل لغة حزمة صغيرة بتتحمّل مرة واحدة أول ما تختارها، وبعدها بتشتغل من غير نت.')}</p>
   </div>
   <div class="list">
-    <div class="row" style="cursor:default"><span class="ri" style="background:var(--pri-soft);color:var(--pri2)">${IC.info}</span><span><b>عن نيرسورا — نسخة ${APP.version}</b>
-    <small>لعبة مذاكرة لطلاب كلية التمريض. الأسئلة متجمعة من كتب الفرقة الأولى (${QUESTION_BANK.reduce((n, s) => n + s.levels.reduce((m, l) => m + l.questions.length, 0), 0)} سؤال في ${QUESTION_BANK.length} مواد)، وكل إجابة معاها شرح. السؤال اللي تغلط فيه بيرجعلك آخر الجولة، وبيتحفظ في «مراجعة الأخطاء» ويرجعلك بعد يوم و٣ أيام وأسبوع لحد ما يثبت.</small></span></div>
-    ${row('reset', IC.trash, '#e11d48', '#ffe4e9', 'مسح التقدّم', 'يرجّع كل حاجة من الأول (النقاط والمستويات والشارات)')}
+    ${row('sound', IC.sound, '#0284c7', '#e0f2fe', L('الأصوات'), L('صوت للإجابة الصح والغلط والاحتفال'), sw(st.settings.sound))}
+    ${row('dark', IC.moon, '#6d28d9', '#ede9fe', L('الوضع الليلي'), L('ألوان غامقة مريحة بالليل'), sw(isDark()))}
+    ${row('calm', IC.calm, '#0f766e', '#ccfbf1', L('تقليل الحركة'), L('رسومات أهدى ومؤثرات أقل'), sw(st.settings.calm))}
+    ${installEvt ? row('install', IC.download, '#16a34a', '#dcfce7', L('ثبّت التطبيق'), L('يتفتح زي أي تطبيق ويشتغل من غير نت')) : ''}
+  </div>
+  <div class="list">
+    <div class="row" style="cursor:default"><span class="ri" style="background:var(--pri-soft);color:var(--pri2)">${IC.info}</span><span><b>${L('عن نيرسورا — نسخة {v}', { v: APP.version })}</b>
+    <small>${L('لعبة مذاكرة لطلاب كلية التمريض. الأسئلة متجمعة من كتب الفرقة الأولى ({q} سؤال في {s} مواد)، وكل إجابة معاها شرح. السؤال اللي تغلط فيه بيرجعلك آخر الجولة، وبيتحفظ في «مراجعة الأخطاء» ويرجعلك بعد يوم و٣ أيام وأسبوع لحد ما يثبت.', { q: QUESTION_BANK.reduce((n, s) => n + s.levels.reduce((m, l) => m + l.questions.length, 0), 0), s: QUESTION_BANK.length })}</small></span></div>
+    ${row('reset', IC.trash, '#e11d48', '#ffe4e9', L('مسح التقدّم'), L('يرجّع كل حاجة من الأول (النقاط والمستويات والشارات)'))}
   </div>
   <div id="about-slot"></div>`;
 };
 AFTER.settings = () => {
   const slot = $('#about-slot');
-  if (slot && window.AhmedAbout) try { slot.appendChild(AhmedAbout.card('نيرسورا', { dark: isDark(), version: APP.version })); } catch (e) {}
+  if (slot && window.AhmedAbout) try { slot.appendChild(AhmedAbout.card(isEn() ? 'Nursora' : 'نيرسورا', { dark: isDark(), version: APP.version })); } catch (e) {}
 };
 
 /* ---------- ٢-١٢ محرك الأسئلة (جولة + تكرار السؤال الغلط في آخرها) ---------- */
 let S = null; // الجولة الحالية
 function startSession(o) {
+  o.items = o.items.map(it => Object.assign({}, it, { q: locQ(it.q, it.ref) })); // باللغة المختارة
   S = Object.assign({ queue: o.items.slice(), total: o.items.length, done: 0, firstOk: 0, combo: 0, xp: 0, over: false, rankBefore: rankOf(st.xp).lvl }, o);
   if (o.sid) { subjRec(o.sid).played = true; save(); }
   go('quiz');
 }
 function startLevel(sid, li) {
   const s = subjById(sid); if (!s || !s.levels[li]) return;
-  if (!isUnlocked(sid, li)) { SND.bad(); toast(`المستوى ده مقفول — عدّي المستوى اللي قبله بـ ${APP.passPercent}% الأول`); return; }
+  if (!isUnlocked(sid, li)) { SND.bad(); toast(L('المستوى ده مقفول — عدّي المستوى اللي قبله بـ {n}% الأول', { n: APP.passPercent })); return; }
   const items = s.levels[li].questions.map((q, qi) => ({ q, sid, ref: `${sid}|${li}|${qi}` }));
   startSession({ mode: 'level', sid, li, items: shuffle(items) });
 }
@@ -1740,8 +1822,8 @@ function startReview() {
   let refs = dueReviews();
   if (!refs.length) {
     refs = Object.keys(st.review).filter(qByRef);
-    if (!refs.length) { toast('مفيش أخطاء تراجعها — كمّل مذاكرة وهي هتتجمع هنا لوحدها'); return; }
-    toast('مفيش أسئلة مستحقة النهارده، هنراجع اللي في البنك كله');
+    if (!refs.length) { toast(L('مفيش أخطاء تراجعها — كمّل مذاكرة وهي هتتجمع هنا لوحدها')); return; }
+    toast(L('مفيش أسئلة مستحقة النهارده، هنراجع اللي في البنك كله'));
   }
   startSession({ mode: 'review', items: shuffle(refs).slice(0, APP.reviewMax).map(qByRef) });
 }
@@ -1776,21 +1858,21 @@ function answer(ok, el) {
 
 /* لوحة الشرح */
 function correctHtml(q) {
-  if (q.t === 'mcq') return `<div class="fb-ans"><span class="lbl">الإجابة الصحيحة</span>${esc(q.o[q.a])}</div>`;
-  if (q.t === 'tf') return `<div class="fb-ans"><span class="lbl">الإجابة الصحيحة</span>${q.a ? 'True — صح' : 'False — خطأ'}</div>`;
-  if (q.t === 'fill') return `<div class="fb-ans"><span class="lbl">الجملة صح</span>${esc(q.q).replace('____', '<b style="color:var(--ok)">' + esc(q.a) + '</b>')}</div>`;
-  if (q.t === 'match') return `<div class="fb-ans"><span class="lbl">التوصيل الصح</span><div class="fb-pairs">${q.p.map(p => `<span><b>${esc(p[0])}</b> → ${esc(p[1])}</span>`).join('')}</div></div>`;
+  if (q.t === 'mcq') return `<div class="fb-ans"><span class="lbl">${L('الإجابة الصحيحة')}</span>${esc(q.o[q.a])}</div>`;
+  if (q.t === 'tf') return `<div class="fb-ans"><span class="lbl">${L('الإجابة الصحيحة')}</span>${q.a ? (isEn() ? 'True' : 'True — صح') : (isEn() ? 'False' : 'False — خطأ')}</div>`;
+  if (q.t === 'fill') return `<div class="fb-ans"><span class="lbl">${L('الجملة صح')}</span>${esc(q.q).replace('____', '<b style="color:var(--ok)">' + esc(q.a) + '</b>')}</div>`;
+  if (q.t === 'match') return `<div class="fb-ans"><span class="lbl">${L('التوصيل الصح')}</span><div class="fb-pairs">${q.p.map(p => `<span><b>${esc(p[0])}</b> → ${esc(p[1])}</span>`).join('')}</div></div>`;
   return '';
 }
 function openSheet(ok, q, gain) {
   closeSheet();
   const last = S.queue.length === 1 && ok;
   const w = document.createElement('div'); w.className = 'sheet ' + (ok ? '' : 'bad'); w.id = 'sheet';
-  w.innerHTML = `<div class="in"><div class="fb-h">${ART.mascot(ok ? 'happy' : 'sad')}<div><b>${ok ? rand(PRAISE) : rand(CHEER)}</b>
-    <small>${ok ? `+${gain} نقطة${S.combo >= 3 ? ` · سلسلة ${S.combo} ورا بعض!` : ''}` : 'السؤال ده هيرجعلك تاني آخر الجولة'}</small></div></div>
+  w.innerHTML = `<div class="in"><div class="fb-h">${ART.mascot(ok ? 'happy' : 'sad')}<div><b>${L(ok ? rand(PRAISE) : rand(CHEER))}</b>
+    <small>${ok ? L('+{n} نقطة', { n: gain }) + (S.combo >= 3 ? ' · ' + L('سلسلة {n} ورا بعض!', { n: S.combo }) : '') : L('السؤال ده هيرجعلك تاني آخر الجولة')}</small></div></div>
     ${ok && q.t !== 'match' ? '' : correctHtml(q)}
-    <div class="fb-exp"><div class="lbl">${IC.book} الشرح</div><p>${esc(q.e)}</p></div>
-    <button class="btn ${ok ? '' : 'bad'}" data-act="next">${last ? 'شوف النتيجة' : 'التالي'} ${IC.back.replace('class="ico"', 'class="ico" style="transform:scaleX(-1)"')}</button></div>`;
+    <div class="fb-exp"><div class="lbl">${IC.book} ${L('الشرح')}</div><p dir="auto">${esc(q.e)}</p></div>
+    <button class="btn ${ok ? '' : 'bad'}" data-act="next">${L(last ? 'شوف النتيجة' : 'التالي')} ${IC.back.replace('class="ico"', 'class="ico flipx"')}</button></div>`;
   document.body.appendChild(w);
   setTimeout(() => { const b = $('#sheet .btn'); b && b.focus({ preventScroll: true }); }, 50);
 }
@@ -1882,10 +1964,11 @@ const ACTS = {
   sound() { st.settings.sound = !st.settings.sound; save(); render(); SND.tap(); },
   dark() { st.settings.dark = !isDark(); save(); applyTheme(); render(); },
   calm() { st.settings.calm = !st.settings.calm; save(); applyTheme(); render(); },
+  lang(d) { if (st.settings[d.k] !== d.v) setLang(d.k, d.v); },
   install() { if (installEvt) { installEvt.prompt(); installEvt.userChoice.finally(() => { installEvt = null; render(); }); } },
   reset() {
-    confirmBox('تمسح كل التقدّم؟', 'النقاط والمستويات والشارات والمراجعة كلها هتتمسح ومش هترجع.', 'أيوه، امسح', () => {
-      const keep = st.settings; st = JSON.parse(JSON.stringify(DEF_STATE)); st.settings = keep; save(); go('home', {}, true); toast('اتمسح كل التقدّم — بداية جديدة!');
+    confirmBox(L('تمسح كل التقدّم؟'), L('النقاط والمستويات والشارات والمراجعة كلها هتتمسح ومش هترجع.'), L('أيوه، امسح'), () => {
+      const keep = st.settings; st = JSON.parse(JSON.stringify(DEF_STATE)); st.settings = keep; save(); go('home', {}, true); toast(L('اتمسح كل التقدّم — بداية جديدة!'));
     }, true);
   }
 };
@@ -1913,6 +1996,12 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = 
 
 function boot() {
   applyTheme(); FX.init();
+  // حزم اللغة: من الجهاز على طول، ولو مش موجودة (أو قديمة) نحمّلها في الخلفية
+  ['en', 'ar'].forEach(k => {
+    const need = k === 'en' ? st.settings.lang === 'en' : st.settings.qlang === 'ar';
+    if (need && !packLoadLocal(k)) packFetch(k).then(() => { applyLang(); render(); }).catch(() => {});
+  });
+  applyLang();
   // تأكد إن الأيقونات المكتوبة في بنك الأسئلة موجودة
   QUESTION_BANK.forEach(s => { if (!ART[s.icon]) s.icon = 'cell'; });
   try { history.replaceState({ name: 'home', p: {} }, ''); } catch (e) {}

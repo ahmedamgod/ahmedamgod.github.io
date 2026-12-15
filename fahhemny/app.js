@@ -669,7 +669,8 @@ class Renderer {
     ctx.font = this.font(64 * u, 900); ctx.fillText(BRAND.name, W / 2, y); y += 58 * u;
     ctx.direction = 'ltr'; ctx.font = this.font(30 * u, 700); ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.fillText(BRAND.en, W / 2, y); ctx.direction = 'rtl';
     const sa = ease((lt - (intro ? 1.6 : 1.0)) / 0.5); ctx.globalAlpha = sa; y += 62 * u;
-    const line = intro ? (this.TL.lesson || this.TL.title || '') : 'كمّل الدرس وحل الأسئلة في تطبيق نيرسورا ✨';
+    const en = this.P && this.P.lang === 'en'; if (en) ctx.direction = 'ltr';
+    const line = intro ? ((en ? this.TL.title : this.TL.lesson) || this.TL.title || '') : en ? 'Finish the lesson and answer the questions in the Nursora app ✨' : 'كمّل الدرس وحل الأسئلة في تطبيق نيرسورا ✨';
     if (line) {
       const F = this.fit(line, Math.min(W - 120 * u, 900 * u), 90 * u, 30 * u, 20 * u, 800);
       const bw = Math.min(W - 80 * u, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 800); return ctx.measureText(l).width; })) + 56 * u), bh = F.lines.length * F.lh + 22 * u;
@@ -1008,12 +1009,25 @@ const NUR = {
     return out;
   },
   /** نص الدرس (الأسئلة بإجاباتها وشرحها) علشان الذكاء الاصطناعي يكتب منه الفيديو */
-  async material(sid, li) {
+  /** حزمة الإنجليزي بتاعة نيرسورا (عناوين الدروس + الشرح بالإنجليزي) — علشان فيديو الإنجليزي يتعمل من مادة إنجليزي */
+  async enPack() {
+    if (this._en) return this._en;
+    try { const r = await fetch('../nursy/lang/en.json'); if (r.ok) this._en = await r.json(); } catch (e) { }
+    return this._en || null;
+  },
+  async material(sid, li, en) {
     const sb = (await this.bank()).find(x => x.id === sid); const l = sb && sb.levels[li]; if (!l) return '';
-    const facts = l.questions.map(q => {
+    const E = en ? await this.enPack() : null;
+    const ex = qi => E && E.e[sid] && E.e[sid][li] && E.e[sid][li][qi];
+    const facts = l.questions.map((q, qi) => {
       const ans = q.t === 'mcq' ? q.o[q.a] : q.t === 'tf' ? (q.a ? 'True' : 'False') : q.t === 'fill' ? q.a : q.p.map(x => x[0] + ' = ' + x[1]).join('; ');
-      return '- ' + q.q + ' → ' + ans + (q.e ? ' (' + q.e + ')' : '');
+      const e = ex(qi) || q.e;
+      return '- ' + q.q + ' → ' + ans + (e ? ' (' + e + ')' : '');
     }).join('\n');
+    if (en) {
+      const t = (E && E.levels[sid] && E.levels[sid][li]) || l.title;
+      return `Lesson "${t}" from ${sb.en || sb.title} — Faculty of Nursing, first year.\nExplain this lesson so the student understands all of these facts and can answer their questions:\n${facts}`;
+    }
     return `درس «${l.title}» من مادة ${sb.title} (${sb.en}) — كلية التمريض، الفرقة الأولى.\nاشرح الدرس ده للطالب بحيث يفهم كل المعلومات دي ويقدر يحل أسئلتها:\n${facts}`;
   },
   async api(path, opt = {}) {
@@ -1052,7 +1066,8 @@ const NUR = {
   },
   /** الخطوة الكاملة: رفع + كتابة الرابط في الدرس (+ مسح الفيديو القديم بتاع نفس الدرس) */
   async publish(P, blob, onStep) {
-    const L = P.lesson; const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
+    // فيديو إنجليزي بيتحفظ تحت '<الدرس>.en' ونيرسورا بتعرضه لما لغة التطبيق تبقى English
+    const L = Object.assign({}, P.lesson, { key: P.lesson.key + (P.lang === 'en' ? '.en' : '') }); const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm';
     onStep('بيجهّز مكان الفيديوهات…', 0.02); const rel = await this.release();
     onStep('بيرفع الفيديو… ⬆️', 0.05);
     const asset = await this.upload(rel, blob, `${L.key}-${Date.now().toString(36)}.${ext}`, p => onStep('بيرفع الفيديو… ⬆️ ' + Math.round(p * 100) + '%', 0.05 + p * 0.85));
@@ -1190,7 +1205,7 @@ function viewNew() {
     sel.onchange = async () => {
       const l = ls.find(x => x.key === sel.value);
       if (!l) { S.draft = Object.assign(S.draft || {}, { lesson: null }); save(); return; }
-      $('#txt').value = await NUR.material(l.sid, l.li); saveDraft(); S.draft.lesson = { sid: l.sid, li: l.li, key: l.key, label: l.label }; save();
+      $('#txt').value = await NUR.material(l.sid, l.li, S.lang === 'en'); saveDraft(); S.draft.lesson = { sid: l.sid, li: l.li, key: l.key, label: l.label }; save();
       toast('اتحطت معلومات الدرس ✅ والفيديو هيتربط بيه');
     };
   }).catch(() => { const sel = $('#nles'); if (sel) sel.hidden = true; });
@@ -1425,7 +1440,7 @@ async function viewPlay(P) {
       const blob = await getBlob(); if (!blob) return;
       const url = URL.createObjectURL(blob);
       const ok = await confirmBox(`<b>متأكد إن الفيديو ده تمام؟</b><video src="${url}" controls playsinline></video>
-        <p class="note">هيتنشر في نيرسورا في درس:<br><b>${esc(P.lesson.label)}</b>${P.brand === true ? '' : '<br>⚠️ مقدمة ونهاية نيرسورا مقفولة'}</p>`, '✅ تمام، ابعته', 'لأ، هعدّل');
+        <p class="note">هيتنشر في نيرسورا في درس:<br><b>${esc(P.lesson.label)}</b>${P.lang === 'en' ? '<br>🇬🇧 كفيديو إنجليزي (يظهر للي مختار لغة التطبيق English)' : ''}${P.brand === true ? '' : '<br>⚠️ مقدمة ونهاية نيرسورا مقفولة'}</p>`, '✅ تمام، ابعته', 'لأ، هعدّل');
       URL.revokeObjectURL(url); if (!ok) return;
       busy.show('بيبعت الفيديو لنيرسورا…', '', 0);
       await NUR.publish(P, blob, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة', p); });

@@ -48,3 +48,8 @@ Gate id `fahhemny`, package `io.github.ahmedamgod.fahhemny`, key `app/fahhemny.j
 version `android/version.json`. Workflow `.github/workflows/fahhemny-apk.yml` → release `fahhemny-latest/Fahhemny.apk`.
 Tested in Chromium with a mocked Gemini + mocked bridge (script → audio split → frames → recording); the real Gemini key/quota and the
 APK on the phone were not tested in the sandbox.
+
+## Nursora languages
+A project with voice language `en` is published to videos.json key `<lesson>.en` (Nursora shows it when its app language is English);
+«هات المادة من درس» with English selected builds the material from `../nursy/lang/en.json` (English explanations + level title);
+the outro line is English for `en` projects and the intro shows the project title instead of the Arabic lesson label.

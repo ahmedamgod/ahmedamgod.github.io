@@ -37,6 +37,21 @@ localStorage `nursora_videos`); levels with a video show «فيه فيديو ش�
 **Fahhemny writes videos.json itself** (its «ابعته لدرس نيرسورا» button: video → release `nursora-videos` asset, then a commit to main).
 sw.js never caches videos (mp4/webm/range) and goes network-first for videos.json. nursy-apk.yml ignores `nursy/videos.json`.
 
+## Languages (two separate settings, downloadable packs)
+- Settings «اللغة»: **لغة التطبيق** `st.settings.lang` 'ar' (default) | 'en' = screens, explanations, videos (+ `dir`/`lang` on <html>);
+  **لغة الأسئلة** `st.settings.qlang` 'en' (default, like exams) | 'ar'.
+- Packs in `lang/` (NOT in app.js, fetched only when chosen, cached in localStorage `nursora_pack_en` / `nursora_pack_ar` + SW → offline after first download):
+  `lang/en.json` = `{v, ui:{arabic UI text: English}, levels:{sid:[level titles]}, e:{sid:[[explanations]]}, mq:{sid:[[English match prompts]]}}`;
+  `lang/q-ar.json` = `{v, q:{sid:[[{h, q, o|p}|null]]}}` (o = same order as bank, so o[0] stays correct; h = FNV hash of the English q —
+  if a bank question changes, its translation is ignored until re-translated). English course (`english`) = null (stays English).
+  Translations were written by Claude by meaning (not word-for-word), medical terms kept in English.
+- Code: `L('نص عربي {x}', {x})` for every UI string (key = the Arabic text; missing key → Arabic shows), `locQ(q, ref)` localizes a question when
+  a round starts and in lesson facts, `subjTitle/lvTitle/yearTitle`, `setLang`, `PACK_VER` (bump + pack `v` after editing a pack).
+- **Adding/changing questions or UI text**: add the English to `lang/en.json` ui / e / levels / mq and the Arabic to `lang/q-ar.json` (with `h`),
+  then bump `v` in the pack and `PACK_VER`.
+- Videos per language: videos.json key `<sid>-<n>` = Arabic, `<sid>-<n>.en` = English; if missing, the other language shows with a note.
+  Fahhemny publishes English-voice projects to the `.en` key (and uses the English explanations from lang/en.json as material).
+
 ## Game rules
 - Level unlocks when the previous one is passed with ≥70% right on the first try (`APP.passPercent`). Stars: 90/80/70%.
 - A wrong question is pushed to the END of the same round (must be answered right before the round ends) and saved in the
