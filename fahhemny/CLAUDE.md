@@ -32,6 +32,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   and «🔁 ترجم الفيديو كله للغة دي» → `aiTranslate(P, 'ar'|'all')` (one Gemini text request). `makeVideo` auto-fills missing `ar` (one request).
 - Languages without spaces (ja/th): `phrases`/`wrap` break by characters. Voice preview for languages without `SAMPLE` reads the first narration sentence.
   App UI stays Arabic; the language is for the video.
+- Editor TOP card (Ahmed: «من فوق أغيّر كل حاجة للغة أختارها + أكتب اللي هيتقال في الآخر»): «🌍 لغة الفيديو كله» select → confirm →
+  `aiTranslate(P,'all')` translates title, scenes, `ar`, AND the outro (`P.otext`/`P.osub`); failure reverts the language.
+  «🔚 الكلام اللي هيتقال في الآخر» = per-video `P.otext` (+ `P.osub`), over the global `BO()` via `PBO(P)`; typing turns brand+outro on.
+  Outro voice language = `outroLang` (Arabic letters → egy, else the video language); key includes it. ▶️ اسمع next to it.
 
 ## Nursora نيرسورا link (Ahmed's nursing study app, `nursy/`)
 - **Intro/outro**: project toggle «مقدمة ونهاية نيرسورا» (`P.brand`, new projects default on via `S.brand`; old projects off).
