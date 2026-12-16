@@ -192,7 +192,7 @@ const G = {
 };
 
 /* ============================== كتابة الشرح ============================== */
-function sceneSchema(withAr, live) {
+function sceneSchema(withAr, live, toon) {
   return {
     type: 'OBJECT',
     properties: {
@@ -213,10 +213,11 @@ function sceneSchema(withAr, live) {
             image: { type: 'INTEGER' },
             narration: { type: 'STRING' },
             ...(withAr ? { ar: { type: 'ARRAY', items: { type: 'STRING' } } } : {}),
-            ...(live ? { shots: { type: 'ARRAY', items: { type: 'STRING' } } } : {})
+            ...(live ? { shots: { type: 'ARRAY', items: { type: 'STRING' } } } : {}),
+            ...(toon ? { toon: { type: 'STRING' } } : {})
           },
-          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : []),
-          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : [])
+          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : [], toon ? ['toon'] : []),
+          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : [], toon ? ['toon'] : [])
         }
       }
     },
@@ -252,7 +253,7 @@ RULES
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
 - emoji = exactly one emoji that illustrates the scene.
 ${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
-` : '- image = 0 in every scene.\n'}${o.live ? liveRule(o.liveWho) + '\n' : ''}- Fields per kind:
+` : '- image = 0 in every scene.\n'}${o.live ? liveRule(o.liveWho) + '\n' : ''}${o.toon ? toonRule() + '\n' : ''}- Fields per kind:
   title: heading = the video title; items = [one short subtitle line].
   points / steps / summary: items = the lines (steps in their real order).
   compare: left = name of the first thing, right = name of the second thing; items = 2–4 rows written "first side || second side".
@@ -282,7 +283,7 @@ async function writeScript(o) {
   }
   const ls = o.lessons || [];
   parts.push({ text: buildPrompt(Object.assign({}, o, { text, nImg: imgKeys.length })) + (ls.length ? '\n\n' + lessonRule(ls) : '') });
-  const schema = sceneSchema(!isAr(o.lang), o.live);
+  const schema = sceneSchema(!isAr(o.lang), o.live, o.toon);
   if (ls.length) { schema.properties.lesson = { type: 'STRING' }; schema.propertyOrdering = ['title', 'scenes', 'lesson']; }
   const body = {
     contents: [{ role: 'user', parts }],
@@ -355,7 +356,8 @@ function cleanScene(s) {
     answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)), img: typeof s.img === 'string' ? s.img : '',
     narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim(),
     ar: Array.isArray(s.ar) ? s.ar.map(x => String(x).replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) : [],
-    shots: Array.isArray(s.shots) ? s.shots.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [], shot: String(s.shot || (Array.isArray(s.shots) && s.shots[0]) || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : '', clip: typeof s.clip === 'string' ? s.clip : ''
+    shots: Array.isArray(s.shots) ? s.shots.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [], shot: String(s.shot || (Array.isArray(s.shots) && s.shots[0]) || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : '', clip: typeof s.clip === 'string' ? s.clip : '',
+    toon: String(s.toon || '').trim().slice(0, 300), toonImg: typeof s.toonImg === 'string' ? s.toonImg : ''
   };
 }
 
@@ -389,7 +391,7 @@ function cleanupAudio() {
   S.projects.forEach(p => p.scenes.forEach(sc => keys.add(recKey(sc)))); keys.add('myvoice'); // تسجيلاتك وعيّنة صوتك بيفضلوا
   S.projects.forEach(p => { keys.add(outroKey(p)); keys.add('vid_' + p.id); }); // vid_ = آخر فيديو متسجّل (علشان الرفع يكمّل)
   DB.keep(keys);
-  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); livesOf(sc).concat(clipsOf(sc)).forEach(k => k && ik.add(k)); })); DB.keep(ik, 'img');
+  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); livesOf(sc).concat(clipsOf(sc), [sc.toonImg]).forEach(k => k && ik.add(k)); })); DB.keep(ik, 'img');
 }
 
 /* ============================== الصور ============================== */
@@ -410,7 +412,7 @@ async function loadImgs(P) {
     const v = document.createElement('video'); v.muted = true; v.loop = false; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.src = URL.createObjectURL(b);
     await Promise.race([new Promise(res => { v.onloadeddata = res; v.onerror = res; }), sleep(10000)]); if (v.videoWidth) out[ck] = v;
   }
-  for (const sc of P.scenes) for (const key of [sc.img].concat(P.live ? livesOf(sc) : [])) {
+  for (const sc of P.scenes) for (const key of [sc.img].concat(P.live ? livesOf(sc) : [], P.toon ? [sc.toonImg] : [])) {
     if (!key || out[key]) continue;
     const b = await DB.get(key, 'img'); if (!b) continue;
     try { out[key] = await createImageBitmap(b); } catch (e) { out[key] = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); }); }
@@ -453,8 +455,8 @@ const LIVE = {
   cast(P) { return this.CAST[P.liveWho === 'm' ? 'm' : 'f']; },
   prompt(P, sc, i, k = 0) { return 'Photorealistic photo: ' + (shotsOf(sc)[k] || ('the nurse ' + this.PLACES[(i + k) % this.PLACES.length])) + '. The nurse is ' + this.cast(P) + '. Modern clean hospital in Egypt, natural soft light, candid documentary style, cinematic 35mm, sharp focus, realistic faces and hands. No text, no letters, no captions, no watermark.'; },
   size(P) { return P.shape === 'port' ? [720, 1280] : [1280, 720]; },
-  async pollin(P, prompt, seed) {
-    const [w, h] = this.size(P);
+  async pollin(P, prompt, seed, wh) {
+    const [w, h] = wh || this.size(P);
     const u = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 1200)) + '?width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true&model=flux';
     for (let a = 0; a < 3; a++) {
       if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
@@ -517,6 +519,44 @@ const LIVE = {
     return { need: need.length, ok };
   }
 };
+/* ============================== كرتون (Ahmed: «حركات كرتونية أخف من الفيديوهات الحقيقية… والكلام بيغطي على الصور») ==============================
+   شخصية كرتون مرسومة بالكود (صفر نت) بتتكلم وبقها ماشي مع الصوت، جنبها سبورة فيها الرسمة والنقط، والكلام في فقاعة جنبها مش فوق الصورة.
+   الرسمة اللي على السبورة (اختياري): صورة كرتون صغيرة لكل مشهد من Pollinations (640×480 ≈ ٤٠–٨٠ كيلو، مرة واحدة وتتحفظ). */
+const TOON = {
+  prompt(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; },
+  want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title'; },
+  /** المشاهد اللي ملهاش وصف رسمة → طلب Gemini واحد */
+  async describe(P) {
+    const miss = P.scenes.filter(sc => this.want(sc) && !sc.toon);
+    if (!miss.length || !S.key) return;
+    try {
+      const body = { contents: [{ role: 'user', parts: [{ text: toonRule() + '\nWrite toon for each of these scenes of a nursing explainer video, in order. Return JSON {"scenes":[{"toon":"..."}, ...]} in the same order.\n' + miss.map((sc, k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 400)).join('\n') }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { toon: { type: 'STRING' } } } } }, required: ['scenes'] } } };
+      const { json } = await G.generate(await G.textModels(), body);
+      const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
+      miss.forEach((sc, k) => { const x = ((d.scenes || [])[k] || {}).toon; if (x) sc.toon = String(x).trim().slice(0, 300); });
+    } catch (e) { if (e && e.status === 'cancel') throw e; }
+  },
+  async one(P, sc, i, again) {
+    if (!sc.toon) return false;
+    if (again) sc.toonX = Math.floor(Math.random() * 99999);
+    if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
+    const pr = this.prompt(sc); const b = await LIVE.pollin(P, pr, P.seed + i * 31 + (sc.toonX || 0), [640, 480]);
+    if (!b) return false; sc.toonImg = await saveImage(b); sc.toonP = hash(pr); return true;
+  },
+  async make(P, onStep) {
+    await this.describe(P);
+    const need = [];
+    for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (!this.want(sc) || !sc.toon) continue; if (!sc.toonImg || sc.toonP !== hash(this.prompt(sc)) || !(await DB.get(sc.toonImg, 'img'))) need.push(i); }
+    let ok = 0;
+    for (let n = 0; n < need.length; n++) { onStep && onStep(n + 1, need.length); if (await this.one(P, P.scenes[need[n]], need[n], false)) { ok++; save(); } }
+    return { need: need.length, ok };
+  }
+};
+function toonRule() {
+  return `- CARTOON VIDEO: a friendly cartoon nurse character talks to the viewer next to a whiteboard. For EVERY scene except the title also write toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the scene's idea visually (the organ, the equipment, the steps as simple objects, a cartoon patient in a simple situation…). Never ask for text, letters, numbers or labels in the drawing. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
+}
+const TOON_T = { name: 'كرتون', bg1: '#FFF4DE', bg2: '#FFE3C4', acc: '#FF7A45', acc2: '#16A394', text: '#23213A', sub: 'rgba(35,33,58,.72)', card: 'rgba(35,33,58,.05)', cardLine: 'rgba(35,33,58,.14)', dot: 'rgba(0,0,0,.04)', light: true };
 function liveRule(who) {
   return `- LIVE VIDEO: the video is told by a real-looking ${who === 'm' ? 'male' : 'female'} NURSE who walks through a hospital: teaching nursing students, walking the ward with other nurses, entering patients' rooms and explaining at the bedside, showing equipment, checking monitors. For EVERY scene write shots = a list of CONSECUTIVE camera shots (one per ~${SHOT_SEC} seconds of that scene's narration ≈ one per 12 spoken words, 1–6 shots) that together show ONE continuous real action following what the narration says, in order, each shot continuing exactly where the previous one ended (e.g. 1: the nurse walks with two students toward room 4; 2: she knocks and enters, greeting the patient; 3: she checks the patient's IV line while explaining). Each shot = English, 12–35 words, one realistic moment in a fitting place (skills lab, ward corridor, patient room, nurses station, ICU…). Vary angles between shots (wide, medium, close-up of hands/equipment). Never describe the nurse's face/clothes (added automatically), never ask for text, letters, labels or diagrams. The narration may speak like a nurse guiding the students ("come with me to the patient's room…").`;
 }
@@ -1372,11 +1412,21 @@ class Renderer {
     canvas.width = land ? 1280 : 720; canvas.height = land ? 720 : 1280;
     this.W = canvas.width; this.H = canvas.height; this.land = land; this.u = Math.min(this.W, this.H) / 720;
     this.T = THEMES[P.theme] || THEMES.grape; this.rtl = LANGS[P.lang].dir === 'rtl';
+    this.toon = !!P.toon; if (this.toon) this.T = TOON_T; this._tk = 0;
     this.ctx = canvas.getContext('2d'); this.bg = this.makeBg();
     this.blobs = Array.from({ length: 6 }, (_, i) => ({ x: Math.random(), y: Math.random(), r: 0.18 + Math.random() * 0.22, sp: 0.02 + Math.random() * 0.03, ph: i * 1.7 }));
   }
   makeBg() {
     const c = document.createElement('canvas'); c.width = this.W; c.height = this.H; const x = c.getContext('2d'); const T = this.T;
+    if (this.toon) { // أوضة كرتون: حيطة فاتحة بخطوط خفيفة + أرضية خشب
+      const W = this.W, H = this.H, u = this.u, fy = H * (this.land ? 0.8 : 0.86);
+      let g = x.createLinearGradient(0, 0, 0, fy); g.addColorStop(0, '#FFF3DF'); g.addColorStop(1, '#FBE0BE'); x.fillStyle = g; x.fillRect(0, 0, W, fy);
+      x.fillStyle = 'rgba(255,255,255,.35)'; for (let xx = 0; xx < W; xx += 60 * u) x.fillRect(xx, 0, 22 * u, fy);
+      g = x.createLinearGradient(0, fy, 0, H); g.addColorStop(0, '#E6BC86'); g.addColorStop(1, '#D9A86E'); x.fillStyle = g; x.fillRect(0, fy, W, H - fy);
+      x.fillStyle = '#C98F55'; x.fillRect(0, fy, W, 10 * u); x.strokeStyle = 'rgba(120,70,30,.18)'; x.lineWidth = 2 * u;
+      for (let yy = fy + 30 * u; yy < H; yy += 34 * u) { x.beginPath(); x.moveTo(0, yy); x.lineTo(W, yy); x.stroke(); }
+      return c;
+    }
     const g = x.createLinearGradient(0, 0, this.W, this.H); g.addColorStop(0, T.bg1); g.addColorStop(1, T.bg2); x.fillStyle = g; x.fillRect(0, 0, this.W, this.H);
     x.fillStyle = T.dot; const s = 34 * this.u;
     for (let yy = s / 2; yy < this.H; yy += s) for (let xx = s / 2; xx < this.W; xx += s) { x.beginPath(); x.arc(xx, yy, 1.6 * this.u, 0, 7); x.fill(); }
@@ -1423,7 +1473,7 @@ class Renderer {
     ctx.restore();
   }
   bgDraw(t) {
-    const ctx = this.ctx; ctx.drawImage(this.bg, 0, 0);
+    const ctx = this.ctx; ctx.drawImage(this.bg, 0, 0); if (this.toon) return;
     this.blobs.forEach(b => {
       const x = (b.x + Math.sin(t * b.sp * 6 + b.ph) * 0.08) * this.W, y = (b.y + Math.cos(t * b.sp * 5 + b.ph) * 0.08) * this.H, r = b.r * Math.max(this.W, this.H);
       const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, this.T.light ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.07)'); g.addColorStop(1, 'rgba(255,255,255,0)');
@@ -1448,9 +1498,11 @@ class Renderer {
     const lt = t - S1.start;
     // دخول وخروج المشهد
     const fin = ease(lt / 0.45), fout = clamp((S1.dur - lt) / 0.35, 0, 1);
+    if (this.toon) this.toonBoard();
     ctx.globalAlpha = Math.min(fin, fout);
     this.drawScene(S1, lt);
     ctx.globalAlpha = 1;
+    if (this.toon) this.toonActor(t, S1, lt);
     this.chrome(t, S1);
     ctx.restore();
   }
@@ -1548,20 +1600,21 @@ class Renderer {
     // الترجمة
     {
       // تحت خالص: الترجمة العربي الثابتة (لو اللغة مش عربي)، وفوقها الكلام اللي بيتقال
-      let base = H - (this.land ? 30 : 90) * u; const maxW = Math.min(W - 2 * m, 1000 * u);
+      let base = H - (this.land ? 30 : 90) * u; let maxW = Math.min(W - 2 * m, 1000 * u), bcx = W / 2;
+      if (this.toon) { const B = this.boardRect(); maxW = B.x1 - B.x0; bcx = (B.x0 + B.x1) / 2; base = this.land ? H - 26 * u : B.y1 + 78 * u; }
       const box = (text, rtl, size, color, bg) => {
         ctx.save(); ctx.direction = rtl ? 'rtl' : 'ltr';
         const F = this.fit(text, maxW - 40 * u, 2 * size * 1.35, size, size * 0.72, 700);
         const bh = F.lines.length * F.lh + 16 * u; const by = base - bh; const bw = Math.min(maxW, Math.max(...F.lines.map(l => { ctx.font = this.font(F.s, 700); return ctx.measureText(l).width; })) + 44 * u);
-        this.rr(W / 2 - bw / 2, by, bw, bh, 14 * u, bg);
-        this.lines(F, W / 2, by + bh / 2, color, 'center', true); ctx.restore();
+        this.rr(bcx - bw / 2, by, bw, bh, 14 * u, bg);
+        this.lines(F, bcx, by + bh / 2, color, 'center', true); ctx.restore();
         base = by - 8 * u;
       };
       if (S1.arSubs && S1.arSubs.length) {
         const ar = S1.arSubs.find(s => t >= s.a && t < s.b + 0.15) || (t >= S1.arSubs[0].a ? S1.arSubs.filter(s => s.a <= t).pop() : null);
         if (ar) box(ar.t, true, 26 * u, '#FFE08A', 'rgba(0,0,0,.72)'); else base -= 52 * u;
       }
-      if (this.P.subs !== false) {
+      if (this.P.subs !== false && !this.toon) { // في الكرتون الكلام في فقاعة جنب الشخصية
         const sub = S1.subs.find(s => t >= s.a && t < s.b + 0.15);
         if (sub) box(sub.t, this.rtl, 28 * u, '#fff', 'rgba(0,0,0,.62)');
       }
@@ -1572,9 +1625,128 @@ class Renderer {
   }
 
   /** المساحات: نص (يمين في العربي) + صورة/إيموجي (الناحية التانية). في الطولي الإيموجي فوق. */
+  /** الكرتون: السبورة (الصورة + النقط جوّاها، ومفيش كلام فوق الصورة) */
+  hasTwo() { return this.P.subs !== false && !isAr(this.P.lang) && this.P.subAr !== false && this.P.scenes.some(s => s.ar && s.ar.length); }
+  boardRect() {
+    const W = this.W, H = this.H, u = this.u, two = this.hasTwo();
+    return this.land ? { x0: W * 0.33, x1: W - 26 * u, y0: 76 * u, y1: H - (two ? 104 : 30) * u } : { x0: 22 * u, x1: W - 22 * u, y0: 76 * u, y1: (two ? 700 : 770) * u };
+  }
+  toonBoard() {
+    const ctx = this.ctx, u = this.u, B = this.boardRect();
+    ctx.save(); ctx.shadowColor = 'rgba(80,50,20,.25)'; ctx.shadowBlur = 22 * u; ctx.shadowOffsetY = 8 * u;
+    this.rr(B.x0 - 10 * u, B.y0 - 10 * u, B.x1 - B.x0 + 20 * u, B.y1 - B.y0 + 20 * u, 22 * u, '#B9814D'); ctx.restore();
+    this.rr(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0, 14 * u, '#FFFFFF');
+    const g = ctx.createLinearGradient(B.x0, B.y0, B.x1, B.y1); g.addColorStop(0, 'rgba(120,160,255,.06)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(120,160,255,.05)');
+    ctx.fillStyle = g; ctx.fillRect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
+  }
+  /** قد إيه الشخصية بتتكلم دلوقتي (٠–١): من الصوت نفسه، ولو مفيش صوت من وقت الترجمة */
+  talkAmp(S1, t) {
+    let v = 0; const a = S1.audio;
+    if (a) { const i0 = Math.round((t - S1.aStart) * RATE); if (i0 >= 0 && i0 < a.length) { let s2 = 0, n = 0; for (let i = Math.max(0, i0 - 700); i < Math.min(a.length, i0 + 700); i += 4) { s2 += a[i] * a[i]; n++; } v = clamp(Math.sqrt(s2 / Math.max(1, n)) * 7 - 0.06, 0, 1); } }
+    else if (S1.subs.some(s => t >= s.a && t < s.b)) v = clamp(0.2 + 0.6 * Math.abs(Math.sin(t * 13)) * (0.6 + 0.4 * Math.sin(t * 5.3)), 0, 1);
+    this._tk = this._tk * 0.35 + v * 0.65; return this._tk;
+  }
+  toonActor(t, S1, lt) {
+    const W = this.W, H = this.H, u = this.u, land = this.land, sc = S1.sc;
+    const s = (land ? H * 0.6 : H * 0.34) / 600, cx = land ? W * 0.165 : W * 0.24, fy = land ? H * 0.965 : H - 22 * u;
+    const talk = this.talkAmp(S1, t);
+    let point = 0; (S1.reveal || []).forEach(r => { const d = lt - r; if (d >= -0.1 && d < 1.8) point = Math.max(point, ease((d + 0.1) / 0.35) * clamp((1.8 - d) / 0.4, 0, 1)); });
+    const pose = sc.kind === 'title' || (sc.kind === 'summary' && lt > S1.dur - 1.6) ? 'wave' : sc.kind === 'quiz' && lt < S1.answerAt ? 'think' : 'talk';
+    if (sc.kind === 'quiz' && lt >= S1.answerAt) point = Math.max(point, clamp(1 - (lt - S1.answerAt - 1.5) / 0.5, 0, 1));
+    this.drawToon(cx, fy, s, t, talk, pose, point, this.P.liveWho === 'm' ? 'm' : 'f');
+    if (this.P.subs === false) return;
+    const sub = S1.subs.find(x => t >= x.a && t < x.b + 0.15); if (!sub) return;
+    const ctx = this.ctx, O = '#2A2238', mouthY = fy - 425 * s;
+    let x0, x1, ax, ay, F, bh, by;
+    if (land) { x0 = 22 * u; x1 = W * 0.315; const yb = fy - 600 * s - 22 * u; F = this.fit(sub.t, x1 - x0 - 36 * u, Math.max(60 * u, yb - 92 * u), 27 * u, 18 * u, 700); bh = F.lines.length * F.lh + 26 * u; by = yb - bh; ax = cx + 10 * s; ay = fy - 590 * s; }
+    else { x0 = W * 0.47; x1 = W - 20 * u; F = this.fit(sub.t, x1 - x0 - 36 * u, 250 * u, 30 * u, 20 * u, 700); bh = F.lines.length * F.lh + 26 * u; by = clamp(mouthY - bh / 2, this.boardRect().y1 + (this.hasTwo() ? 90 : 24) * u, H - 30 * u - bh); ax = cx + 100 * s; ay = mouthY; }
+    const bw = x1 - x0, p = ease((t - sub.a) / 0.18), k = 0.9 + 0.1 * p;
+    ctx.save(); ctx.globalAlpha *= 0.4 + 0.6 * p; ctx.translate(ax, ay); ctx.scale(k, k); ctx.translate(-ax, -ay);
+    const tx = land ? clamp(ax, x0 + 30 * u, x1 - 30 * u) : x0, ty = land ? by + bh : clamp(ay, by + 22 * u, by + bh - 22 * u);
+    ctx.beginPath(); if (land) { ctx.moveTo(tx - 16 * u, ty - 2 * u); ctx.lineTo(ax, ay - 12 * u); ctx.lineTo(tx + 16 * u, ty - 2 * u); } else { ctx.moveTo(tx + 2 * u, ty - 16 * u); ctx.lineTo(ax + 12 * u, ay); ctx.lineTo(tx + 2 * u, ty + 16 * u); }
+    ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = O; ctx.stroke();
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 12 * u; ctx.shadowOffsetY = 4 * u; this.rr(x0, by, bw, bh, 22 * u, '#fff'); ctx.restore();
+    this.rr(x0, by, bw, bh, 22 * u, null, O); ctx.lineWidth = 3 * u; ctx.strokeStyle = O; ctx.stroke();
+    ctx.beginPath(); if (land) { ctx.moveTo(tx - 14 * u, ty - 3 * u); ctx.lineTo(tx + 14 * u, ty - 3 * u); ctx.lineTo(tx, ty + 6 * u); } else { ctx.moveTo(tx + 3 * u, ty - 14 * u); ctx.lineTo(tx + 3 * u, ty + 14 * u); ctx.lineTo(tx - 6 * u, ty); }
+    ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill();
+    ctx.direction = this.rtl ? 'rtl' : 'ltr'; this.lines(F, x0 + bw / 2, by + bh / 2, '#23213A', 'center', true);
+    ctx.restore();
+  }
+  /** الشخصية نفسها (رسم كرتون أصلي بالكود): رجلين على الأرض عند (cx, fy)، s = المقاس. */
+  drawToon(cx, fy, s, t, talk, pose, point, who) {
+    const ctx = this.ctx, O = '#2A2238', skin = '#F2C29B', scrub = '#1FA89A', scrubD = '#168A7E', E = (x, y, rx, ry) => ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    const sh = (fn, fill, lw = 5) => { ctx.beginPath(); fn(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.lineWidth = lw; ctx.strokeStyle = O; ctx.stroke(); };
+    const R = (x, y, w, h, r) => { if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+    ctx.save(); ctx.translate(cx, fy); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.fillStyle = 'rgba(60,30,10,.16)'; ctx.beginPath(); E(0, 0, 150, 20); ctx.fill();
+    sh(() => R(-68, -178, 58, 172, 26), scrubD); sh(() => R(10, -178, 58, 172, 26), scrubD);
+    sh(() => E(-44, -8, 46, 19), '#fff'); sh(() => E(44, -8, 46, 19), '#fff');
+    const bob = Math.sin(t * 2.4) * 4 + talk * 4; ctx.translate(0, -bob);
+    sh(() => R(-24, -425, 48, 50, 12), skin); // الرقبة
+    sh(() => { ctx.moveTo(-90, -392); ctx.quadraticCurveTo(-126, -382, -122, -300); ctx.lineTo(-118, -165); ctx.quadraticCurveTo(0, -150, 118, -165); ctx.lineTo(122, -300); ctx.quadraticCurveTo(126, -382, 90, -392); ctx.closePath(); }, scrub);
+    sh(() => { ctx.moveTo(-34, -392); ctx.lineTo(0, -338); ctx.lineTo(34, -392); ctx.closePath(); }, skin, 4);
+    sh(() => R(-86, -300, 46, 40, 8), scrubD, 4); ctx.strokeStyle = '#3B82F6'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-74, -306); ctx.lineTo(-74, -284); ctx.stroke();
+    sh(() => R(42, -320, 44, 28, 6), '#fff', 4); ctx.fillStyle = '#FF7A45'; ctx.fillRect(50, -310, 28, 6);
+    ctx.strokeStyle = '#4B5565'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(-44, -392); ctx.quadraticCurveTo(-40, -300, 0, -278); ctx.moveTo(44, -392); ctx.quadraticCurveTo(40, -300, 0, -278); ctx.lineTo(0, -252); ctx.stroke();
+    sh(() => E(0, -240, 15, 15), '#C9D1DC', 4);
+    // الدراعات: كتف → كوع → إيد (زوايا بالراديان، ٠ = يمين، π/2 = تحت)
+    const arm = (sx, sy, a1, a2) => {
+      const ex = sx + 92 * Math.cos(a1), ey = sy + 92 * Math.sin(a1), hx = ex + 86 * Math.cos(a2), hy = ey + 86 * Math.sin(a2);
+      ctx.lineCap = 'round'; ctx.strokeStyle = O; ctx.lineWidth = 46; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.strokeStyle = skin; ctx.lineWidth = 36; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(hx, hy); ctx.stroke();
+      ctx.strokeStyle = scrub; ctx.lineWidth = 36; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 70 * Math.cos(a1), sy + 70 * Math.sin(a1)); ctx.stroke();
+      sh(() => E(hx + 6 * Math.cos(a2), hy + 6 * Math.sin(a2), 22, 22), skin, 5);
+    };
+    const L = (a, b, k) => a + (b - a) * k, sw = Math.sin(t * 1.8) * 0.05, g = talk * 0.25;
+    const up = this.land ? [-0.35, -0.45] : [-1.15, -1.35];
+    if (pose === 'wave') arm(100, -372, -0.95, -1.75 + 0.45 * Math.sin(t * 7));
+    else arm(100, -372, L(Math.PI / 2 - 0.3 - g, up[0], point), L(Math.PI / 2 - 0.2 - g + sw, up[1] + 0.06 * Math.sin(t * 6), point));
+    if (pose === 'think') arm(-100, -372, Math.PI / 2 + 0.05, -0.75 + 0.05 * Math.sin(t * 2));
+    else arm(-100, -372, Math.PI / 2 + 0.28 + g * 0.6, Math.PI / 2 + 0.18 - sw + g);
+    // الراس
+    ctx.save(); ctx.translate(0, -470); ctx.rotate(Math.sin(t * 1.7) * 0.05 + (pose === 'think' ? -0.08 : 0));
+    if (who === 'f') {
+      const HJ = '#EEE8FB';
+      sh(() => { ctx.moveTo(-96, 18); ctx.quadraticCurveTo(-142, 96, -112, 112); ctx.lineTo(112, 112); ctx.quadraticCurveTo(142, 96, 96, 18); ctx.closePath(); }, HJ);
+      sh(() => E(0, 2, 106, 116), HJ); sh(() => E(0, 10, 74, 84), skin);
+    } else {
+      sh(() => E(-84, 10, 14, 20), skin); sh(() => E(84, 10, 14, 20), skin); sh(() => E(0, 0, 84, 92), skin);
+      ctx.fillStyle = 'rgba(45,35,35,.45)'; ctx.beginPath(); ctx.moveTo(-82, 10); ctx.quadraticCurveTo(-75, 100, 0, 100); ctx.quadraticCurveTo(75, 100, 82, 10); ctx.quadraticCurveTo(60, 72, 0, 74); ctx.quadraticCurveTo(-60, 72, -82, 10); ctx.fill();
+      sh(() => { ctx.moveTo(-86, -8); ctx.quadraticCurveTo(-92, -98, 0, -100); ctx.quadraticCurveTo(92, -98, 86, -8); ctx.quadraticCurveTo(64, -58, 0, -60); ctx.quadraticCurveTo(-64, -58, -86, -8); ctx.closePath(); }, '#2B2B2B', 4);
+    }
+    const ph = t % 3.7, bl = ph < 0.14 ? Math.max(0.08, Math.abs(ph / 0.07 - 1)) : 1, look = pose === 'think' ? [-2, -7] : [5, -1];
+    [-30, 30].forEach(ex => {
+      sh(() => E(ex, -4, 15, 19 * bl), '#fff', 4);
+      if (bl > 0.3) { ctx.fillStyle = O; ctx.beginPath(); E(ex + look[0], -2 + look[1], 8.5, 8.5 * bl); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); E(ex + look[0] + 3, -5 + look[1], 2.8, 2.8); ctx.fill(); }
+      ctx.strokeStyle = O; ctx.lineWidth = 6; const by = -36 - talk * 6 - (pose === 'think' && ex < 0 ? 6 : 0);
+      ctx.beginPath(); ctx.moveTo(ex - 16, by + 4); ctx.quadraticCurveTo(ex, by - 6, ex + 16, by + 4); ctx.stroke();
+      if (who === 'f') { ctx.lineWidth = 3.5; ctx.beginPath(); const sx2 = ex + (ex < 0 ? -14 : 14); ctx.moveTo(sx2, -12); ctx.lineTo(sx2 + (ex < 0 ? -7 : 7), -18); ctx.stroke(); }
+    });
+    ctx.fillStyle = 'rgba(255,110,110,.28)'; ctx.beginPath(); E(-50, 24, 13, 10); E(50, 24, 13, 10); ctx.fill();
+    ctx.strokeStyle = '#D9946A'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-3, 6); ctx.quadraticCurveTo(7, 18, -6, 21); ctx.stroke();
+    if (who === 'm') { ctx.fillStyle = 'rgba(45,35,35,.75)'; ctx.beginPath(); E(0, 33, 22, 6); ctx.fill(); }
+    if (talk < 0.08) { ctx.strokeStyle = O; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-20, 42); ctx.quadraticCurveTo(0, 58, 20, 42); ctx.stroke(); }
+    else {
+      const rx = 16 + 6 * talk, ry = 5 + 17 * talk;
+      sh(() => E(0, 46, rx, ry), '#7A2338', 4);
+      ctx.save(); ctx.beginPath(); E(0, 46, rx - 2, ry - 2); ctx.clip();
+      ctx.fillStyle = '#F07A8A'; ctx.beginPath(); E(0, 46 + ry * 0.75, rx * 0.7, ry * 0.5); ctx.fill();
+      if (talk > 0.35) { ctx.fillStyle = '#fff'; ctx.fillRect(-rx, 46 - ry, rx * 2, ry * 0.38); }
+      ctx.restore();
+    }
+    ctx.restore(); ctx.restore();
+  }
   regions() {
     const W = this.W, H = this.H, u = this.u, m = 56 * u;
-    const two = this.P.subs !== false && !isAr(this.P.lang) && this.P.subAr !== false && this.P.scenes.some(s => s.ar && s.ar.length);
+    const two = this.hasTwo();
+    if (this.toon) {
+      const B = this.boardRect(), p = 30 * u, iw = B.x1 - B.x0 - 2 * p;
+      if (this.land) {
+        const tw = iw * 0.58, tx1 = this.rtl ? B.x1 - p : B.x0 + p + tw, tx0 = tx1 - tw, vw = iw - tw - 24 * u, vx = this.rtl ? B.x0 + p + vw / 2 : B.x1 - p - vw / 2;
+        return { tx0, tx1, ty0: B.y0 + p, ty1: B.y1 - p * 0.7, vx, vy: (B.y0 + B.y1) / 2, vs: 130 * u, vw, vh: B.y1 - B.y0 - 2 * p, full0: B.x0 + p, full1: B.x1 - p, bottom: B.y1 - p };
+      }
+      return { tx0: B.x0 + p, tx1: B.x1 - p, ty0: B.y0 + 250 * u, ty1: B.y1 - 20 * u, vx: W / 2, vy: B.y0 + 125 * u, vs: 105 * u, vw: iw, vh: 220 * u, full0: B.x0 + p, full1: B.x1 - p, bottom: B.y1 - 20 * u };
+    }
     const bottom = H - (two ? (this.land ? 205 : 320) : this.P.subs !== false || two ? (this.land ? 150 : 250) : (this.land ? 50 : 120)) * u;
     if (this.land) {
       const tw = W * (this._live ? 0.47 : 0.6); const tx1 = this.rtl ? W - m : m + tw; const tx0 = tx1 - tw;
@@ -1663,6 +1835,7 @@ class Renderer {
     this.overlay(full);
   }
   drawScene(S1, lt) {
+    if (this.toon) return this.drawScene2(S1, lt);
     const sc = S1.sc; const M = this.shotMedia(sc);
     if (!M.length) { if (this._clip) { try { this._clip.pause(); } catch (e) { } this._clip = null; } return this.drawScene2(S1, lt); }
     const T0 = this.T; this.T = Object.assign({}, T0.light ? THEMES.grape : T0, { card: 'rgba(255,255,255,.13)', cardLine: 'rgba(255,255,255,.22)' }); this._live = true;
@@ -1671,7 +1844,17 @@ class Renderer {
   }
   drawScene2(S1, lt) {
     const sc = S1.sc; const R0 = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
-    const t = S1.start + lt; const img = sc.img && !this._live ? this.imgs[sc.img] : null;
+    const t = S1.start + lt; const img = (sc.img && !this._live && this.imgs[sc.img]) || (this.toon && sc.toonImg && this.imgs[sc.toonImg]) || null;
+    if (sc.kind === 'title' && this.toon) { // العنوان جوه السبورة (نفس الشكل بمقاس أصغر)
+      const B = this.boardRect(), ctx = this.ctx, cx = (B.x0 + B.x1) / 2, bw = B.x1 - B.x0, bh = B.y1 - B.y0;
+      if (img) this.photo(img, cx, B.y0 + bh * 0.3, bw * 0.7, bh * 0.4, lt, S1.dur); else this.emoji(sc.emoji, cx, B.y0 + bh * 0.28, (this.land ? 100 : 110) * u, t, (lt - 0.1) / 0.7);
+      const p = ease((lt - 0.35) / 0.6); ctx.save(); ctx.globalAlpha *= p;
+      const F = this.fit(sc.heading, bw * 0.86, 2.4 * 58 * u, 58 * u, 30 * u, 900, 1.25); const cy = B.y0 + bh * 0.6;
+      const h = this.lines(F, cx, cy + (1 - p) * 20 * u, T.text, 'center', true); ctx.restore();
+      const lw = 140 * u * ease((lt - 0.7) / 0.6); this.rr(cx - lw / 2, cy + h / 2 + 16 * u, lw, 8 * u, 4 * u, T.acc);
+      if (sc.items[0]) { const p2 = ease((lt - 1.0) / 0.6); ctx.save(); ctx.globalAlpha *= p2; this.lines(this.fit(sc.items[0], bw * 0.8, 2 * 32 * u * 1.35, 30 * u, 20 * u, 600), cx, cy + h / 2 + 44 * u, T.sub, 'center'); ctx.restore(); }
+      return;
+    }
     if (sc.kind === 'title') return this.sTitle(sc, R0, lt, t, img, S1.dur);
     if (sc.kind === 'image' && img) return this.sImage(sc, S1, R0, lt, img);
     const fullWidth = sc.kind === 'compare';
@@ -2163,8 +2346,9 @@ function viewNew() {
     <label class="f">🎓 مستوى الشرح</label>${chipGroup('level', Object.entries(LEVELS).map(([k, v]) => [k, v[0]]), S.level)}
     <label class="f">😊 الأسلوب</label>${chipGroup('tone', Object.entries(TONES).map(([k, v]) => [k, v[0]]), S.tone)}
     <label class="f">📐 شكل الفيديو</label>${chipGroup('shape', [['land', '▭ عرضي (يوتيوب)'], ['port', '▯ طولي (ريلز/تيك توك)']], S.shape)}
+    <label class="switch"><span>🧸 كرتون: شخصية بتتكلم جنب سبورة<br><small>أخف بكتير: الشخصية مرسومة جوه التطبيق (من غير نت)، بقها بيتحرك مع الصوت، والكلام في فقاعة جنبها مش فوق الصورة</small></span><input type="checkbox" id="toon"${S.toon ? ' checked' : ''}></label>
     <label class="switch"><span>🎬 شرح حي بصور ناس حقيقية<br><small>${'ممرض/ممرضة بيشرح للطلبة، ماشي مع الممرضين، وبيدخل على المريض… صورة واقعية بالذكاء الاصطناعي لكل مشهد، ببلاش'}</small></span><input type="checkbox" id="live"${S.live ? ' checked' : ''}></label>
-    <div id="livewho"${S.live ? '' : ' hidden'}>${chipGroup('liveWho', [['f', '👩‍⚕️ ممرضة'], ['m', '👨‍⚕️ ممرض']], S.liveWho || 'f')}</div>
+    <div id="livewho"${S.live || S.toon ? '' : ' hidden'}>${chipGroup('liveWho', [['f', '👩‍⚕️ ممرضة'], ['m', '👨‍⚕️ ممرض']], S.liveWho || 'f')}</div>
     <label class="f">✍️ عايزه إزاي؟ (اختياري)</label>
     <textarea id="notes" placeholder="مثلاً: ركّز على الأعراض والعلاج بس، وهات أمثلة من الحياة، واختم بسؤالين">${esc(d.notes || '')}</textarea>
   </div>
@@ -2186,7 +2370,8 @@ function viewNew() {
   }).catch(() => { const sel = $('#nles'); if (sel) sel.hidden = true; });
   const showFiles = () => { $('#files').innerHTML = draftFiles.map((f, i) => `<div class="file">${/pdf/.test(f.type) ? '📄' : /image/.test(f.type) ? '🖼️' : '📝'}<span>${esc(f.name)}</span><small>${(f.size / 1048576).toFixed(1)}MB</small><button data-i="${i}">✕</button></div>`).join(''); $$('#files button').forEach(b => b.onclick = () => { draftFiles.splice(+b.dataset.i, 1); showFiles(); }); $('#imgopt').hidden = !draftFiles.some(f => /^image\//.test(f.type)); };
   $('#showimgs').onchange = e => { S.showImgs = e.target.checked; save(); };
-  $('#live').onchange = e => { S.live = e.target.checked; save(); $('#livewho').hidden = !S.live; };
+  $('#live').onchange = e => { S.live = e.target.checked; if (S.live) { S.toon = false; $('#toon').checked = false; } save(); $('#livewho').hidden = !(S.live || S.toon); };
+  $('#toon').onchange = e => { S.toon = e.target.checked; if (S.toon) { S.live = false; $('#live').checked = false; } save(); $('#livewho').hidden = !(S.live || S.toon); };
   showFiles();
   $('#drop').onclick = () => $('#file').click();
   $('#file').onchange = e => { draftFiles = draftFiles.concat(Array.from(e.target.files)); e.target.value = ''; showFiles(); };
@@ -2207,7 +2392,7 @@ function viewNew() {
       if ($('#showimgs').checked) for (const f of draftFiles) if (/^image\//.test(f.type)) { busy.sub('بيجهّز الصور…'); imgKeys.push(await saveImage(f)); }
       busy.sub('ده بياخد من ١٠ ثواني لدقيقة');
       const lessons = S.draft && S.draft.lesson ? [] : await lessonList();
-      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone, lessons, live: !!S.live, liveWho: S.liveWho || 'f' });
+      const r = await writeScript({ imgKeys, text, notes, files: draftFiles, lang: S.lang, minutes: S.minutes, level: S.level, tone: S.tone, lessons, live: !!S.live && !S.toon, toon: !!S.toon, liveWho: S.liveWho || 'f' });
       const P = newProject(r.title, r.scenes);
       if (!P.lesson && r.lesson) { P.lesson = lessonRef(r.lesson); P.lessonAI = true; save(); }
       draftFiles = []; S.draft = {}; save(); busy.hide();
@@ -2217,7 +2402,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null, live: !!S.live, liveWho: S.liveWho || 'f', autoClip: S.autoClip || 'some', seed: 1 + Math.floor(Math.random() * 99999) };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null, live: !!S.live && !S.toon, toon: !!S.toon, toonPics: S.toonPics !== false, liveWho: S.liveWho || 'f', autoClip: S.autoClip || 'some', seed: 1 + Math.floor(Math.random() * 99999) };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -2277,6 +2462,11 @@ function viewEdit(P) {
     <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
+    <label class="switch"><span>🧸 كرتون: شخصية بتتكلم جنب سبورة<br><small>أخف بكتير: الشخصية مرسومة جوه التطبيق (من غير نت)، بقها بيتحرك مع الصوت، والكلام في فقاعة جنبها مش فوق الصورة</small></span><input type="checkbox" id="etoon"${P.toon ? ' checked' : ''}></label>
+    <div id="etoonbox"${P.toon ? '' : ' hidden'}>
+      <select id="etwho"><option value="f"${P.liveWho !== 'm' ? ' selected' : ''}>👩‍⚕️ ممرضة</option><option value="m"${P.liveWho === 'm' ? ' selected' : ''}>👨‍⚕️ ممرض</option></select>
+      <label class="switch"><span>🎨 رسمة كرتون على السبورة لكل مشهد<br><small>صورة صغيرة (≈ ٥٠ كيلو) بتتعمل مرة واحدة وتتحفظ. لو قفلتها: إيموجي بس، ومن غير نت خالص</small></span><input type="checkbox" id="etpics"${P.toonPics !== false ? ' checked' : ''}></label>
+      <button class="btn ghost sm" id="etall" type="button" style="width:100%">🔄 كل الرسومات من جديد</button></div>
     <label class="switch"><span>🎬 شرح حي بصور ناس حقيقية<br><small>صورة واقعية لكل مشهد: ممرض/ممرضة بيشرح للطلبة، مع المرضى، في العنبر… ببلاش، وبتتعمل مرة واحدة وتتحفظ</small></span><input type="checkbox" id="elive"${P.live ? ' checked' : ''}></label>
     <div id="elivebox" class="row"${P.live ? '' : ' hidden'}><select id="elwho" class="grow"><option value="f"${P.liveWho !== 'm' ? ' selected' : ''}>👩‍⚕️ ممرضة</option><option value="m"${P.liveWho === 'm' ? ' selected' : ''}>👨‍⚕️ ممرض</option></select><button class="btn ghost sm" id="elall" type="button">🔄 كل الصور من جديد</button></div>
     <div id="eautobox"${P.live ? '' : ' hidden'}><label class="f">🤖 فهّمني يحرّك المشاهد لوحده (ببلاش، تجريبي)</label>
@@ -2334,7 +2524,16 @@ function viewEdit(P) {
   $('#oplay2').onclick = () => playOutro($('#oplay2'));
   $('#autosend').onchange = e => { P.autoSend = e.target.checked; S.autoSend = P.autoSend; save2(); };
   $('#subar').onchange = e => { P.subAr = e.target.checked; S.subAr = P.subAr; save2(); };
-  $('#elive').onchange = e => { P.live = e.target.checked; S.live = P.live; save2(); $('#elivebox').hidden = !P.live; $('#eautobox').hidden = !P.live; drawScenes(); if (P.live) toast('صور المشاهد هتتعمل لما تدوس «اعمل الفيديو» 🎬', 3500); };
+  const toonOff = () => { if (!P.toon) return; P.toon = false; S.toon = false; $('#etoon').checked = false; $('#etoonbox').hidden = true; };
+  $('#etoon').onchange = e => {
+    P.toon = S.toon = e.target.checked; $('#etoonbox').hidden = !P.toon;
+    if (P.toon && P.live) { P.live = S.live = false; $('#elive').checked = false; $('#elivebox').hidden = true; $('#eautobox').hidden = true; }
+    save2(); drawScenes(); if (P.toon) toast('🧸 الشخصية هتظهر في الفيديو جنب السبورة، شوفها بـ «▶️ شوف المشهد ده»', 3500);
+  };
+  $('#etwho').onchange = e => { P.liveWho = S.liveWho = e.target.value; save2(); };
+  $('#etpics').onchange = e => { P.toonPics = S.toonPics = e.target.checked; save2(); };
+  $('#etall').onclick = () => { if (!confirm('ترسم كل رسومات السبورة من جديد؟ (بتاخد نت شوية)')) return; P.seed = 1 + Math.floor(Math.random() * 99999); P.scenes.forEach(sc => { sc.toonImg = ''; sc.toonX = 0; }); save2(); drawScenes(); toast('هتترسم لما تدوس «اعمل الفيديو»'); };
+  $('#elive').onchange = e => { if (e.target.checked) toonOff(); P.live = e.target.checked; S.live = P.live; save2(); $('#elivebox').hidden = !P.live; $('#eautobox').hidden = !P.live; drawScenes(); if (P.live) toast('صور المشاهد هتتعمل لما تدوس «اعمل الفيديو» 🎬', 3500); };
   $('#cliphelp').onclick = clipHelp;
   $('#eauto').onchange = e => { P.autoClip = e.target.value; S.autoClip = P.autoClip; save2(); };
   $('#elwho').onchange = e => { P.liveWho = e.target.value; S.liveWho = P.liveWho; save2(); toast('الصور هتتعمل من جديد بالشخصية دي لما تعمل الفيديو'); };
@@ -2450,6 +2649,14 @@ function viewEdit(P) {
           toast(n > 1 ? 'المقطع اتحط للقطة ' + (k + 1) + ' من ' + n + ' ✅' + (k + 1 < n ? ' ارفع اللي بعده' : '') : 'المقطع اتحط ✅'); return;
         }
         if (a === 'noclip') { sc.clips = []; sc.clip = ''; sc.clipAI = 0; save2(); drawScenes(); return; }
+        if (a === 'notoon') { sc.toonImg = ''; save2(); drawScenes(); return; }
+        if (a === 'retoon') {
+          busy.cancelled = false; busy.show('بيرسم رسمة المشهد ' + (i + 1) + '… 🎨', 'ممكن تاخد دقيقة', null, true);
+          try { if (!sc.toon) await TOON.describe(P); if (!sc.toon) { busy.hide(); return toast('اكتب الرسمة اللي عايزها في الخانة الأول'); }
+            const ok = await TOON.one(P, sc, i, !!sc.toonImg); busy.hide(); if (!ok) toast('الرسمة مطلعتش دلوقتي، جرّب كمان شوية', 4000); else { P.toonPics = true; } save2(); drawScenes(); }
+          catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+          return;
+        }
         if (a === 'relive') {
           busy.cancelled = false; busy.show('بيعمل صورة المشهد ' + (i + 1) + '… 🎬', 'ممكن تاخد دقيقة', null, true);
           try { await LIVE.shots(P); const again = !!livesOf(sc)[0], n = shotsOf(sc).length; let ok = 0;
@@ -2473,7 +2680,7 @@ function viewEdit(P) {
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
   drawScenes();
-  const liveOn = () => { if (P.live) return; P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
+  const liveOn = () => { if (P.live) return; toonOff(); P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
   $('#pvgo').onclick = async () => { try { await previewScene(P, +$('#pvsel').value || 0); } catch (e) { errorMsg(e); } };
   $('#allimg').onclick = async () => {
     liveOn(); busy.cancelled = false; busy.show('بيعمل صور كل المشاهد… 🎬', '', 0, true);
@@ -2521,10 +2728,12 @@ function sceneCard(sc, i, n, showAr, live, P) {
     ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
     <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
+    ${P && P.toon && k !== 'title' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
+    <div class="imgrow">${sc.toonImg ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg ? '<button class="btn danger sm" data-act="notoon">✕</button>' : ''}</div>` : ''}
     ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>
     <small class="note">الكلام ده ≈ ${needShots(P, sc)} لقطة · كل لقطة بتكمّل من آخر فريم في اللي قبلها</small>
     <div class="imgrow">${livesOf(sc).filter(Boolean).length ? livesOf(sc).filter(Boolean).map(k => `<img class="thumb live" data-thumb="${esc(k)}" alt="">`).join('') : '<small class="note">الصور هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${livesOf(sc)[0] ? '🔄 صور تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
-    ${k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
+    ${P && P.toon ? '<div class="imgrow"><button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button></div>' : k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
     <div class="imgrow cliprow">${clipsOf(sc).some(Boolean) ? '<span class="note">' + (clipsDone(sc) ? '✅' : '⏳') + ' ' + clipsOf(sc).filter(Boolean).length + ' من ' + Math.max(1, shotsOf(sc).length) + ' مقاطع</span>' : ''}<button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button><button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${livesOf(sc)[0] ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${clipsDone(sc) ? '🔄 غيّر المقاطع' : '＋ ارفع مقطع'}</button>${clipsOf(sc).some(Boolean) ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
@@ -2532,7 +2741,7 @@ function sceneCard(sc, i, n, showAr, live, P) {
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0])); }
+function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0, P.toon ? [P.liveWho, P.toonPics !== false ? P.scenes.map(x => x.toonImg) : 0] : 0])); }
 
 async function makeVideo(P) {
   actx(); // من الضغطة نفسها، علشان التسجيل التلقائي بعد كده يشتغل
@@ -2545,7 +2754,14 @@ async function makeVideo(P) {
     busy.show('بيعمل الترجمة العربي… 🇪🇬', '', 0, false);
     try { await aiTranslate(P, 'ar'); P.t = Date.now(); save(); } catch (e) { console.warn(e); }
   }
-  if (P.live) {
+  if (P.toon && P.toonPics !== false) {
+    busy.show('بيرسم رسومات السبورة… 🎨', '', 0, true);
+    try {
+      const r = await TOON.make(P, (n, m) => busy.sub('رسمة ' + n + ' من ' + m + ' — أول مرة بس، بعد كده محفوظة', (n - 1) / m));
+      if (r.need && r.ok < r.need) toast((r.need - r.ok) + ' رسمة مطلعتش، المشاهد دي هتبقى بالإيموجي', 4000);
+    } catch (e) { if (e && e.status === 'cancel') { busy.hide(); return; } console.warn(e); }
+  }
+  if (P.live && !P.toon) {
     busy.show('بيعمل صور المشاهد… 🎬', '', 0, true);
     try {
       const r = await LIVE.make(P, (n, m) => busy.sub('صورة ' + n + ' من ' + m + ' — أول مرة بس، بعد كده محفوظة على الموبايل', (n - 1) / m));

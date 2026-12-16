@@ -34,6 +34,7 @@ small,.muted{color:var(--muted)}
 .btn.ghost{background:var(--field);color:var(--text);border:1px solid var(--line)}
 .btn.sm{min-height:38px;font-size:14px;padding:0 12px;border-radius:11px}
 .btn.danger{background:#fde8e8;color:var(--bad)}
+[hidden]{display:none!important}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .row>.grow{flex:1}
 

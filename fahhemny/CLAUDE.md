@@ -123,6 +123,22 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   small `Player` on a one-scene copy of the project (brand off; audio from the cache if it exists, else silent with text timing), ⏸️/🔁,
   prev/next, back button closes. Buttons: per scene «▶️ شوف المشهد ده» (`pview`) and in `.allbox` a scene select `#pvsel` + «▶️ شوفه».
 
+## Cartoon «🧸 كرتون» (Ahmed: «حركات كرتونية أخف من الفيديوهات الحقيقية، شخصية كرتون بتقول الكلام… الكلام بيغطي على الصور والمتفرج مش عارف يتفرج ولا يقرا»)
+- `P.toon` (new page `#toon`, editor `#etoon`; exclusive with `P.live`), `P.liveWho` f/m reused, `P.toonPics` (default on).
+- Original cartoon nurse drawn in code (`Renderer.drawToon`: outlines, scrubs, stethoscope, hijab `f` / hair+beard `m`, blinking eyes, eyebrows) = zero data.
+  Mouth follows the voice loudness (`talkAmp`: RMS of `S1.audio` at t; no audio → from subtitle timing). Poses: points at the board when an item
+  appears (`S1.reveal`), waves on title/end of summary, «thinking» on quiz until the answer. Landscape: character left 1/3, board right;
+  portrait: board on top, character bottom-left.
+- Whiteboard (`boardRect`/`toonBoard`, light theme `TOON_T`, room background in `makeBg`); `regions()` puts the text + picture INSIDE the board side
+  by side, title has its own board layout. Subtitles become a speech bubble next to the character (`toonActor`), never over the picture;
+  Arabic fixed line (other languages) sits under the board.
+- Board drawing per scene (optional): `toonRule()` makes Gemini write `toon` (English cartoon description) per scene; `TOON.describe` fills
+  missing ones in one request; `TOON.make` (in `makeVideo`) → Pollinations 640×480 flat-cartoon prompt → `sc.toonImg` (hash `toonP`),
+  shown instead of the emoji. Editor per scene: «🎨 الرسمة اللي على السبورة» (`data-k="toon"`) + «🔄 رسمة تانية» (`retoon`) / ✕; «🔄 كل الرسومات من جديد».
+  Clip/live controls are hidden in toon mode (only «▶️ شوف المشهد ده»).
+- Tested with Gemini + Pollinations mocked (rendered frames landscape/portrait, f/m); the real Pollinations cartoon output not reachable from the sandbox.
+- CSS: `[hidden]{display:none!important}` added (`.row` used to override `hidden`, so `#elivebox` stayed visible).
+
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
   `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =
