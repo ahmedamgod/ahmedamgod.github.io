@@ -199,6 +199,14 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `emergency` (red siren over the bed + red room flash). Regexes widened: iv (محاليل/بالوريد/وريدي/جلوكوز…), pills (هرمون/ثيروكسين…).
   Up to 8 effects per scene; the AI is told to include treatments too.
 
+- **The AI reads every scene** (Ahmed: «عايز كل الفيديوهات يتعمل في الصورة زي ما مكتوب في الشرح… بتكلم مع AI مش حد حافظ»):
+  `actKey(sc)` = hash of the narration the AI last read (`sc.actFor`); `actStale(sc)` = narration changed or never read by the AI.
+  `TOON.describe` (runs on «اعمل الفيديو») re-reads every stale scene in one request: place (unless the user picked it, `placeUser`), patient, cues,
+  and the board drawing text when the narration changed (unless typed by the user, `toonUser`). AI fixes and chip edits set `actFor`.
+  Prompt: act out EVERYTHING said (signs, tests, measurements, treatments) in order. fx `other` = `{emoji, label}` for anything without a drawing:
+  a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
+  The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).

@@ -544,6 +544,12 @@ const FX = {
   coma: 'غيبوبة (مش واعي)', swollen: 'وش منفوخ', oxygen: 'أكسجين',
   check_pulse: 'الممرض بيقيس النبض', listen: 'بيسمع بالسماعة', injection: 'حقنة', pills: 'دوا', iv: 'محلول', warm: 'تدفية (بطانية)', emergency: 'طوارئ (إنذار)', better: 'اتحسن'
 };
+/** اسم الحاجة اللي بتتمثّل (معروفة أو «other» = أيقونة + كلمتين بيكتبهم الذكاء الاصطناعي) */
+const fxName = c => c.fx === 'other' ? ((c.emoji || '✨') + ' ' + (c.label || '')).trim() : FX[c.fx] || '';
+const actKey = sc => hash('a2|' + (sc.narration || '')); // الكلام اللي الذكاء الاصطناعي قرا عليه آخر مرة
+/** Ahmed: «عايز كل الفيديوهات يتعمل في الصورة زي ما مكتوب في الشرح… أنا بتكلم مع AI مش حد حافظ»:
+    أي مشهد اتغيّر كلامه (أو اتعمل قبل كده بالكلمات بس) الذكاء الاصطناعي بيقراه تاني ويطلّع اللي يتمثّل */
+const actStale = sc => !/title|quiz|summary|compare/.test(sc.kind) && !(sc.kind === 'image' && sc.img) && !!String(sc.narration || '').trim() && sc.actFor !== actKey(sc);
 const FX_KEYS = [
   ['tremor', /رعش|رجف|بتترعش|بيترعش|tremor|shak(ing|y)/],
   ['fast_pulse', /(النبض|نبض|ضربات القلب)[^.،,]{0,20}(سريع|بسرع|عالي)|سرعة (في )?(النبض|ضربات)|خفقان|tachycard|palpitation|(fast|rapid|racing) (heart|pulse)/],
@@ -599,12 +605,13 @@ function patientOf(sc) {
 /** الحاجات اللي هتحصل في الأوضة ووقت كل واحدة (نسبة من الكلام): من الذكاء الاصطناعي (sc.cues) وإلا من كلمات الكلام نفسه */
 function cuesOf(sc) {
   const n = String(sc.narration || '').toLowerCase(), L = Math.max(1, n.length), out = [], seen = new Set();
-  const add = (fx, pos) => { if (!FX[fx] || seen.has(fx)) return; seen.add(fx); out.push({ fx, f: clamp(pos / L, 0, 0.95) }); };
+  const add = (fx, pos, o) => { const key = fx === 'other' ? 'o:' + ((o && o.label) || '') : fx; if ((!FX[fx] && !(fx === 'other' && o && o.label)) || seen.has(key)) return false; seen.add(key);
+    out.push(Object.assign({ fx, f: clamp(pos / L, 0, 0.95) }, fx === 'other' ? { emoji: o.emoji || '✨', label: o.label } : {})); return true; };
   const manual = (sc.cues && sc.cues.length) || sc.cuesNone, nn = normAr(n);
-  (manual ? sc.cues || [] : []).forEach(c => { if (!c || !FX[c.fx]) return; const w = normAr(c.say || ''); const pos = w ? nn.indexOf(w) : -1; const last = out.length ? out[out.length - 1].f : 0;
-    add(c.fx, pos >= 0 ? pos * L / Math.max(1, nn.length) : Math.min(0.9, out.length ? last + 0.12 : 0.1) * L); out[out.length - 1] && !out[out.length - 1].say && (out[out.length - 1].say = c.say || ''); });
+  (manual ? sc.cues || [] : []).forEach(c => { if (!c || !(FX[c.fx] || c.fx === 'other')) return; const w = normAr(c.say || ''); const pos = w ? nn.indexOf(w) : -1; const last = out.length ? out[out.length - 1].f : 0;
+    if (add(c.fx, pos >= 0 ? pos * L / Math.max(1, nn.length) : Math.min(0.9, out.length ? last + 0.12 : 0.1) * L, c)) out[out.length - 1].say = c.say || ''; });
   if (!manual) FX_KEYS.forEach(([fx, re]) => { const m = n.match(re); if (m) { if (fx === 'pain' && (seen.has('pain_head') || seen.has('pain_chest') || seen.has('pain_belly'))) return; add(fx, m.index + (m[0].length - m[0].trimStart().length)); if (out[out.length - 1].fx === fx) out[out.length - 1].say = m[0].trim().split(/\s+/).slice(0, 3).join(' '); } });
-  return out.sort((a, b) => a.f - b.f).slice(0, 8);
+  return out.sort((a, b) => a.f - b.f).slice(0, 10);
 }
 const TOON = {
   prompt(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; },
@@ -612,7 +619,7 @@ const TOON = {
   /** المشاهد اللي ملهاش وصف رسمة → طلب Gemini واحد */
   /** onNote اختياري: بيكتب الثواني اللي فاتت. أقصى حاجة ~٤٠ ثانية، وبعدها بنكمّل من غيره (المشاهد بتتمثّل بالكلمات والرسمة إيموجي) */
   async describe(P, onNote, limit = 40000) {
-    const miss = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || (!sc.place && !sc.actAsked && !/title|quiz|summary|compare/.test(sc.kind)));
+    const miss = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || actStale(sc));
     if (!miss.length || !S.key) return;
     try {
       const body = { contents: [{ role: 'user', parts: [{ text: toonRule() + '\nWrite toon for each of these scenes of a nursing explainer video, in order. Return JSON {"scenes":[{"toon":"...","place":"...","patient":"...","cues":[...]}, ...]} in the same order.\n' + miss.map((sc, k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 500)).join('\n') }] }],
@@ -626,7 +633,9 @@ const TOON = {
           new Promise((_, rej) => { timer = setTimeout(() => rej(new GErr('بطيء', 'slow')), limit); })]));
       } finally { clearTimeout(timer); clearInterval(tick); }
       const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-      miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}; if (r.toon && !sc.toon) sc.toon = String(r.toon).trim().slice(0, 300); if (!sc.place && !sc.actAsked) { Object.assign(sc, cleanAct(r)); sc.actAsked = 1; } });
+      miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}, stale = actStale(sc), was = !!sc.actFor;
+        if (r.toon && (!sc.toon || (stale && was && !sc.toonUser))) sc.toon = String(r.toon).trim().slice(0, 300); // الكلام اتغيّر → الرسمة كمان
+        if (stale) { const a = cleanAct(r); if (sc.placeUser) delete a.place; Object.assign(sc, a); sc.cuesSet = 1; delete sc.cuesNone; sc.actAsked = 1; sc.actFor = actKey(sc); } });
     } catch (e) { if (e && e.status === 'cancel') throw e; logIt('error', 'وصف الرسومات: ' + (e && e.message || e)); onNote && onNote(e && e.status === 'slow' ? 'جوجل اتأخر، هكمّل من غير الوصف… ⏩' : 'الوصف مطلعش، هكمّل من غيره… ⏩'); }
   },
   async one(P, sc, i, again, quick) {
@@ -638,7 +647,7 @@ const TOON = {
   },
   /** بيرسم اتنين اتنين، وكل رسمة بحد أقصى ~٤٠ ثانية، والكل بحد أقصى دقيقة ونص؛ اللي مخلصش بيتعمل المرة الجاية (والمشهد بالإيموجي) */
   async make(P, onStep, onNote) {
-    const need0 = P.scenes.some(sc => (this.want(sc) && !sc.toon) || (!sc.place && !sc.actAsked && !/title|quiz|summary|compare/.test(sc.kind)));
+    const need0 = P.scenes.some(sc => (this.want(sc) && !sc.toon) || actStale(sc));
     if (need0 && S.key) { onNote && onNote('الذكاء الاصطناعي بيوصف الرسومات والمشاهد…'); await this.describe(P, onNote); }
     const need = [];
     for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (!this.want(sc) || !sc.toon) continue; if (!sc.toonImg || sc.toonP !== hash(this.prompt(sc)) || !(await DB.get(sc.toonImg, 'img'))) need.push(i); }
@@ -658,13 +667,13 @@ const TOON = {
 function toonRule() {
   return `- CARTOON VIDEO: a friendly cartoon nurse character explains, either next to a whiteboard (place "board") or inside a cartoon PATIENT ROOM where a patient sits in bed and the symptoms are acted out while she talks (place "room"). Prefer "room" whenever the scene is about a patient case, signs and symptoms, nursing care or assessment at the bedside, and write that narration like the nurse showing the students a real patient ("بصوا على المريضة اللي في أول سرير…", "لاحظوا…"). Use "board" for the title, definitions, numbers, comparisons, quiz and summary.
   An unconscious patient (coma, fainting) MUST get fx "coma" (eyes closed, not moving) and never fx that need an awake patient (tremor, anxious, eyes_bulge…).
-  For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–8 things to act out IN THE ORDER they are said (the signs AND what is done for the patient: warming, IV fluids, medicine/hormones, injection, oxygen…), each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}} (board scenes: empty);
+  For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–10 things to act out IN THE ORDER they are said, each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}, other} (board scenes: empty). Act out EVERYTHING the narration says happens to the patient or is done for the patient (every sign, symptom, test, measurement and treatment), in the same order, like a director reading the script — not only famous keywords. Use the matching fx when one exists; for anything else use fx "other" with emoji (one emoji that shows it) and label (2–3 Arabic words, e.g. 🩸 تحليل دم, 🌡️ قياس الحرارة, 🧪 عينة بول, 📋 تاريخ مرضي).;
   toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the idea (board scenes only), never with text/letters/numbers. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
 }
-function actSchema() { return { toon: { type: 'STRING' }, place: { type: 'STRING', enum: ['room', 'board'] }, patient: { type: 'STRING', enum: ['f', 'm', 'old_f', 'old_m'] }, cues: { type: 'ARRAY', items: { type: 'OBJECT', properties: { say: { type: 'STRING' }, fx: { type: 'STRING', enum: Object.keys(FX) } } } } }; }
+function actSchema() { return { toon: { type: 'STRING' }, place: { type: 'STRING', enum: ['room', 'board'] }, patient: { type: 'STRING', enum: ['f', 'm', 'old_f', 'old_m'] }, cues: { type: 'ARRAY', items: { type: 'OBJECT', properties: { say: { type: 'STRING' }, fx: { type: 'STRING', enum: Object.keys(FX).concat('other') }, emoji: { type: 'STRING' }, label: { type: 'STRING' } } } } }; }
 function cleanAct(s) {
   return { place: s.place === 'room' || s.place === 'board' ? s.place : '', patient: /^(f|m|old_f|old_m)$/.test(s.patient || '') ? s.patient : '',
-    cues: Array.isArray(s.cues) ? s.cues.filter(c => c && FX[c.fx]).map(c => ({ say: String(c.say || '').slice(0, 60), fx: c.fx })).slice(0, 8) : [] };
+    cues: Array.isArray(s.cues) ? s.cues.filter(c => c && (FX[c.fx] || (c.fx === 'other' && c.label))).map(c => Object.assign({ say: String(c.say || '').slice(0, 60), fx: c.fx }, c.fx === 'other' ? { emoji: [...String(c.emoji || '✨')].slice(0, 3).join(''), label: String(c.label).slice(0, 26) } : {})).slice(0, 10) : [] };
 }
 const TOON_T = { name: 'كرتون', bg1: '#FFF4DE', bg2: '#FFE3C4', acc: '#FF7A45', acc2: '#16A394', text: '#23213A', sub: 'rgba(35,33,58,.72)', card: 'rgba(35,33,58,.05)', cardLine: 'rgba(35,33,58,.14)', dot: 'rgba(0,0,0,.04)', light: true };
 function liveRule(who) {
@@ -1929,7 +1938,7 @@ class Renderer {
   /** أوضة المريض: الممرض/ة بيدخل، المريض على السرير، وكل عرض بيحصل في الوقت اللي بيتقال فيه */
   roomScene(S1, lt) {
     const ctx = this.ctx, W = this.W, H = this.H, u = this.u, sc = S1.sc, t = S1.start + lt, land = this.land, T = this.T, O = '#2A2238';
-    if (!S1._cues) { const a0 = S1.aStart - S1.start; S1._cues = cuesOf(sc).map(c => ({ fx: c.fx, at: a0 + c.f * S1.ad - 0.15 })); }
+    if (!S1._cues) { const a0 = S1.aStart - S1.start; S1._cues = cuesOf(sc).map(c => ({ fx: c.fx, at: a0 + c.f * S1.ad - 0.15, emoji: c.emoji, label: c.label })); }
     const C = S1._cues, on = fx => { const c = C.find(x => x.fx === fx); return c && lt >= c.at ? clamp((lt - c.at) / 0.5, 0, 1) : 0; }, has = fx => on(fx) > 0;
     const y0 = (land ? 196 : 392) * u, k = land ? Math.min(W / 1000, (H - y0) / 560) : W / 850, x0 = land ? (W - 1000 * k) / 2 : W / 2 - 555 * k, wallY = y0 + 430 * k;
     // الحيطة والأرض (الشاشة كلها)
@@ -2038,6 +2047,16 @@ class Renderer {
       sh(() => RR(-22, 8, 44, 12, 4), '#64748B', 3); sh(() => { ctx.moveTo(-18, 8); ctx.lineTo(-18, -8); ctx.arc(0, -8, 18, Math.PI, 0); ctx.lineTo(18, 8); ctx.closePath(); }, fl > 0.5 ? '#EF4444' : '#991B1B', 3);
       ctx.strokeStyle = 'rgba(239,68,68,' + fl.toFixed(3) + ')'; ctx.lineWidth = 4; [-1, 1].forEach(d => { ctx.beginPath(); ctx.moveTo(d * 28, -14); ctx.lineTo(d * 42, -22); ctx.moveTo(d * 30, 0); ctx.lineTo(d * 46, 0); ctx.stroke(); });
       ctx.restore(); ctx.fillStyle = 'rgba(239,68,68,' + (0.07 * fl).toFixed(3) + ')'; ctx.fillRect(-1000, -1000, 3000, 3000);
+    }
+    { // «other»: أي حاجة تانية في الكلام = كارت (أيقونة + كلمتين) بيطلع فوق السرير ساعة ما بتتقال، وبعدين بيصغر ويتحط على جنب
+      const OT = C.filter(c => c.fx === 'other' && lt >= c.at); OT.forEach((c, i) => {
+        const last = i === OT.length - 1, age = lt - c.at, p = ease(clamp(age / 0.35, 0, 1));
+        if (last && age < 3.2) { ctx.save(); ctx.translate(575, 128); ctx.scale(0.6 + 0.4 * p, 0.6 + 0.4 * p); ctx.globalAlpha = p;
+          ctx.font = this.font(24, 800); const lw = Math.max(110, ctx.measureText(c.label || '').width + 40); sh(() => RR(-lw / 2, -58, lw, 104, 20), '#fff', 4);
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '42px sans-serif'; ctx.fillText(c.emoji || '✨', 0, -22 + Math.sin(t * 4) * 2); ctx.font = this.font(24, 800); ctx.fillStyle = O; ctx.fillText(c.label || '', 0, 26); ctx.restore(); }
+        else { const yy = 52 + i * 44, xx = 150; ctx.save(); ctx.globalAlpha = last ? clamp((age - 3.2) / 0.4, 0, 1) : 1; ctx.font = this.font(18, 800);
+          const w2 = ctx.measureText(c.label || '').width + 52; sh(() => RR(xx, yy - 18, w2, 36, 18), 'rgba(255,255,255,.92)', 3); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '20px sans-serif'; ctx.fillText(c.emoji || '✨', xx + 10, yy + 1); ctx.font = this.font(18, 800); ctx.fillStyle = O; ctx.fillText(c.label || '', xx + 40, yy + 1); ctx.restore(); }
+      });
     }
     // ميزان / سكر / دوا (على الأرض وعلى ترابيزة)
     if (has('weight_loss') || has('weight_gain')) { sh(() => RR(330, 488, 100, 34, 10), '#E2E8F0'); sh(() => RR(355, 494, 50, 16, 4), '#13202F', 2); const dn = has('weight_loss'); ctx.fillStyle = dn ? '#EF4444' : '#F59E0B'; ctx.save(); ctx.translate(450, 470 + Math.sin(t * 4) * 4); ctx.rotate(dn ? Math.PI : 0); sh(() => { ctx.moveTo(0, -24); ctx.lineTo(16, 0); ctx.lineTo(6, 0); ctx.lineTo(6, 20); ctx.lineTo(-6, 20); ctx.lineTo(-6, 0); ctx.lineTo(-16, 0); ctx.closePath(); }, dn ? '#EF4444' : '#F59E0B', 3); ctx.restore(); }
@@ -3125,12 +3144,13 @@ function viewEdit(P) {
         else if (k === 'shots') { sc.shots = v.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 6); sc.shot = sc.shots[0] || ''; }
         else if (k === 'answer') sc.answer = clamp((parseInt(v, 10) || 1) - 1, 0, 9);
         else sc[k] = v;
+        if (k === 'place') sc.placeUser = !!v; if (k === 'toon') sc.toonUser = 1;
         if (k === 'kind' || k === 'place') { save2(); drawScenes(); return; }
         save2();
       });
-      const fxNow = () => cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx }));
-      $$('[data-fxdel]', card).forEach(b => b.onclick = () => { const a = fxNow(); a.splice(+b.dataset.fxdel, 1); sc.cues = a; sc.cuesSet = 1; if (!a.length) sc.cuesNone = 1; save2(); drawScenes(); });
-      const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; delete sc.cuesNone; save2(); drawScenes(); };
+      const fxNow = () => cuesOf(sc).map(c => Object.assign({ say: c.say || '', fx: c.fx }, c.fx === 'other' ? { emoji: c.emoji, label: c.label } : {}));
+      $$('[data-fxdel]', card).forEach(b => b.onclick = () => { const a = fxNow(); a.splice(+b.dataset.fxdel, 1); sc.cues = a; sc.cuesSet = 1; sc.actFor = actKey(sc); if (!a.length) sc.cuesNone = 1; save2(); drawScenes(); });
+      const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; sc.actFor = actKey(sc); delete sc.cuesNone; save2(); drawScenes(); };
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
         if (a === 'open') { const o = !OPEN.has(sc); if (o) OPEN.add(sc); else OPEN.delete(sc); card.classList.toggle('closed', !o); card.querySelector('.tg').textContent = o ? '▲' : '✏️'; return; }
@@ -3144,15 +3164,15 @@ function viewEdit(P) {
           return;
         }
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
-        if (a === 'fxauto') { // Ahmed: «زوّد تلقائي على حسب الكلام اللي بيتقال»: الكلمات الأول (فوري)، ولو مفيش جديد الذكاء الاصطناعي يقرا الكلام
-          const cur = fxNow(), have = new Set(cur.map(c => c.fx));
-          const add = cuesOf(Object.assign({}, sc, { cues: [], cuesNone: 0 })).filter(c => !have.has(c.fx)).map(c => ({ say: c.say || '', fx: c.fx }));
-          if (add.length) { sc.cues = cur.concat(add); sc.cuesSet = 1; delete sc.cuesNone; save2(); drawScenes(); return toast('✨ اتزوّد: ' + add.map(c => FX[c.fx]).join('، '), 3500); }
-          if (!S.key) return toast('مفيش حاجات تانية واضحة في الكلام');
-          busy.cancelled = false; busy.show('الذكاء الاصطناعي بيقرا الكلام ويزوّد اللي بيحصل للمريض… ✨', '', null, true);
-          try { await aiFixScene(P, i, 'Read the narration carefully and ADD every sign, symptom or action it mentions that should be acted out on the patient (cues), in the same order as the narration. Keep the cues that are already there. Do not change the narration or anything else.');
-            busy.hide(); save2(); drawScenes(); const nw = cuesOf(sc).filter(c => !have.has(c.fx));
-            toast(nw.length ? '✨ اتزوّد: ' + nw.map(c => FX[c.fx]).join('، ') : 'مفيش حاجات تانية تتمثّل في الكلام ده', 4000); }
+        if (a === 'fxauto') { // Ahmed: «أنا بتكلم مع AI مش حد حافظ»: الذكاء الاصطناعي بيقرا الكلام كله ويمثّل كل اللي فيه، والكلمات بس لو مفيش مفتاح
+          const have = new Set(cuesOf(sc).map(fxName));
+          if (!S.key) { const cur = fxNow(), add = cuesOf(Object.assign({}, sc, { cues: [], cuesNone: 0 })).filter(c => !have.has(fxName(c))).map(c => ({ say: c.say || '', fx: c.fx }));
+            if (!add.length) return toast('مفيش حاجات تانية واضحة في الكلام (حط مفتاح Gemini علشان الذكاء الاصطناعي يقرا الكلام)', 4000);
+            sc.cues = cur.concat(add); sc.cuesSet = 1; sc.actFor = actKey(sc); delete sc.cuesNone; save2(); drawScenes(); return toast('✨ اتزوّد: ' + add.map(fxName).join('، '), 3500); }
+          busy.cancelled = false; busy.show('الذكاء الاصطناعي بيقرا كلام المشهد ويمثّل كل اللي فيه… 🎬', '', null, true);
+          try { await aiFixScene(P, i, 'Read the narration like a film director and set cues to act out EVERYTHING it says happens to or is done for the patient (signs, tests, measurements, treatments), in the same order. Keep good cues that are already there. Do not change the narration, heading or items.');
+            busy.hide(); save2(); drawScenes(); const now = cuesOf(sc), nw = now.filter(c => !have.has(fxName(c)));
+            toast(nw.length ? '🎬 اتزوّد: ' + nw.map(fxName).join('، ') : '✅ كل اللي في الكلام بيتمثّل: ' + now.map(fxName).join('، '), 5000); }
           catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
           return;
         }
@@ -3263,7 +3283,7 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <div class="sh"><span class="num">${i + 1}</span><input class="emo" data-k="emoji" value="${esc(sc.emoji)}" aria-label="إيموجي">
       <select data-k="kind">${Object.entries(KINDS).map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <div class="tools"><button data-act="up" aria-label="لفوق">↑</button><button data-act="down" aria-label="لتحت">↓</button><button data-act="del" aria-label="امسح">🗑</button><button class="tg" data-act="open" aria-label="عدّل">${op ? '▲' : '✏️'}</button></div></div>
-    <div class="ssum"><div class="sst" data-act="open"><b>${esc(sc.heading || 'من غير عنوان')}</b><span>${esc(snip.length > 110 ? snip.slice(0, 110) + '…' : snip || 'مفيش كلام لسه')}</span>${P && P.toon && placeOf(sc) === 'room' ? `<span class="sfx">🛏️ ${cuesOf(sc).map(c => FX[c.fx]).join(' · ') || 'أوضة المريض'}</span>` : ''}</div>
+    <div class="ssum"><div class="sst" data-act="open"><b>${esc(sc.heading || 'من غير عنوان')}</b><span>${esc(snip.length > 110 ? snip.slice(0, 110) + '…' : snip || 'مفيش كلام لسه')}</span>${P && P.toon && placeOf(sc) === 'room' ? `<span class="sfx">🛏️ ${cuesOf(sc).map(c => fxName(c)).join(' · ') || 'أوضة المريض'}</span>` : ''}</div>
       <div class="row"><button class="btn ghost sm grow" data-act="pview">▶️ شوف المشهد</button><button class="btn sm grow" data-act="open">✏️ عدّل</button></div></div>
     <div class="sbody">
     <label>${headLabel}</label><input type="text" data-k="heading" value="${esc(sc.heading)}">
@@ -3277,7 +3297,7 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
     ${P && P.toon && !/title|quiz|summary|compare/.test(k) && !(k === 'image' && sc.img) ? `<label>🎭 المشهد ده</label><select data-k="place"><option value=""${sc.place ? '' : ' selected'}>✨ تلقائي (${placeOf(Object.assign({}, sc, { place: '' })) === 'room' ? 'أوضة مريض' : 'سبورة'})</option><option value="room"${sc.place === 'room' ? ' selected' : ''}>🛏️ أوضة مريض: الأعراض بتحصل قدامك</option><option value="board"${sc.place === 'board' ? ' selected' : ''}>🧑‍🏫 سبورة</option></select>
     ${placeOf(sc) === 'room' ? `<small class="note">🛏️ هيحصل بالترتيب مع الكلام (دوس ✕ تشيل، أو زوّد من القايمة):</small>
-    <div class="fxrow">${cuesOf(sc).map((c, j) => `<span class="fxc">${FX[c.fx]}<button type="button" data-fxdel="${j}" aria-label="شيل">✕</button></span>`).join('') || '<small class="note">المريض على السرير بس</small>'}<select data-fxadd><option value="">➕ زوّد حاجة تحصل…</option>${Object.entries(FX).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select><button type="button" class="btn ghost sm" data-act="fxauto">✨ زوّد تلقائي من الكلام</button></div>` : ''}` : ''}
+    <div class="fxrow">${cuesOf(sc).map((c, j) => `<span class="fxc">${esc(fxName(c))}<button type="button" data-fxdel="${j}" aria-label="شيل">✕</button></span>`).join('') || '<small class="note">المريض على السرير بس</small>'}<select data-fxadd><option value="">➕ زوّد حاجة تحصل…</option>${Object.entries(FX).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select><button type="button" class="btn ghost sm" data-act="fxauto">🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله</button></div>` : ''}` : ''}
     ${P && P.toon && k !== 'title' && placeOf(sc) !== 'room' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
     <div class="imgrow">${sc.toonImg ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg ? '<button class="btn danger sm" data-act="notoon">✕</button>' : ''}</div>` : ''}
     ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>
@@ -3298,13 +3318,13 @@ async function aiFixScene(P, i, req) {
   const cur = { kind: sc.kind, heading: sc.heading, emoji: sc.emoji, items: sc.items, left: sc.left, right: sc.right, value: sc.value, answer: sc.answer, narration: sc.narration };
   if (withAr) cur.ar = sc.ar || [];
   if (live) cur.shots = shotsOf(sc).filter(Boolean);
-  if (toon) Object.assign(cur, { toon: sc.toon || '', place: placeOf(sc), patient: patientOf(sc), cues: cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx })) });
+  if (toon) Object.assign(cur, { toon: sc.toon || '', place: placeOf(sc), patient: patientOf(sc), cues: cuesOf(sc).map(c => Object.assign({ say: c.say || '', fx: c.fx }, c.fx === 'other' ? { emoji: c.emoji, label: c.label } : {})) });
   const L = LANGS[P.lang] || {};
   const text = `You are editing ONE scene (scene ${i + 1} of ${P.scenes.length}) of a nursing explainer video titled "${P.title}". The narration and on-screen text are in ${L.name || P.lang}${isAr(P.lang) && P.lang === 'egy' ? ' (Egyptian colloquial Arabic)' : ''}.
 The user (a nursing teacher) says what is wrong in this scene and how it should be:
 «${req}»
 Return the WHOLE scene as JSON with this fix applied, plus note.
-` + fixRules() + (toon ? `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard. cues = [{say: exact 1–4 words from the narration where it starts, fx}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}. An unconscious patient MUST have fx "coma" (eyes closed, not moving) and no fx that needs an awake patient (tremor, anxious, eyes_bulge, …). patient = f | m | old_f | old_m.
+` + fixRules() + (toon ? `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard. cues = [{say: exact 1–4 words from the narration where it starts, fx, emoji, label}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}, other. Act out EVERYTHING the narration says happens to the patient or is done for the patient (every sign, symptom, test, measurement and treatment), in the same order, like a director reading the script — not only famous keywords. Use the matching fx when one exists; for anything else use fx "other" with emoji (one emoji that shows it) and label (2–3 Arabic words, e.g. 🩸 تحليل دم, 🌡️ قياس الحرارة, 🧪 عينة بول, 📋 تاريخ مرضي). An unconscious patient MUST have fx "coma" (eyes closed, not moving) and no fx that needs an awake patient (tremor, anxious, eyes_bulge, …). patient = f | m | old_f | old_m.
 ` : '') + (live ? liveRule(P.liveWho) + '\n' : '') + 'Current scene:\n' + JSON.stringify(cur);
   const schema = JSON.parse(JSON.stringify(sceneSchema(withAr, live, toon).properties.scenes.items)); schema.properties.note = { type: 'STRING' }; schema.required = schema.required.concat('note');
   const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.4 } };
@@ -3334,14 +3354,14 @@ note = a short message in Egyptian Arabic to the teacher listing exactly what yo
 `;
 }
 function toonFixRules() {
-  return `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard with a drawing (toon) + the items. cues = [{say: exact 1–4 words from the narration where it starts, fx}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}. An unconscious patient MUST have fx "coma". patient = f | m | old_f | old_m. Title/quiz/summary/compare are always "board".
+  return `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard with a drawing (toon) + the items. cues = [{say: exact 1–4 words from the narration where it starts, fx, emoji, label}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}, other. Act out EVERYTHING the narration says happens to the patient or is done for the patient (every sign, symptom, test, measurement and treatment), in the same order, like a director reading the script — not only famous keywords. Use the matching fx when one exists; for anything else use fx "other" with emoji (one emoji that shows it) and label (2–3 Arabic words, e.g. 🩸 تحليل دم, 🌡️ قياس الحرارة, 🧪 عينة بول, 📋 تاريخ مرضي). An unconscious patient MUST have fx "coma". patient = f | m | old_f | old_m. Title/quiz/summary/compare are always "board".
 `;
 }
 function sceneForAI(P, sc) {
   const cur = { kind: sc.kind, heading: sc.heading, emoji: sc.emoji, items: sc.items, left: sc.left, right: sc.right, value: sc.value, answer: sc.answer, narration: sc.narration };
   if (!isAr(P.lang)) cur.ar = sc.ar || [];
   if (P.live && !P.toon) cur.shots = shotsOf(sc).filter(Boolean);
-  if (P.toon) Object.assign(cur, { toon: sc.toon || '', place: placeOf(sc), patient: patientOf(sc), cues: cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx })) });
+  if (P.toon) Object.assign(cur, { toon: sc.toon || '', place: placeOf(sc), patient: patientOf(sc), cues: cuesOf(sc).map(c => Object.assign({ say: c.say || '', fx: c.fx }, c.fx === 'other' ? { emoji: c.emoji, label: c.label } : {})) });
   return cur;
 }
 /** بيحط تصليح الذكاء الاصطناعي في المشهد، ويرجّع أسماء الحاجات اللي اتغيّرت */
@@ -3353,7 +3373,7 @@ function applyFix(P, i, d) {
   if (n.narration) sc.narration = n.narration;
   if (withAr && n.ar.length) sc.ar = n.ar;
   if (live && n.shots.length) { sc.shots = n.shots; sc.shot = n.shots[0]; }
-  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; if (n.place === 'room' || placeOf(sc) === 'room') { sc.cues = n.cues; sc.cuesSet = 1; delete sc.cuesNone; } sc.actAsked = 1; }
+  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; if (n.place === 'room' || placeOf(sc) === 'room') { sc.cues = n.cues; sc.cuesSet = 1; delete sc.cuesNone; } sc.actAsked = 1; sc.actFor = actKey(sc); }
   const A = sceneForAI(P, sc), NM = { kind: 'نوع المشهد', heading: 'العنوان', emoji: 'الإيموجي', items: 'النقط', left: 'المقارنة', right: 'المقارنة', value: 'المثال/الرقم', answer: 'الإجابة', narration: 'الكلام', ar: 'الترجمة', shots: 'اللقطات', toon: 'الرسمة', place: 'المكان', patient: 'المريض', cues: 'اللي بيحصل في الأوضة' };
   Object.keys(A).forEach(k => { if (JSON.stringify(A[k]) !== JSON.stringify(B[k]) && NM[k] && !ch.includes(NM[k])) ch.push(NM[k]); });
   return ch;
