@@ -1,7 +1,7 @@
 /* Service Worker لفهّمني: بيحفظ ملفات التطبيق علشان يفتح من غير إنترنت (كتابة الشرح والصوت محتاجين نت).
    الشبكة الأول، ولو مفيش نت ناخد من الكاش. لما تعدّل أي ملف: زوّد رقم CACHE وكمان ?v= في index.html. */
-const CACHE = 'fahhemny-v62';
-const SHELL = ['./', 'index.html', 'styles.css?v=21', 'app.js?v=61', 'fixvideo.js?v=1', 'pdf-lib.min.js?v=1', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
+const CACHE = 'fahhemny-v63';
+const SHELL = ['./', 'index.html', 'styles.css?v=22', 'app.js?v=62', 'fixvideo.js?v=1', 'pdf-lib.min.js?v=1', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'fonts/cairo-arabic.woff2', 'fonts/cairo-latin.woff2', '../shared/web/about.js'];
 
 self.addEventListener('install', e => e.waitUntil(

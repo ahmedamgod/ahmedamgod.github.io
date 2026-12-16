@@ -403,3 +403,13 @@ APK on the phone were not tested in the sandbox.
   on «اعمل الفيديو» old drawings that fail `looksOk` (and no `toonQ`) are redrawn.
 - `toonRule`: toon must be a concrete recognizable object/action; abstract ideas (grammar etc.) get toon "" → `sc.toonNone=1` (no picture, emoji + text).
 - Scene card «✕ شيلها» sets `sc.noPic=1` (sticks; renderer ignores toonImg); «🎨 ارسمها / 🔄 رسمة تانية» clears noPic/toonNone. Test t63/t64.
+
+## Drawings follow the narration (Ahmed: «علّم التطبيق إن الصور على حسب الكلام اللي بيتقال»)
+- `toonRule`: `toon` must show EXACTLY what the narration says at the start (not a general topic picture); new field `pics` = 0–2 more drawings
+  `{say, toon}` when the narration moves to another concrete thing (schema `actSchema`, `cleanPics`, kept by `cleanAct`/`cleanScene`).
+- Images of extra drawings: `sc.picImg = {hash(TOON.prompt({toon})): imgKey}` (changing a description only redraws that one); drawn by `TOON.pic`
+  in `TOON.make` (same `looksOk` check, budget grows with the count up to 240 s). `picsAt(sc, imgs)` = [{key, f}], f = where `say` is in the narration.
+  `Renderer.toonPic(S1, lt)` switches the board picture at `a0 + f*ad` (cached in `S1._pics`).
+- Old scenes: `TOON.describe` asks once more for scenes without `picsAsked` (also rewrites `toon` unless `toonUser`), so «اعمل الفيديو» updates them.
+- Editor: «🔁 الرسمة بتتغيّر مع الكلام» list (thumb + «لما يقول …» + ✕ `data-picdel` → `picsUser`). AI fix/assistant see and can set `pics`.
+  `loadImgs`, `cleanupAudio` keep and `sig` include them; «كل الرسومات من جديد» clears `picImg`. Test t65.

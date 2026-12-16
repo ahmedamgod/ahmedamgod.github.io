@@ -206,3 +206,9 @@ select.lang2{margin-top:8px}
 .prow{display:flex;align-items:center;gap:6px;padding:5px 0;border-top:1px dashed var(--line);margin-top:4px}
 .prow .grow{flex:1;min-width:0}
 .splitbox .btn{margin-top:2px}
+.picrow{display:flex;flex-direction:column;gap:6px;margin:4px 0 8px}
+.picc{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.04);border-radius:10px;padding:6px}
+.picc .thumb{width:64px;height:48px;object-fit:cover;border-radius:6px;flex:none}
+.picc i{font-style:normal;font-size:28px;width:64px;text-align:center;flex:none}
+.picc small{flex:1;line-height:1.4}.picc em{opacity:.6;font-size:11px;direction:ltr;display:inline-block}
+.picc button{border:0;background:none;font-size:16px;cursor:pointer;color:#c33}
