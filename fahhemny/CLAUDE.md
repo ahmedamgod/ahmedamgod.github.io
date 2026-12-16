@@ -207,6 +207,16 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Compare scenes + English spelling (Ahmed: «مش بيكتب المقارنات… ومش مظبوطة في الكتابة»)
+- The AI sometimes returned compare scenes with left/right "A"/"B" and rows without "||", which left the board empty. `normCompare(sc)` (called from `cleanScene`, so also for AI fixes, and once at startup for old projects) repairs them:
+  - rows "x vs/ضد/مقابل/قصاد/| y" become "x || y"
+  - names come from a heading like "Topic: X vs Y"
+  - if no usable row is left, the scene becomes "points".
+- The compare prompt line is stricter: real names, every row "a || b", otherwise use points.
+- The egy/msa language rules and `fixRules()` now say: English words and sentences stay in Latin letters, never spelled with Arabic letters (he saw «أ ليتل ميت» in the bubble).
+  - Existing scenes change only through «✨ صلّح» (the default fix-all prompt applies these rules).
+- Test t60 (cases + render `cmp.jpg`).
+
 ## Long chapters → parts (Ahmed: «قسّمه لو الفصل كبير»)
 - `nurMake` splits a chapter longer than `NUR_MAXP`=8 pages into equal parts (`chParts`). Each part is its own project, «<title> (جزء k من n)», about 10 min long.
   - The chapter stores `ch.pids[]` and `ch.parts`; `ch.pid` = the first part, for old code.

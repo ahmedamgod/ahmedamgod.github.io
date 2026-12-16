@@ -26,10 +26,10 @@ const NATIVE = window.FahhemnyNative || null; // تطبيق الأندرويد: 
 
 const LANGS = {
   egy: { label: 'عامية مصرية', dir: 'rtl', locale: 'ar-EG', wpm: 115,
-    rule: 'Egyptian Arabic. Write ALL narration in natural Egyptian colloquial Arabic (العامية المصرية), warm and simple, like a kind Egyptian teacher explaining to a friend. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen.',
+    rule: 'Egyptian Arabic. Write ALL narration in natural Egyptian colloquial Arabic (العامية المصرية), warm and simple, like a kind Egyptian teacher explaining to a friend. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen. ENGLISH WORDS: write every English word, term, abbreviation and example sentence in English with Latin letters exactly as in English (e.g. "a little meat", "countable nouns", "IV"), in the narration AND on screen — NEVER spell English with Arabic letters (not «أ ليتل ميت», not «كاونتابل»); the voice reads mixed Arabic/English correctly.',
     tts: 'natural Egyptian Arabic (Masri) dialect' },
   msa: { label: 'فصحى مبسّطة', dir: 'rtl', locale: 'ar', wpm: 110,
-    rule: 'Arabic. Write ALL narration in simple, clear Modern Standard Arabic (فصحى مبسطة) like a good educational TV program. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen.',
+    rule: 'Arabic. Write ALL narration in simple, clear Modern Standard Arabic (فصحى مبسطة) like a good educational TV program. On-screen text in short simple Arabic. When a scientific/technical term matters, you may show its English name in parentheses on screen. ENGLISH WORDS: write every English word, term, abbreviation and example sentence in English with Latin letters exactly as in English (e.g. "a little meat", "countable nouns", "IV"), in the narration AND on screen — NEVER spell English with Arabic letters (not «أ ليتل ميت», not «كاونتابل»); the voice reads mixed Arabic/English correctly.',
     tts: 'clear Modern Standard Arabic' },
   en: { label: 'English', dir: 'ltr', locale: 'en-US', wpm: 140,
     rule: 'English. Write ALL narration and on-screen text in simple, clear English.', tts: 'clear, natural English', name: 'English' }
@@ -293,7 +293,7 @@ ${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached $
 ` : '- image = 0 in every scene.\n'}${o.live ? liveRule(o.liveWho) + '\n' : ''}${o.toon ? toonRule() + '\n' : ''}- Fields per kind:
   title: heading = the video title; items = [one short subtitle line].
   points / steps / summary: items = the lines (steps in their real order).
-  compare: left = name of the first thing, right = name of the second thing; items = 2–4 rows written "first side || second side".
+  compare: left = the real name of the first thing, right = the real name of the second thing (never "A"/"B", never empty); items = 2–4 rows and EVERY row is written "first side || second side" (both sides filled). If it is not really two things side by side, use kind "points" instead.
   definition: heading = the term; value = a simple one-sentence definition (≤ 18 words); items = 0–3 short notes.
   number: value = the number with its unit (e.g. "37°C", "70%", "120/80"); heading = what it means; items = 0–2 notes.
   example: heading = the example's title; value = the example in ≤ 25 words; items = 0–3 short lines.
@@ -385,11 +385,26 @@ async function aiTranslate(P, mode) {
   if (withO) { if (typeof data.outro === 'string') P.otext = data.outro.trim(); if (typeof data.outroSub === 'string') P.osub = data.outroSub.trim(); }
 }
 
+/** (Ahmed: «مش بيكتب المقارنات»): الذكاء الاصطناعي ساعات بيرجّع مقارنة من غير أسامي (A/B) أو صفوف من غير «||» → سبورة فاضية.
+    بنصلّحها: الأسامي من العنوان (X vs Y)، الصفوف من «vs/ضد/مقابل/قصاد/|»، ولو مفيش صفوف تنفع → نقاط عادية. */
+function normCompare(sc) {
+  if (!sc || sc.kind !== 'compare') return sc;
+  const gen = x => !x || /^\s*(a|b|أ|ب|1|2|left|right|الأول|التاني)\s*$/i.test(x);
+  const SPL = /\s*(?:\|\||\||\bvs\.?|\bversus\b|⟷|↔|\s×\s|\sضد\s|\sمقابل\s|\sقصاد\s|\sبدل\s)\s*/i;
+  sc.items = (sc.items || []).map(r => { if (r.includes('||')) return r; const m = r.split(SPL).filter(Boolean); return m.length === 2 ? m[0].trim() + ' || ' + m[1].trim() : r; });
+  if (gen(sc.left) || gen(sc.right)) {
+    const h = String(sc.heading || ''); const t = h.includes(':') ? h.split(':').slice(1).join(':') : h; const m = t.split(SPL).map(x => x.trim()).filter(Boolean);
+    if (m.length === 2) { sc.left = m[0]; sc.right = m[1]; }
+  }
+  if (!sc.items.some(r => r.includes('||'))) { sc.kind = 'points'; if (sc.left && sc.right && !gen(sc.left) && !sc.items.length) sc.items = [sc.left, sc.right]; }
+  else sc.items = sc.items.map(r => r.includes('||') ? r : r + ' || ');
+  return sc;
+}
 function cleanScene(s) {
   s = s || {};
   const kind = KINDS[s.kind] ? s.kind : 'points';
   let items = Array.isArray(s.items) ? s.items.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [];
-  return {
+  const o = {
     id: uid(), kind, heading: String(s.heading || '').trim(), emoji: String(s.emoji || '💡').trim().slice(0, 8) || '💡',
     items, left: String(s.left || '').trim(), right: String(s.right || '').trim(), value: String(s.value || '').trim(),
     answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)), img: typeof s.img === 'string' ? s.img : '',
@@ -398,6 +413,7 @@ function cleanScene(s) {
     shots: Array.isArray(s.shots) ? s.shots.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [], shot: String(s.shot || (Array.isArray(s.shots) && s.shots[0]) || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : '', clip: typeof s.clip === 'string' ? s.clip : '',
     toon: String(s.toon || '').trim().slice(0, 300), toonImg: typeof s.toonImg === 'string' ? s.toonImg : '', ...cleanAct(s)
   };
+  return normCompare(o);
 }
 
 /* ============================== تخزين الصوت (IndexedDB) ============================== */
@@ -3717,7 +3733,7 @@ Return {scenes: [...the same number of scenes, same order...], note}.
   return { note: String(d.note || '').trim(), changed, bad: arr.length !== P.scenes.length };
 }
 function fixRules() {
-  return `Rules: change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
+  return `Rules: ENGLISH WORDS must stay in English (Latin letters), never transliterated into Arabic letters (fix any like «أ ليتل ميت» → "a little meat"). A compare scene must have real left/right names (not A/B) and 2–4 rows each "first side || second side"; otherwise make it "points". change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
 note = a short message in Egyptian Arabic to the teacher listing exactly what you changed (scene numbers), or saying that nothing needed changing and why.
 `;
 }
@@ -4077,6 +4093,7 @@ try {
   const last = localStorage.getItem('fahhemny_last') || ''; const m = /^#(play|edit)\/(.+)$/.exec(last);
   if (!location.hash && m && getProject(m[2])) history.replaceState(null, '', last);
 } catch (e) { }
+try { S.projects.forEach(p => p.scenes.forEach(normCompare)); } catch (e) { } // مقارنات قديمة ناقصة
 render();
 setTimeout(cleanupAudio, 5000);
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } // الأصوات والفيديوهات المتحفظة متتمسحش لوحدها لو المساحة قلّت
