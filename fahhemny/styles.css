@@ -151,3 +151,18 @@ select.lang2{margin-top:8px}
 .aibox{margin-top:10px;padding:10px;border-radius:14px;background:var(--field);border:1px dashed var(--line)}
 .aibox textarea{min-height:56px}
 .aibox .btn{margin-top:6px;width:100%}
+
+/* شاشة التعديل: تابات + مشاهد بتتقفل */
+.etabs{position:sticky;top:0;z-index:6;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;margin:0 -4px 6px;background:var(--bg);border-bottom:1px solid var(--line)}
+.etabs button{border:1px solid var(--line);background:var(--field);color:var(--text);border-radius:12px;padding:9px 2px;font:inherit;font-size:13px;font-weight:800;cursor:pointer}
+.etabs button.on{background:var(--pri);color:#fff;border-color:var(--pri)}
+.card.steps ol{margin:6px 0;padding-inline-start:22px;line-height:1.9}
+.scene.closed .sbody{display:none}
+.scene:not(.closed) .ssum{display:none}
+.scene .sh select{min-width:0}
+.scene .tools button.tg{width:auto;padding:0 10px;background:var(--pri);color:#fff;border-color:var(--pri)}
+.ssum .sst{cursor:pointer;display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+.ssum .sst span{color:var(--muted);font-size:13.5px;line-height:1.6}
+.ssum .sst .sfx{color:var(--text);font-size:12.5px}
+.scene.closed .sh select,.scene.closed .tools button.tg{display:none}
+.scene.closed .sh{justify-content:space-between}

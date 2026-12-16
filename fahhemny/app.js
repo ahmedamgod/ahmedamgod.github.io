@@ -2704,32 +2704,37 @@ function voiceOptions(P) {
   return h;
 }
 
+let ETAB = 'sc'; const OPEN = new WeakSet(); // التاب المفتوح + المشاهد المفتوحة في شاشة التعديل
 function viewEdit(P) {
   if (P.voice.startsWith('p:') && !NATIVE) P.voice = 'g:Charon';
   const save2 = () => { P.t = Date.now(); save(); };
   const pb = PBO(P);
   app.innerHTML = `${header('تعديل الفيديو')}
-  <div class="card topcard">
-    <label class="f">🌍 لغة الفيديو كله</label>
-    <select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
-    <p class="note">لما تغيّرها، الذكاء الاصطناعي بيحوّل كل حاجة للغة دي: العنوان والنقط والكلام اللي بيتقال وجملة النهاية${isAr(P.lang) ? '' : '، وبيعمل الترجمة العربي اللي تحت'}.</p>
-    <label class="f">🔚 الكلام اللي هيتقال في الآخر</label>
-    <div class="vrow"><input type="text" id="otext" dir="auto" value="${esc(pb.text)}" placeholder="مثلاً: الفيديو ده مقدّم من نيرسورا"><button class="btn sm" id="oplay2" type="button">▶️ اسمع</button></div>
-    <label class="f" style="font-size:.85em">سطر صغير مكتوب تحته (اختياري)</label><input type="text" id="osub" dir="auto" value="${esc(pb.sub)}">
-    <p class="note">بيظهر ويتقال في نهاية الفيديو مع لوجو نيرسورا. سيبه فاضي لو مش عايز جملة.</p>
+  <div class="etabs" id="etabs"><button type="button" data-tab="sc">🎬 المشاهد</button><button type="button" data-tab="look">🎨 الشكل</button><button type="button" data-tab="voice">🎙️ الصوت</button><button type="button" data-tab="more">⚙️ نيرسورا</button></div>
+  <div class="tabp" data-p="sc">
+  <div class="card steps"><b>خطوات بسيطة:</b><ol><li>راجع المشاهد تحت (دوس ✏️ على أي مشهد تعدّله).</li><li>اتفرّج عليه بـ «▶️ شغّل».</li><li>لو فيه غلط اكتبه في «✨ صلّح».</li><li>دوس «🎬 اعمل الفيديو» تحت.</li></ol><small class="note">الشكل والألوان في 🎨 · الصوت في 🎙️ · اللغة ونيرسورا في ⚙️</small></div>
+  <div class="card"><label class="f">📌 العنوان</label><input type="text" id="ttl" dir="auto" value="${esc(P.title)}">
+    <label class="f">▶️ اتفرّج قبل ما تعمل الفيديو</label>
+    <div class="row"><select id="pvsel" class="grow"></select><button class="btn ghost" id="pvgo" type="button">▶️ شغّل</button></div></div>
+  <div class="aibox" style="margin-bottom:12px"><label>✨ صلّح الفيديو كله بالذكاء الاصطناعي</label><textarea id="aiall" rows="2" placeholder="اكتب المشاكل اللي شايفها (أو سيبها فاضية وهو يراجع كل المشاهد لوحده)"></textarea><button class="btn sm" id="aiallgo" type="button">✨ راجع وصلّح كل المشاهد</button></div>
+  <h3 id="scn">المشاهد (${P.scenes.length})</h3>
+  <p class="note">دوس ✏️ على المشهد علشان تفتحه وتعدّله. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
+  <div id="scenes"></div>
+  <div class="row"><button class="btn ghost grow" id="add">＋ مشهد جديد</button><button class="btn ghost grow" id="addimg">🖼️ مشهد صورة</button></div>
+  <div class="card allbox" id="allbox" style="margin-top:14px"><b>🎬 كل المشاهد مرة واحدة</b>
+    <p class="note" id="allnote"></p>
+    <div class="row"><button class="btn grow" id="allimg" type="button">🎬 اعمل صور كل المشاهد</button><button class="btn grow" id="allclip" type="button">🤖 حرّك كل المشاهد</button></div>
+    <p class="note">بيكمّل من مكان ما وقف: اللي اتعمل قبل كده مش بيتعاد. التحريك بياخد دقيقة أو اتنين لكل مشهد، سيب الشاشة مفتوحة.</p></div>
   </div>
+  <div class="tabp" data-p="look" hidden>
   <div class="card">
-    <label class="f">العنوان</label><input type="text" id="ttl" dir="auto" value="${esc(P.title)}">
     <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <div style="grid-column:1/-1"><label class="f">📐 الشكل</label><select id="shape"><option value="land"${P.shape !== 'port' ? ' selected' : ''}>عرضي</option><option value="port"${P.shape === 'port' ? ' selected' : ''}>طولي</option></select></div>
     </div>
-    <label class="f">🎙️ الصوت</label><div class="vrow"><select id="voice">${voiceOptions(P)}</select><button class="btn sm" id="vplay" type="button">▶️ اسمع</button></div>
-    <button class="btn rec" id="recbtn" type="button" style="width:100%;margin-top:8px"${P.voice === 'rec' ? '' : ' hidden'}>🎙️ سجّل الكلام بصوتك</button>
-    <div class="fpbox" id="fpbox" hidden></div>
-    <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
-    <p class="note" id="vnote"></p>
     <label class="f">🎨 الألوان</label>
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
+  </div>
+  <div class="card"><b>🎭 شكل الشرح</b><p class="note">اختار واحد بس. لو سبتهم الاتنين مقفولين = شرايح عادية بالإيموجي والنص.</p>
     <label class="switch"><span>🧸 كرتون: شخصية بتتكلم جنب سبورة<br><small>أخف بكتير: الشخصية مرسومة جوه التطبيق (من غير نت)، بقها بيتحرك مع الصوت، والكلام في فقاعة جنبها مش فوق الصورة</small></span><input type="checkbox" id="etoon"${P.toon ? ' checked' : ''}></label>
     <div id="etoonbox"${P.toon ? '' : ' hidden'}>
       <select id="etwho"><option value="f"${P.liveWho !== 'm' ? ' selected' : ''}>👩‍⚕️ ممرضة</option><option value="m"${P.liveWho === 'm' ? ' selected' : ''}>👨‍⚕️ ممرض</option></select>
@@ -2741,11 +2746,35 @@ function viewEdit(P) {
       <select id="eauto"><option value="some"${(P.autoClip || 'some') === 'some' ? ' selected' : ''}>أهم ٣ مشاهد (مستحسن)</option><option value="all"${P.autoClip === 'all' ? ' selected' : ''}>كل المشاهد (بياخد وقت طويل)</option><option value="off"${P.autoClip === 'off' ? ' selected' : ''}>لأ، صور بس</option></select>
       <p class="note">بيحصل لما تدوس «اعمل الفيديو»: كل مشهد بياخد دقيقة أو اتنين. الموديلات المجانية ساعات بتبقى مشغولة؛ اللي ميتحرّكش بيفضل صورة. توكن Hugging Face المجاني (الإعدادات › صوتك) بيدّي حصة أكبر.</p></div>
     <button class="btn ghost sm" id="cliphelp" type="button" style="width:100%;margin-top:6px">🎥 أو اعملها انت من Kling / Hailuo (جودة أعلى)</button>
+  </div>
+  <div class="card"><b>💬 الترجمة</b>
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
     <div id="arwrap"${isAr(P.lang) ? ' hidden' : ''}>
       <label class="switch"><span>🇪🇬 ترجمة عربي ثابتة تحت<br><small>تحت خالص بالعربي، وفوقها الكلام اللي بيتقال باللغة اللي اخترتها</small></span><input type="checkbox" id="subar"${P.subAr !== false ? ' checked' : ''}></label>
       <div class="row"><button class="btn ghost sm grow" id="mkar" type="button">🇪🇬 اعمل الترجمة العربي من جديد</button></div>
     </div>
+  </div>
+  </div>
+  <div class="tabp" data-p="voice" hidden>
+  <div class="card">
+    <label class="f">🎙️ الصوت</label><div class="vrow"><select id="voice">${voiceOptions(P)}</select><button class="btn sm" id="vplay" type="button">▶️ اسمع</button></div>
+    <button class="btn rec" id="recbtn" type="button" style="width:100%;margin-top:8px"${P.voice === 'rec' ? '' : ' hidden'}>🎙️ سجّل الكلام بصوتك</button>
+    <div class="fpbox" id="fpbox" hidden></div>
+    <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
+    <p class="note" id="vnote"></p>
+  </div>
+  </div>
+  <div class="tabp" data-p="more" hidden>
+  <div class="card topcard">
+    <label class="f">🌍 لغة الفيديو كله</label>
+    <select id="lang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}"${P.lang === k ? ' selected' : ''}>${esc(v.label)}</option>`).join('')}</select>
+    <p class="note">لما تغيّرها، الذكاء الاصطناعي بيحوّل كل حاجة للغة دي: العنوان والنقط والكلام اللي بيتقال وجملة النهاية${isAr(P.lang) ? '' : '، وبيعمل الترجمة العربي اللي تحت'}.</p>
+    <label class="f">🔚 الكلام اللي هيتقال في الآخر</label>
+    <div class="vrow"><input type="text" id="otext" dir="auto" value="${esc(pb.text)}" placeholder="مثلاً: الفيديو ده مقدّم من نيرسورا"><button class="btn sm" id="oplay2" type="button">▶️ اسمع</button></div>
+    <label class="f" style="font-size:.85em">سطر صغير مكتوب تحته (اختياري)</label><input type="text" id="osub" dir="auto" value="${esc(pb.sub)}">
+    <p class="note">بيظهر ويتقال في نهاية الفيديو مع لوجو نيرسورا. سيبه فاضي لو مش عايز جملة.</p>
+  </div>
+  <div class="card">
     <label class="switch"><span>🩺 علامة نيرسورا<br><small>لوجو متحرك في الأول، ولوجو صغير فوق طول الشرح، ونهاية «مقدّم من نيرسورا»</small></span><input type="checkbox" id="brand"${P.brand === true ? ' checked' : ''}></label>
     <div id="bopts" class="bopts"${P.brand === true ? '' : ' hidden'}></div>
     <label class="f">📚 درس نيرسورا اللي الفيديو ده بتاعه</label><select id="lesson"><option value="">بيحمّل الدروس…</option></select>
@@ -2753,19 +2782,13 @@ function viewEdit(P) {
     <label class="switch"><span>🚀 أول ما الفيديو يخلص ابعته لدرسه في نيرسورا لوحده<br><small>لو مفيش درس متحدد، الذكاء الاصطناعي بيعرفه</small></span><input type="checkbox" id="autosend"${P.autoSend !== false && P.autoSend != null ? ' checked' : ''}></label>
     <p class="note">لما تخلّص الفيديو وتتأكد إنه تمام، دوس «ابعته لدرس نيرسورا» ويظهر للطلبة في شاشة شرح الدرس ده.</p>
   </div>
-  <h3>المشاهد (${P.scenes.length})</h3>
-  <p class="note">عدّل أي كلمة براحتك. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
-  <div class="aibox" style="margin-bottom:12px"><label>✨ صلّح الفيديو كله بالذكاء الاصطناعي</label><textarea id="aiall" rows="2" placeholder="اكتب المشاكل اللي شايفها (أو سيبها فاضية وهو يراجع كل المشاهد لوحده)"></textarea><button class="btn sm" id="aiallgo" type="button">✨ راجع وصلّح كل المشاهد</button></div>
-  <div id="scenes"></div>
-  <div class="row"><button class="btn ghost grow" id="add">＋ مشهد جديد</button><button class="btn ghost grow" id="addimg">🖼️ مشهد صورة</button></div>
-  <div class="card allbox" style="margin-top:14px"><b>🎬 كل المشاهد مرة واحدة</b>
-    <p class="note" id="allnote"></p>
-    <div class="row"><button class="btn grow" id="allimg" type="button">🎬 اعمل صور كل المشاهد</button><button class="btn grow" id="allclip" type="button">🤖 حرّك كل المشاهد</button></div>
-    <div class="row" style="margin-top:8px"><select id="pvsel" class="grow"></select><button class="btn ghost" id="pvgo" type="button">▶️ شوفه</button></div>
-    <p class="note">بيكمّل من مكان ما وقف: اللي اتعمل قبل كده مش بيتعاد. التحريك بياخد دقيقة أو اتنين لكل مشهد، سيب الشاشة مفتوحة.</p></div>
   <button class="btn danger sm" id="del" style="margin-top:18px">🗑 امسح الفيديو ده</button>
+  </div>
   <div class="sticky"><div class="in"><button class="btn big" id="make">🎬 اعمل الفيديو</button></div></div>`;
   bindGo();
+  const tabGo = t => { ETAB = t; $$('#etabs [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $$('.tabp', app).forEach(p => p.hidden = p.dataset.p !== t); };
+  $$('#etabs [data-tab]').forEach(b => b.onclick = () => { tabGo(b.dataset.tab); window.scrollTo(0, 0); });
+  tabGo(ETAB);
   const vnote = () => {
     $('#vnote').textContent = P.voice.startsWith('g:') ? 'دوس «▶️ اسمع» علشان تسمع الصوت بطريقة الكلام اللي مختارها قبل ما تعمل الفيديو (أول مرة لكل صوت بتاخد طلب واحد من حصة جوجل، وبعد كده بتتحفظ). صوت Gemini مجاني بس ليه عدد طلبات قليل في اليوم (الفيديو بياخد طلب لـ ٣).'
       : P.voice.startsWith('p:') ? 'صوت الموبايل: مجاني ومن غير حد ويشتغل من غير نت (لو الصوت متنزّل).'
@@ -2896,6 +2919,7 @@ function viewEdit(P) {
       const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; save2(); drawScenes(); };
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
+        if (a === 'open') { const o = !OPEN.has(sc); if (o) OPEN.add(sc); else OPEN.delete(sc); card.classList.toggle('closed', !o); card.querySelector('.tg').textContent = o ? '▲' : '✏️'; return; }
         if (a === 'aifix') {
           const req = card.querySelector('.aifix').value.trim() || 'راجع المشهد ده كويس وصلّح أي حاجة غلط أو مش متناسقة مع الكلام';
           if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
@@ -2953,11 +2977,11 @@ function viewEdit(P) {
         save2(); drawScenes();
       });
     });
-    $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
+    $('#scn').textContent = 'المشاهد (' + P.scenes.length + ')';
     const sh = P.scenes.filter(x => !(x.kind === 'image' && x.img)), nShot = sh.reduce((a, x) => a + Math.max(1, shotsOf(x).length), 0);
     const nImg = sh.reduce((a, x) => a + livesOf(x).filter(Boolean).length, 0), nClip = sh.reduce((a, x) => a + clipsOf(x).filter(Boolean).length, 0);
     const ps = $('#pvsel'), old = ps.value; ps.innerHTML = '<option value="all">▶️ شغّل الكل (كل المشاهد ورا بعض)</option>' + P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${clipsDone(x) ? ' 🎥' : clipsOf(x).some(Boolean) ? ' 🎥…' : livesOf(x)[0] && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old === 'all' || (old && +old < P.scenes.length)) ps.value = old;
-    $('#allimg').parentElement.hidden = $('#allnote').hidden = !!P.toon;
+    $('#allbox').hidden = !(P.live && !P.toon);
     $('#allnote').textContent = '🎞️ ' + nShot + ' لقطة · 🖼️ ' + nImg + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
@@ -2967,7 +2991,7 @@ function viewEdit(P) {
     if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
     busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'طلب واحد، ممكن ياخد دقيقة', null, true);
     try { const r = await aiFixAll(P, $('#aiall').value.trim()); busy.hide(); save2(); drawScenes();
-      fixReport(r.bad ? '⚠️ الرد جه ناقص، محدش اتغيّر' : r.changed ? '✅ اتصلّح ' + r.changed + ' مشهد' : 'ℹ️ مفيش حاجة اتغيّرت', r.changed ? 'شوفهم بـ «▶️ شغّل الكل» تحت' : r.bad ? 'جرّب تاني' : 'اكتب المشاكل بالتفصيل (رقم المشهد وإيه الغلط)', r.note); }
+      fixReport(r.bad ? '⚠️ الرد جه ناقص، محدش اتغيّر' : r.changed ? '✅ اتصلّح ' + r.changed + ' مشهد' : 'ℹ️ مفيش حاجة اتغيّرت', r.changed ? 'شوفهم بـ «▶️ شغّل الكل» فوق' : r.bad ? 'جرّب تاني' : 'اكتب المشاكل بالتفصيل (رقم المشهد وإيه الغلط)', r.note); }
     catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
   };
   $('#pvgo').onclick = async () => { const v = $('#pvsel').value; try { if (v === 'all') await previewAll(P); else await previewScene(P, +v || 0); } catch (e) { errorMsg(e); } };
@@ -2991,7 +3015,7 @@ function viewEdit(P) {
     } catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); else toast('وقف. اتحرّك ' + ok + ' مشهد، ودوس تاني يكمّل'); }
     finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } save2(); drawScenes(); }
   };
-  $('#add').onclick = () => { P.scenes.push(cleanScene({ kind: 'points', heading: '', emoji: '💡', items: [], narration: '' })); save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); };
+  $('#add').onclick = () => { { const ns = cleanScene({ kind: 'points', heading: '', emoji: '💡', items: [], narration: '' }); OPEN.add(ns); P.scenes.push(ns); } save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); };
   $('#addimg').onclick = async () => {
     const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…');
     try { const key = await saveImage(f); P.scenes.push(cleanScene({ kind: 'image', heading: '', emoji: '🖼️', items: [], narration: '', img: key })); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); }
@@ -3006,11 +3030,16 @@ function sceneCard(sc, i, n, showAr, live, P) {
   const itemsLabel = { image: 'حاجات تلاحظها في الصورة (اختياري، كل واحدة في سطر)', compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
   const headLabel = { image: 'التعليق على الصورة', title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
   const valLabel = { definition: 'التعريف', number: 'الرقم (مثلاً 37°C)', example: 'المثال' }[k];
-  return `<div class="card scene" data-i="${i}">
+  const op = OPEN.has(sc), snip = String(sc.narration || '').replace(/\s+/g, ' ').trim();
+  return `<div class="card scene${op ? '' : ' closed'}" data-i="${i}">
     <div class="sh"><span class="num">${i + 1}</span><input class="emo" data-k="emoji" value="${esc(sc.emoji)}" aria-label="إيموجي">
       <select data-k="kind">${Object.entries(KINDS).map(([v, l]) => `<option value="${v}"${v === k ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <div class="tools"><button data-act="up" aria-label="لفوق">↑</button><button data-act="down" aria-label="لتحت">↓</button><button data-act="del" aria-label="امسح">🗑</button></div></div>
+      <div class="tools"><button data-act="up" aria-label="لفوق">↑</button><button data-act="down" aria-label="لتحت">↓</button><button data-act="del" aria-label="امسح">🗑</button><button class="tg" data-act="open" aria-label="عدّل">${op ? '▲' : '✏️'}</button></div></div>
+    <div class="ssum"><div class="sst" data-act="open"><b>${esc(sc.heading || 'من غير عنوان')}</b><span>${esc(snip.length > 110 ? snip.slice(0, 110) + '…' : snip || 'مفيش كلام لسه')}</span>${P && P.toon && placeOf(sc) === 'room' ? `<span class="sfx">🛏️ ${cuesOf(sc).map(c => FX[c.fx]).join(' · ') || 'أوضة المريض'}</span>` : ''}</div>
+      <div class="row"><button class="btn ghost sm grow" data-act="pview">▶️ شوف المشهد</button><button class="btn sm grow" data-act="open">✏️ عدّل</button></div></div>
+    <div class="sbody">
     <label>${headLabel}</label><input type="text" data-k="heading" value="${esc(sc.heading)}">
+    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
     ${k === 'compare' ? `<div class="grid2"><div><label>الناحية الأولى</label><input type="text" data-k="left" value="${esc(sc.left)}"></div><div><label>الناحية التانية</label><input type="text" data-k="right" value="${esc(sc.right)}"></div></div>` : ''}
     ${valLabel ? `<label>${valLabel}</label><input type="text" data-k="value" value="${esc(sc.value)}">` : ''}
     <label>${itemsLabel}</label><textarea data-k="items" rows="${Math.max(2, sc.items.length + 1)}">${esc(sc.items.join('\n'))}</textarea>
@@ -3027,9 +3056,9 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <div class="imgrow">${livesOf(sc).filter(Boolean).length ? livesOf(sc).filter(Boolean).map(k => `<img class="thumb live" data-thumb="${esc(k)}" alt="">`).join('') : '<small class="note">الصور هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${livesOf(sc)[0] ? '🔄 صور تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
     ${P && P.toon ? '<div class="imgrow"><button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button></div>' : k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
     <div class="imgrow cliprow">${clipsOf(sc).some(Boolean) ? '<span class="note">' + (clipsDone(sc) ? '✅' : '⏳') + ' ' + clipsOf(sc).filter(Boolean).length + ' من ' + Math.max(1, shotsOf(sc).length) + ' مقاطع</span>' : ''}<button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button><button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${livesOf(sc)[0] ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${clipsDone(sc) ? '🔄 غيّر المقاطع' : '＋ ارفع مقطع'}</button>${clipsOf(sc).some(Boolean) ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
-    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
     <div class="aibox"><label>✨ فيه حاجة غلط في المشهد ده؟ اكتبها والذكاء الاصطناعي يصلّحها</label><textarea class="aifix" rows="2" placeholder="${P && P.toon ? 'مثلاً: المريض في غيبوبة، لازم عينه تبقى مقفولة ومش بيتحرك، وجسمه ساقع' : 'مثلاً: الكلام طويل، اختصره… أو: زوّد مثال من الواقع'}"></textarea><button class="btn sm" data-act="aifix" type="button">✨ صلّح المشهد ده</button></div>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
+    </div>
   </div>`;
 }
 

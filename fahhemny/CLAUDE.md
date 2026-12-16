@@ -170,6 +170,15 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   Player over all scenes (brand off, cached scene audio where it exists, else silent text timing), title «المشهد k من n», seek bar, ⏸️/🔁,
   previous/next scene, back button closes. Nothing is generated or recorded.
 
+## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
+- `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
+  - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
+  - 🎨 الشكل (`look`): `#shape`, colors, «🎭 شكل الشرح» (`#etoon`… / `#elive`…), subtitles (`#subs`, `#arwrap`).
+  - 🎙️ الصوت (`voice`): `#voice`, `#recbtn`, `#fpbox`, `#vstyle`. ⚙️ نيرسورا (`more`): language + end line (topcard), brand, lesson, autosend, `#del`.
+- Scene cards are closed by default (`.scene.closed`): header + `.ssum` (heading, narration snippet, room FX, ▶️ شوف / ✏️ عدّل); body in `.sbody`.
+  Open scenes = `WeakSet OPEN` of scene objects (survives redraws and moves; a new scene opens). In the body the narration comes right after the heading.
+- All element ids are unchanged, so handlers and tests work; tests must click a tab / open a card before using controls inside it.
+
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
   `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =
