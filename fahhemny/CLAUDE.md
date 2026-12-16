@@ -170,6 +170,8 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   Player over all scenes (brand off, cached scene audio where it exists, else silent text timing), title «المشهد k من n», seek bar, ⏸️/🔁,
   previous/next scene, back button closes. Nothing is generated or recorded.
 
+- `TOON.describe(P, onNote, limit=40000)`: one Gemini call before the drawings; shows elapsed seconds + Google wait, races a 40 s limit and then continues without it (keywords act the room, emoji instead of a drawing); failures go to `LOG`.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
