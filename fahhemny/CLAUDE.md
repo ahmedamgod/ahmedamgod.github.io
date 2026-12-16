@@ -94,6 +94,13 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   image model if the key has quota → `saveImage` → `sc.live`. Failures are non-fatal (that scene uses the normal look, toast). Uploaded-picture
   scenes (`kind image` + `img`) keep their picture. `cleanupAudio` keeps `sc.live`; `loadImgs` loads them.
 - Tested with Pollinations + Gemini mocked (photo stand-in); the real Pollinations/Gemini image output was NOT reachable from the sandbox.
+- **Moving clips** (Ahmed asked where people make AI videos, then «عايز أعمل الفيديوهات دي»): no free API makes real AI video, so the app
+  helps him use the daily free credits of Kling / Hailuo (image-to-video): per scene «📋 انسخ الوصف» (`LIVE.clipPrompt`, English, motion +
+  same cast; clipboard or prompt() fallback), «💾 نزّل الصورة» (the scene's `sc.live` photo = first frame → same nurse in every clip),
+  «＋ ارفع مقطع» (`pickFile('video/*')`, ≤80 MB, stored in IndexedDB `img` store as `clip_<id>` → `sc.clip`, kept by `cleanupAudio`).
+  `loadImgs` makes a muted looping `<video>` per clip; `Renderer.clipSync` keeps it at `lt % duration` (plays while `R.playing`, seeks
+  when paused; `pauseClips` from `Player.pause`/end), `liveBg` draws it full-screen (works even with `P.live` off; uploaded-picture scenes
+  excluded). Editor «🎥 عايز الناس تتحرك بجد؟» → `clipHelp()` steps. Tested with a WebM test clip (sync during playback checked).
 
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
