@@ -2402,34 +2402,65 @@ class Player {
   stopSrc() { if (this.src) { try { this.src.onended = null; this.src.stop(); } catch (e) { } this.src = null; } }
   destroy() { this.pause(); try { this.gain.disconnect(); } catch (e) { } }
 
-  /** يسجّل الفيديو كله (بياخد نفس مدته). */
+  /** يسجّل الفيديو كله (بياخد نفس مدته).
+      موبايلات كتير (WebView) بتتجاهل الجودة اللي بنطلبها وتطلّع الفيديو ٣–٤ أضعاف الحجم (فيديو ٤ دقايق = ٥٦ ميجا بدل ١٨).
+      علشان كده: بعد ٦ ثواني من التسجيل بنقيس الحجم الحقيقي، ولو كبير بنبدأ تاني بجودة مظبوطة على الجهاز ده (بتتحفظ S.recK)،
+      ولو الجهاز مش بيسمع خالص بنسجّل WebM (VP8) اللي بيلتزم بالحجم (S.recVp8). */
   async record(onProg) {
+    const target = (this.R.land ? 550000 : 500000) + 48000; // صورة + صوت (bit/s)
+    const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    const ok = m => window.MediaRecorder && MediaRecorder.isTypeSupported(m);
+    const main = types.find(ok); const vp8 = ['video/webm;codecs=vp8,opus', 'video/webm;codecs=vp8'].find(ok);
+    if (!main) throw new Error('المتصفح ده مبيعرفش يسجّل فيديو. جرّب كروم أو تطبيق الأندرويد.');
+    for (let att = 0; att < 3; att++) {
+      const useVp8 = !!(S.recVp8 && vp8 && vp8 !== main), mime = useVp8 ? vp8 : main;
+      const k = useVp8 ? 1 : (S.recK && S.recK.mime === main ? S.recK.k : 1);
+      const ask = Math.max(150000, Math.round(target / k) - 48000);
+      const r = await this.recOnce(mime, ask, target, onProg, att < 2 && !useVp8 && this.TL.total > 15);
+      if (!r) return null;
+      if (r.restart) {
+        const k2 = clamp(r.rate / (ask + 48000), 0.5, 12);
+        if ((att === 1 || ask <= 150000) && vp8 && vp8 !== main) S.recVp8 = 1; // اتظبطت ولسه كبيرة → الجهاز مش بيسمع
+        else S.recK = { mime: main, k: clamp(k * k2, 0.5, 12) };
+        save(); onProg && onProg(0, 'بيظبط حجم الفيديو على موبايلك… بيبدأ تاني ⚙️'); await sleep(400); continue;
+      }
+      // نتعلّم من الفيديو كله للمرة الجاية
+      if (!useVp8 && r.dur > 15) { const kk = clamp(r.blob.size * 8 / r.dur / (ask + 48000), 0.5, 12); S.recK = { mime: main, k: clamp(k * kk, 0.5, 12) }; save(); }
+      return r.blob;
+    }
+    return null;
+  }
+  async recOnce(mime, ask, target, onProg, canRestart) {
     const c = actx(); const dest = c.createMediaStreamDestination();
     const stream = this.R.cv.captureStream(24); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
-    const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-    const mime = types.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
-    if (!mime) throw new Error('المتصفح ده مبيعرفش يسجّل فيديو. جرّب كروم أو تطبيق الأندرويد.');
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: this.R.land ? 550000 : 500000, audioBitsPerSecond: 48000 });
-    const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: ask, audioBitsPerSecond: 48000 });
+    let bytes = 0, lastT = 0, lastReq = 0; const chunks = []; rec.ondataavailable = e => { if (e.data && e.data.size) { chunks.push(e.data); bytes += e.data.size; lastT = this.time(); } };
     const done = new Promise(res => { rec.onstop = res; });
     let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch (e) { }
     try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
     this.pause(); this.pos = 0; this.R.draw(0);
     rec.start(1000); await sleep(150);
     this.play(0, dest);
+    let restart = false, rate = 0;
     await new Promise(res => {
       const chk = () => {
         if (busy.cancelled) return res();
         const t = this.time(); onProg && onProg(t / this.TL.total);
+        if (canRestart && t >= 5 && t < 30) { // MP4 أحيانًا مبيطلّعش البيانات أول بأول → نطلبها كل ثانية لحد ما نقدر نقيس
+          if (t - lastReq >= 1) { lastReq = t; try { rec.requestData(); } catch (e) { } }
+          if (bytes > 0 && lastT > 4) { rate = bytes * 8 / lastT; if (rate > target * 1.6) { restart = true; return res(); } }
+        }
         if (!this.playing || t >= this.TL.total) return res();
         setTimeout(chk, 250);
       }; chk();
     });
-    await sleep(300); this.pause(); rec.stop(); await done; stream.getTracks().forEach(tr => tr.stop());
+    const dur = this.time();
+    await sleep(restart ? 0 : 300); this.pause(); rec.stop(); await done; stream.getTracks().forEach(tr => tr.stop());
     try { lock && lock.release(); } catch (e) { }
     try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { }
     if (busy.cancelled) return null;
-    return new Blob(chunks, { type: mime.split(';')[0] });
+    if (restart) return { restart, rate };
+    return { blob: new Blob(chunks, { type: mime.split(';')[0] }), dur };
   }
 }
 
@@ -2525,7 +2556,7 @@ const NUR = {
       const part = blob.slice(i * PART, Math.min(blob.size, (i + 1) * PART), 'application/octet-stream');
       for (let k = 0; ; k++) {
         try {
-          await this.upload(rel, part, pname(i), p => { const d = (doneBytes() + p * part.size) / blob.size; onStep('بيرفع الفيديو… ⬆️ ' + Math.round(d * 100) + '% من ' + mb + ' ميجا', 0.05 + d * 0.85); });
+          await this.upload(rel, part, pname(i), p => { const d = (doneBytes() + p * part.size) / blob.size; onStep('بيرفع الفيديو… ⬆️ ' + (d * blob.size / 1048576).toFixed(1) + ' من ' + mb + ' ميجا (' + Math.floor(d * 100) + '%)', 0.05 + d * 0.85); });
           have.add(pname(i)); break;
         } catch (e) {
           if (k >= 2 || /token|401|صلاحية/.test(e.message)) throw new Error(e.message + '\n\nاللي اترفع (' + Math.round(doneBytes() / blob.size * 100) + '%) محفوظ: لما تدوس «ابعته» تاني هيكمّل من مكان ما وقف.');
@@ -3478,14 +3509,15 @@ async function viewPlay(P) {
   const getBlob = async () => {
     if (mem.blob) return mem.blob;
     const kept = await DB.get('vid_' + P.id); // متسجّل قبل كده (حتى لو التطبيق اتقفل) → من غير تسجيل تاني
-    if (kept && kept.sig === sig(P) && kept.blob) { mem.vid = kept.id; return (mem.blob = kept.blob); }
+    const fat = kept && kept.blob && !kept.rv && kept.blob.size > 140000 * TL.total; // اتسجّل قبل ظبط الحجم وطلع ضخم
+    if (kept && kept.sig === sig(P) && kept.blob && !fat) { mem.vid = kept.id; return (mem.blob = kept.blob); }
     busy.cancelled = false; busy.show('بيسجّل الفيديو… 🎬', 'سيب الشاشة مفتوحة', 0, true);
-    let blob = await player.record(p => busy.sub('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%', p));
+    let blob = await player.record((p, note) => busy.sub(note || ('سيب الشاشة مفتوحة · ' + Math.round(p * 100) + '%'), p));
     $('#pp').textContent = '▶️';
     if (!blob) { busy.hide(); toast('اتلغى'); return null; }
     busy.show('بيجهّز الملف… 🎞️', 'علشان المدة تبان صح في واتساب والمعرض', null);
     if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
-    mem.vid = uid(); P.made = 1; await DB.put('vid_' + P.id, { id: mem.vid, sig: sig(P), blob });
+    mem.vid = uid(); P.made = 1; await DB.put('vid_' + P.id, { id: mem.vid, sig: sig(P), blob, rv: 2 });
     busy.hide(); return (mem.blob = blob);
   };
   // زرار واحد: يربط GitHub لو أول مرة، يعرف الدرس لو مش متحدد، يسجّل الفيديو ويبعته

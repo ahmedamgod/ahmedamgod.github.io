@@ -207,6 +207,17 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Video size self-calibration (Ahmed: a 4:10 video was 56.6 MB, «المساحة كبيرة كدا ليه؟»)
+- Android WebView's MediaRecorder (hardware H.264) often ignores `videoBitsPerSecond`; 56.6 MB means about 1.8 Mbps instead of about 0.6.
+- `Player.record` loops over up to 3 `recOnce` attempts. The target is (550k land / 500k port) + 48k audio.
+- Between 5 and 30 s into a recording, `rec.requestData()` runs every second, because MP4 does not flush on its own.
+  - Once the measured rate is above 1.6× the target, it stops and restarts with `ask = target/k`, where `k` (actual/requested) is saved in `S.recK`.
+  - If the second attempt is still too big, or `ask` has hit the 150k floor, it sets `S.recVp8=1` and from then on records WebM VP8, which respects the bitrate. FixVideo writes the WebM duration.
+- After every full recording, `k` is relearned from the whole file, so the next recording starts right.
+- Cached videos (`vid_<id>`) recorded before this fix (no `rv`) that are bigger than 140 kbit/s are recorded again.
+- The upload text now reads «X من Y ميجا (N%)», because whole-percent rounding stayed at 0% for a long time on a slow network.
+- Test: scratchpad t50.js fakes an encoder that inflates the size (FAT=1/3/20). Results: 1 → no restart; 3 → one restart, then MP4 at target; 20 → VP8 WebM.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
