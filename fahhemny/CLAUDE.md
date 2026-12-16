@@ -100,7 +100,14 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   «＋ ارفع مقطع» (`pickFile('video/*')`, ≤80 MB, stored in IndexedDB `img` store as `clip_<id>` → `sc.clip`, kept by `cleanupAudio`).
   `loadImgs` makes a muted looping `<video>` per clip; `Renderer.clipSync` keeps it at `lt % duration` (plays while `R.playing`, seeks
   when paused; `pauseClips` from `Player.pause`/end), `liveBg` draws it full-screen (works even with `P.live` off; uploaded-picture scenes
-  excluded). Editor «🎥 عايز الناس تتحرك بجد؟» → `clipHelp()` steps. Tested with a WebM test clip (sync during playback checked).
+  excluded). Editor «🎥 أو اعملها انت من Kling / Hailuo» → `clipHelp()` steps. Tested with a WebM test clip (sync during playback checked).
+- **Automatic motion** (Ahmed: «ما تخلي فهّمني يعمل الحاجات دي»): `VID` = free Hugging Face image-to-video Spaces (Wan / LTX-Video;
+  `VID.CANDS` from memory, NOT verified + `VID.discover()` HF search, cache `fahhemny_viddisc` 6 h). `api(sp)` picks an endpoint with an
+  Image param and a Video return; `once` uploads the scene photo, fills prompt (`LIVE.clipPrompt`), negative/others = defaults, reads the
+  SSE result, finds the video URL (`findUrl`), stores it as `sc.clip` (`sc.clipAI = 1`). Failures → next Space (`VID.bad`, `VID.why`).
+  `P.autoClip` some (default, `VID.pick` = 3 most important scenes: patient/walk/exam shots, not title/quiz/summary) / all / off — editor
+  select in the live box; `makeVideo` runs it after the photos (cancel = continue with photos). Per scene «🤖 حرّكها لوحدها».
+  Uses `S.hfTok` if set. Tested with mocked Spaces (first one quota error → second one used, 3 clips, scene button).
 
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via

@@ -487,6 +487,103 @@ const LIVE = {
     return { need: need.length, ok };
   }
 };
+/* ---------- فهّمني يحرّك الصور لوحده (Ahmed: «ما تخلي فهّمني يعمل الحاجات دي») ----------
+   Kling/Hailuo/Veo مفيهمش API ببلاش، فبنستخدم موديلات «صورة ← فيديو» المجانية على Hugging Face (Wan / LTX-Video…):
+   نفس فكرة الصوت المجاني: قائمة معروفة + بحث عن اللي شغال دلوقتي، ولو موديل وقع ننقل للي بعده. صورة المشهد (sc.live) = أول لقطة. */
+const VID = {
+  CANDS: ['zerogpu-aoti/wan2-2-fp8da-aoti-faster', 'multimodalart/wan2-1-fast', 'Lightricks/ltx-video-distilled', 'Lightricks/LTX-Video-Playground', 'Wan-AI/Wan-2.2-5B', 'r3gm/wan2-2-fp8da-aoti-preview'],
+  disc: null, bad: new Set(), why: {},
+  async discover() {
+    if (this.disc) return this.disc;
+    try { const c = JSON.parse(localStorage.getItem('fahhemny_viddisc') || 'null'); if (c && Date.now() - c.t < 6 * 3600e3 && c.ids.length) return (this.disc = c.ids); } catch (e) { }
+    const qs = ['image to video', 'image-to-video', 'i2v', 'wan2', 'wan 2.2', 'ltx-video', 'animate image', 'framepack', 'img2vid'], found = new Map(), skip = /text-to-image|upscal|lipsync|lip-sync|tts|music|audio|caption/i;
+    await Promise.all(qs.map(async q => {
+      try {
+        const r = await Promise.race([fetch('https://huggingface.co/api/spaces?search=' + encodeURIComponent(q) + '&sort=likes&direction=-1&limit=30&expand[]=runtime&expand[]=sdk&expand[]=likes'), sleep(15000).then(() => null)]);
+        if (!r || !r.ok) return; const arr = await r.json(); if (!Array.isArray(arr)) return;
+        arr.forEach(x => { const id = x && x.id; if (!id || skip.test(id)) return; const st = x.runtime && x.runtime.stage; if (st && !/^RUNNING/.test(st)) return; if (x.sdk && x.sdk !== 'gradio') return; found.set(id, Math.max(found.get(id) || 0, (x.likes || 0) + (/wan|ltx|i2v|image.?to.?video/i.test(id) ? 5000 : 0))); });
+      } catch (e) { }
+    }));
+    const ids = [...found.entries()].sort((a, b) => b[1] - a[1]).map(x => x[0]).slice(0, 40);
+    if (ids.length) try { localStorage.setItem('fahhemny_viddisc', JSON.stringify({ t: Date.now(), ids })); } catch (e) { }
+    return (this.disc = ids);
+  },
+  list() { return this.CANDS.concat(this.disc || []).filter((x, i, a) => a.indexOf(x) === i && !this.bad.has(x)); },
+  _api: {},
+  async api(sp) {
+    if (this._api[sp]) return this._api[sp];
+    const host = HF.hostOf(sp);
+    for (const pre of ['/gradio_api', '']) {
+      const r = await Promise.race([fetch(host + pre + '/info', { headers: HF.hdr() }).catch(() => null), sleep(25000).then(() => null)]); if (!r || !r.ok) continue;
+      const info = await r.json().catch(() => null); if (!info) continue;
+      const eps = Object.entries(info.named_endpoints || {}).filter(([, e]) => (e.parameters || []).some(p => /image/i.test(p.component || '')) && (e.returns || []).some(p => /video/i.test(p.component || '')));
+      if (!eps.length) throw new GErr('مش موديل تحريك صور', 'vbad');
+      const sc = n => (/i2v|image.?to.?video/i.test(n) ? 3 : 0) + (/generate|infer|predict|run|video/i.test(n) ? 1 : 0) - (/t2v|text.?to/i.test(n) ? 3 : 0);
+      eps.sort((a, b) => sc(b[0]) - sc(a[0]));
+      return (this._api[sp] = { host, pre, name: eps[0][0].replace(/^\//, ''), params: eps[0][1].parameters });
+    }
+    throw new GErr('مردّش', 'vbad');
+  },
+  findUrl(o) {
+    if (!o) return null; if (typeof o === 'string') return /\.(mp4|webm|mov)(\?|$)/i.test(o) ? o : null;
+    if (Array.isArray(o)) { for (const x of o) { const u = this.findUrl(x); if (u) return u; } return null; }
+    if (typeof o === 'object') { if (o.video) { const u = this.findUrl(o.video); if (u) return u; } if (o.url || o.path) return o.url || o.path; for (const k in o) { const u = this.findUrl(o[k]); if (u) return u; } }
+    return null;
+  },
+  async once(sp, img, prompt) {
+    const a = await this.api(sp);
+    const fd = new FormData(); fd.append('files', img, 'scene.jpg');
+    const ur = await fetch(a.host + a.pre + '/upload', { method: 'POST', body: fd, headers: HF.hdr() }); if (!ur.ok) throw new GErr('upload ' + ur.status, 'vbad');
+    const file = { path: (await ur.json())[0], orig_name: 'scene.jpg', meta: { _type: 'gradio.FileData' } };
+    let usedText = false;
+    const data = a.params.map(p => {
+      const c = p.component || '', lbl = (p.label || p.parameter_name || '') + '', def = p.parameter_has_default ? p.parameter_default : null;
+      if (/image/i.test(c)) return /end|last|tail/i.test(lbl) ? def : file;
+      if (/textbox/i.test(c)) { if (/neg/i.test(lbl) || usedText) return def != null ? def : ''; usedText = true; return prompt; }
+      if (/checkbox/i.test(c)) return def != null ? def : false;
+      return def;
+    });
+    const r = await fetch(a.host + a.pre + '/call/' + a.name, { method: 'POST', headers: HF.hdr({ 'Content-Type': 'application/json' }), body: JSON.stringify({ data }) });
+    if (!r.ok) throw new GErr('call ' + r.status, 'vbad');
+    const { event_id } = await r.json();
+    const ev = await Promise.race([fetch(a.host + a.pre + '/call/' + a.name + '/' + event_id, { headers: HF.hdr() }).then(x => x.text()), sleep(8 * 60000).then(() => '')]);
+    if (!ev) throw new GErr('طوّل أوي', 'vbad');
+    if (/event:\s*error/.test(ev)) throw new GErr(/quota|zerogpu|gpu/i.test(ev) ? 'الحصة' : 'وقع', 'vbad', { gpu: /quota|zerogpu|gpu/i.test(ev) });
+    const m = ev.match(/event:\s*complete\s*\ndata:\s*(.*)/); if (!m) throw new GErr('مرجعش فيديو', 'vbad');
+    let url = this.findUrl(JSON.parse(m[1])); if (!url) throw new GErr('مرجعش فيديو', 'vbad');
+    if (!/^https?:/.test(url)) url = a.host + a.pre + '/file=' + url;
+    const vr = await fetch(url, { headers: HF.hdr() }); if (!vr.ok) throw new GErr('file ' + vr.status, 'vbad');
+    const b = await vr.blob(); if (b.size < 20000) throw new GErr('فيديو فاضي', 'vbad'); return b;
+  },
+  /** يحرّك مشهد واحد: بيلف على الموديلات لحد ما واحد ينجح. false = محدش نفع دلوقتي */
+  async one(P, sc, i, onWait) {
+    if (!sc.live || !(await DB.get(sc.live, 'img'))) { onWait && onWait('بيعمل صورة المشهد الأول…'); if (!sc.shot) await LIVE.shots(P); if (!(await LIVE.one(P, sc, i))) return false; }
+    const img = await DB.get(sc.live, 'img'); const prompt = LIVE.clipPrompt(P, sc, i);
+    await this.discover();
+    for (const sp of this.list()) {
+      if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+      onWait && onWait('بيحرّك الصورة بـ ' + sp.split('/')[1] + '… (الموديل المجاني بياخد دقيقة أو اتنين)');
+      try { const b = await this.once(sp, img, prompt); sc.clip = 'clip_' + uid(); await DB.put(sc.clip, b, 'img'); sc.clipAI = 1; save(); return true; }
+      catch (e) { if (e && e.status === 'cancel') throw e; this.bad.add(sp); this.why[sp] = (e && e.message) || 'وقع'; delete this._api[sp]; }
+    }
+    return false;
+  },
+  /** أهم المشاهد للحركة: اللي فيها مريض/مشي/فحص، من غير العنوان والسؤال والملخص */
+  pick(P, mode) {
+    const idx = P.scenes.map((sc, i) => i).filter(i => { const sc = P.scenes[i]; return !sc.clip && !(sc.kind === 'image' && sc.img); });
+    if (mode === 'all') return idx;
+    const score = i => { const sc = P.scenes[i]; return (/patient|bedside|walk|corridor|ward|examin|check|monitor/i.test(sc.shot || '') ? 2 : 0) - (/title|quiz|summary/.test(sc.kind) ? 3 : 0); };
+    return idx.sort((a, b) => score(b) - score(a) || a - b).slice(0, 3).sort((a, b) => a - b);
+  },
+  async make(P, idx, onStep) {
+    this.bad.clear(); let ok = 0, n = 0;
+    for (const i of idx) {
+      n++; if (!this.list().length && this.disc) break; // كل الموديلات وقعت في المرة دي → نكمّل بالصور
+      if (await this.one(P, P.scenes[i], i, t => onStep && onStep(n, idx.length, i, t))) ok++;
+    }
+    return { ok, n: idx.length };
+  }
+};
 function clipHelp() {
   const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
   d.innerHTML = `<div class="ovl-box"><b>🎥 الناس تتحرك بجد (ببلاش)</b>
@@ -2031,7 +2128,7 @@ function viewNew() {
 }
 
 function newProject(title, scenes) {
-  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null, live: !!S.live, liveWho: S.liveWho || 'f', seed: 1 + Math.floor(Math.random() * 99999) };
+  const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null, live: !!S.live, liveWho: S.liveWho || 'f', autoClip: S.autoClip || 'some', seed: 1 + Math.floor(Math.random() * 99999) };
   S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
@@ -2093,7 +2190,10 @@ function viewEdit(P) {
     <div class="swatches">${Object.entries(THEMES).map(([k, t]) => `<button class="sw${P.theme === k ? ' on' : ''}" data-th="${k}" title="${t.name}" style="background:linear-gradient(135deg,${t.bg1},${t.bg2})"></button>`).join('')}</div>
     <label class="switch"><span>🎬 شرح حي بصور ناس حقيقية<br><small>صورة واقعية لكل مشهد: ممرض/ممرضة بيشرح للطلبة، مع المرضى، في العنبر… ببلاش، وبتتعمل مرة واحدة وتتحفظ</small></span><input type="checkbox" id="elive"${P.live ? ' checked' : ''}></label>
     <div id="elivebox" class="row"${P.live ? '' : ' hidden'}><select id="elwho" class="grow"><option value="f"${P.liveWho !== 'm' ? ' selected' : ''}>👩‍⚕️ ممرضة</option><option value="m"${P.liveWho === 'm' ? ' selected' : ''}>👨‍⚕️ ممرض</option></select><button class="btn ghost sm" id="elall" type="button">🔄 كل الصور من جديد</button></div>
-    <button class="btn ghost sm" id="cliphelp" type="button" style="width:100%;margin-top:6px">🎥 عايز الناس تتحرك بجد؟ اعرف إزاي ببلاش</button>
+    <div id="eautobox"${P.live ? '' : ' hidden'}><label class="f">🤖 فهّمني يحرّك المشاهد لوحده (ببلاش، تجريبي)</label>
+      <select id="eauto"><option value="some"${(P.autoClip || 'some') === 'some' ? ' selected' : ''}>أهم ٣ مشاهد (مستحسن)</option><option value="all"${P.autoClip === 'all' ? ' selected' : ''}>كل المشاهد (بياخد وقت طويل)</option><option value="off"${P.autoClip === 'off' ? ' selected' : ''}>لأ، صور بس</option></select>
+      <p class="note">بيحصل لما تدوس «اعمل الفيديو»: كل مشهد بياخد دقيقة أو اتنين. الموديلات المجانية ساعات بتبقى مشغولة؛ اللي ميتحرّكش بيفضل صورة. توكن Hugging Face المجاني (الإعدادات › صوتك) بيدّي حصة أكبر.</p></div>
+    <button class="btn ghost sm" id="cliphelp" type="button" style="width:100%;margin-top:6px">🎥 أو اعملها انت من Kling / Hailuo (جودة أعلى)</button>
     <label class="switch"><span>💬 ترجمة مكتوبة تحت</span><input type="checkbox" id="subs"${P.subs !== false ? ' checked' : ''}></label>
     <div id="arwrap"${isAr(P.lang) ? ' hidden' : ''}>
       <label class="switch"><span>🇪🇬 ترجمة عربي ثابتة تحت<br><small>تحت خالص بالعربي، وفوقها الكلام اللي بيتقال باللغة اللي اخترتها</small></span><input type="checkbox" id="subar"${P.subAr !== false ? ' checked' : ''}></label>
@@ -2140,8 +2240,9 @@ function viewEdit(P) {
   $('#oplay2').onclick = () => playOutro($('#oplay2'));
   $('#autosend').onchange = e => { P.autoSend = e.target.checked; S.autoSend = P.autoSend; save2(); };
   $('#subar').onchange = e => { P.subAr = e.target.checked; S.subAr = P.subAr; save2(); };
-  $('#elive').onchange = e => { P.live = e.target.checked; S.live = P.live; save2(); $('#elivebox').hidden = !P.live; drawScenes(); if (P.live) toast('صور المشاهد هتتعمل لما تدوس «اعمل الفيديو» 🎬', 3500); };
+  $('#elive').onchange = e => { P.live = e.target.checked; S.live = P.live; save2(); $('#elivebox').hidden = !P.live; $('#eautobox').hidden = !P.live; drawScenes(); if (P.live) toast('صور المشاهد هتتعمل لما تدوس «اعمل الفيديو» 🎬', 3500); };
   $('#cliphelp').onclick = clipHelp;
+  $('#eauto').onchange = e => { P.autoClip = e.target.value; S.autoClip = P.autoClip; save2(); };
   $('#elwho').onchange = e => { P.liveWho = e.target.value; S.liveWho = P.liveWho; save2(); toast('الصور هتتعمل من جديد بالشخصية دي لما تعمل الفيديو'); };
   $('#elall').onclick = () => { if (!confirm('تعمل كل صور المشاهد من جديد؟ (بتاخد نت ووقت)')) return; P.seed = 1 + Math.floor(Math.random() * 99999); P.scenes.forEach(sc => { sc.live = ''; sc.seedX = 0; }); save2(); drawScenes(); toast('هتتعمل لما تدوس «اعمل الفيديو»'); };
   const tr = async mode => {
@@ -2230,6 +2331,14 @@ function viewEdit(P) {
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
+        if (a === 'autoclip') {
+          busy.cancelled = false; busy.show('بيحرّك المشهد ' + (i + 1) + '… 🎥', 'ممكن ياخد كام دقيقة، سيب الشاشة مفتوحة', null, true);
+          try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
+          try { VID.bad.clear(); const ok = await VID.one(P, sc, i, t => busy.sub(t)); busy.hide(); if (ok) toast('المشهد بقى متحرك ✅'); else toast('الموديلات المجانية مشغولة دلوقتي. جرّب كمان شوية، أو حط توكن Hugging Face في الإعدادات', 5000); save2(); drawScenes(); }
+          catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+          finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } }
+          return;
+        }
         if (a === 'cprompt') {
           if (!sc.shot && S.key) { busy.cancelled = false; busy.show('بيكتب وصف اللقطة…', '', null, true); try { await LIVE.shots(P); save2(); } catch (e) { } busy.hide(); }
           const tx = LIVE.clipPrompt(P, sc, i);
@@ -2288,7 +2397,7 @@ function sceneCard(sc, i, n, showAr, live) {
     ${live ? `<label>🎬 اللي بيحصل في الصورة (بالإنجليزي أحسن)</label><textarea data-k="shot" rows="2" placeholder="the nurse explaining to nursing students in a skills lab">${esc(sc.shot || '')}</textarea>
     <div class="imgrow">${sc.live ? `<img class="thumb live" data-thumb="${esc(sc.live)}" alt="">` : '<small class="note">الصورة هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${sc.live ? '🔄 صورة تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
     ${k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
-    <div class="imgrow cliprow">${sc.clip ? '<span class="note">✅ فيه مقطع</span>' : ''}<button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${sc.live ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${sc.clip ? '🔄 غيّر المقطع' : '＋ ارفع مقطع'}</button>${sc.clip ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
+    <div class="imgrow cliprow">${sc.clip ? '<span class="note">✅ فيه مقطع</span>' : ''}<button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${sc.live ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${sc.clip ? '🔄 غيّر المقطع' : '＋ ارفع مقطع'}</button>${sc.clip ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
   </div>`;
@@ -2315,6 +2424,15 @@ async function makeVideo(P) {
       if (r.need && !r.ok) toast('صور المشاهد مطلعتش دلوقتي (موقع الصور مشغول). الفيديو هيتعمل بالشكل العادي، وجرّب تاني بعدين', 5000);
       else if (r.ok < r.need) toast((r.need - r.ok) + ' صورة مطلعتش، المشاهد دي هتبقى بالشكل العادي', 4000);
     } catch (e) { if (e && e.status === 'cancel') { busy.hide(); return; } console.warn(e); }
+    const idx = (P.autoClip || 'some') === 'off' ? [] : VID.pick(P, P.autoClip || 'some');
+    if (idx.length) {
+      busy.show('بيحرّك المشاهد… 🎥', '', 0, true); try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
+      try {
+        const r = await VID.make(P, idx, (n, m, i, t) => { busy.sub('مشهد ' + (i + 1) + ' (' + n + ' من ' + m + '): ' + t + '\nدوس «إلغاء» لو عايز تكمّل بالصور بس', (n - 1) / m); });
+        if (!r.ok) toast('الموديلات المجانية للتحريك مشغولة دلوقتي، الفيديو هيتعمل بالصور. جرّب تاني بعدين', 5000);
+      } catch (e) { if (!e || e.status !== 'cancel') console.warn(e); busy.cancelled = false; } // إلغاء هنا = نكمّل بالصور
+      finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } }
+    }
   }
   busy.show('بيجهّز الصوت… 🎙️', '', 0, true);
   try {
