@@ -765,6 +765,17 @@ const VID = {
     return { ok, n: idx.length };
   }
 };
+/** Ahmed: «من جوّه السلايد أظبط الصوت يبقى زي اللي قبله، من غير ما أدوس اعمل الفيديو»: بيسجّل الصوت الناقص بس
+    (ولو الفيديو كله يدخل في طلب واحد بيسجّل كل المشاهد مع بعض علشان النبرة تبقى واحدة). again = سجّل الكل من جديد. */
+async function voiceNow(P, again) {
+  if (P.voice === 'none') { toast('الفيديو ده من غير صوت (غيّره من تاب 🎙️ الصوت)'); return false; }
+  if (P.voice === 'rec') { toast('ده صوتك انت: سجّل المشهد تاني من «🎙️ سجّل بصوتك»'); return false; }
+  if (P.voice.startsWith('g:') && !S.key) { toast('محتاج مفتاح Gemini من الإعدادات ⚙️'); return false; }
+  actx(); if (again) P.revoice = 1;
+  busy.cancelled = false; busy.show('بيسجّل الصوت… 🎙️', 'كل المشاهد مع بعض علشان النبرة تبقى واحدة', 0, true);
+  try { await prepareAudio(P); P.t = Date.now(); save(); busy.hide(); return true; }
+  catch (e) { delete P.revoice; busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); return false; }
+}
 /** Ahmed: «زرار أختار المشهد اللي حابب أشوفه وهو بيتحرك قبل ما أعمل الفيديو كله»: المشهد لوحده في شاشة صغيرة
     (الصورة/المقطع + النقاط + الترجمة، والصوت لو اتعمل قبل كده)، من غير ما يعمل الفيديو كله ولا يصرف حصة */
 async function previewScene(P, i) {
@@ -778,7 +789,8 @@ async function previewScene(P, i) {
   d.innerHTML = `<div class="ovl-box"><div class="row" style="justify-content:space-between;align-items:center"><b>المشهد ${i + 1}: ${esc(sc.heading || '')}</b><button class="icon-btn" id="pvx" aria-label="اقفل">✕</button></div>
     <canvas id="pvc" style="width:100%;border-radius:12px;background:#000;margin:8px 0"></canvas>
     <div class="row"><button class="btn sm" id="pvp">⏸️ وقّف</button><button class="btn ghost sm" id="pvr">🔁 من الأول</button></div>
-    <p class="note">${has}${a ? '' : ' · من غير صوت لسه (الصوت بيتعمل مع الفيديو)'}</p>
+    <p class="note">${has}${a || P.voice === 'none' ? '' : ' · من غير صوت لسه'}</p>
+    ${P.voice !== 'none' && P.voice !== 'rec' ? `<button class="btn ${a ? 'ghost ' : ''}sm" id="pvv" type="button" style="width:100%;margin-bottom:8px">${a ? '🔄 الصوت مختلف عن الباقي؟ سجّله تاني مع كل المشاهد' : '🔊 سجّل الصوت دلوقتي (بنفس صوت الباقي)'}</button>` : ''}
     <div class="row" id="pvact">${P.scenes.length > 1 ? `<button class="btn ghost sm grow" id="pvprev"${i ? '' : ' disabled'}>→ اللي قبله</button><button class="btn ghost sm grow" id="pvnext"${i < P.scenes.length - 1 ? '' : ' disabled'}>اللي بعده ←</button>` : ''}</div></div>`;
   const pl = new Player($('#pvc', d), tmp, TL, (t, end) => { if (end) $('#pvp', d).textContent = '▶️ شغّل'; }, imgs);
   pl.play(0);
@@ -788,6 +800,7 @@ async function previewScene(P, i) {
   $('#pvp', d).onclick = () => { if (pl.playing) { pl.pause(); $('#pvp', d).textContent = '▶️ شغّل'; } else { pl.play(); $('#pvp', d).textContent = '⏸️ وقّف'; } };
   $('#pvr', d).onclick = () => { pl.play(0); $('#pvp', d).textContent = '⏸️ وقّف'; };
   const nav = k => { done(); setTimeout(() => previewScene(P, k), 80); };
+  const vv = $('#pvv', d); if (vv) vv.onclick = async () => { done(); if (await voiceNow(P, !!a)) { toast('✅ الصوت اتسجّل، وبيتحفظ للفيديو', 3000); previewScene(P, i); } };
   const pv = $('#pvprev', d), nx = $('#pvnext', d); if (pv) pv.onclick = () => nav(i - 1); if (nx) nx.onclick = () => nav(i + 1);
 }
 /** «▶️ شغّل الكل» (Ahmed: «أشوف كله مع بعض»): كل المشاهد ورا بعض من غير ما يعمل الفيديو (الصوت اللي اتعمل قبل كده بيشتغل، والباقي من غير صوت) */
@@ -2932,7 +2945,7 @@ function viewEdit(P) {
     <div class="fpbox" id="fpbox" hidden></div>
     <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
     <p class="note" id="vnote"></p>
-    <button class="btn ghost sm" id="revoice" type="button" style="width:100%;margin-top:6px">🔄 مشهد صوته مختلف؟ سجّل صوت الفيديو كله من جديد</button>
+    <button class="btn ghost sm" id="revoice" type="button" style="width:100%;margin-top:6px">🔄 مشهد صوته مختلف؟ سجّل صوت كل المشاهد من جديد دلوقتي</button>
   </div>
   </div>
   <div class="tabp" data-p="more" hidden>
@@ -3030,7 +3043,7 @@ function viewEdit(P) {
   }
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
   $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
-  $('#revoice').onclick = () => { if (P.voice === 'none' || P.voice === 'rec') return toast(P.voice === 'rec' ? 'ده صوتك انت: سجّل المشهد تاني بنفسك' : 'الفيديو ده من غير صوت'); P.revoice = 1; save2(); toast('تمام ✅ لما تدوس «🎬 اعمل الفيديو» الصوت كله هيتسجّل مع بعض بنفس النبرة', 4500); };
+  $('#revoice').onclick = async () => { if (await voiceNow(P, true)) toast('✅ صوت كل المشاهد اتسجّل من جديد مع بعض بنفس النبرة', 4000); };
   $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
   $('#vplay').onclick = async () => {
     if (P.voice === 'rec') { const sc = P.scenes.find(x => x.narration); const f = sc && await DB.get(recKey(sc)); return f ? playBuf(f) : toast('لسه مسجّلتش. دوس «🎙️ سجّل الكلام بصوتك»'); }

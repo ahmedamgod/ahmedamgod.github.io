@@ -177,6 +177,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   (same number of requests). The model that recorded is kept in `P.ttsModel` and tried first next time. Director's notes ask for the same voice
   throughout. `P.revoice` (voice tab `#revoice`, assistant op `revoice`) ignores the cache once; `doneRevoice` bumps `P.voiceGen` (in `sig` only when set).
 
+- `voiceNow(P, again)` records the voice right away without making the video (Ahmed: «من جوّه السلايد أظبط الصوت»): scene preview button `#pvv`
+  («🔊 سجّل الصوت دلوقتي» when missing / «🔄 الصوت مختلف؟» = all scenes again together), and the voice-tab `#revoice` button.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
