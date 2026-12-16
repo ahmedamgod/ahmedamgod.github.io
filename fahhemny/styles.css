@@ -166,3 +166,21 @@ select.lang2{margin-top:8px}
 .ssum .sst .sfx{color:var(--text);font-size:12.5px}
 .scene.closed .sh select,.scene.closed .tools button.tg{display:none}
 .scene.closed .sh{justify-content:space-between}
+/* 🤖 المساعد */
+.askfab{position:fixed;left:14px;bottom:18px;z-index:7;width:54px;height:54px;border-radius:50%;border:0;background:linear-gradient(135deg,var(--pri),var(--pri2));color:#fff;font-size:26px;box-shadow:0 6px 20px rgba(60,30,180,.45);cursor:pointer}
+.askfab.up{bottom:92px}
+.ovl.ask{align-items:stretch;padding:10px}
+.askbox{display:flex;flex-direction:column;text-align:start;padding:12px;max-height:none;width:min(560px,100%)}
+.askh{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.askh .icon-btn{width:38px;height:38px;font-size:16px}
+.askm{flex:1;overflow:auto;padding:10px 2px;display:flex;flex-direction:column;gap:8px}
+.amsg{max-width:88%;padding:10px 12px;border-radius:16px;white-space:pre-line;line-height:1.7;font-size:15px}
+.amsg.u{align-self:flex-start;background:var(--pri);color:#fff;border-bottom-right-radius:4px}
+.amsg.a{align-self:flex-end;background:var(--field);border:1px solid var(--line);border-bottom-left-radius:4px}
+.amsg .btn{margin:8px 4px 0 0}
+.amsg.wait{opacity:.7}
+.adid{margin-top:8px;padding:8px 10px;border-radius:12px;background:#ecfdf3;border:1px solid #16a34a44;color:#14532d;font-size:13.5px}
+.adid ul{margin:4px 0 0;padding-inline-start:18px;white-space:normal}
+.askin{display:flex;gap:8px;padding-top:8px;border-top:1px solid var(--line)}
+.askin textarea{flex:1;min-height:48px;resize:none}
+.askin .btn{width:56px;padding:0;font-size:20px}

@@ -179,6 +179,15 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   Open scenes = `WeakSet OPEN` of scene objects (survives redraws and moves; a new scene opens). In the body the narration comes right after the heading.
 - All element ids are unchanged, so handlers and tests work; tests must click a tab / open a card before using controls inside it.
 
+## 🤖 Assistant (Ahmed: «AI شامل أتواصل معاه في التطبيق… لو حاجة حصلها خلل… يرد يقولي عمل إيه»)
+- `ASK` (app.js, before `render`): floating 🤖 `#askfab` on every screen (`ASK.fab()` in `render`, raised `.up` on the editor above «اعمل الفيديو»).
+  Chat overlay `.ovl.ask` (`#askm`, `#askt`, `#asks`, `#askx`). History in `P.chat` (on edit/play) or `S.chat` (other screens), last 40.
+- One Gemini call per message (`G.generate`, JSON schema `{reply, ops[]}`). Prompt = `ASK_GUIDE` (what the app has + common problems), the current video
+  (settings + `sceneForAI` scenes), `LOG` (last 30 toasts/errors/crashes: `logIt` hooked into `toast`, `errorMsg`, window error/unhandledrejection), last 12 turns.
+- ops: `set` (title/shape/theme/voice/vstyle/subs/subAr/toon/live/liveWho/toonPics, validated), `scene` (whole scene → `applyFix`), `add`, `del`, `move`,
+  `button` (make/pview n/all/edit/settings → buttons in the chat, real taps so audio works). The app lists what was done («🛠️ عملت:»), adds
+  «↩️ رجّع زي ما كان» (snapshot in memory `UNDO`), and «🎬 اعمل الفيديو تاني» when `P.made` (set when a video is made). Editor re-renders after changes.
+
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
   `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =

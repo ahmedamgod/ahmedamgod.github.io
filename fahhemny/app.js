@@ -89,7 +89,7 @@ const fmt = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + '
 function hash(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36) + str.length.toString(36); }
 
 let toastT;
-function toast(msg, ms = 3000) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
+function toast(msg, ms = 3000) { try { logIt('toast', msg); } catch (e) { } const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), ms); }
 
 const busy = {
   cancelled: false,
@@ -2550,11 +2550,130 @@ let player = null;
 function go(h) { if (location.hash === h) render(); else location.hash = h; }
 window.addEventListener('hashchange', render);
 
+/* ============================== 🤖 المساعد (Ahmed: «AI شامل أتواصل معاه في التطبيق، لو حاجة حصلها خلل، يشتغل ويرد يقولي عمل إيه») ============================== */
+const LOG = []; // آخر الأخطاء والرسايل اللي ظهرت، علشان المساعد يفهم إيه اللي حصل
+function logIt(kind, msg) { LOG.push({ t: new Date().toTimeString().slice(0, 8), kind, msg: String(msg || '').slice(0, 300), at: location.hash }); if (LOG.length > 30) LOG.shift(); }
+window.addEventListener('error', e => logIt('crash', (e.message || '') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')));
+window.addEventListener('unhandledrejection', e => logIt('crash', e.reason && e.reason.message || e.reason));
+const ASK_GUIDE = `App: "فهّمني Fahhemny" turns study material into a narrated explainer video (for nursing students; linked to the Nursora app). Free: a Gemini key (Settings ⚙️) writes the scenes and the voice.
+Screens: Home (list of videos) → New (paste text/PDF/photo) → Edit (tabs: 🎬 المشاهد = title, «▶️ شغّل الكل» preview, «✨ صلّح الفيديو كله», scene cards (closed: tap ✏️ عدّل to open; inside: heading, narration, items, image, cartoon place + acted effects chips, «✨ صلّح المشهد ده»), «🎬 اعمل الفيديو» at the bottom; 🎨 الشكل = shape (land/port), colors, «🎭 شكل الشرح» (🧸 cartoon = original cartoon nurse beside a whiteboard or walking into a patient room acting the narration; 🎬 live = realistic AI photos/clips per shot; none = normal slides), subtitles; 🎙️ الصوت = Gemini voices (free daily limit), phone voice (APK), own voice (record/clone), speaking style; ⚙️ نيرسورا = video language, end sentence, Nursora brand, lesson, auto-send, delete) → Play (watch, download, share, send to the Nursora lesson).
+Common problems: "الحصة المجانية خلصت"/429 = Gemini free daily quota, wait until tomorrow or pick the phone voice; bad key = re-paste the key in Settings; cartoon board drawings come from a free image service and can be slow or fail (the video continues with the emoji; «🔄» redraws, or turn drawings off); a coma patient blinking / wrong acting = fix the scene's effects (cues); edits need «🎬 اعمل الفيديو» again to show in the video; old design showing = close and reopen the app twice (update cache); no internet = writing and voices need internet.`;
+const ASK = {
+  P: null,
+  pid() { const [v, id] = location.hash.replace(/^#/, '').split('/'); return (v === 'edit' || v === 'play') && getProject(id) ? getProject(id) : null; },
+  fab() {
+    let b = $('#askfab'); if (!b) { b = document.createElement('button'); b.id = 'askfab'; b.className = 'askfab'; b.type = 'button'; b.setAttribute('aria-label', 'المساعد'); b.textContent = '🤖'; b.onclick = () => ASK.open(); document.body.appendChild(b); }
+    b.classList.toggle('up', /^#edit\//.test(location.hash));
+  },
+  hist(P) { return P ? (P.chat = P.chat || []) : (S.chat = S.chat || []); },
+  open() {
+    const P = this.P = this.pid(), H = this.hist(P);
+    const d = document.createElement('div'); d.className = 'ovl ask'; document.body.appendChild(d);
+    d.innerHTML = `<div class="ovl-box askbox"><div class="askh"><b>🤖 المساعد${P ? ' · ' + esc(P.title) : ''}</b><button class="icon-btn" id="askx" aria-label="اقفل">✕</button></div>
+      <div class="askm" id="askm"></div>
+      <div class="askin"><textarea id="askt" rows="2" dir="auto" placeholder="${P ? 'مثلاً: المشهد ٣ الكلام فيه غلط… / خلّي الألوان أزرق / ليه الرسومات مش ظاهرة؟' : 'اسألني عن أي حاجة في التطبيق أو أي مشكلة حصلت'}"></textarea><button class="btn" id="asks" type="button">➤</button></div></div>`;
+    const m = $('#askm', d);
+    const show = () => { m.innerHTML = (H.length ? '' : `<div class="amsg a">أهلاً 👋 أنا مساعد فهّمني. قولّي أي مشكلة أو أي تعديل عايزه${P ? ' في الفيديو ده' : ''}، وأنا هعمله وأقولك عملت إيه بالظبط.${LOG.some(x => x.kind !== 'toast') ? '<br><small>شايف إن فيه أخطاء حصلت قريب، اسألني «إيه اللي حصل؟»</small>' : ''}</div>`)
+      + H.map((x, k) => `<div class="amsg ${x.r}">${esc(x.t)}${x.did && x.did.length ? '<div class="adid"><b>🛠️ عملت:</b><ul>' + x.did.map(z => '<li>' + esc(z) + '</li>').join('') + '</ul></div>' : ''}${(x.btn || []).map((z, j) => `<button class="btn ghost sm" data-ab="${k}:${j}">${esc(z.l)}</button>`).join('')}${x.undo && UNDO[x.undo] ? `<button class="btn ghost sm" data-undo="${x.undo}">↩️ رجّع زي ما كان</button>` : ''}</div>`).join('');
+      $$('[data-ab]', m).forEach(b => b.onclick = () => { const [k, j] = b.dataset.ab.split(':').map(Number); this.btn(H[k].btn[j], close); });
+      $$('[data-undo]', m).forEach(b => b.onclick = () => { const u = UNDO[b.dataset.undo]; if (!u || !P) return; const o = JSON.parse(u); Object.keys(o).forEach(k => { if (k !== 'chat') P[k] = o[k]; }); delete UNDO[b.dataset.undo]; P.t = Date.now(); save(); H.push({ r: 'a', t: '↩️ رجّعت كل حاجة زي ما كانت قبل التعديل ده.' }); save(); show(); this.refresh(); });
+      m.scrollTop = m.scrollHeight; };
+    let closed = false; const close = () => { if (!closed) { closed = true; d.remove(); } }; const unback = backClose(close);
+    $('#askx', d).onclick = () => { unback(); close(); };
+    const send = async () => {
+      const t = $('#askt', d).value.trim(); if (!t || this.busy) return;
+      if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات ⚙️');
+      H.push({ r: 'u', t }); $('#askt', d).value = ''; show(); m.insertAdjacentHTML('beforeend', '<div class="amsg a wait">⏳ بفكّر…</div>'); m.scrollTop = m.scrollHeight;
+      this.busy = true; $('#asks', d).disabled = true;
+      try { const r = await this.ask(P, H, t, s => { const w = $('.wait', m); if (w) w.textContent = '⏳ جوجل طالب نستنى ' + s + ' ث…'; }); H.push(r); }
+      catch (e) { H.push({ r: 'a', t: '⚠️ مقدرتش أرد دلوقتي: ' + (e && e.message || e) + (e && e.status === 429 ? '' : '\nجرّب تاني كمان شوية.') }); logIt('error', e && e.message || e); }
+      this.busy = false; if (H.length > 40) H.splice(0, H.length - 40); if (P) P.t = Date.now(); save(); if (!closed) { $('#asks', d).disabled = false; show(); }
+    };
+    $('#asks', d).onclick = send; $('#askt', d).onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+    show(); setTimeout(() => $('#askt', d).focus(), 50);
+  },
+  refresh() { if (/^#edit\//.test(location.hash)) render(); },
+  btn(z, close) {
+    const P = this.P;
+    if (z.a === 'edit') { close(); go('#edit/' + P.id); }
+    else if (z.a === 'make') { close(); const b = $('#make'); if (b) b.click(); else go('#edit/' + P.id); }
+    else if (z.a === 'pview') { previewScene(P, z.i).catch(errorMsg); }
+    else if (z.a === 'all') { previewAll(P, 0).catch(errorMsg); }
+    else if (z.a === 'settings') { close(); go('#settings'); }
+  },
+  schema() {
+    const sc = JSON.parse(JSON.stringify(sceneSchema(true, true, true).properties.scenes.items)); delete sc.required;
+    return { type: 'OBJECT', properties: {
+      reply: { type: 'STRING' },
+      ops: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+        op: { type: 'STRING', enum: ['set', 'scene', 'add', 'del', 'move', 'button'] },
+        n: { type: 'INTEGER' }, key: { type: 'STRING' }, value: { type: 'STRING' }, to: { type: 'INTEGER' }, scene: sc } } }
+    }, required: ['reply'] };
+  },
+  async ask(P, H, t, onWait) {
+    const state = P ? { title: P.title, lang: P.lang, shape: P.shape, theme: P.theme, voice: P.voice, vstyle: P.vstyle || '', subs: P.subs, subAr: P.subAr !== false, toon: !!P.toon, live: !!P.live && !P.toon, liveWho: P.liveWho || 'f', toonPics: P.toonPics !== false, videoMade: !!P.made, scenes: P.scenes.map((sc, i) => Object.assign({ n: i + 1 }, sceneForAI(P, sc), sc.img ? { hasImage: true } : {}, P.toon && sc.toonImg ? { hasDrawing: true } : {})) } : null;
+    const text = `You are the built-in assistant of the app below. Talk to the user (a nursing teacher in Egypt) in short, friendly Egyptian Arabic. You can CHANGE the current video yourself with ops, like a careful developer: understand the problem, fix it, then say exactly what you did.
+${ASK_GUIDE}
+Ops you can return (only when a change is wanted or clearly needed; never invent changes):
+- {op:"set", key, value}: key one of title | shape (land|port) | theme (${Object.keys(THEMES).join('|')}) | voice (${GVOICES.map(g => 'g:' + g[0]).join('|')}|none) | vstyle (${Object.keys(VSTYLES).map(k => k || '""').join('|')}) | subs (true|false) | subAr (true|false) | toon (true|false) | live (true|false) | liveWho (f|m) | toonPics (true|false).
+- {op:"scene", n, scene}: replace scene n (1-based) with the WHOLE scene object, the fix applied (keep everything else as it is). ${fixRules()}${P && P.toon ? toonFixRules() : ''}
+- {op:"add", n, scene}: insert a new scene at position n. {op:"del", n}. {op:"move", n, to}.
+- {op:"button", key}: show a button for the user: make (make the video again, needed after changes when the video was made) | pview with n (watch scene n) | all (watch all scenes) | edit (open the editor) | settings.
+Explain errors from the log in simple words and what to do. If you cannot do something in the app (e.g. a paid service), say so honestly. reply must not repeat the list of ops; the app shows the user what was done.
+${state ? 'Current video (JSON):\n' + JSON.stringify(state) : 'No video is open (the user is on the ' + (location.hash || '#home') + ' screen).'}
+Recent app log (newest last): ${JSON.stringify(LOG.slice(-15))}
+Device: ${NATIVE ? 'Android app' : 'browser'}; screen ${location.hash || '#home'}.
+Conversation so far:
+${H.slice(-13, -1).map(x => (x.r === 'u' ? 'User: ' : 'Assistant: ') + x.t + (x.did && x.did.length ? ' [did: ' + x.did.join('; ') + ']' : '')).join('\n')}
+User: ${t}`;
+    const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: this.schema(), temperature: 0.4 } };
+    const { json } = await G.generate(await G.textModels(), body, onWait);
+    const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
+    const out = { r: 'a', t: String(d.reply || '').trim() || 'تمام.', did: [], btn: [] };
+    if (P && (d.ops || []).some(o => o.op !== 'button')) { const u = uid(); UNDO[u] = JSON.stringify(P); out.undo = u; }
+    for (const o of d.ops || []) { try { this.apply(P, o, out); } catch (e) { out.did.push('⚠️ مقدرتش أعمل خطوة: ' + (e.message || e)); } }
+    if (!out.did.length) delete out.undo;
+    if (P && out.did.length) { if (P.made && !out.btn.some(b => b.a === 'make')) out.btn.push({ a: 'make', l: '🎬 اعمل الفيديو تاني بالتعديلات' }); P.t = Date.now(); save(); this.refresh(); }
+    return out;
+  },
+  apply(P, o, out) {
+    const did = s => out.did.push(s), N = n => { const i = (o.n | 0) - 1; if (!P || i < 0 || i >= P.scenes.length) throw new Error('مشهد مش موجود'); return i; };
+    if (o.op === 'button') {
+      const L = { make: '🎬 اعمل الفيديو', all: '▶️ شغّل الكل', edit: '✏️ افتح التعديل', settings: '⚙️ الإعدادات' };
+      if (o.key === 'pview' && P) { const i = N(); out.btn.push({ a: 'pview', i, l: '▶️ شوف المشهد ' + (i + 1) }); }
+      else if (L[o.key] && (P || o.key === 'settings') && !out.btn.some(b => b.a === o.key)) out.btn.push({ a: o.key, l: L[o.key] });
+      return;
+    }
+    if (!P) return;
+    const v = String(o.value == null ? '' : o.value).trim(), on = /^(true|1|on|yes)$/i.test(v);
+    if (o.op === 'set') {
+      const k = o.key;
+      if (k === 'title' && v) { P.title = v.slice(0, 120); did('العنوان بقى «' + P.title + '»'); }
+      else if (k === 'shape') { P.shape = /port/.test(v) ? 'port' : 'land'; did('الشكل بقى ' + (P.shape === 'port' ? 'طولي' : 'عرضي')); }
+      else if (k === 'theme' && THEMES[v]) { P.theme = v; did('الألوان بقت ' + THEMES[v].name); }
+      else if (k === 'vstyle' && v in VSTYLES || k === 'vstyle' && v === '""') { P.vstyle = v === '""' ? '' : v; did('طريقة الكلام بقت ' + VSTYLES[P.vstyle][0]); }
+      else if (k === 'voice' && (v === 'none' || GVOICES.some(g => 'g:' + g[0] === v))) { P.voice = v; did('الصوت بقى ' + (v === 'none' ? 'من غير صوت' : GVOICES.find(g => 'g:' + g[0] === v)[1])); }
+      else if (k === 'subs') { P.subs = on; did('الترجمة المكتوبة ' + (on ? 'اشتغلت' : 'اتقفلت')); }
+      else if (k === 'subAr') { P.subAr = on; did('الترجمة العربي ' + (on ? 'اشتغلت' : 'اتقفلت')); }
+      else if (k === 'toon') { P.toon = on; if (on) P.live = false; did(on ? '🧸 شغّلت الكرتون' : 'قفلت الكرتون'); }
+      else if (k === 'live') { P.live = on; if (on) P.toon = false; did(on ? '🎬 شغّلت الشرح الحي' : 'قفلت الشرح الحي'); }
+      else if (k === 'liveWho' && /^[fm]$/.test(v)) { P.liveWho = v; did('الشخصية بقت ' + (v === 'm' ? 'ممرض' : 'ممرضة')); }
+      else if (k === 'toonPics') { P.toonPics = on; did('رسومات السبورة ' + (on ? 'اشتغلت' : 'اتقفلت')); }
+      return;
+    }
+    if (o.op === 'scene' && o.scene) { const i = N(), ch = applyFix(P, i, Object.assign(sceneForAI(P, P.scenes[i]), o.scene)); if (ch.length) did('المشهد ' + (i + 1) + ': غيّرت ' + ch.join('، ')); return; }
+    if (o.op === 'add' && o.scene) { const i = clamp((o.n | 0) - 1, 0, P.scenes.length), sc = cleanScene(o.scene); if (!sc.heading && !sc.narration) return; P.scenes.splice(i, 0, sc); if (P.toon) sc.actAsked = 1; did('زوّدت مشهد جديد رقم ' + (i + 1) + ': ' + (sc.heading || '')); return; }
+    if (o.op === 'del') { const i = N(); if (P.scenes.length < 2) return; const h = P.scenes[i].heading; P.scenes.splice(i, 1); did('مسحت المشهد ' + (i + 1) + (h ? ' (' + h + ')' : '')); return; }
+    if (o.op === 'move') { const i = N(), j = clamp((o.to | 0) - 1, 0, P.scenes.length - 1); if (i === j) return; const [sc] = P.scenes.splice(i, 1); P.scenes.splice(j, 0, sc); did('نقلت المشهد ' + (i + 1) + ' لمكان ' + (j + 1)); }
+  }
+};
+const UNDO = {};
+
 function render() {
   if (player) { player.destroy(); player = null; }
   try { localStorage.setItem('fahhemny_last', location.hash); } catch (e) { } // نرجع لنفس الشاشة لو التطبيق اتقفل
   const [v, id] = location.hash.replace(/^#/, '').split('/');
-  window.scrollTo(0, 0);
+  window.scrollTo(0, 0); ASK.fab();
   if (v === 'new') return viewNew();
   if (v === 'edit' && getProject(id)) return viewEdit(getProject(id));
   if (v === 'play' && getProject(id)) return viewPlay(getProject(id));
@@ -2681,7 +2800,7 @@ function defaultVoice() {
 function errorMsg(e) {
   console.warn(e);
   if (e && e.status === 'cancel') return toast('اتلغى');
-  const m = e && e.message ? e.message : String(e);
+  const m = e && e.message ? e.message : String(e); logIt('error', m);
   alertBox(m.length > 300 ? m.slice(0, 300) + '…' : m);
 }
 function alertBox(msg) {
@@ -3236,7 +3355,7 @@ async function viewPlay(P) {
     if (!blob) { busy.hide(); toast('اتلغى'); return null; }
     busy.show('بيجهّز الملف… 🎞️', 'علشان المدة تبان صح في واتساب والمعرض', null);
     if (window.FixVideo) blob = await FixVideo.fix(blob, TL.total);
-    mem.vid = uid(); await DB.put('vid_' + P.id, { id: mem.vid, sig: sig(P), blob });
+    mem.vid = uid(); P.made = 1; await DB.put('vid_' + P.id, { id: mem.vid, sig: sig(P), blob });
     busy.hide(); return (mem.blob = blob);
   };
   // زرار واحد: يربط GitHub لو أول مرة، يعرف الدرس لو مش متحدد، يسجّل الفيديو ويبعته
