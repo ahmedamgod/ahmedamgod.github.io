@@ -3849,7 +3849,7 @@ function viewSettings() {
     <details class="xkeys"${(S.keys || []).length ? ' open' : ''}><summary>🔑 مفاتيح احتياطية من حسابات جوجل تانية (${(S.keys || []).length})</summary>
       <p class="note">لما الحصة المجانية بتاعة مفتاح تخلص، التطبيق بينقل للي بعده لوحده (بنفس الصوت). حط كل مفتاح في سطر.</p>
       <textarea id="xkeys" dir="ltr" placeholder="AQ.…&#10;AIza…" style="min-height:90px">${esc((S.keys || []).join('\n'))}</textarea>
-      <div class="row" style="margin-top:8px"><button class="btn sm grow" id="xksave">احفظ وجرّبهم</button></div><p id="xkres" class="note"></p></details>
+      <div class="row" style="margin-top:8px"><button class="btn sm grow" id="xkpaste">📋 الصق مفتاح جديد</button><button class="btn sm ghost" id="xksave">احفظ وجرّبهم</button></div><p id="xkres" class="note"></p></details>
     <p class="note">مجاني ومش محتاج فيزا. المفتاح بيتحفظ على جهازك بس. جوجل بتدي عدد طلبات محدود في اليوم مجانًا، ولو خلص بيرجع تاني اليوم اللي بعده.</p>
   </div>
   <div class="card">
@@ -3959,12 +3959,20 @@ function viewSettings() {
       r.className = 'ok'; r.textContent = '✅ تمام! تقدر تبعت الفيديوهات لنيرسورا';
     } catch (e) { r.className = 'bad'; r.textContent = '❌ ' + e.message; }
   };
+  // زرار واحد: ينسخ المفتاح من الحافظة ويحطه في سطر جديد ويجرّبه (أسهل من الكتابة في الخانة على الموبايل)
+  $('#xkpaste').onclick = async () => {
+    let v = ''; try { v = await navigator.clipboard.readText(); } catch (e) { }
+    v = (v || '').trim(); if (!/^(AQ\.|AIza)\S{25,}$/.test(v)) v = (prompt('الصق المفتاح هنا (بيبدأ بـ AQ. أو AIza):') || '').trim();
+    if (!v) return; if (!/^(AQ\.|AIza)\S{25,}$/.test(v)) return toast('ده مش شكل مفتاح Gemini (بيبدأ بـ AQ. أو AIza)');
+    if (v === S.key || (S.keys || []).includes(v)) return toast('المفتاح ده متحط قبل كده');
+    const t = $('#xkeys'); t.value = (t.value.trim() ? t.value.trim() + '\n' : '') + v; $('#xksave').click();
+  };
   $('#xksave').onclick = async () => {
     const ks = $('#xkeys').value.split(/[\s,]+/).map(x => x.trim()).filter(x => x.length >= 30 && x !== S.key).filter((x, i, a) => a.indexOf(x) === i);
     S.keys = ks; save(); const r = $('#xkres'); if (!ks.length) { r.textContent = 'مفيش مفاتيح احتياطية'; return; }
     r.className = 'note'; r.textContent = 'بيجرّب ' + ks.length + ' مفتاح…'; const res = [];
     for (let i = 0; i < ks.length; i++) { try { await G.req('models?pageSize=1', null, ks[i]); res.push((i + 2) + ' ✅'); } catch (e) { res.push((i + 2) + (e.status === 'badkey' ? ' ❌ مش شغال' : ' ⚠️ ' + e.message.slice(0, 40))); } }
-    r.textContent = 'المفاتيح: ' + res.join(' · ') + ' (المفتاح ١ = اللي فوق)';
+    r.textContent = 'عندك ' + (ks.length + 1) + ' مفاتيح: ' + res.join(' · ') + ' (المفتاح ١ = اللي فوق)'; const sm = $('.xkeys summary'); if (sm) sm.textContent = '🔑 مفاتيح احتياطية من حسابات جوجل تانية (' + ks.length + ')';
   };
   $('#show').onclick = () => { const k = $('#key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   $('#savekey').onclick = async () => {

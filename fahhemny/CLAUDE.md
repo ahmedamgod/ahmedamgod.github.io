@@ -208,7 +208,7 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
 ## Backup Gemini keys (Ahmed: «أسجّل أكتر من جوجل، لو خلصت واحد يدخل على التاني»)
-- Settings → under the key, «🔑 مفاتيح احتياطية» (`#xkeys`, one key per line) is saved to `S.keys` (localStorage only, like `S.key`). «احفظ وجرّبهم» tests each key.
+- Settings → under the key, «🔑 مفاتيح احتياطية» (`#xkeys`, one key per line) is saved to `S.keys` (localStorage only, like `S.key`). «احفظ وجرّبهم» tests each key. «📋 الصق مفتاح جديد» (`#xkpaste`) reads the clipboard (falls back to prompt()), adds the key on a new line, then saves and tests (t56).
 - How rotation works:
   - `G.generate` wraps `generate1(models, body, onWait, key)`, and `G.req` takes a `key` argument.
   - When every model returns 429, or a backup key is bad, that key is marked used up for today in `S.keyOut[kind+hash(key)]`. `kind` is `tts` or `txt`, because their quotas are separate.
