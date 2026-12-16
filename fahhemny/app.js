@@ -455,17 +455,17 @@ const LIVE = {
   cast(P) { return this.CAST[P.liveWho === 'm' ? 'm' : 'f']; },
   prompt(P, sc, i, k = 0) { return 'Photorealistic photo: ' + (shotsOf(sc)[k] || ('the nurse ' + this.PLACES[(i + k) % this.PLACES.length])) + '. The nurse is ' + this.cast(P) + '. Modern clean hospital in Egypt, natural soft light, candid documentary style, cinematic 35mm, sharp focus, realistic faces and hands. No text, no letters, no captions, no watermark.'; },
   size(P) { return P.shape === 'port' ? [720, 1280] : [1280, 720]; },
-  async pollin(P, prompt, seed, wh) {
-    const [w, h] = wh || this.size(P);
+  async pollin(P, prompt, seed, wh, o = {}) {
+    const [w, h] = wh || this.size(P); const tries = o.tries || 3, tmo = o.timeout || 120000;
     const u = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 1200)) + '?width=' + w + '&height=' + h + '&seed=' + seed + '&nologo=true&model=flux';
-    for (let a = 0; a < 3; a++) {
+    for (let a = 0; a < tries; a++) {
       if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
       try {
-        const r = await Promise.race([fetch(u), sleep(120000).then(() => null)]);
+        const r = await Promise.race([fetch(u), sleep(tmo).then(() => null)]);
         if (r && r.ok && /image/.test(r.headers.get('content-type') || '')) return await r.blob();
         if (r && r.status !== 429 && r.status < 500) break;
       } catch (e) { }
-      for (let w2 = 8 * (a + 1); w2 > 0; w2--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); await sleep(1000); }
+      if (a < tries - 1) for (let w2 = (o.wait || 8) * (a + 1); w2 > 0; w2--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); await sleep(1000); }
     }
     return null;
   },
@@ -606,20 +606,30 @@ const TOON = {
       miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}; if (r.toon && !sc.toon) sc.toon = String(r.toon).trim().slice(0, 300); if (!sc.place && !sc.actAsked) { Object.assign(sc, cleanAct(r)); sc.actAsked = 1; } });
     } catch (e) { if (e && e.status === 'cancel') throw e; }
   },
-  async one(P, sc, i, again) {
+  async one(P, sc, i, again, quick) {
     if (!sc.toon) return false;
     if (again) sc.toonX = Math.floor(Math.random() * 99999);
     if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
-    const pr = this.prompt(sc); const b = await LIVE.pollin(P, pr, P.seed + i * 31 + (sc.toonX || 0), [640, 480]);
+    const pr = this.prompt(sc); const b = await LIVE.pollin(P, pr, P.seed + i * 31 + (sc.toonX || 0), [640, 480], quick ? { tries: 2, timeout: 40000, wait: 4 } : {});
     if (!b) return false; sc.toonImg = await saveImage(b); sc.toonP = hash(pr); return true;
   },
-  async make(P, onStep) {
-    await this.describe(P);
+  /** بيرسم اتنين اتنين، وكل رسمة بحد أقصى ~٤٠ ثانية، والكل بحد أقصى دقيقة ونص؛ اللي مخلصش بيتعمل المرة الجاية (والمشهد بالإيموجي) */
+  async make(P, onStep, onNote) {
+    const need0 = P.scenes.some(sc => (this.want(sc) && !sc.toon) || (!sc.place && !sc.actAsked && !/title|quiz|summary|compare/.test(sc.kind)));
+    if (need0 && S.key) { onNote && onNote('الذكاء الاصطناعي بيوصف الرسومات والمشاهد…'); await this.describe(P); }
     const need = [];
     for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (!this.want(sc) || !sc.toon) continue; if (!sc.toonImg || sc.toonP !== hash(this.prompt(sc)) || !(await DB.get(sc.toonImg, 'img'))) need.push(i); }
-    let ok = 0;
-    for (let n = 0; n < need.length; n++) { onStep && onStep(n + 1, need.length); if (await this.one(P, P.scenes[need[n]], need[n], false)) { ok++; save(); } }
-    return { need: need.length, ok };
+    let ok = 0, done = 0, next = 0; const t0 = Date.now(), BUDGET = 90000;
+    onStep && need.length && onStep(0, need.length);
+    const worker = async () => {
+      while (next < need.length && Date.now() - t0 < BUDGET) {
+        const i = need[next++];
+        try { if (await this.one(P, P.scenes[i], i, false, true)) { ok++; save(); } } catch (e) { if (e && e.status === 'cancel') throw e; }
+        done++; onStep && onStep(done, need.length);
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    return { need: need.length, ok, late: need.length - done };
   }
 };
 function toonRule() {
@@ -2745,6 +2755,7 @@ function viewEdit(P) {
   </div>
   <h3>المشاهد (${P.scenes.length})</h3>
   <p class="note">عدّل أي كلمة براحتك. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
+  <div class="aibox" style="margin-bottom:12px"><label>✨ صلّح الفيديو كله بالذكاء الاصطناعي</label><textarea id="aiall" rows="2" placeholder="اكتب المشاكل اللي شايفها (أو سيبها فاضية وهو يراجع كل المشاهد لوحده)"></textarea><button class="btn sm" id="aiallgo" type="button">✨ راجع وصلّح كل المشاهد</button></div>
   <div id="scenes"></div>
   <div class="row"><button class="btn ghost grow" id="add">＋ مشهد جديد</button><button class="btn ghost grow" id="addimg">🖼️ مشهد صورة</button></div>
   <div class="card allbox" style="margin-top:14px"><b>🎬 كل المشاهد مرة واحدة</b>
@@ -2886,10 +2897,11 @@ function viewEdit(P) {
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
         if (a === 'aifix') {
-          const req = card.querySelector('.aifix').value.trim(); if (!req) return toast('اكتب الأول إيه اللي عايز يتغيّر في المشهد');
+          const req = card.querySelector('.aifix').value.trim() || 'راجع المشهد ده كويس وصلّح أي حاجة غلط أو مش متناسقة مع الكلام';
           if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
-          busy.cancelled = false; busy.show('الذكاء الاصطناعي بيصلّح المشهد ' + (i + 1) + '… ✨', '', null, true);
-          try { await aiFixScene(P, i, req); busy.hide(); save2(); drawScenes(); toast('اتصلّح ✅ شوفه بـ «▶️ شوف المشهد ده»', 3500); }
+          busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع ويصلّح المشهد ' + (i + 1) + '… ✨', '', null, true);
+          try { const r = await aiFixScene(P, i, req); busy.hide(); save2(); drawScenes();
+            fixReport(r.changed.length ? '✅ المشهد ' + (i + 1) + ' اتصلّح' : 'ℹ️ مفيش حاجة اتغيّرت في المشهد ' + (i + 1), r.changed.length ? 'اتغيّر: ' + r.changed.join('، ') + ' — شوفه بـ «▶️ شوف المشهد ده»' : 'اكتب بالتفصيل إيه الغلط اللي شايفه (مثلاً: المريض المفروض راجل كبير، الرعشة مش موجودة في الكلام…)', r.note); }
           catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
           return;
         }
@@ -2951,6 +2963,13 @@ function viewEdit(P) {
   };
   drawScenes();
   const liveOn = () => { if (P.live) return; toonOff(); P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
+  $('#aiallgo').onclick = async () => {
+    if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
+    busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'طلب واحد، ممكن ياخد دقيقة', null, true);
+    try { const r = await aiFixAll(P, $('#aiall').value.trim()); busy.hide(); save2(); drawScenes();
+      fixReport(r.bad ? '⚠️ الرد جه ناقص، محدش اتغيّر' : r.changed ? '✅ اتصلّح ' + r.changed + ' مشهد' : 'ℹ️ مفيش حاجة اتغيّرت', r.changed ? 'شوفهم بـ «▶️ شغّل الكل» تحت' : r.bad ? 'جرّب تاني' : 'اكتب المشاكل بالتفصيل (رقم المشهد وإيه الغلط)', r.note); }
+    catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+  };
   $('#pvgo').onclick = async () => { const v = $('#pvsel').value; try { if (v === 'all') await previewAll(P); else await previewScene(P, +v || 0); } catch (e) { errorMsg(e); } };
   $('#allimg').onclick = async () => {
     liveOn(); busy.cancelled = false; busy.show('بيعمل صور كل المشاهد… 🎬', '', 0, true);
@@ -3026,19 +3045,66 @@ async function aiFixScene(P, i, req) {
   const text = `You are editing ONE scene (scene ${i + 1} of ${P.scenes.length}) of a nursing explainer video titled "${P.title}". The narration and on-screen text are in ${L.name || P.lang}${isAr(P.lang) && P.lang === 'egy' ? ' (Egyptian colloquial Arabic)' : ''}.
 The user (a nursing teacher) says what is wrong in this scene and how it should be:
 «${req}»
-Return the WHOLE scene as JSON with this fix applied. Change only what the request needs; keep everything else exactly as it is (same language, style and facts). Keep on-screen text short. Medical facts must stay correct.
-` + (toon ? `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard. cues = [{say: exact 1–4 words from the narration where it starts, fx}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}. An unconscious patient MUST have fx "coma" (eyes closed, not moving) and no fx that needs an awake patient (tremor, anxious, eyes_bulge, …). patient = f | m | old_f | old_m.
+Return the WHOLE scene as JSON with this fix applied, plus note.
+` + fixRules() + (toon ? `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard. cues = [{say: exact 1–4 words from the narration where it starts, fx}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}. An unconscious patient MUST have fx "coma" (eyes closed, not moving) and no fx that needs an awake patient (tremor, anxious, eyes_bulge, …). patient = f | m | old_f | old_m.
 ` : '') + (live ? liveRule(P.liveWho) + '\n' : '') + 'Current scene:\n' + JSON.stringify(cur);
-  const schema = sceneSchema(withAr, live, toon).properties.scenes.items;
+  const schema = JSON.parse(JSON.stringify(sceneSchema(withAr, live, toon).properties.scenes.items)); schema.properties.note = { type: 'STRING' }; schema.required = schema.required.concat('note');
   const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.4 } };
   const { json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'));
   const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-  const n = cleanScene(d);
+  return { note: String(d.note || '').trim(), changed: applyFix(P, i, d) };
+}
+/** صلّح الفيديو كله (Ahmed: «فيه حاجات كتير مش متصلّحة»): طلب واحد بيراجع كل المشاهد */
+async function aiFixAll(P, req) {
+  const toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang), L = LANGS[P.lang] || {};
+  const cur = P.scenes.map(sc => sceneForAI(P, sc));
+  const text = `You are reviewing ALL ${P.scenes.length} scenes of a nursing explainer video titled "${P.title}" (narration and on-screen text in ${L.name || P.lang}${P.lang === 'egy' ? ', Egyptian colloquial Arabic' : ''}).
+The user (a nursing teacher) says: «${req || 'راجع الفيديو كله وصلّح أي حاجة غلط أو مش متناسقة'}»
+Return {scenes: [...the same number of scenes, same order...], note}.
+` + fixRules() + (toon ? toonFixRules() : '') + (live ? liveRule(P.liveWho) + '\n' : '') + 'Current scenes:\n' + JSON.stringify(cur);
+  const item = JSON.parse(JSON.stringify(sceneSchema(withAr, live, toon).properties.scenes.items));
+  const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: item }, note: { type: 'STRING' } }, required: ['scenes', 'note'] }, temperature: 0.4 } };
+  const { json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'));
+  const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
+  const arr = Array.isArray(d.scenes) ? d.scenes : []; let changed = 0;
+  if (arr.length === P.scenes.length) arr.forEach((x, i) => { if (applyFix(P, i, x).length) changed++; });
+  return { note: String(d.note || '').trim(), changed, bad: arr.length !== P.scenes.length };
+}
+function fixRules() {
+  return `Rules: change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
+note = a short message in Egyptian Arabic to the teacher listing exactly what you changed (scene numbers), or saying that nothing needed changing and why.
+`;
+}
+function toonFixRules() {
+  return `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard with a drawing (toon) + the items. cues = [{say: exact 1–4 words from the narration where it starts, fx}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}. An unconscious patient MUST have fx "coma". patient = f | m | old_f | old_m. Title/quiz/summary/compare are always "board".
+`;
+}
+function sceneForAI(P, sc) {
+  const cur = { kind: sc.kind, heading: sc.heading, emoji: sc.emoji, items: sc.items, left: sc.left, right: sc.right, value: sc.value, answer: sc.answer, narration: sc.narration };
+  if (!isAr(P.lang)) cur.ar = sc.ar || [];
+  if (P.live && !P.toon) cur.shots = shotsOf(sc).filter(Boolean);
+  if (P.toon) Object.assign(cur, { toon: sc.toon || '', place: placeOf(sc), patient: patientOf(sc), cues: cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx })) });
+  return cur;
+}
+/** بيحط تصليح الذكاء الاصطناعي في المشهد، ويرجّع أسماء الحاجات اللي اتغيّرت */
+function applyFix(P, i, d) {
+  const sc = P.scenes[i], toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang); const before = JSON.stringify(sceneForAI(P, sc));
+  const n = cleanScene(d); const ch = []; const B = JSON.parse(before);
+  if (!n.heading && !n.narration) return ch;
   ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer'].forEach(k => { sc[k] = n[k]; });
   if (n.narration) sc.narration = n.narration;
   if (withAr && n.ar.length) sc.ar = n.ar;
   if (live && n.shots.length) { sc.shots = n.shots; sc.shot = n.shots[0]; }
-  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; sc.cues = n.cues; sc.cuesSet = 1; sc.actAsked = 1; }
+  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; if (n.place === 'room' || placeOf(sc) === 'room') { sc.cues = n.cues; sc.cuesSet = 1; } sc.actAsked = 1; }
+  const A = sceneForAI(P, sc), NM = { kind: 'نوع المشهد', heading: 'العنوان', emoji: 'الإيموجي', items: 'النقط', left: 'المقارنة', right: 'المقارنة', value: 'المثال/الرقم', answer: 'الإجابة', narration: 'الكلام', ar: 'الترجمة', shots: 'اللقطات', toon: 'الرسمة', place: 'المكان', patient: 'المريض', cues: 'اللي بيحصل في الأوضة' };
+  Object.keys(A).forEach(k => { if (JSON.stringify(A[k]) !== JSON.stringify(B[k]) && NM[k] && !ch.includes(NM[k])) ch.push(NM[k]); });
+  return ch;
+}
+/** رسالة بعد التصليح: اللي اتغيّر + كلام الذكاء الاصطناعي */
+function fixReport(title, changed, note) {
+  const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
+  d.innerHTML = `<div class="ovl-box"><b>${esc(title)}</b>${changed ? `<p class="note" style="margin-top:8px">✏️ ${esc(changed)}</p>` : ''}${note ? `<p style="white-space:pre-line;margin:8px 0">${esc(note)}</p>` : ''}<button class="btn" id="frok" style="width:100%">تمام</button></div>`;
+  let closed = false; const close = () => { if (!closed) { closed = true; d.remove(); } }; const unback = backClose(close); $('#frok', d).onclick = () => { unback(); close(); };
 }
 function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0, P.toon ? [P.liveWho, P.toonPics !== false ? P.scenes.map(x => x.toonImg) : 0] : 0])); }
 
@@ -3054,11 +3120,11 @@ async function makeVideo(P) {
     try { await aiTranslate(P, 'ar'); P.t = Date.now(); save(); } catch (e) { console.warn(e); }
   }
   if (P.toon && P.toonPics !== false) {
-    busy.show('بيرسم رسومات السبورة… 🎨', '', 0, true);
+    busy.show('بيرسم رسومات السبورة… 🎨', 'دوس «إلغاء» لو عايز تكمّل من غير رسومات (هيظهر إيموجي)', 0, true);
     try {
-      const r = await TOON.make(P, (n, m) => busy.sub('رسمة ' + n + ' من ' + m + ' — أول مرة بس، بعد كده محفوظة', (n - 1) / m));
-      if (r.need && r.ok < r.need) toast((r.need - r.ok) + ' رسمة مطلعتش، المشاهد دي هتبقى بالإيموجي', 4000);
-    } catch (e) { if (e && e.status === 'cancel') { busy.hide(); return; } console.warn(e); }
+      const r = await TOON.make(P, (n, m) => busy.sub('رسمة ' + n + ' من ' + m + ' — أول مرة بس، بعد كده محفوظة\nدوس «إلغاء» لو عايز تكمّل من غير رسومات', n / m), t => busy.sub(t));
+      if (r.need && r.ok < r.need) toast((r.need - r.ok) + ' رسمة متعملتش دلوقتي (موقع الرسم بطيء)، المشاهد دي بالإيموجي وهتتعمل المرة الجاية', 4500);
+    } catch (e) { if (e && e.status === 'cancel') { busy.cancelled = false; toast('كمّلنا من غير الرسومات الناقصة'); } else console.warn(e); }
   }
   if (P.live && !P.toon) {
     busy.show('بيعمل صور المشاهد… 🎬', '', 0, true);

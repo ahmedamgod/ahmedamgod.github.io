@@ -159,6 +159,13 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   Tested with mocked Gemini (request carries the user text + FX list; coma frame rendered).
 - CSS: `[hidden]{display:none!important}` added (`.row` used to override `hidden`, so `#elivebox` stayed visible).
 
+- **Faster drawings + better AI fix** (Ahmed: «بيطوّل في التحميل… ولما قلتله على المشاكل معملش حاجة»): `TOON.make` draws 2 at a time,
+  each `pollin(..., {tries: 2, timeout: 40 s, wait: 4})`, whole step ≤ 90 s (rest stays emoji, made next time); «إلغاء» there = continue the
+  video without the missing drawings; busy line says what is happening (describe step too). AI fix: `fixRules()` = when the request is vague,
+  REVIEW the scene (cues must follow the narration, coma ⇒ no awake fx, patient matches, items/heading/emoji fit, facts) and return `note`
+  (Egyptian Arabic, what changed); empty box = review. `applyFix` returns the changed field names → `fixReport` overlay («اتغيّر: …» + note,
+  or «مفيش حاجة اتغيّرت»). Whole video: editor box above the scenes `#aiall` + «✨ راجع وصلّح كل المشاهد» → `aiFixAll` (one request, all
+  scenes `sceneForAI`, same count required). Tested with mocks (fix-all changed scene 2 tremor → coma+cold; drawings 2 parallel, 5 in 7.9 s).
 - **Play all** (Ahmed: «أوبشن تشغيل الكل أشوف كله مع بعض»): first option of `#pvsel` = «▶️ شغّل الكل» (default) → `previewAll(P)` = overlay
   Player over all scenes (brand off, cached scene audio where it exists, else silent text timing), title «المشهد k من n», seek bar, ⏸️/🔁,
   previous/next scene, back button closes. Nothing is generated or recorded.
