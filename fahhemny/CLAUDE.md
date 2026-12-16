@@ -98,9 +98,8 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   helps him use the daily free credits of Kling / Hailuo (image-to-video): per scene «📋 انسخ الوصف» (`LIVE.clipPrompt`, English, motion +
   same cast; clipboard or prompt() fallback), «💾 نزّل الصورة» (the scene's `sc.live` photo = first frame → same nurse in every clip),
   «＋ ارفع مقطع» (`pickFile('video/*')`, ≤80 MB, stored in IndexedDB `img` store as `clip_<id>` → `sc.clip`, kept by `cleanupAudio`).
-  `loadImgs` makes a muted looping `<video>` per clip; `Renderer.clipSync` keeps it at `lt % duration` (plays while `R.playing`, seeks
-  when paused; `pauseClips` from `Player.pause`/end), `liveBg` draws it full-screen (works even with `P.live` off; uploaded-picture scenes
-  excluded). Editor «🎥 أو اعملها انت من Kling / Hailuo» → `clipHelp()` steps. Tested with a WebM test clip (sync during playback checked).
+  `loadImgs` makes a muted NON-looping `<video>` per clip; `Renderer.clipSync(v, segT, segDur)` keeps it at its shot time (slowed to ≥0.5×
+  if shorter than the shot, then holds the last frame; plays while `R.playing`, seeks when paused; `pauseClips` from `Player.pause`/end). Editor «🎥 أو اعملها انت من Kling / Hailuo» → `clipHelp()` steps. Tested with a WebM test clip (sync during playback checked).
 - **Automatic motion** (Ahmed: «ما تخلي فهّمني يعمل الحاجات دي»): `VID` = free Hugging Face image-to-video Spaces (Wan / LTX-Video;
   `VID.CANDS` from memory, NOT verified + `VID.discover()` HF search, cache `fahhemny_viddisc` 6 h). `api(sp)` picks an endpoint with an
   Image param and a Video return; `once` uploads the scene photo, fills prompt (`LIVE.clipPrompt`), negative/others = defaults, reads the
@@ -111,6 +110,15 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - **All at once** (Ahmed: «زرار في الآخر يعمل كله مرة واحدة»): editor card `.allbox` under the scenes: «🎬 اعمل صور كل المشاهد» (`LIVE.make`)
   and «🤖 حرّك كل المشاهد» (every scene without a clip, `VID.bad` cleared per scene so each scene tries every Space); both turn `P.live` on,
   skip what is already done (resume), `#allnote` shows «🖼️ n من m ليهم صورة · 🎥 k متحرّكين».
+- **Consecutive shots** (Ahmed: «الحركة بتتكرر كل شوية… عايز الفيديو أطول على حسب الكلام، أكتر من صورة وتتحرك، عمل متابع ورا بعض»):
+  each scene = `needShots(P, sc)` shots (narration seconds / `SHOT_SEC` 5, 1–6). `sc.shots[]` (English, each continues the last; `liveRule`
+  asks Gemini for them, `LIVE.shots` fills missing ones in one request, padding with «continues the same action» without a key),
+  `sc.lives[]` photos, `sc.clips[]` clips (`sc.shot/live/clip` = index 0 for old code/projects; helpers `shotsOf/livesOf/clipsOf/setShotArr/clipsDone`).
+  `VID.one` animates shot by shot: shot 0 from its photo, shot k from `lastFrame(clip k-1)` (continuous action), prompt
+  `LIVE.clipPrompt(P,sc,i,k)` says «continue from this exact frame»; resumes from the first missing shot. Renderer: `shotMedia(sc)` (clip,
+  else photo), scene time split equally, 0.45 s crossfade (`liveBg` → `drawMedia` + `overlay`). Editor: textarea one shot per line
+  (`data-k="shots"`), thumbs of all shots, «📋 انسخ الوصف» copies every shot prompt, «＋ ارفع مقطع» fills the next missing shot.
+  Tested with mocks: 60-word scene → 6 shots, 6 photos, 6 clips, uploads 2–6 = last frame, playback shot 0→5 no loop.
 - **Preview one scene** (Ahmed: «أختار المشهد اللي حابب أشوفه وهو بيتحرك قبل ما أعمل الفيديو كله»): `previewScene(P, i)` = overlay with a
   small `Player` on a one-scene copy of the project (brand off; audio from the cache if it exists, else silent with text timing), ⏸️/🔁,
   prev/next, back button closes. Buttons: per scene «▶️ شوف المشهد ده» (`pview`) and in `.allbox` a scene select `#pvsel` + «▶️ شوفه».

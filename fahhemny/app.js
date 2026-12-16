@@ -213,10 +213,10 @@ function sceneSchema(withAr, live) {
             image: { type: 'INTEGER' },
             narration: { type: 'STRING' },
             ...(withAr ? { ar: { type: 'ARRAY', items: { type: 'STRING' } } } : {}),
-            ...(live ? { shot: { type: 'STRING' } } : {})
+            ...(live ? { shots: { type: 'ARRAY', items: { type: 'STRING' } } } : {})
           },
-          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shot'] : []),
-          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shot'] : [])
+          required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : []),
+          propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : [])
         }
       }
     },
@@ -355,7 +355,7 @@ function cleanScene(s) {
     answer: clamp(parseInt(s.answer, 10) || 0, 0, Math.max(0, items.length - 1)), img: typeof s.img === 'string' ? s.img : '',
     narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim(),
     ar: Array.isArray(s.ar) ? s.ar.map(x => String(x).replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) : [],
-    shot: String(s.shot || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : '', clip: typeof s.clip === 'string' ? s.clip : ''
+    shots: Array.isArray(s.shots) ? s.shots.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [], shot: String(s.shot || (Array.isArray(s.shots) && s.shots[0]) || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : '', clip: typeof s.clip === 'string' ? s.clip : ''
   };
 }
 
@@ -389,7 +389,7 @@ function cleanupAudio() {
   S.projects.forEach(p => p.scenes.forEach(sc => keys.add(recKey(sc)))); keys.add('myvoice'); // تسجيلاتك وعيّنة صوتك بيفضلوا
   S.projects.forEach(p => { keys.add(outroKey(p)); keys.add('vid_' + p.id); }); // vid_ = آخر فيديو متسجّل (علشان الرفع يكمّل)
   DB.keep(keys);
-  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); if (sc.live) ik.add(sc.live); if (sc.clip) ik.add(sc.clip); })); DB.keep(ik, 'img');
+  const ik = new Set(); S.projects.forEach(p => p.scenes.forEach(sc => { if (sc.img) ik.add(sc.img); livesOf(sc).concat(clipsOf(sc)).forEach(k => k && ik.add(k)); })); DB.keep(ik, 'img');
 }
 
 /* ============================== الصور ============================== */
@@ -405,12 +405,12 @@ async function saveImage(file) {
 }
 async function loadImgs(P) {
   const out = {};
-  for (const sc of P.scenes) if (sc.clip && !out[sc.clip]) {
-    const b = await DB.get(sc.clip, 'img'); if (!b) continue;
-    const v = document.createElement('video'); v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.src = URL.createObjectURL(b);
-    await Promise.race([new Promise(res => { v.onloadeddata = res; v.onerror = res; }), sleep(10000)]); if (v.videoWidth) out[sc.clip] = v;
+  for (const sc of P.scenes) for (const ck of clipsOf(sc)) if (ck && !out[ck]) {
+    const b = await DB.get(ck, 'img'); if (!b) continue;
+    const v = document.createElement('video'); v.muted = true; v.loop = false; v.playsInline = true; v.preload = 'auto'; v.setAttribute('playsinline', ''); v.src = URL.createObjectURL(b);
+    await Promise.race([new Promise(res => { v.onloadeddata = res; v.onerror = res; }), sleep(10000)]); if (v.videoWidth) out[ck] = v;
   }
-  for (const sc of P.scenes) for (const key of [sc.img, P.live ? sc.live : '']) {
+  for (const sc of P.scenes) for (const key of [sc.img].concat(P.live ? livesOf(sc) : [])) {
     if (!key || out[key]) continue;
     const b = await DB.get(key, 'img'); if (!b) continue;
     try { out[key] = await createImageBitmap(b); } catch (e) { out[key] = await new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = URL.createObjectURL(b); }); }
@@ -421,6 +421,29 @@ async function loadImgs(P) {
    فيديو ذكاء اصطناعي متحرك بجد غالي (فلوس لكل ثانية)، فالطريقة المجانية: لكل مشهد صورة واقعية بالذكاء الاصطناعي لنفس الممرض/الممرضة
    (sc.shot = وصف اللقطة بالإنجليزي، بيكتبه Gemini مع الشرح) + حركة كاميرا بطيئة + الكلام والنقاط فوقها.
    الصور: Pollinations (ببلاش من غير مفتاح)، ولو فشل → موديل صور Gemini لو المفتاح عنده حصة. كل صورة بتتعمل مرة واحدة وتتحفظ (sc.live). */
+/* كل مشهد = كذا لقطة ورا بعض على قد طول كلامه (Ahmed: «الحركة بتتكرر… عايزها أطول على حسب الكلام وعمل متابع ورا بعض»):
+   sc.shots = وصف كل لقطة (بالإنجليزي، كل واحدة بتكمّل اللي قبلها)، sc.lives = صورها، sc.clips = مقاطعها. sc.shot/live/clip = أول واحدة (للقديم). */
+const SHOT_SEC = 5; // المقطع المجاني ≈ ٣–٥ ثواني
+function needShots(P, sc) {
+  const L = LANGS[P.lang] || { wpm: 140 }; const t = sc.narration || '';
+  const sec = Math.max(t.split(/\s+/).filter(Boolean).length / (L.wpm / 60), t.length / 16) + 1;
+  return clamp(Math.round(sec / SHOT_SEC), 1, 6);
+}
+function shotsOf(sc) { const a = (sc.shots || []).map(x => String(x || '').trim()).filter(Boolean); return a.length ? a : [sc.shot || '']; }
+function livesOf(sc) { return sc.lives && sc.lives.length ? sc.lives : sc.live ? [sc.live] : []; }
+function clipsOf(sc) { return sc.clips && sc.clips.length ? sc.clips : sc.clip ? [sc.clip] : []; }
+function setShotArr(sc, kind, k, val) { const a = (kind === 'lives' ? livesOf(sc) : clipsOf(sc)).slice(); a[k] = val; sc[kind] = a; sc[kind === 'lives' ? 'live' : 'clip'] = a[0] || ''; }
+function clipsDone(sc) { const c = clipsOf(sc); return shotsOf(sc).every((x, k) => c[k]); }
+/** آخر لقطة في المقطع = أول لقطة في اللي بعده (علشان الحركة تبقى متصلة) */
+async function lastFrame(blob) {
+  const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(blob);
+  try {
+    await Promise.race([new Promise((res, rej) => { v.onloadeddata = res; v.onerror = rej; }), sleep(10000)]);
+    v.currentTime = Math.max(0, (v.duration || 1) - 0.08); await Promise.race([new Promise(res => { v.onseeked = res; }), sleep(4000)]);
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; if (!c.width) return null;
+    c.getContext('2d').drawImage(v, 0, 0); return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.92));
+  } catch (e) { return null; } finally { URL.revokeObjectURL(v.src); }
+}
 const LIVE = {
   CAST: {
     f: 'the same friendly Egyptian female nurse in her late 20s, wearing a white hijab and teal nursing scrubs with a stethoscope around her neck',
@@ -428,7 +451,7 @@ const LIVE = {
   },
   PLACES: ['explaining to a small group of nursing students in a bright hospital skills lab', 'walking down a hospital ward corridor talking with two other nurses', 'standing at a patient\'s bedside in a hospital room, kindly explaining to the patient', 'checking a patient\'s vital signs monitor in a hospital room', 'at the nurses station showing a chart to nursing students', 'holding medical equipment and showing it to nursing students'],
   cast(P) { return this.CAST[P.liveWho === 'm' ? 'm' : 'f']; },
-  prompt(P, sc, i) { return 'Photorealistic photo: ' + (sc.shot || ('the nurse ' + this.PLACES[i % this.PLACES.length])) + '. The nurse is ' + this.cast(P) + '. Modern clean hospital in Egypt, natural soft light, candid documentary style, cinematic 35mm, sharp focus, realistic faces and hands. No text, no letters, no captions, no watermark.'; },
+  prompt(P, sc, i, k = 0) { return 'Photorealistic photo: ' + (shotsOf(sc)[k] || ('the nurse ' + this.PLACES[(i + k) % this.PLACES.length])) + '. The nurse is ' + this.cast(P) + '. Modern clean hospital in Egypt, natural soft light, candid documentary style, cinematic 35mm, sharp focus, realistic faces and hands. No text, no letters, no captions, no watermark.'; },
   size(P) { return P.shape === 'port' ? [720, 1280] : [1280, 720]; },
   async pollin(P, prompt, seed) {
     const [w, h] = this.size(P);
@@ -455,38 +478,48 @@ const LIVE = {
     } catch (e) { if (e && e.status === 'cancel') throw e; return null; }
   },
   /** وصف جاهز للنسخ في Kling / Hailuo / Veo (مقطع متحرك ٥–١٠ ثواني) */
-  clipPrompt(P, sc, i) {
-    return 'Realistic cinematic video, 5-10 seconds: ' + (sc.shot || ('the nurse ' + this.PLACES[i % this.PLACES.length])) + '. The nurse is ' + this.cast(P) +
+  clipPrompt(P, sc, i, k = 0) {
+    const sh = shotsOf(sc)[k] || ('the nurse ' + this.PLACES[(i + k) % this.PLACES.length]);
+    return 'Realistic cinematic video, ' + SHOT_SEC + ' seconds: ' + (k ? 'continue smoothly from this exact frame (same people, same place, same light, one continuous action): ' : '') + sh + '. The nurse is ' + this.cast(P) +
       '. The nurse talks, gestures and moves naturally; the people around react naturally; slow smooth camera movement. Modern clean hospital in Egypt, soft natural light. No text, no subtitles, no watermark.' + (P.shape === 'port' ? ' Vertical 9:16.' : ' Horizontal 16:9.');
   },
-  /** صورة مشهد واحد. again = صورة تانية (seed جديد) */
-  async one(P, sc, i, again) {
-    const prompt = this.prompt(P, sc, i); if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
-    if (again) sc.seedX = Math.floor(Math.random() * 99999);
-    const seed = P.seed + i * 101 + (sc.seedX || 0);
+  /** صورة لقطة k من المشهد. again = صورة تانية (seed جديد) */
+  async one(P, sc, i, again, k = 0) {
+    const prompt = this.prompt(P, sc, i, k); if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
+    if (again && !k) sc.seedX = Math.floor(Math.random() * 99999);
+    const seed = P.seed + i * 101 + k * 7 + (sc.seedX || 0);
     const b = (await this.pollin(P, prompt, seed)) || (await this.gemini(P, prompt));
     if (!b) return false;
-    sc.live = await saveImage(b); sc.liveP = hash(prompt); return true;
+    setShotArr(sc, 'lives', k, await saveImage(b)); const ps = (sc.livePs || [sc.liveP]).slice(); ps[k] = hash(prompt); sc.livePs = ps; sc.liveP = ps[0]; return true;
   },
-  /** المشاهد اللي ملهاش وصف لقطة (مشروع قديم أو اتكتب بالإيد) → طلب Gemini واحد يكتبها */
+  /** المشاهد اللي لقطاتها أقل من طول كلامها → طلب Gemini واحد يكتب لقطات متتابعة (ولو مفيش مفتاح: «بيكمّل نفس الحركة») */
   async shots(P) {
-    const miss = P.scenes.map((sc, i) => [sc, i]).filter(([sc]) => !sc.shot); if (!miss.length || !S.key) return;
-    try {
-      const body = { contents: [{ role: 'user', parts: [{ text: liveRule(P.liveWho) + '\nWrite shot for each of these scenes of a nursing explainer video. Return JSON {"shots":[...]} in the same order.\n' + miss.map(([sc], k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 300)).join('\n') }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { shots: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['shots'] } } };
+    const miss = P.scenes.map((sc, i) => [sc, i]).filter(([sc]) => !(sc.kind === 'image' && sc.img) && shotsOf(sc).filter(Boolean).length < needShots(P, sc));
+    if (!miss.length) return;
+    if (S.key) try {
+      const body = { contents: [{ role: 'user', parts: [{ text: liveRule(P.liveWho) + '\nWrite the shots for each of these scenes of a nursing explainer video, exactly the number asked, in order. Return JSON {"scenes":[{"shots":[...]}, ...]} in the same order.\n' + miss.map(([sc], k) => (k + 1) + '. (' + needShots(P, sc) + ' shots) ' + sc.heading + ' — ' + sc.narration.slice(0, 500) + (shotsOf(sc)[0] ? ' [first shot already: ' + shotsOf(sc)[0] + ']' : '')).join('\n') }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { shots: { type: 'ARRAY', items: { type: 'STRING' } } } } } }, required: ['scenes'] } } };
       const { json } = await G.generate(await G.textModels(), body);
       const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-      miss.forEach(([sc], k) => { if (d.shots && d.shots[k]) sc.shot = String(d.shots[k]).trim(); });
+      miss.forEach(([sc], k) => { const a = ((d.scenes || [])[k] || {}).shots; if (Array.isArray(a) && a.length) { sc.shots = a.map(x => String(x).trim()).filter(Boolean).slice(0, 6); sc.shot = sc.shots[0]; } });
     } catch (e) { if (e && e.status === 'cancel') throw e; }
+    miss.forEach(([sc, i]) => { const a = shotsOf(sc).filter(Boolean); if (!a.length) a.push('the nurse ' + this.PLACES[i % this.PLACES.length]); while (a.length < needShots(P, sc)) a.push('the nurse continues the same action naturally, the camera slowly moves to a new angle'); sc.shots = a; sc.shot = a[0]; });
   },
   async make(P, onStep) {
     await this.shots(P);
-    const need = []; for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (sc.kind === 'image' && sc.img) continue; if (!sc.live || sc.liveP !== hash(this.prompt(P, sc, i)) || !(await DB.get(sc.live, 'img'))) need.push(i); }
+    const need = [];
+    for (let i = 0; i < P.scenes.length; i++) {
+      const sc = P.scenes[i]; if (sc.kind === 'image' && sc.img) continue; const L = livesOf(sc), ps = sc.livePs || [sc.liveP];
+      for (let k = 0; k < shotsOf(sc).length; k++) if (!L[k] || ps[k] !== hash(this.prompt(P, sc, i, k)) || !(await DB.get(L[k], 'img'))) need.push([i, k]);
+    }
     let ok = 0;
-    for (let n = 0; n < need.length; n++) { onStep && onStep(n + 1, need.length); if (await this.one(P, P.scenes[need[n]], need[n])) { ok++; save(); } }
+    for (let n = 0; n < need.length; n++) { onStep && onStep(n + 1, need.length); const [i, k] = need[n]; if (await this.one(P, P.scenes[i], i, false, k)) { ok++; save(); } }
     return { need: need.length, ok };
   }
 };
+function liveRule(who) {
+  return `- LIVE VIDEO: the video is told by a real-looking ${who === 'm' ? 'male' : 'female'} NURSE who walks through a hospital: teaching nursing students, walking the ward with other nurses, entering patients' rooms and explaining at the bedside, showing equipment, checking monitors. For EVERY scene write shots = a list of CONSECUTIVE camera shots (one per ~${SHOT_SEC} seconds of that scene's narration ≈ one per 12 spoken words, 1–6 shots) that together show ONE continuous real action following what the narration says, in order, each shot continuing exactly where the previous one ended (e.g. 1: the nurse walks with two students toward room 4; 2: she knocks and enters, greeting the patient; 3: she checks the patient's IV line while explaining). Each shot = English, 12–35 words, one realistic moment in a fitting place (skills lab, ward corridor, patient room, nurses station, ICU…). Vary angles between shots (wide, medium, close-up of hands/equipment). Never describe the nurse's face/clothes (added automatically), never ask for text, letters, labels or diagrams. The narration may speak like a nurse guiding the students ("come with me to the patient's room…").`;
+}
 /* ---------- فهّمني يحرّك الصور لوحده (Ahmed: «ما تخلي فهّمني يعمل الحاجات دي») ----------
    Kling/Hailuo/Veo مفيهمش API ببلاش، فبنستخدم موديلات «صورة ← فيديو» المجانية على Hugging Face (Wan / LTX-Video…):
    نفس فكرة الصوت المجاني: قائمة معروفة + بحث عن اللي شغال دلوقتي، ولو موديل وقع ننقل للي بعده. صورة المشهد (sc.live) = أول لقطة. */
@@ -555,24 +588,37 @@ const VID = {
     const vr = await fetch(url, { headers: HF.hdr() }); if (!vr.ok) throw new GErr('file ' + vr.status, 'vbad');
     const b = await vr.blob(); if (b.size < 20000) throw new GErr('فيديو فاضي', 'vbad'); return b;
   },
-  /** يحرّك مشهد واحد: بيلف على الموديلات لحد ما واحد ينجح. false = محدش نفع دلوقتي */
+  /** يحرّك مشهد واحد لقطة لقطة: اللقطة الأولى من صورة المشهد، وكل لقطة بعدها من آخر فريم في اللي قبلها (حركة متصلة).
+      بيكمّل من مكان ما وقف. false = فيه لقطة محدش من الموديلات نفعها دلوقتي */
   async one(P, sc, i, onWait) {
-    if (!sc.live || !(await DB.get(sc.live, 'img'))) { onWait && onWait('بيعمل صورة المشهد الأول…'); if (!sc.shot) await LIVE.shots(P); if (!(await LIVE.one(P, sc, i))) return false; }
-    const img = await DB.get(sc.live, 'img'); const prompt = LIVE.clipPrompt(P, sc, i);
-    await this.discover();
-    for (const sp of this.list()) {
-      if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
-      onWait && onWait('بيحرّك الصورة بـ ' + sp.split('/')[1] + '… (الموديل المجاني بياخد دقيقة أو اتنين)');
-      try { const b = await this.once(sp, img, prompt); sc.clip = 'clip_' + uid(); await DB.put(sc.clip, b, 'img'); sc.clipAI = 1; save(); return true; }
-      catch (e) { if (e && e.status === 'cancel') throw e; this.bad.add(sp); this.why[sp] = (e && e.message) || 'وقع'; delete this._api[sp]; }
+    if (shotsOf(sc).filter(Boolean).length < needShots(P, sc)) { onWait && onWait('بيقسّم المشهد للقطات…'); await LIVE.shots(P); save(); }
+    const n = shotsOf(sc).length; await this.discover();
+    for (let k = 0; k < n; k++) {
+      const C = clipsOf(sc); if (C[k] && await DB.get(C[k], 'img')) continue;
+      const tag = n > 1 ? 'لقطة ' + (k + 1) + ' من ' + n + ': ' : '';
+      let img = null;
+      if (k && C[k - 1]) { const pb = await DB.get(C[k - 1], 'img'); if (pb) img = await lastFrame(pb); }
+      if (!img) {
+        const L = livesOf(sc);
+        if (!L[k] || !(await DB.get(L[k], 'img'))) { onWait && onWait(tag + 'بيعمل الصورة الأول…'); if (!(await LIVE.one(P, sc, i, false, k))) return false; }
+        img = await DB.get(livesOf(sc)[k], 'img');
+      }
+      const prompt = LIVE.clipPrompt(P, sc, i, k); let done = false;
+      for (const sp of this.list()) {
+        if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+        onWait && onWait(tag + 'بيحرّكها بـ ' + sp.split('/')[1] + '… (دقيقة أو اتنين)');
+        try { const b = await this.once(sp, img, prompt); const key = 'clip_' + uid(); await DB.put(key, b, 'img'); setShotArr(sc, 'clips', k, key); sc.clipAI = 1; save(); done = true; break; }
+        catch (e) { if (e && e.status === 'cancel') throw e; this.bad.add(sp); this.why[sp] = (e && e.message) || 'وقع'; delete this._api[sp]; }
+      }
+      if (!done) return false;
     }
-    return false;
+    return true;
   },
   /** أهم المشاهد للحركة: اللي فيها مريض/مشي/فحص، من غير العنوان والسؤال والملخص */
   pick(P, mode) {
-    const idx = P.scenes.map((sc, i) => i).filter(i => { const sc = P.scenes[i]; return !sc.clip && !(sc.kind === 'image' && sc.img); });
+    const idx = P.scenes.map((sc, i) => i).filter(i => { const sc = P.scenes[i]; return !clipsDone(sc) && !(sc.kind === 'image' && sc.img); });
     if (mode === 'all') return idx;
-    const score = i => { const sc = P.scenes[i]; return (/patient|bedside|walk|corridor|ward|examin|check|monitor/i.test(sc.shot || '') ? 2 : 0) - (/title|quiz|summary/.test(sc.kind) ? 3 : 0); };
+    const score = i => { const sc = P.scenes[i]; return (/patient|bedside|walk|corridor|ward|examin|check|monitor/i.test(shotsOf(sc).join(' ')) ? 2 : 0) - (/title|quiz|summary/.test(sc.kind) ? 3 : 0); };
     return idx.sort((a, b) => score(b) - score(a) || a - b).slice(0, 3).sort((a, b) => a - b);
   },
   async make(P, idx, onStep) {
@@ -592,7 +638,8 @@ async function previewScene(P, i) {
   const tmp = Object.assign({}, P, { scenes: [sc], brand: false });
   await fontsReady(); const TL = buildTimeline(tmp, [a || null], null); const imgs = await loadImgs(tmp);
   const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
-  const has = sc.clip && Object.values(imgs).some(x => x && x.videoWidth) ? '🎥 متحرّك' : (P.live && sc.live) ? '🖼️ صورة بس (لسه متحرّكش)' : '📝 الشكل العادي';
+  const nc = clipsOf(sc).filter(k => imgs[k] && imgs[k].videoWidth).length, ns = Math.max(1, shotsOf(sc).length);
+  const has = nc ? '🎥 ' + nc + ' من ' + ns + ' لقطات متحرّكة' : (P.live && livesOf(sc)[0]) ? '🖼️ ' + livesOf(sc).filter(Boolean).length + ' صور (لسه متحرّكش)' : '📝 الشكل العادي';
   d.innerHTML = `<div class="ovl-box"><div class="row" style="justify-content:space-between;align-items:center"><b>المشهد ${i + 1}: ${esc(sc.heading || '')}</b><button class="icon-btn" id="pvx" aria-label="اقفل">✕</button></div>
     <canvas id="pvc" style="width:100%;border-radius:12px;background:#000;margin:8px 0"></canvas>
     <div class="row"><button class="btn sm" id="pvp">⏸️ وقّف</button><button class="btn ghost sm" id="pvr">🔁 من الأول</button></div>
@@ -622,9 +669,6 @@ function clipHelp() {
     <p class="note">💡 الصورة نفسها هي أول لقطة في المقطع، فالممرضة بتفضل نفس الشخص في كل المشاهد. الرصيد المجاني كل يوم يكفي كام مقطع، فاعمل المشاهد المهمة بس (دخول المريض، الفحص…).</p>
     <button class="btn" id="chx" style="width:100%">تمام</button></div>`;
   const close = () => d.remove(); const unback = backClose(close); $('#chx', d).onclick = () => { unback(); close(); };
-}
-function liveRule(who) {
-  return `- LIVE VIDEO: the video is told by a real-looking ${who === 'm' ? 'male' : 'female'} NURSE who walks through a hospital: teaching nursing students, walking the ward with other nurses, entering patients' rooms and explaining at the bedside, showing equipment, checking monitors. For EVERY scene write shot = an English description (15–40 words) of one realistic PHOTO for that scene that shows "the nurse" DOING what the narration talks about in a fitting place (skills lab, classroom, ward corridor, patient room, nurses station, ICU, pharmacy…), with students/nurses/patients when it fits. Vary places, actions and camera angles (wide shot, medium shot, close-up of hands/equipment) from scene to scene. Never describe the nurse's face/clothes (that is added automatically), never ask for text, letters, labels or diagrams in the photo. The narration may speak like a nurse guiding the students ("come with me to the patient's room…").`;
 }
 function pickFile(accept) {
   return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.onchange = () => res(i.files[0] || null); i.click(); });
@@ -1566,24 +1610,36 @@ class Renderer {
   }
 
   /** شرح حي: الصورة مالية الشاشة + حركة كاميرا بطيئة (كل مشهد اتجاه) + تغميق ناحية الكلام علشان يتقري */
-  /** المقطع المتحرك بيمشي مع وقت الفيديو (بيتعاد لو أقصر من المشهد) */
-  clipSync(v, lt) {
+  /** المقطع المتحرك بيمشي مع وقت اللقطة بتاعته (من غير تكرار): لو أقصر من اللقطة بيتبطّأ شوية، ولو خلص بيقف على آخر فريم */
+  clipSync(v, segT, segDur) {
     if (this._clip !== v) { if (this._clip) try { this._clip.pause(); } catch (e) { } this._clip = v; }
-    const want = lt % (v.duration || 5);
-    if (this.playing) {
+    const D = v.duration || 5; const rate = clamp(D / Math.max(0.5, segDur || D), 0.5, 1); const want = Math.min(segT * rate, Math.max(0, D - 0.05));
+    if (this.playing && want < D - 0.1) {
+      try { if (Math.abs(v.playbackRate - rate) > 0.01) v.playbackRate = rate; } catch (e) { }
       if (v.paused) { try { v.currentTime = want; } catch (e) { } v.play().catch(() => { }); }
-      else if (Math.abs(v.currentTime - want) > 0.6 && !(want < 0.6 && v.currentTime > v.duration - 0.6)) try { v.currentTime = want; } catch (e) { }
+      else if (Math.abs(v.currentTime - want) > 0.6) try { v.currentTime = want; } catch (e) { }
     } else { if (!v.paused) v.pause(); if (Math.abs(v.currentTime - want) > 0.08) try { v.currentTime = want; } catch (e) { } }
   }
-  pauseClips() { this.playing = false; Object.values(this.imgs).forEach(v => { if (v && v.pause) try { v.pause(); } catch (e) { } }); }
-  liveBg(img, S1, lt, full) {
-    const ctx = this.ctx, W = this.W, H = this.H; const vid = !!img.videoWidth; const p = clamp(lt / Math.max(3, S1.dur), 0, 1); const z = vid ? 1.0 + 0.03 * p : 1.06 + 0.09 * p;
+  pauseClips() { this.playing = false; this._clip = null; Object.values(this.imgs).forEach(v => { if (v && v.pause) try { v.pause(); } catch (e) { } }); }
+  /** لقطات المشهد بالترتيب: مقطع متحرك لو موجود، وإلا صورتها (لو شرح حي). اللقطة اللي ملهاش حاجة بتتشال واللي قبلها بتطوّل */
+  shotMedia(sc) {
+    const own = sc.kind === 'image' && sc.img; if (own) return [];
+    const C = clipsOf(sc), L = this.P.live ? livesOf(sc) : [], n = Math.max(C.length, L.length), out = [];
+    for (let k = 0; k < n; k++) { const m = (C[k] && this.imgs[C[k]]) || (L[k] && this.imgs[L[k]]); if (m) out.push(m); }
+    return out;
+  }
+  /** صورة/مقطع مالي الشاشة + حركة كاميرا بطيئة (كل لقطة اتجاه) */
+  drawMedia(img, n, p) {
+    const ctx = this.ctx, W = this.W, H = this.H; const vid = !!img.videoWidth; const z = vid ? 1.0 + 0.03 * p : 1.06 + 0.09 * p;
     const iw = img.videoWidth || img.width, ih = img.videoHeight || img.height;
     const k = Math.max(W / iw, H / ih) * z, w = iw * k, h = ih * k;
-    const d = [[1, 0.3], [-1, -0.3], [0.3, 1], [-0.3, -1]][S1.i % 4];
+    const d = [[1, 0.3], [-1, -0.3], [0.3, 1], [-0.3, -1]][n % 4];
     const x = (W - w) / 2 + d[0] * (p - 0.5) * (w - W), y = (H - h) / 2 + d[1] * (p - 0.5) * (h - H);
     ctx.drawImage(img, x, y, w, h);
-    let g;
+  }
+  /** تغميق ناحية الكلام علشان يتقري */
+  overlay(full) {
+    const ctx = this.ctx, W = this.W, H = this.H; let g;
     if (full) { ctx.fillStyle = 'rgba(6,8,20,.58)'; ctx.fillRect(0, 0, W, H); }
     else if (this.land) {
       g = this.rtl ? ctx.createLinearGradient(W, 0, 0, 0) : ctx.createLinearGradient(0, 0, W, 0);
@@ -1595,13 +1651,22 @@ class Renderer {
     }
     g = ctx.createLinearGradient(0, H * 0.72, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.55)'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.72, W, H * 0.28); // الترجمة
   }
+  /** خلفية المشهد: اللقطات ورا بعض، وقت المشهد مقسوم عليهم بالتساوي، ودخول ناعم من اللقطة اللي قبلها */
+  liveBg(M, S1, lt, full) {
+    const ctx = this.ctx, n = M.length, d = Math.max(0.5, S1.dur / n); const k = Math.min(n - 1, Math.floor(Math.max(0, lt) / d)); const segT = lt - k * d;
+    const cur = M[k]; if (cur.videoWidth) this.clipSync(cur, segT, d); else if (this._clip) { try { this._clip.pause(); } catch (e) { } this._clip = null; }
+    const FADE = 0.45;
+    if (k > 0 && segT < FADE) {
+      const pv = M[k - 1]; if (pv.videoWidth && pv !== cur) { if (!pv.paused) pv.pause(); const e = Math.max(0, (pv.duration || 5) - 0.05); if (Math.abs(pv.currentTime - e) > 0.1) try { pv.currentTime = e; } catch (er) { } }
+      this.drawMedia(pv, S1.i + k - 1, 1); ctx.save(); ctx.globalAlpha *= ease(segT / FADE); this.drawMedia(cur, S1.i + k, clamp(segT / d, 0, 1)); ctx.restore();
+    } else this.drawMedia(cur, S1.i + k, clamp(segT / d, 0, 1));
+    this.overlay(full);
+  }
   drawScene(S1, lt) {
-    const sc = S1.sc; const own = sc.kind === 'image' && sc.img; // صورتك اللي رفعتها بتفضل زي ما هي
-    const clip = sc.clip && !own ? this.imgs[sc.clip] : null; if (clip) this.clipSync(clip, lt); else if (this._clip) { try { this._clip.pause(); } catch (e) { } this._clip = null; }
-    const live = clip || (this.P.live && sc.live && !own ? this.imgs[sc.live] : null);
-    if (!live) return this.drawScene2(S1, lt);
+    const sc = S1.sc; const M = this.shotMedia(sc);
+    if (!M.length) { if (this._clip) { try { this._clip.pause(); } catch (e) { } this._clip = null; } return this.drawScene2(S1, lt); }
     const T0 = this.T; this.T = Object.assign({}, T0.light ? THEMES.grape : T0, { card: 'rgba(255,255,255,.13)', cardLine: 'rgba(255,255,255,.22)' }); this._live = true;
-    try { this.liveBg(live, S1, lt, sc.kind === 'compare' || sc.kind === 'quiz' || sc.kind === 'title'); return this.drawScene2(S1, lt); }
+    try { this.liveBg(M, S1, lt, sc.kind === 'compare' || sc.kind === 'quiz' || sc.kind === 'title'); return this.drawScene2(S1, lt); }
     finally { this.T = T0; this._live = false; }
   }
   drawScene2(S1, lt) {
@@ -2273,7 +2338,7 @@ function viewEdit(P) {
   $('#cliphelp').onclick = clipHelp;
   $('#eauto').onchange = e => { P.autoClip = e.target.value; S.autoClip = P.autoClip; save2(); };
   $('#elwho').onchange = e => { P.liveWho = e.target.value; S.liveWho = P.liveWho; save2(); toast('الصور هتتعمل من جديد بالشخصية دي لما تعمل الفيديو'); };
-  $('#elall').onclick = () => { if (!confirm('تعمل كل صور المشاهد من جديد؟ (بتاخد نت ووقت)')) return; P.seed = 1 + Math.floor(Math.random() * 99999); P.scenes.forEach(sc => { sc.live = ''; sc.seedX = 0; }); save2(); drawScenes(); toast('هتتعمل لما تدوس «اعمل الفيديو»'); };
+  $('#elall').onclick = () => { if (!confirm('تعمل كل صور المشاهد من جديد؟ (بتاخد نت ووقت)')) return; P.seed = 1 + Math.floor(Math.random() * 99999); P.scenes.forEach(sc => { sc.live = ''; sc.lives = []; sc.seedX = 0; }); save2(); drawScenes(); toast('هتتعمل لما تدوس «اعمل الفيديو»'); };
   const tr = async mode => {
     if (!S.key) return toast('محتاج مفتاح Gemini الأول (من الإعدادات)');
     busy.show(mode === 'ar' ? 'بيعمل الترجمة العربي… 🇪🇬' : 'بيترجم الفيديو لـ ' + LANGS[P.lang].label + '… 🌍', '', 0, false);
@@ -2344,7 +2409,7 @@ function viewEdit(P) {
 
   const box = $('#scenes');
   const drawScenes = () => {
-    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length, !isAr(P.lang), P.live)).join('');
+    box.innerHTML = P.scenes.map((sc, i) => sceneCard(sc, i, P.scenes.length, !isAr(P.lang), P.live, P)).join('');
     $$('.scene', box).forEach(card => {
       const i = +card.dataset.i, sc = P.scenes[i];
       $$('input[data-k],textarea[data-k]', card).forEach(x => { if (x.dataset.k !== 'ar') x.dir = 'auto'; });
@@ -2352,6 +2417,7 @@ function viewEdit(P) {
         const k = inp.dataset.k; let v = inp.value;
         if (k === 'items') { sc.items = v.split('\n').map(x => x.trim()).filter(Boolean); }
         else if (k === 'ar') { sc.ar = v.split('\n').map(x => x.trim()).filter(Boolean); }
+        else if (k === 'shots') { sc.shots = v.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 6); sc.shot = sc.shots[0] || ''; }
         else if (k === 'answer') sc.answer = clamp((parseInt(v, 10) || 1) - 1, 0, 9);
         else sc[k] = v;
         if (k === 'kind') { save2(); drawScenes(); return; }
@@ -2370,20 +2436,25 @@ function viewEdit(P) {
           return;
         }
         if (a === 'cprompt') {
-          if (!sc.shot && S.key) { busy.cancelled = false; busy.show('بيكتب وصف اللقطة…', '', null, true); try { await LIVE.shots(P); save2(); } catch (e) { } busy.hide(); }
-          const tx = LIVE.clipPrompt(P, sc, i);
+          if (shotsOf(sc).filter(Boolean).length < needShots(P, sc)) { busy.cancelled = false; busy.show('بيكتب وصف اللقطات…', '', null, true); try { await LIVE.shots(P); save2(); } catch (e) { } busy.hide(); }
+          const n = shotsOf(sc).length; const tx = n > 1 ? shotsOf(sc).map((x, k) => '— لقطة ' + (k + 1) + ' من ' + n + (k ? ' (ابدأها من آخر فريم في اللقطة ' + k + ')' : ' (ابدأها من صورة المشهد)') + ':\n' + LIVE.clipPrompt(P, sc, i, k)).join('\n\n') : LIVE.clipPrompt(P, sc, i);
           try { await navigator.clipboard.writeText(tx); toast('اتنسخ ✅ الصقه في Kling أو Hailuo'); } catch (e) { window.prompt('انسخ الوصف ده:', tx); }
           return;
         }
-        if (a === 'dlimg') { const bl = await DB.get(sc.live, 'img'); if (!bl) return toast('اعمل الصورة الأول'); const url = URL.createObjectURL(bl); const l = document.createElement('a'); l.href = url; l.download = 'fahhemny-scene-' + (i + 1) + '.jpg'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('الصورة نزلت ✅'); return; }
+        if (a === 'dlimg') { const bl = await DB.get(livesOf(sc)[0], 'img'); if (!bl) return toast('اعمل الصورة الأول'); const url = URL.createObjectURL(bl); const l = document.createElement('a'); l.href = url; l.download = 'fahhemny-scene-' + (i + 1) + '.jpg'; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000); toast('الصورة نزلت ✅'); return; }
         if (a === 'clip') {
           const f = await pickFile('video/*'); if (!f) return; if (f.size > 80 * 1048576) return toast('المقطع كبير أوي (أكتر من 80 ميجا). نزّله بجودة أقل');
-          const k2 = 'clip_' + uid(); await DB.put(k2, f, 'img'); sc.clip = k2; save2(); drawScenes(); toast('المقطع اتحط ✅ هيتعاد لحد ما كلام المشهد يخلص'); return;
+          const C = clipsOf(sc), n = Math.max(1, shotsOf(sc).length); let k = 0; while (k < n && C[k]) k++;
+          if (k >= n) { if (!confirm('كل اللقطات ليها مقاطع. تشيلهم وتحط ده الأول؟')) return; sc.clips = []; sc.clip = ''; k = 0; }
+          const k2 = 'clip_' + uid(); await DB.put(k2, f, 'img'); setShotArr(sc, 'clips', k, k2); save2(); drawScenes();
+          toast(n > 1 ? 'المقطع اتحط للقطة ' + (k + 1) + ' من ' + n + ' ✅' + (k + 1 < n ? ' ارفع اللي بعده' : '') : 'المقطع اتحط ✅'); return;
         }
-        if (a === 'noclip') { sc.clip = ''; save2(); drawScenes(); return; }
+        if (a === 'noclip') { sc.clips = []; sc.clip = ''; sc.clipAI = 0; save2(); drawScenes(); return; }
         if (a === 'relive') {
           busy.cancelled = false; busy.show('بيعمل صورة المشهد ' + (i + 1) + '… 🎬', 'ممكن تاخد دقيقة', null, true);
-          try { if (!sc.shot) await LIVE.shots(P); const ok = await LIVE.one(P, sc, i, !!sc.live); busy.hide(); if (!ok) toast('الصورة مطلعتش دلوقتي، جرّب كمان شوية', 4000); save2(); drawScenes(); }
+          try { await LIVE.shots(P); const again = !!livesOf(sc)[0], n = shotsOf(sc).length; let ok = 0;
+            for (let k = 0; k < n; k++) { if (n > 1) busy.sub('صورة ' + (k + 1) + ' من ' + n, k / n); if (await LIVE.one(P, sc, i, again && !k, k)) ok++; else if (!again) break; }
+            busy.hide(); if (ok < n) toast('اتعمل ' + ok + ' من ' + n + ' صور، جرّب كمان شوية', 4000); save2(); drawScenes(); }
           catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
           return;
         }
@@ -2395,9 +2466,10 @@ function viewEdit(P) {
       });
     });
     $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
-    const nImg = P.scenes.filter(x => x.live).length, nClip = P.scenes.filter(x => x.clip).length;
-    const ps = $('#pvsel'), old = ps.value; ps.innerHTML = P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${x.clip ? ' 🎥' : x.live && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old && +old < P.scenes.length) ps.value = old;
-    $('#allnote').textContent = '🖼️ ' + nImg + ' من ' + P.scenes.length + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
+    const sh = P.scenes.filter(x => !(x.kind === 'image' && x.img)), nShot = sh.reduce((a, x) => a + Math.max(1, shotsOf(x).length), 0);
+    const nImg = sh.reduce((a, x) => a + livesOf(x).filter(Boolean).length, 0), nClip = sh.reduce((a, x) => a + clipsOf(x).filter(Boolean).length, 0);
+    const ps = $('#pvsel'), old = ps.value; ps.innerHTML = P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${clipsDone(x) ? ' 🎥' : clipsOf(x).some(Boolean) ? ' 🎥…' : livesOf(x)[0] && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old && +old < P.scenes.length) ps.value = old;
+    $('#allnote').textContent = '🎞️ ' + nShot + ' لقطة · 🖼️ ' + nImg + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
   drawScenes();
@@ -2433,7 +2505,7 @@ function viewEdit(P) {
   $('#make').onclick = () => makeVideo(P);
 }
 
-function sceneCard(sc, i, n, showAr, live) {
+function sceneCard(sc, i, n, showAr, live, P) {
   const k = sc.kind;
   const itemsLabel = { image: 'حاجات تلاحظها في الصورة (اختياري، كل واحدة في سطر)', compare: 'الصفوف (كل سطر: الناحية الأولى || الناحية التانية)', quiz: 'الاختيارات (كل اختيار في سطر)', title: 'جملة تحت العنوان', definition: 'ملاحظات (اختياري، كل واحدة في سطر)', number: 'ملاحظات (اختياري)', example: 'سطور إضافية (اختياري)' }[k] || 'النقط (كل نقطة في سطر)';
   const headLabel = { image: 'التعليق على الصورة', title: 'عنوان الفيديو', definition: 'المصطلح', number: 'الرقم ده معناه إيه', quiz: 'السؤال' }[k] || 'العنوان';
@@ -2449,10 +2521,11 @@ function sceneCard(sc, i, n, showAr, live) {
     ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
     <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
-    ${live ? `<label>🎬 اللي بيحصل في الصورة (بالإنجليزي أحسن)</label><textarea data-k="shot" rows="2" placeholder="the nurse explaining to nursing students in a skills lab">${esc(sc.shot || '')}</textarea>
-    <div class="imgrow">${sc.live ? `<img class="thumb live" data-thumb="${esc(sc.live)}" alt="">` : '<small class="note">الصورة هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${sc.live ? '🔄 صورة تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
+    ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>
+    <small class="note">الكلام ده ≈ ${needShots(P, sc)} لقطة · كل لقطة بتكمّل من آخر فريم في اللي قبلها</small>
+    <div class="imgrow">${livesOf(sc).filter(Boolean).length ? livesOf(sc).filter(Boolean).map(k => `<img class="thumb live" data-thumb="${esc(k)}" alt="">`).join('') : '<small class="note">الصور هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${livesOf(sc)[0] ? '🔄 صور تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
     ${k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
-    <div class="imgrow cliprow">${sc.clip ? '<span class="note">✅ فيه مقطع</span>' : ''}<button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button><button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${sc.live ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${sc.clip ? '🔄 غيّر المقطع' : '＋ ارفع مقطع'}</button>${sc.clip ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
+    <div class="imgrow cliprow">${clipsOf(sc).some(Boolean) ? '<span class="note">' + (clipsDone(sc) ? '✅' : '⏳') + ' ' + clipsOf(sc).filter(Boolean).length + ' من ' + Math.max(1, shotsOf(sc).length) + ' مقاطع</span>' : ''}<button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button><button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${livesOf(sc)[0] ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${clipsDone(sc) ? '🔄 غيّر المقاطع' : '＋ ارفع مقطع'}</button>${clipsOf(sc).some(Boolean) ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
   </div>`;
