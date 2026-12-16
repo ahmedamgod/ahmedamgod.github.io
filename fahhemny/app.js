@@ -584,6 +584,30 @@ const VID = {
     return { ok, n: idx.length };
   }
 };
+/** Ahmed: «زرار أختار المشهد اللي حابب أشوفه وهو بيتحرك قبل ما أعمل الفيديو كله»: المشهد لوحده في شاشة صغيرة
+    (الصورة/المقطع + النقاط + الترجمة، والصوت لو اتعمل قبل كده)، من غير ما يعمل الفيديو كله ولا يصرف حصة */
+async function previewScene(P, i) {
+  const sc = P.scenes[i]; if (!sc) return;
+  const a = P.voice === 'none' ? null : await DB.get(audioKey(sc, P.voice, P.lang, P.vstyle || ''));
+  const tmp = Object.assign({}, P, { scenes: [sc], brand: false });
+  await fontsReady(); const TL = buildTimeline(tmp, [a || null], null); const imgs = await loadImgs(tmp);
+  const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
+  const has = sc.clip && Object.values(imgs).some(x => x && x.videoWidth) ? '🎥 متحرّك' : (P.live && sc.live) ? '🖼️ صورة بس (لسه متحرّكش)' : '📝 الشكل العادي';
+  d.innerHTML = `<div class="ovl-box"><div class="row" style="justify-content:space-between;align-items:center"><b>المشهد ${i + 1}: ${esc(sc.heading || '')}</b><button class="icon-btn" id="pvx" aria-label="اقفل">✕</button></div>
+    <canvas id="pvc" style="width:100%;border-radius:12px;background:#000;margin:8px 0"></canvas>
+    <div class="row"><button class="btn sm" id="pvp">⏸️ وقّف</button><button class="btn ghost sm" id="pvr">🔁 من الأول</button></div>
+    <p class="note">${has}${a ? '' : ' · من غير صوت لسه (الصوت بيتعمل مع الفيديو)'}</p>
+    <div class="row" id="pvact">${P.scenes.length > 1 ? `<button class="btn ghost sm grow" id="pvprev"${i ? '' : ' disabled'}>→ اللي قبله</button><button class="btn ghost sm grow" id="pvnext"${i < P.scenes.length - 1 ? '' : ' disabled'}>اللي بعده ←</button>` : ''}</div></div>`;
+  const pl = new Player($('#pvc', d), tmp, TL, (t, end) => { if (end) $('#pvp', d).textContent = '▶️ شغّل'; }, imgs);
+  pl.play(0);
+  let closed = false; const close = () => { if (closed) return; closed = true; pl.destroy(); pl.R.pauseClips(); d.remove(); };
+  const unback = backClose(close); const done = () => { unback(); close(); };
+  $('#pvx', d).onclick = done;
+  $('#pvp', d).onclick = () => { if (pl.playing) { pl.pause(); $('#pvp', d).textContent = '▶️ شغّل'; } else { pl.play(); $('#pvp', d).textContent = '⏸️ وقّف'; } };
+  $('#pvr', d).onclick = () => { pl.play(0); $('#pvp', d).textContent = '⏸️ وقّف'; };
+  const nav = k => { done(); setTimeout(() => previewScene(P, k), 80); };
+  const pv = $('#pvprev', d), nx = $('#pvnext', d); if (pv) pv.onclick = () => nav(i - 1); if (nx) nx.onclick = () => nav(i + 1);
+}
 function clipHelp() {
   const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
   d.innerHTML = `<div class="ovl-box"><b>🎥 الناس تتحرك بجد (ببلاش)</b>
@@ -2213,6 +2237,7 @@ function viewEdit(P) {
   <div class="card allbox" style="margin-top:14px"><b>🎬 كل المشاهد مرة واحدة</b>
     <p class="note" id="allnote"></p>
     <div class="row"><button class="btn grow" id="allimg" type="button">🎬 اعمل صور كل المشاهد</button><button class="btn grow" id="allclip" type="button">🤖 حرّك كل المشاهد</button></div>
+    <div class="row" style="margin-top:8px"><select id="pvsel" class="grow"></select><button class="btn ghost" id="pvgo" type="button">▶️ شوفه</button></div>
     <p class="note">بيكمّل من مكان ما وقف: اللي اتعمل قبل كده مش بيتعاد. التحريك بياخد دقيقة أو اتنين لكل مشهد، سيب الشاشة مفتوحة.</p></div>
   <button class="btn danger sm" id="del" style="margin-top:18px">🗑 امسح الفيديو ده</button>
   <div class="sticky"><div class="in"><button class="btn big" id="make">🎬 اعمل الفيديو</button></div></div>`;
@@ -2335,6 +2360,7 @@ function viewEdit(P) {
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
+        if (a === 'pview') { try { await previewScene(P, i); } catch (e) { errorMsg(e); } return; }
         if (a === 'autoclip') {
           busy.cancelled = false; busy.show('بيحرّك المشهد ' + (i + 1) + '… 🎥', 'ممكن ياخد كام دقيقة، سيب الشاشة مفتوحة', null, true);
           try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
@@ -2370,11 +2396,13 @@ function viewEdit(P) {
     });
     $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
     const nImg = P.scenes.filter(x => x.live).length, nClip = P.scenes.filter(x => x.clip).length;
+    const ps = $('#pvsel'), old = ps.value; ps.innerHTML = P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${x.clip ? ' 🎥' : x.live && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old && +old < P.scenes.length) ps.value = old;
     $('#allnote').textContent = '🖼️ ' + nImg + ' من ' + P.scenes.length + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
   drawScenes();
   const liveOn = () => { if (P.live) return; P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
+  $('#pvgo').onclick = async () => { try { await previewScene(P, +$('#pvsel').value || 0); } catch (e) { errorMsg(e); } };
   $('#allimg').onclick = async () => {
     liveOn(); busy.cancelled = false; busy.show('بيعمل صور كل المشاهد… 🎬', '', 0, true);
     try { const r = await LIVE.make(P, (n, m) => busy.sub('صورة ' + n + ' من ' + m, (n - 1) / m)); busy.hide(); save2(); drawScenes();
@@ -2424,7 +2452,7 @@ function sceneCard(sc, i, n, showAr, live) {
     ${live ? `<label>🎬 اللي بيحصل في الصورة (بالإنجليزي أحسن)</label><textarea data-k="shot" rows="2" placeholder="the nurse explaining to nursing students in a skills lab">${esc(sc.shot || '')}</textarea>
     <div class="imgrow">${sc.live ? `<img class="thumb live" data-thumb="${esc(sc.live)}" alt="">` : '<small class="note">الصورة هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${sc.live ? '🔄 صورة تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
     ${k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
-    <div class="imgrow cliprow">${sc.clip ? '<span class="note">✅ فيه مقطع</span>' : ''}<button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${sc.live ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${sc.clip ? '🔄 غيّر المقطع' : '＋ ارفع مقطع'}</button>${sc.clip ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
+    <div class="imgrow cliprow">${sc.clip ? '<span class="note">✅ فيه مقطع</span>' : ''}<button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button><button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${sc.live ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${sc.clip ? '🔄 غيّر المقطع' : '＋ ارفع مقطع'}</button>${sc.clip ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
   </div>`;

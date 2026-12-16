@@ -111,6 +111,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - **All at once** (Ahmed: «زرار في الآخر يعمل كله مرة واحدة»): editor card `.allbox` under the scenes: «🎬 اعمل صور كل المشاهد» (`LIVE.make`)
   and «🤖 حرّك كل المشاهد» (every scene without a clip, `VID.bad` cleared per scene so each scene tries every Space); both turn `P.live` on,
   skip what is already done (resume), `#allnote` shows «🖼️ n من m ليهم صورة · 🎥 k متحرّكين».
+- **Preview one scene** (Ahmed: «أختار المشهد اللي حابب أشوفه وهو بيتحرك قبل ما أعمل الفيديو كله»): `previewScene(P, i)` = overlay with a
+  small `Player` on a one-scene copy of the project (brand off; audio from the cache if it exists, else silent with text timing), ⏸️/🔁,
+  prev/next, back button closes. Buttons: per scene «▶️ شوف المشهد ده» (`pview`) and in `.allbox` a scene select `#pvsel` + «▶️ شوفه».
 
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
