@@ -207,6 +207,17 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Smarter assistant 🤖 (Ahmed: «حسّنلي استيعاب الـ AI وطريقة حله للمشاكل… حاسس إنه غبي»)
+- Model: `G.smartModels()` tries Pro first (up to 2 `gemini-X-pro*`, newest first), then the usual Flash list. Thought parts are skipped when reading the reply.
+- The schema has `understanding` first (restate the request as checkable facts, resolve «سلايد ٣»/«ده») plus `ok`.
+- The prompt has HOW TO WORK rules (do ALL of it, keep untouched fields, never claim what isn't in ops, ask one question only if truly ambiguous) and APP FACTS (10 items, two columns, compare format, what affects the voice).
+- `ASK.focus` is the scene the user last opened, previewed or watched in «شغّل الكل». It goes into the prompt as FOCUS.
+- Self-check round: when scene/add ops changed something (`out.touched`), a second call gets the request, the understanding, `did`, and the RESULT as stored after the app's rules.
+  - If the request is not fully met, it returns `ok=false` with corrective ops, and those are applied (same undo).
+  - Its `reply` replaces the first one, so the message describes the real result.
+  - Claude/Gemini selection goes through `call()`. The wait line shows «🔎 بيراجع شغله».
+- Tests: t62 (the first answer gives 6 of 8 items, the check fixes it to 8, other scenes are untouched, pro is used, focus3). t39 and t40 were updated for the check call.
+
 ## Long lists in two columns (Ahmed: «عايز التمن حاجات موجودين وجنب بعض… مرة يمسحهم ومرة يعملي ٦»)
 - Root cause: `cleanScene` cut items to 6, so the AI chat/fix could never keep 8. The limit is now 10.
 - The prompt ("usually 2–5, but list ALL when the narration names more, up to 10") and `fixRules()` (the LISTS rule: never drop or merge) say the same. The assistant's scene op uses `fixRules()` too.

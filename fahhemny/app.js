@@ -180,6 +180,12 @@ const G = {
     ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'].forEach(n => { if (!c.includes(n)) c.push(n); });
     return c;
   },
+  /** للمساعد 🤖: الأذكى الأول (Pro، بيفكّر قبل ما يرد)، ولو حصته خلصت ينزل لـ Flash */
+  async smartModels() {
+    const all = await this.models();
+    const pro = all.filter(n => /^gemini-[\d.]+-pro/.test(n) && !/tts|image|live|audio|embed|vision|computer/.test(n)).sort((a, b) => (this.ver(b) - this.ver(a)) || (/preview|exp/.test(a) - /preview|exp/.test(b)));
+    return pro.slice(0, 2).concat(await this.textModels());
+  },
   async ttsModels() {
     const all = await this.models();
     let c = all.filter(n => /tts/.test(n));
@@ -856,7 +862,7 @@ async function voiceNow(P, again) {
 /** Ahmed: «زرار أختار المشهد اللي حابب أشوفه وهو بيتحرك قبل ما أعمل الفيديو كله»: المشهد لوحده في شاشة صغيرة
     (الصورة/المقطع + النقاط + الترجمة، والصوت لو اتعمل قبل كده)، من غير ما يعمل الفيديو كله ولا يصرف حصة */
 async function previewScene(P, i) {
-  const sc = P.scenes[i]; if (!sc) return;
+  const sc = P.scenes[i]; if (!sc) return; ASK.focus = i;
   const a = P.voice === 'none' ? null : await DB.get(audioKey(sc, P.voice, P.lang, P.vstyle || ''));
   const tmp = Object.assign({}, P, { scenes: [sc], brand: false });
   await fontsReady(); const TL = buildTimeline(tmp, [a || null], null); const imgs = await loadImgs(tmp);
@@ -894,7 +900,7 @@ async function previewAll(P, from = 0) {
     <p class="note">كل المشاهد ورا بعض (${n}) · ${nA === n ? '🔊 بالصوت' : nA ? '🔊 ' + nA + ' من ' + n + ' مشاهد بالصوت (الباقي بيتعمل مع الفيديو)' : 'من غير صوت لسه (الصوت بيتعمل مع الفيديو)'}</p>
     <div class="row"><button class="btn ghost sm grow" id="pvprev">→ المشهد اللي قبله</button><button class="btn ghost sm grow" id="pvnext">المشهد اللي بعده ←</button></div></div>`;
   const cur = t => { let k = 0; TL.scenes.forEach((S1, j) => { if (t >= S1.start - 0.01) k = j; }); return k; };
-  let last = -1, drag = false; const title = t => { const k = cur(t); if (k !== last) { last = k; $('#pvt', d).textContent = 'المشهد ' + (k + 1) + ' من ' + n + ': ' + (P.scenes[k].heading || ''); } };
+  let last = -1, drag = false; const title = t => { const k = cur(t); if (k !== last) { last = k; ASK.focus = k; $('#pvt', d).textContent = 'المشهد ' + (k + 1) + ' من ' + n + ': ' + (P.scenes[k].heading || ''); } };
   const pl = new Player($('#pvc', d), tmp, TL, (t, end) => { title(t); if (!drag) $('#pvbar', d).value = t; if (end) $('#pvp', d).textContent = '▶️ شغّل'; }, imgs);
   const go = t => { pl.play(Math.max(0, t)); $('#pvp', d).textContent = '⏸️ وقّف'; title(t); };
   go(TL.scenes[from] ? TL.scenes[from].start : 0);
@@ -2806,7 +2812,7 @@ const ASK = {
       if (!S.key && !(S.askAI === 'claude' && S.ckey)) return toast(S.askAI === 'claude' ? 'حط مفتاح Claude من الإعدادات ⚙️' : 'محتاج مفتاح Gemini من الإعدادات ⚙️');
       H.push({ r: 'u', t }); $('#askt', d).value = ''; show(); m.insertAdjacentHTML('beforeend', '<div class="amsg a wait">⏳ بفكّر…</div>'); m.scrollTop = m.scrollHeight;
       this.busy = true; $('#asks', d).disabled = true;
-      try { const r = await this.ask(P, H, t, s => { const w = $('.wait', m); if (w) w.textContent = '⏳ جوجل طالب نستنى ' + s + ' ث…'; }); H.push(r); }
+      try { const r = await this.ask(P, H, t, s => { const w = $('.wait', m); if (w) w.textContent = typeof s === 'number' ? '⏳ جوجل طالب نستنى ' + s + ' ث…' : '⏳ ' + s + '…'; }); H.push(r); }
       catch (e) { H.push({ r: 'a', t: '⚠️ مقدرتش أرد دلوقتي: ' + (e && e.message || e) + (e && e.status === 429 ? '' : '\nجرّب تاني كمان شوية.') }); logIt('error', e && e.message || e); }
       this.busy = false; if (H.length > 40) H.splice(0, H.length - 40); if (P) P.t = Date.now(); save(); if (!closed) { $('#asks', d).disabled = false; show(); }
     };
@@ -2824,7 +2830,8 @@ const ASK = {
   },
   schema() {
     const sc = JSON.parse(JSON.stringify(sceneSchema(true, true, true).properties.scenes.items)); delete sc.required;
-    return { type: 'OBJECT', properties: {
+    return { type: 'OBJECT', propertyOrdering: ['understanding', 'ok', 'ops', 'reply'], properties: {
+      understanding: { type: 'STRING' }, ok: { type: 'BOOLEAN' },
       reply: { type: 'STRING' },
       ops: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
         op: { type: 'STRING', enum: ['set', 'scene', 'add', 'del', 'move', 'button', 'revoice'] },
@@ -2833,7 +2840,12 @@ const ASK = {
   },
   async ask(P, H, t, onWait) {
     const state = P ? { title: P.title, lang: P.lang, shape: P.shape, theme: P.theme, voice: P.voice, vstyle: P.vstyle || '', subs: P.subs, subAr: P.subAr !== false, toon: !!P.toon, live: !!P.live && !P.toon, liveWho: P.liveWho || 'f', toonPics: P.toonPics !== false, videoMade: !!P.made, scenes: P.scenes.map((sc, i) => Object.assign({ n: i + 1 }, sceneForAI(P, sc), sc.img ? { hasImage: true } : {}, P.toon && sc.toonImg ? { hasDrawing: true } : {})) } : null;
-    const text = `You are the built-in assistant of the app below. Talk to the user (a nursing teacher in Egypt) in short, friendly Egyptian Arabic. You can CHANGE the current video yourself with ops, like a careful developer: understand the problem, fix it, then say exactly what you did.
+    const text = `You are the built-in assistant of the app below. Talk to the user (a nursing teacher in Egypt) in short, friendly Egyptian Arabic. You can CHANGE the current video yourself with ops, like a careful senior developer: understand the problem, fix it, then say exactly what you did.
+HOW TO WORK (very important, the user got angry when requests were done half-way or wrongly):
+1. "understanding" FIRST (English, 1–3 lines): restate EXACTLY what the user wants as checkable facts (e.g. "scene 3: items must be the 8 parts of speech, all 8, nothing else changed"). Resolve references: "سلايد/مشهد ٣" = scene n 3; "ده/المشهد ده" = the scene the user is looking at (see FOCUS). Arabic numbers ٣ = 3. If the message is truly ambiguous, ask ONE short question in reply and return no ops.
+2. Do ALL of it, not part of it. Keep everything the user did not ask to change exactly as it is (copy unchanged fields from the current scene).
+3. Never claim something you did not put in ops.
+APP FACTS: a scene shows up to 10 items; more than 5 items are drawn in two columns side by side with big text (so 8 items is fine — never cut a list to fit). compare rows are "left || right". Changing narration re-records only that scene's voice; items/heading are only on-screen text and do not change the voice.
 ${ASK_GUIDE}
 Ops you can return (only when a change is wanted or clearly needed; never invent changes):
 - {op:"set", key, value}: key one of title | shape (land|port) | theme (${Object.keys(THEMES).join('|')}) | voice (${GVOICES.map(g => 'g:' + g[0]).join('|')}|none) | vstyle (${Object.keys(VSTYLES).map(k => k || '""').join('|')}) | subs (true|false) | subAr (true|false) | toon (true|false) | live (true|false) | liveWho (f|m) | toonPics (true|false).
@@ -2844,21 +2856,47 @@ Ops you can return (only when a change is wanted or clearly needed; never invent
 Explain errors from the log in simple words and what to do. If you cannot do something in the app (e.g. a paid service), say so honestly. reply must not repeat the list of ops; the app shows the user what was done.
 ${state ? 'Current video (JSON):\n' + JSON.stringify(state) : 'No video is open (the user is on the ' + (location.hash || '#home') + ' screen).'}
 Recent app log (newest last): ${JSON.stringify(LOG.slice(-15))}
-Device: ${NATIVE ? 'Android app' : 'browser'}; screen ${location.hash || '#home'}.
+Device: ${NATIVE ? 'Android app' : 'browser'}; screen ${location.hash || '#home'}.${P && ASK.focus != null && P.scenes[ASK.focus] ? '\nFOCUS: the user last opened/previewed scene ' + (ASK.focus + 1) + ' («' + P.scenes[ASK.focus].heading + '»).' : ''}
 Conversation so far:
 ${H.slice(-13, -1).map(x => (x.r === 'u' ? 'User: ' : 'Assistant: ') + x.t + (x.did && x.did.length ? ' [did: ' + x.did.join('; ') + ']' : '')).join('\n')}
 User: ${t}`;
-    const gem = async () => { const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: this.schema(), temperature: 0.4 } };
-      const { json } = await G.generate(await G.textModels(), body, onWait);
-      return JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join('')); };
-    let d, by = 'gemini', warn = '';
-    if (S.askAI === 'claude' && S.ckey) {
-      try { d = await CL.json(text, this.schema()); by = 'claude'; }
-      catch (e) { logIt('error', e.message || e); if (!S.key || e.status === 'cancel') throw e; warn = '⚠️ ' + (e.message || e) + '\nفرديت عليك بـ Gemini المجاني بدل كده.\n\n'; d = await gem(); }
-    } else d = await gem();
-    const out = { r: 'a', by, t: warn + (String(d.reply || '').trim() || 'تمام.'), did: [], btn: [] };
+    const gem = async (tx) => { const body = { contents: [{ role: 'user', parts: [{ text: tx }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: this.schema(), temperature: 0.3 } };
+      const { json } = await G.generate(await G.smartModels(), body, onWait);
+      const raw = ((((json.candidates || [])[0] || {}).content || {}).parts || []).filter(x => !x.thought).map(x => x.text || '').join('');
+      try { return JSON.parse(raw); } catch (e) { const m = raw.match(/\{[\s\S]*\}/); if (m) return JSON.parse(m[0]); throw new GErr('الرد جه ناقص، جرّب تاني', 'x'); } };
+    let by = 'gemini', warn = '';
+    const call = async (tx) => {
+      if (S.askAI === 'claude' && S.ckey && !warn) {
+        try { const r = await CL.json(tx, this.schema()); by = 'claude'; return r; }
+        catch (e) { logIt('error', e.message || e); if (!S.key || e.status === 'cancel') throw e; warn = '⚠️ ' + (e.message || e) + '\nفرديت عليك بـ Gemini المجاني بدل كده.\n\n'; }
+      }
+      by = 'gemini'; return gem(tx);
+    };
+    const d = await call(text);
+    const out = { r: 'a', by, t: '', did: [], btn: [] };
     if (P && (d.ops || []).some(o => o.op !== 'button')) { const u = uid(); UNDO[u] = JSON.stringify(P); out.undo = u; }
     for (const o of d.ops || []) { try { this.apply(P, o, out); } catch (e) { out.did.push('⚠️ مقدرتش أعمل خطوة: ' + (e.message || e)); } }
+    let reply = String(d.reply || '').trim();
+    // ✅ مراجعة: بيشوف النتيجة الحقيقية بعد قواعد التطبيق، ولو ناقصة يصلّحها (مرة واحدة)
+    if (P && out.touched && out.touched.size) {
+      onWait && onWait('🔎 بيراجع شغله');
+      const res = P.scenes.map((sc, i) => out.touched.has(sc) ? Object.assign({ n: i + 1 }, sceneForAI(P, sc)) : null).filter(Boolean);
+      const vt = `You are checking your own work in the app (same rules as before).
+${ASK_GUIDE}
+The user asked: «${t}»
+Your understanding was: ${d.understanding || '(none)'}
+What the app actually did: ${JSON.stringify(out.did)}
+RESULT now stored in the app for the changed scenes (after the app's own rules): ${JSON.stringify(res)}
+Full video for reference: ${JSON.stringify(P.scenes.map((sc, i) => ({ n: i + 1, kind: sc.kind, heading: sc.heading, items: sc.items })))}
+Check every point of the request against the RESULT, one by one. If everything is done correctly: ok=true, ops=[]. If anything is missing or wrong: ok=false and ops that fix it (same op format: {op:"scene", n, scene} with the WHOLE corrected scene; ${fixRules()}).
+reply = the final short message to the user in Egyptian Arabic saying exactly what is now in the video (based on the RESULT, honest; if something could not be done, say so).`;
+      try {
+        const v = await call(vt);
+        if (v.ok === false && (v.ops || []).length) { for (const o of v.ops) { try { this.apply(P, o, out); } catch (e) { } } logIt('note', 'المساعد صلّح شغله بعد المراجعة'); }
+        if (String(v.reply || '').trim()) reply = String(v.reply).trim();
+      } catch (e) { if (e && e.status === 'cancel') throw e; }
+    }
+    out.by = by; out.t = warn + (reply || 'تمام.');
     if (!out.did.length) delete out.undo;
     if (P && out.did.length) { if (P.made && !out.btn.some(b => b.a === 'make')) out.btn.push({ a: 'make', l: '🎬 اعمل الفيديو تاني بالتعديلات' }); P.t = Date.now(); save(); this.refresh(); }
     return out;
@@ -2889,8 +2927,8 @@ User: ${t}`;
       else if (k === 'toonPics') { P.toonPics = on; did('رسومات السبورة ' + (on ? 'اشتغلت' : 'اتقفلت')); }
       return;
     }
-    if (o.op === 'scene' && o.scene) { const i = N(), ch = applyFix(P, i, Object.assign(sceneForAI(P, P.scenes[i]), o.scene)); if (ch.length) did('المشهد ' + (i + 1) + ': غيّرت ' + ch.join('، ')); return; }
-    if (o.op === 'add' && o.scene) { const i = clamp((o.n | 0) - 1, 0, P.scenes.length), sc = cleanScene(o.scene); if (!sc.heading && !sc.narration) return; P.scenes.splice(i, 0, sc); if (P.toon) sc.actAsked = 1; did('زوّدت مشهد جديد رقم ' + (i + 1) + ': ' + (sc.heading || '')); return; }
+    if (o.op === 'scene' && o.scene) { const i = N(); (out.touched = out.touched || new Set()).add(P.scenes[i]); const ch = applyFix(P, i, Object.assign(sceneForAI(P, P.scenes[i]), o.scene)); if (ch.length) did('المشهد ' + (i + 1) + ': غيّرت ' + ch.join('، ')); return; }
+    if (o.op === 'add' && o.scene) { const i = clamp((o.n | 0) - 1, 0, P.scenes.length), sc = cleanScene(o.scene); if (!sc.heading && !sc.narration) return; P.scenes.splice(i, 0, sc); (out.touched = out.touched || new Set()).add(sc); if (P.toon) sc.actAsked = 1; did('زوّدت مشهد جديد رقم ' + (i + 1) + ': ' + (sc.heading || '')); return; }
     if (o.op === 'del') { const i = N(); if (P.scenes.length < 2) return; const h = P.scenes[i].heading; P.scenes.splice(i, 1); did('مسحت المشهد ' + (i + 1) + (h ? ' (' + h + ')' : '')); return; }
     if (o.op === 'move') { const i = N(), j = clamp((o.to | 0) - 1, 0, P.scenes.length - 1); if (i === j) return; const [sc] = P.scenes.splice(i, 1); P.scenes.splice(j, 0, sc); did('نقلت المشهد ' + (i + 1) + ' لمكان ' + (j + 1)); }
   }
@@ -3539,7 +3577,7 @@ function viewEdit(P) {
       const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; sc.actFor = actKey(sc); delete sc.cuesNone; save2(); drawScenes(); };
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
-        if (a === 'open') { const o = !OPEN.has(sc); if (o) OPEN.add(sc); else OPEN.delete(sc); card.classList.toggle('closed', !o); card.querySelector('.tg').textContent = o ? '▲' : '✏️'; return; }
+        if (a === 'open') { const o = !OPEN.has(sc); if (o) { OPEN.add(sc); ASK.focus = P.scenes.indexOf(sc); } else OPEN.delete(sc); card.classList.toggle('closed', !o); card.querySelector('.tg').textContent = o ? '▲' : '✏️'; return; }
         if (a === 'aifix') {
           const req = card.querySelector('.aifix').value.trim() || 'راجع المشهد ده كويس وصلّح أي حاجة غلط أو مش متناسقة مع الكلام';
           if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
