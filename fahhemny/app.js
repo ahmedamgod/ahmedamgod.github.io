@@ -664,13 +664,27 @@ function cuesOf(sc) {
   return out.sort((a, b) => a.f - b.f).slice(0, 10);
 }
 const TOON = {
-  prompt(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; },
-  want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title' && placeOf(sc) !== 'room'; },
+  prompt(sc) { return 'Sharp, high quality flat vector cartoon illustration, one clear subject centered and large, simple rounded shapes, thick clean dark outlines, bright cheerful colors, plain pure white background, educational picture-book style, crisp, in focus: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers, no screens, no blur.'; },
+  promptOld(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; }, // الرسومات القديمة الكويسة متترسمش تاني
+  /** (Ahmed: «إيه الصورة الغريبة دي، عايزين صور أحلى ومفهومة»): sc.noPic = المستخدم شال الرسمة (متترسمش تاني)،
+      sc.toonNone = الذكاء الاصطناعي قال الفكرة مجرّدة ومفيش رسمة تفهّمها (قواعد، تعريفات) → الكلام ياخد السبورة كلها */
+  want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title' && placeOf(sc) !== 'room' && !sc.noPic; },
+  /** رسمة باظت؟ (Pollinations ساعات بيرجّع صورة رمادي مغبّشة/فاضية بدل الرسمة): ألوان قليلة + خطوط باهتة = نرفضها */
+  async looksOk(blob) {
+    try {
+      const bm = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = 64; c.height = 48; const x = c.getContext('2d'); x.drawImage(bm, 0, 0, 64, 48);
+      const d = x.getImageData(0, 0, 64, 48).data; let col = 0, edge = 0, n = 0, dark = 0; const L = [];
+      for (let i = 0; i < d.length; i += 4) { const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b); L.push((r + g + b) / 3); if (mx > 40 && (mx - mn) / mx > 0.3) col++; if (mx < 70) dark++; n++; }
+      for (let y = 0; y < 48; y++) for (let k = 0; k < 63; k++) edge += Math.abs(L[y * 64 + k] - L[y * 64 + k + 1]);
+      edge /= 48 * 63; const colF = col / n, darkF = dark / n;
+      return { ok: !(colF < 0.06 && edge < 6) && !(edge < 2.5), colF, edge, darkF };
+    } catch (e) { return { ok: true }; }
+  },
   /** المشاهد اللي ملهاش وصف رسمة → طلب Gemini واحد */
   /** onNote اختياري: بيكتب الثواني اللي فاتت. أقصى حاجة ~٤٠ ثانية، وبعدها بنكمّل من غيره (المشاهد بتتمثّل بالكلمات والرسمة إيموجي) */
   /** (Ahmed: «أي تحميل لو وقف لما أشغّله يكمّل ميجيبش من الأول»): ١٠ مشاهد في كل طلب، وكل دفعة بتتحفظ على طول */
   async describe(P, onNote, limit = 40000) {
-    const all = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || actStale(sc));
+    const all = P.scenes.filter(sc => (this.want(sc) && !sc.toon && !sc.toonNone) || actStale(sc));
     if (!all.length || !S.key) return;
     for (let a = 0; a < all.length; a += 10) {
       if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
@@ -691,7 +705,7 @@ const TOON = {
           new Promise((_, rej) => { timer = setTimeout(() => rej(new GErr('بطيء', 'slow')), limit); })]));
       } finally { clearTimeout(timer); clearInterval(tick); }
       const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-      miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}, stale = actStale(sc), was = !!sc.actFor;
+      miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}, stale = actStale(sc), was = !!sc.actFor; if (!r.toon && !sc.toon && placeOf(sc) !== 'room') sc.toonNone = 1;
         if (r.toon && (!sc.toon || (stale && was && !sc.toonUser))) sc.toon = String(r.toon).trim().slice(0, 300); // الكلام اتغيّر → الرسمة كمان
         if (stale) { const a = cleanAct(r); if (sc.placeUser) delete a.place; Object.assign(sc, a); sc.cuesSet = 1; delete sc.cuesNone; sc.actAsked = 1; sc.actFor = actKey(sc); } });
       return true;
@@ -701,15 +715,21 @@ const TOON = {
     if (!sc.toon) return false;
     if (again) sc.toonX = Math.floor(Math.random() * 99999);
     if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
-    const pr = this.prompt(sc); const b = await LIVE.pollin(P, pr, P.seed + i * 31 + (sc.toonX || 0), [640, 480], quick ? { tries: 2, timeout: 40000, wait: 4 } : {});
-    if (!b) return false; sc.toonImg = await saveImage(b); sc.toonP = hash(pr); return true;
+    const pr = this.prompt(sc);
+    for (let a = 0; a < 2; a++) { // لو طلعت مغبّشة/رمادي: رسمة تانية مرة، وبعدها الإيموجي أحسن من صورة غريبة
+      const b = await LIVE.pollin(P, pr, P.seed + i * 31 + (sc.toonX || 0) + a * 7777, [640, 480], quick ? { tries: 2, timeout: 40000, wait: 4 } : {});
+      if (!b) return false;
+      const q = await this.looksOk(b); if (!q.ok) { logIt('note', 'رسمة المشهد ' + (i + 1) + ' طلعت مغبّشة/غريبة واترفضت'); continue; }
+      sc.toonImg = await saveImage(b); sc.toonP = hash(pr); sc.toonQ = 1; return true;
+    }
+    return false;
   },
   /** بيرسم اتنين اتنين، وكل رسمة بحد أقصى ~٤٠ ثانية، والكل بحد أقصى دقيقة ونص؛ اللي مخلصش بيتعمل المرة الجاية (والمشهد بالإيموجي) */
   async make(P, onStep, onNote) {
     const need0 = P.scenes.some(sc => (this.want(sc) && !sc.toon) || actStale(sc));
     if (need0 && S.key) { onNote && onNote('الذكاء الاصطناعي بيوصف الرسومات والمشاهد…'); await this.describe(P, onNote); }
     const need = [];
-    for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (!this.want(sc) || !sc.toon) continue; if (!sc.toonImg || sc.toonP !== hash(this.prompt(sc)) || !(await DB.get(sc.toonImg, 'img'))) need.push(i); }
+    for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (!this.want(sc) || !sc.toon) continue; let bl = null; if (!sc.toonImg || (sc.toonP !== hash(this.prompt(sc)) && sc.toonP !== hash(this.promptOld(sc))) || !(bl = await DB.get(sc.toonImg, 'img')) || (sc.toonQ !== 1 && !(bl instanceof Blob ? (await this.looksOk(bl)).ok : true))) need.push(i); }
     let ok = 0, done = 0, next = 0; const t0 = Date.now(), BUDGET = 90000;
     onStep && need.length && onStep(0, need.length);
     const worker = async () => {
@@ -727,7 +747,7 @@ function toonRule() {
   return `- CARTOON VIDEO: a friendly cartoon nurse character explains, either next to a whiteboard (place "board") or inside a cartoon PATIENT ROOM where a patient sits in bed and the symptoms are acted out while she talks (place "room"). Prefer "room" whenever the scene is about a patient case, signs and symptoms, nursing care or assessment at the bedside, and write that narration like the nurse showing the students a real patient ("بصوا على المريضة اللي في أول سرير…", "لاحظوا…"). Use "board" for the title, definitions, numbers, comparisons, quiz and summary.
   An unconscious patient (coma, fainting) MUST get fx "coma" (eyes closed, not moving) and never fx that need an awake patient (tremor, anxious, eyes_bulge…).
   For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–10 things to act out IN THE ORDER they are said, each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}, other} (board scenes: empty). Act out EVERYTHING the narration says happens to the patient or is done for the patient (every sign, symptom, test, measurement and treatment), in the same order, like a director reading the script — not only famous keywords. Use the matching fx when one exists; for anything else use fx "other" with emoji (one emoji that shows it) and label (2–3 Arabic words, e.g. 🩸 تحليل دم, 🌡️ قياس الحرارة, 🧪 عينة بول, 📋 تاريخ مرضي).;
-  toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the idea (board scenes only), never with text/letters/numbers. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
+  toon = one short English description (8–20 words) of ONE simple, concrete, instantly recognizable cartoon drawing for the whiteboard (a real object, person, body part or action, e.g. "a nurse holding a blood pressure cuff"), never with text/letters/numbers/screens. If the idea is abstract (grammar, word classes, definitions, rules, lists of terms) and no concrete drawing would really help a student understand, set toon = "" (no drawing; the text then uses the whole board). Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
 }
 function actSchema() { return { toon: { type: 'STRING' }, place: { type: 'STRING', enum: ['room', 'board'] }, patient: { type: 'STRING', enum: ['f', 'm', 'old_f', 'old_m'] }, cues: { type: 'ARRAY', items: { type: 'OBJECT', properties: { say: { type: 'STRING' }, fx: { type: 'STRING', enum: Object.keys(FX).concat('other') }, emoji: { type: 'STRING' }, label: { type: 'STRING' } } } } }; }
 function cleanAct(s) {
@@ -2272,7 +2292,7 @@ class Renderer {
   }
   drawScene2(S1, lt) {
     const sc = S1.sc; const R0 = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
-    const t = S1.start + lt; const img = (sc.img && !this._live && this.imgs[sc.img]) || (this.toon && sc.toonImg && this.imgs[sc.toonImg]) || null;
+    const t = S1.start + lt; const img = (sc.img && !this._live && this.imgs[sc.img]) || (this.toon && sc.toonImg && !sc.noPic && this.imgs[sc.toonImg]) || null;
     if (this.toon && placeOf(sc) === 'room') return this.roomScene(S1, lt);
     if (sc.kind === 'title' && this.toon) { // العنوان جوه السبورة (نفس الشكل بمقاس أصغر)
       const B = this.boardRect(), ctx = this.ctx, cx = (B.x0 + B.x1) / 2, bw = B.x1 - B.x0, bh = B.y1 - B.y0;
@@ -3626,8 +3646,9 @@ function viewEdit(P) {
           toast(n > 1 ? 'المقطع اتحط للقطة ' + (k + 1) + ' من ' + n + ' ✅' + (k + 1 < n ? ' ارفع اللي بعده' : '') : 'المقطع اتحط ✅'); return;
         }
         if (a === 'noclip') { sc.clips = []; sc.clip = ''; sc.clipAI = 0; save2(); drawScenes(); return; }
-        if (a === 'notoon') { sc.toonImg = ''; save2(); drawScenes(); return; }
+        if (a === 'notoon') { sc.toonImg = ''; sc.noPic = 1; save2(); drawScenes(); toast('اتشالت الرسمة، والكلام هياخد السبورة كلها'); return; }
         if (a === 'retoon') {
+          delete sc.noPic; delete sc.toonNone;
           busy.cancelled = false; busy.show('بيرسم رسمة المشهد ' + (i + 1) + '… 🎨', 'ممكن تاخد دقيقة', null, true);
           try { if (!sc.toon) await TOON.describe(P); if (!sc.toon) { busy.hide(); return toast('اكتب الرسمة اللي عايزها في الخانة الأول'); }
             const ok = await TOON.one(P, sc, i, !!sc.toonImg); busy.hide(); if (!ok) toast('الرسمة مطلعتش دلوقتي، جرّب كمان شوية', 4000); else { P.toonPics = true; } save2(); drawScenes(); }
@@ -3727,7 +3748,7 @@ function sceneCard(sc, i, n, showAr, live, P) {
     ${placeOf(sc) === 'room' ? `<small class="note">🛏️ هيحصل بالترتيب مع الكلام (دوس ✕ تشيل، أو زوّد من القايمة):</small>
     <div class="fxrow">${cuesOf(sc).map((c, j) => `<span class="fxc">${esc(fxName(c))}<button type="button" data-fxdel="${j}" aria-label="شيل">✕</button></span>`).join('') || '<small class="note">المريض على السرير بس</small>'}<select data-fxadd><option value="">➕ زوّد حاجة تحصل…</option>${Object.entries(FX).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select><button type="button" class="btn ghost sm" data-act="fxauto">🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله</button></div>` : ''}` : ''}
     ${P && P.toon && k !== 'title' && placeOf(sc) !== 'room' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
-    <div class="imgrow">${sc.toonImg ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg ? '<button class="btn danger sm" data-act="notoon">✕</button>' : ''}</div>` : ''}
+    <div class="imgrow">${sc.toonImg && !sc.noPic ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${sc.noPic || sc.toonNone ? '🚫 من غير رسمة: الإيموجي والكلام بس' : P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg && !sc.noPic ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg && !sc.noPic ? '<button class="btn danger sm" data-act="notoon">✕ شيلها</button>' : ''}</div>` : ''}
     ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>
     <small class="note">الكلام ده ≈ ${needShots(P, sc)} لقطة · كل لقطة بتكمّل من آخر فريم في اللي قبلها</small>
     <div class="imgrow">${livesOf(sc).filter(Boolean).length ? livesOf(sc).filter(Boolean).map(k => `<img class="thumb live" data-thumb="${esc(k)}" alt="">`).join('') : '<small class="note">الصور هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${livesOf(sc)[0] ? '🔄 صور تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}

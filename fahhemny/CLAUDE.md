@@ -395,3 +395,11 @@ Gate id `fahhemny`, package `io.github.ahmedamgod.fahhemny`, key `app/fahhemny.j
 version `android/version.json`. Workflow `.github/workflows/fahhemny-apk.yml` → release `fahhemny-latest/Fahhemny.apk`.
 Tested in Chromium with a mocked Gemini + mocked bridge (script → audio split → frames → recording); the real Gemini key/quota and the
 APK on the phone were not tested in the sandbox.
+
+## Better cartoon drawings (Ahmed: «إيه الصورة الغريبة دي، عايزين صور أحلى ومفهومة»)
+- The free image service sometimes returns a blurry gray/empty image. `TOON.looksOk(blob)` samples it at 64×48 (colour share `colF`, edge strength `edge`, dark share);
+  rejects `colF<0.06 && edge<6` or `edge<2.5`. `TOON.one` tries 2 seeds, then falls back to the emoji (logged). Good result → `sc.toonQ=1`.
+- New sharper prompt (`TOON.prompt`: flat vector, one big subject, white background, no text/blur). `promptOld(sc)` = old prompt hash, so old good drawings aren't redrawn;
+  on «اعمل الفيديو» old drawings that fail `looksOk` (and no `toonQ`) are redrawn.
+- `toonRule`: toon must be a concrete recognizable object/action; abstract ideas (grammar etc.) get toon "" → `sc.toonNone=1` (no picture, emoji + text).
+- Scene card «✕ شيلها» sets `sc.noPic=1` (sticks; renderer ignores toonImg); «🎨 ارسمها / 🔄 رسمة تانية» clears noPic/toonNone. Test t63/t64.
