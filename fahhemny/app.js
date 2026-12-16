@@ -595,16 +595,24 @@ const TOON = {
   prompt(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; },
   want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title' && placeOf(sc) !== 'room'; },
   /** المشاهد اللي ملهاش وصف رسمة → طلب Gemini واحد */
-  async describe(P) {
+  /** onNote اختياري: بيكتب الثواني اللي فاتت. أقصى حاجة ~٤٠ ثانية، وبعدها بنكمّل من غيره (المشاهد بتتمثّل بالكلمات والرسمة إيموجي) */
+  async describe(P, onNote, limit = 40000) {
     const miss = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || (!sc.place && !sc.actAsked && !/title|quiz|summary|compare/.test(sc.kind)));
     if (!miss.length || !S.key) return;
     try {
       const body = { contents: [{ role: 'user', parts: [{ text: toonRule() + '\nWrite toon for each of these scenes of a nursing explainer video, in order. Return JSON {"scenes":[{"toon":"...","place":"...","patient":"...","cues":[...]}, ...]} in the same order.\n' + miss.map((sc, k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 500)).join('\n') }] }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: { type: 'OBJECT', properties: actSchema() } } }, required: ['scenes'] } } };
-      const { json } = await G.generate(await G.textModels(), body);
+      const t0 = Date.now(); let wait = 0, timer, tick;
+      const note = () => onNote && onNote('الذكاء الاصطناعي بيوصف الرسومات والمشاهد… ' + Math.round((Date.now() - t0) / 1000) + ' ث' + (wait ? ' (جوجل طالب نستنى ' + wait + ' ث)' : ''));
+      if (onNote) tick = setInterval(note, 1000);
+      let json;
+      try {
+        ({ json } = await Promise.race([G.generate(await G.textModels(), body, s2 => { wait = s2; note(); }),
+          new Promise((_, rej) => { timer = setTimeout(() => rej(new GErr('بطيء', 'slow')), limit); })]));
+      } finally { clearTimeout(timer); clearInterval(tick); }
       const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
       miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}; if (r.toon && !sc.toon) sc.toon = String(r.toon).trim().slice(0, 300); if (!sc.place && !sc.actAsked) { Object.assign(sc, cleanAct(r)); sc.actAsked = 1; } });
-    } catch (e) { if (e && e.status === 'cancel') throw e; }
+    } catch (e) { if (e && e.status === 'cancel') throw e; logIt('error', 'وصف الرسومات: ' + (e && e.message || e)); onNote && onNote(e && e.status === 'slow' ? 'جوجل اتأخر، هكمّل من غير الوصف… ⏩' : 'الوصف مطلعش، هكمّل من غيره… ⏩'); }
   },
   async one(P, sc, i, again, quick) {
     if (!sc.toon) return false;
@@ -616,7 +624,7 @@ const TOON = {
   /** بيرسم اتنين اتنين، وكل رسمة بحد أقصى ~٤٠ ثانية، والكل بحد أقصى دقيقة ونص؛ اللي مخلصش بيتعمل المرة الجاية (والمشهد بالإيموجي) */
   async make(P, onStep, onNote) {
     const need0 = P.scenes.some(sc => (this.want(sc) && !sc.toon) || (!sc.place && !sc.actAsked && !/title|quiz|summary|compare/.test(sc.kind)));
-    if (need0 && S.key) { onNote && onNote('الذكاء الاصطناعي بيوصف الرسومات والمشاهد…'); await this.describe(P); }
+    if (need0 && S.key) { onNote && onNote('الذكاء الاصطناعي بيوصف الرسومات والمشاهد…'); await this.describe(P, onNote); }
     const need = [];
     for (let i = 0; i < P.scenes.length; i++) { const sc = P.scenes[i]; if (!this.want(sc) || !sc.toon) continue; if (!sc.toonImg || sc.toonP !== hash(this.prompt(sc)) || !(await DB.get(sc.toonImg, 'img'))) need.push(i); }
     let ok = 0, done = 0, next = 0; const t0 = Date.now(), BUDGET = 90000;
