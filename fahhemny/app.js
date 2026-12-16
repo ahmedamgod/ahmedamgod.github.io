@@ -10,6 +10,7 @@
  */
 
 const APP = { version: '1.0.0', name: 'فهّمني' };
+const WEBV = +(((document.currentScript && document.currentScript.src) || '').match(/[?&]v=(\d+)/) || [0, 0])[1]; // رقم نسخة الموقع (app.js?v=)
 const LS_KEY = 'fahhemny_v1';
 const RATE = 24000; // كل الصوت بيتحوّل للمعدّل ده (Gemini TTS بيطلع 24kHz)
 const DEF = {
@@ -3553,7 +3554,9 @@ function viewSettings() {
       ${NATIVE ? '<li>«صوت الموبايل» مالوش حد يومي. لو عايز صوت عربي أحلى نزّل صوت عربي من <span dir="ltr">Settings › Additional settings › Languages & input › Text-to-speech output</span>.</li>' : '<li>نزّل تطبيق الأندرويد علشان تقدر تستخدم صوت الموبايل من غير حد يومي.</li>'}
     </ul>
   </div>
+  <div class="card"><b>🔄 نسخة التطبيق: ${WEBV || '—'}</b><p class="note">التحديثات بتنزل لوحدها. لو حاسس إن تعديل جديد مظهرش، دوس هنا.</p><button class="btn ghost" id="updchk" type="button" style="width:100%">🔄 دوّر على تحديث دلوقتي</button></div>
   <div id="about"></div>`;
+  $('#updchk').onclick = async () => { if (await checkUpdate(true)) applyUpdate(); };
   bindGo(); aboutSlot($('#about'));
   // صوتك
   const mvShow = async () => { const v = await MYV.get(); $('#mvst').textContent = v ? '✅ العيّنة محفوظة (' + Math.round(v.sec) + ' ثانية)' : 'لسه مفيش عيّنة'; $('#mvplay').disabled = !v; };
@@ -3604,6 +3607,31 @@ function viewSettings() {
     try { const m = await G.models(); if (!m.length) throw new GErr('مقدرتش أوصل لجوجل، اتأكد من النت', 'x'); r.className = 'ok'; r.textContent = '✅ المفتاح شغال! ارجع واعمل أول فيديو'; }
     catch (e) { r.className = 'bad'; r.textContent = '❌ ' + e.message; }
   };
+}
+
+/* ============================== التحديث (Ahmed: «التعديل بيتأخر… لسه زي ما هي») ============================== */
+// الصفحة ممكن تفضل مفتوحة بالنسخة القديمة (الموبايل مش بيقفل التطبيق خالص). بنسأل الموقع كل شوية: لو فيه نسخة أحدث بيظهر شريط «حدّث».
+async function checkUpdate(loud) {
+  try {
+    const r = await fetch('index.html?u=' + Date.now(), { cache: 'no-store' }); const m = /app\.js\?v=(\d+)/.exec(await r.text()); const nv = m ? +m[1] : 0;
+    if (WEBV && nv > WEBV) { showUpdate(nv); return true; }
+    if (loud) toast('✅ عندك آخر نسخة (' + WEBV + ')');
+  } catch (e) { if (loud) toast('مفيش نت دلوقتي'); }
+  return false;
+}
+function showUpdate(nv) {
+  if ($('#updbar')) return; const b = document.createElement('button'); b.id = 'updbar'; b.className = 'updbar'; b.type = 'button';
+  b.textContent = '🆕 فيه تحديث جديد للتطبيق — دوس هنا يتحدّث'; b.onclick = applyUpdate; document.body.appendChild(b);
+}
+async function applyUpdate() {
+  if (!$('#busy').hidden) return toast('استنى لما اللي شغّال يخلص');
+  try { if (window.caches) { const ks = await caches.keys(); await Promise.all(ks.filter(k => k.startsWith('fahhemny-')).map(k => caches.delete(k))); } } catch (e) { }
+  try { const rs = await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r => r.update().catch(() => { }))); } catch (e) { }
+  location.replace(location.pathname + '?r=' + Date.now() + location.hash);
+}
+if (location.protocol === 'https:') {
+  setTimeout(checkUpdate, 4000); setInterval(checkUpdate, 10 * 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 }
 
 /* ============================== البداية ============================== */

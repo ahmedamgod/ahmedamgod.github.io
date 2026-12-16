@@ -186,3 +186,4 @@ select.lang2{margin-top:8px}
 .askin .btn{width:56px;padding:0;font-size:20px}
 .askh select{width:auto;flex:1;min-width:0;padding:6px 8px;font-size:13px}
 .amsg .aby{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
+.updbar{position:fixed;top:0;left:0;right:0;z-index:80;border:0;padding:12px 14px calc(12px);background:linear-gradient(135deg,#16a34a,#0f9d8a);color:#fff;font:inherit;font-weight:800;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}

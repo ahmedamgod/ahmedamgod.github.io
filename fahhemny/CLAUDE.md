@@ -187,6 +187,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - `data-act="fxauto"` «✨ زوّد تلقائي من الكلام» next to the add-effect select: adds keyword effects missing from the list (instant, with `say`
   so they land on the right word); if none are new and there is a key, `aiFixScene` is asked to add the cues the narration mentions.
 
+- **Updates** (Ahmed: «التعديل بيتأخر… لسه زي ما هي»): `WEBV` = this page's `app.js?v=`. `checkUpdate` fetches `index.html?u=<now>` (no-store) 4 s after
+  start, every 10 min and when the app comes back to the screen; a newer `?v=` shows the green `#updbar` («🆕 فيه تحديث جديد»). `applyUpdate` deletes the
+  `fahhemny-*` caches, asks the SW to update and reloads with `?r=<now>`. Settings card shows «نسخة التطبيق: N» + `#updchk`.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
