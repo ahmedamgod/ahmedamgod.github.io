@@ -410,11 +410,13 @@ const DB = {
     }));
   },
   async get(k, st = 'audio') { try { const d = await this.open(); return await new Promise(res => { const q = d.transaction(st).objectStore(st).get(k); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null); }); } catch (e) { return null; } },
-  async put(k, v, st = 'audio') { try { const d = await this.open(); await new Promise(res => { const t = d.transaction(st, 'readwrite'); t.objectStore(st).put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) { } },
+  // durability 'strict': الكتابة تنزل على الذاكرة فعلًا قبل ما نكمّل (لو الموبايل فصل فجأة منخسرش اللي اتسجّل)
+  async put(k, v, st = 'audio') { try { const d = await this.open(); await new Promise(res => { let t; try { t = d.transaction(st, 'readwrite', { durability: 'strict' }); } catch (e) { t = d.transaction(st, 'readwrite'); } t.objectStore(st).put(v, k); t.oncomplete = res; t.onerror = res; t.onabort = res; }); } catch (e) { } },
+  async del(k, st = 'audio') { try { const d = await this.open(); await new Promise(res => { const t = d.transaction(st, 'readwrite'); t.objectStore(st).delete(k); t.oncomplete = res; t.onerror = res; }); } catch (e) { } },
   async keep(keys, name = 'audio') { // يمسح الصوت/الصور اللي مبقتش مستخدمة في أي مشروع
     try {
       const d = await this.open(); const st = d.transaction(name, 'readwrite').objectStore(name);
-      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k) && !/^(prev_|nurpdf_)/.test(String(k))) st.delete(k); }); // prev_ = عينات الأصوات، nurpdf_ = PDF المواد: بيفضلوا
+      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k) && !/^(prev_|nurpdf_|rv_)/.test(String(k))) st.delete(k); }); // prev_ = عينات الأصوات، nurpdf_ = PDF المواد: بيفضلوا
     } catch (e) { }
   }
 };
@@ -1004,19 +1006,24 @@ async function nativeSave(blob, name) {
 }
 function nativeVoices() { try { return JSON.parse(NATIVE.voices() || '[]'); } catch (e) { return []; } }
 
-const doneRevoice = P => { delete P.revDone; if (P.revoice) { delete P.revoice; P.voiceGen = (P.voiceGen || 0) + 1; } };
+/** (Ahmed: «الصوت كان قرب يكمّل، التليفون فصل، ولما رجعت عاد من الأول»): اللي اتسجّل في إعادة التسجيل كان متعلّم عليه في localStorage
+    (ممكن ميلحقش يتكتب لو الموبايل فصل، أو يفشل لو المساحة مليانة). دلوقتي العلامة في IndexedDB نفسه جنب الصوت: 'rv_<id>_<voiceGen>'. */
+const rvKey = P => 'rv_' + P.id + '_' + (P.voiceGen || 0);
+let RVD = null; // { key, set } للمشروع اللي بيتسجّل دلوقتي
+const doneRevoice = P => { delete P.revDone; if (P.revoice) { DB.del(rvKey(P)); RVD = null; delete P.revoice; P.voiceGen = (P.voiceGen || 0) + 1; } };
 /** وإحنا بنعيد تسجيل الصوت: اللي اتسجّل بيتعلّم عليه، فلو وقف في النص بيكمّل من غير ما يعيده */
-async function putVoice(P, k, f) { await DB.put(k, f); if (P.revoice) { (P.revDone = P.revDone || []).push(k); if (P.revDone.length > 400) P.revDone.shift(); save(); } }
+async function putVoice(P, k, f) { await DB.put(k, f); if (P.revoice) { if (!RVD || RVD.key !== rvKey(P)) RVD = { key: rvKey(P), set: new Set(P.revDone || []) }; RVD.set.add(k); await DB.put(RVD.key, Array.from(RVD.set)); } }
 /** يجهّز صوت كل المشاهد (من الكاش لو موجود). يرجّع مصفوفة Float32Array أو null لكل مشهد. */
 async function prepareAudio(P) {
   const voice = P.voice; const L = LANGS[P.lang]; const style = P.vstyle || '';
   const segs = new Array(P.scenes.length).fill(null);
   if (voice === 'none') return segs;
   const need = [];
+  if (P.revoice) RVD = { key: rvKey(P), set: new Set(((await DB.get(rvKey(P))) || []).concat(P.revDone || [])) };
   for (let i = 0; i < P.scenes.length; i++) {
     const sc = P.scenes[i]; if (!sc.narration) continue;
     const k = audioKey(sc, voice, P.lang, style); const c = await DB.get(k);
-    if (c && (!(P.revoice && voice !== 'rec') || (P.revDone || []).includes(k))) segs[i] = c; else need.push(i);
+    if (c && (!(P.revoice && voice !== 'rec') || RVD.set.has(k))) segs[i] = c; else need.push(i);
   }
   if (!need.length) return segs;
 
@@ -4020,3 +4027,4 @@ try {
 } catch (e) { }
 render();
 setTimeout(cleanupAudio, 5000);
+try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } // الأصوات والفيديوهات المتحفظة متتمسحش لوحدها لو المساحة قلّت

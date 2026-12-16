@@ -229,6 +229,11 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   - A single scene gets one retry with another TTS model first. If it still fails, it is skipped (`bad`) and every other scene is still recorded and saved.
   - At the end, one error names the bad scenes so he can edit them; pressing again records only those.
   - Test t54.
+- **Phone switched off mid-recording (Ahmed: «التليفون فصل… عاد من الأول»):** the re-record marker used to live only in localStorage (`P.revDone`). If the phone died before localStorage flushed, or localStorage was full, `P.revoice` stayed set and every scene was recorded again.
+  - The marker now lives in IndexedDB next to the audio, under `rv_<id>_<voiceGen>` (a key array, through `RVD`/`putVoice`). `doneRevoice` deletes it, and `DB.keep` skips the `rv_` keys.
+  - `DB.put` uses `durability:'strict'`, so the write really reaches disk.
+  - `navigator.storage.persist()` runs at startup.
+  - Test t57: after a page reload with `revDone` lost, 36/40 scenes were kept and only 1 request was made.
 - **Cartoon description:** `TOON.describe` now sends 10 scenes per request (`describe1`) and saves after each batch. If Google is slow, the remaining scenes are done the next time.
 - **Already resumable:** Nursora chapter writing (`P.fullNext`), cartoon/live pictures and clips (saved one by one), and the upload (parts).
 - **Not resumable:** the screen recording of the video itself (MediaRecorder cannot append). Once it finishes, it is cached in `vid_<id>`.
