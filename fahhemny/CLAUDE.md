@@ -191,6 +191,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   start, every 10 min and when the app comes back to the screen; a newer `?v=` shows the green `#updbar` («🆕 فيه تحديث جديد»). `applyUpdate` deletes the
   `fahhemny-*` caches, asks the SW to update and reloads with `?r=<now>`. Settings card shows «نسخة التطبيق: N» + `#updchk`.
 
+- **No endless waiting** (Ahmed: «قاعد فترة كبيرة وهو بيحمّل»): `G.req` has an AbortController: 90 s limit (150 s for TTS) → status `slow`
+  (`generate` tries one more model, then stops with a message), and «إلغاء» aborts the fetch at once (only while `#busy` is shown).
+  `busy.show` adds a seconds counter `#busy-e`.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).

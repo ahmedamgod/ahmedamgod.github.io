@@ -98,9 +98,13 @@ const busy = {
     $('#busy').hidden = false; $('#busy-t').textContent = t; $('#busy-s').textContent = s;
     $('#busy-p').parentElement.style.display = p == null ? 'none' : ''; if (p != null) $('#busy-p').style.width = Math.round(p * 100) + '%';
     $('#busy-x').hidden = !cancellable;
+    // عدّاد ثواني (Ahmed: «قاعد فترة كبيرة وهو بيحمّل»): علشان يبان إنه شغّال ومش واقف
+    let e = $('#busy-e'); if (!e) { e = document.createElement('small'); e.id = 'busy-e'; e.className = 'busy-e'; $('#busy-s').after(e); }
+    clearInterval(this.tk); const t0 = Date.now(); e.textContent = '';
+    this.tk = setInterval(() => { const n = Math.round((Date.now() - t0) / 1000); e.textContent = n >= 3 ? '⏱️ ' + (n >= 60 ? Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') : n + ' ث') : ''; }, 1000);
   },
   sub(s, p) { $('#busy-s').textContent = s; if (p != null) { $('#busy-p').parentElement.style.display = ''; $('#busy-p').style.width = Math.round(p * 100) + '%'; } },
-  hide() { $('#busy').hidden = true; }
+  hide() { $('#busy').hidden = true; clearInterval(this.tk); }
 };
 $('#busy-x').onclick = () => { busy.cancelled = true; busy.sub('بيلغي…'); };
 
@@ -115,15 +119,22 @@ const G = {
   _models: null,
   async req(path, body) {
     if (!S.key) throw new GErr('محتاج مفتاح Gemini الأول', 'nokey');
-    let r;
+    let r, j = null, why = '';
+    // الطلب ممكن يعلّق من غير رد: حد أقصى (الصوت أطول) + «إلغاء» بيوقفه فورًا
+    const ac = window.AbortController ? new AbortController() : null, lim = /tts/.test(path) ? 150000 : 90000;
+    const to = setTimeout(() => { why = 'slow'; ac && ac.abort(); }, lim), cw = setInterval(() => { if (busy.cancelled && !$('#busy').hidden) { why = 'cancel'; ac && ac.abort(); } }, 300);
     try {
       r = await fetch(this.base + path, {
-        method: body ? 'POST' : 'GET',
+        method: body ? 'POST' : 'GET', signal: ac ? ac.signal : undefined,
         headers: Object.assign({ 'x-goog-api-key': S.key }, body ? { 'Content-Type': 'application/json' } : {}),
         body: body ? JSON.stringify(body) : undefined
       });
-    } catch (e) { throw new GErr('مفيش إنترنت أو الاتصال بجوجل فشل', 'net'); }
-    let j = null; try { j = await r.json(); } catch (e) { }
+      try { j = await r.json(); } catch (e) { if (why) throw e; }
+    } catch (e) {
+      if (why === 'cancel') throw new GErr('اتلغى', 'cancel');
+      if (why === 'slow') throw new GErr('جوجل اتأخر في الرد (أكتر من ' + lim / 1000 + ' ثانية)', 'slow');
+      throw new GErr('مفيش إنترنت أو الاتصال بجوجل فشل', 'net');
+    } finally { clearTimeout(to); clearInterval(cw); }
     if (!r.ok) {
       const er = (j && j.error) || {}; const msg = er.message || ('HTTP ' + r.status);
       let retry = 0, perDay = false;
@@ -171,13 +182,14 @@ const G = {
   },
   /** يجرّب الموديلات بالترتيب: حصة الدقيقة → يستنى، حصة اليوم/مش موجود → الموديل اللي بعده. */
   async generate(models, body, onWait) {
-    let last = null;
+    let last = null, slow = 0;
     for (const m of models) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try { return { model: m, json: await this.req('models/' + m + ':generateContent', body) }; }
         catch (e) {
           last = e;
           if (e.status === 'badkey' || e.status === 'nokey' || e.status === 'net' || e.status === 'cancel') throw e;
+          if (e.status === 'slow') { if (++slow >= 2) throw new GErr('جوجل بطيء جدًا دلوقتي ومش بيرد. جرّب كمان شوية', 'slow'); break; } // نجرّب موديل تاني مرة واحدة بس
           if (e.status === 429 && !e.perDay && e.retry > 0 && e.retry <= 70 && attempt < 2) {
             for (let s = Math.ceil(e.retry) + 1; s > 0; s--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); onWait && onWait(s); await sleep(1000); }
             continue;
