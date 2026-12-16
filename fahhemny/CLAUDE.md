@@ -207,6 +207,30 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## 📚 Nursora section (#nur): his request was «قسم خاص بنيرسورا… أرفع PDF المادة مرة واحدة… الفصول بالترتيب… ومش عايز تلخيص»
+- The home card «📚 نيرسورا» opens `#nur`, which lists the Nursora subjects from the bank (`NUR.bank()`). Each card shows whether the PDF is there, the chapter count, and how many lessons have a video.
+- `#nur/<sid>` (`viewNurSub`) is the subject screen. From top to bottom:
+  - «＋ اعمل فصل فيديو»
+  - the PDF card: upload, «🔎 اعرف الفصول», «🔄 غيّر الـ PDF»
+  - the chapters in order, each with: number, title, pages, the Nursora lesson it is linked to, status (⏸️ stopped at a page / ✅ sent / 🎬 ready), and the buttons 🎬, ⏩, ▶️, ✏️ and ⚙️ (`chEdit`: title, from/to page, lesson)
+  - the list of Nursora lessons, with the videos linked to each lesson.
+- Storage:
+  - `S.nur[sid] = {pdf:{name,size,pages}, chapters:[{id,title,from,to,li,pid}]}`.
+  - The PDF itself lives in IndexedDB under `'nurpdf_'+sid` as `{blob,name}`. `DB.keep` skips the `nurpdf_` keys.
+- `pdf-lib.min.js` (v1.17.1, vendored, loaded lazily by `PDFLIB.load()`, listed in the sw SHELL) cuts out the pages (`pdfPart`).
+- `nurDetect`: Gemini reads the PDF and returns where each chapter STARTS (it counts PDF page indices, not printed page numbers).
+  - The whole PDF goes in one request if it is ≤12 MB and ≤150 pages; otherwise it is sent in chunks.
+  - A chapter ends one page before the next chapter starts.
+  - A second, text-only request maps each chapter to a lesson number.
+  - When chapters are found again, the ones that already have a video keep it.
+- `nurMake`: no-summary mode.
+  - It sends 4 pages per `writeScript` call with `o.full={part,parts,chapter,from,to,prev}`.
+  - In this mode `buildPrompt` says: explain EVERYTHING in order and summarize nothing; parts after the first have no title scene, and parts before the last have no summary.
+  - The project is created after part 1 (`P.nur={sid,ch}`, `P.lesson` = the chapter's lesson), and later parts are appended to it.
+  - `P.fullNext` holds the next page if it stopped, which drives «⏩ كمّل». The settings come from the make dialog (lang, shape, style) and `S.nurNotes`.
+- Nursora shows only ONE video per lesson key, so the screen warns when two chapters with videos share a lesson.
+- Tests (scratchpad): t51 (detect + make + manual chapter) and t52 (a part fails, then «⏩ كمّل» resumes).
+
 ## Video size self-calibration (Ahmed: a 4:10 video was 56.6 MB, «المساحة كبيرة كدا ليه؟»)
 - Android WebView's MediaRecorder (hardware H.264) often ignores `videoBitsPerSecond`; 56.6 MB means about 1.8 Mbps instead of about 0.6.
 - `Player.record` loops over up to 3 `recOnce` attempts. The target is (550k land / 500k port) + 48k audio.

@@ -245,7 +245,9 @@ function buildPrompt(o) {
   const auto = o.minutes === 'auto';
   const words = auto ? 0 : Math.round(o.minutes * L.wpm);
   const n = auto ? 0 : Math.max(4, Math.round(o.minutes * 2.6));
-  const length = auto
+  const F = o.full;
+  const length = F ? `NO LENGTH LIMIT. This is part ${F.part} of ${F.parts} of the chapter «${F.chapter}» (book pages ${F.from}–${F.to}). The student will study from this video INSTEAD of the book, so explain EVERYTHING in these pages fully and in the same order as the book: every heading and sub-heading, definition, classification, cause, sign and symptom, diagnostic test, treatment, drug, nursing intervention, step, number/value, table row and figure. Do NOT summarize, shorten, merge or skip anything; whatever you leave out is lost. Use as many scenes as needed (usually 2–4 scenes per page). Ignore page headers/footers, page numbers, references and the table of contents.`
+    : auto
     ? `YOU choose the length that fits the material: as short as possible but long enough to explain everything important clearly. Judge by how much content there is and how hard it is: a single simple idea ≈ 1 minute (4–5 scenes); a normal lesson ≈ 2–5 minutes; a long or difficult chapter up to about 10 minutes (max ~26 scenes). Do not pad and do not rush. Speaking pace ≈ ${L.wpm} words per minute.`
     : `about ${o.minutes} minute(s) of narration ≈ ${words} spoken words in total, in about ${n} scenes (±2).`;
   return `You are a brilliant, friendly teacher who turns study material into a short narrated explainer video (like the best educational YouTube channels).
@@ -257,10 +259,10 @@ AUDIENCE: ${LEVELS[o.level][1]}. TONE: ${TONES[o.tone][1]}.
 EXTRA REQUESTS FROM THE USER (follow them closely, they override the defaults): ${o.notes ? o.notes : 'none'}
 
 RULES
-- Be faithful to the material: explain it simply and correctly, don't invent facts. If only a topic name is given, teach it accurately using well-established knowledge.
+${F ? '- FULL EXPLANATION, NOT A SUMMARY: simplify the WORDS, never the CONTENT. Every fact in the pages must appear in some scene (on screen and in the narration). Long lists: split them over several scenes instead of dropping items.\n' : ''}- Be faithful to the material: explain it simply and correctly, don't invent facts. If only a topic name is given, teach it accurately using well-established knowledge.
 - Simplify: short sentences, everyday examples and analogies, explain every technical term the first time it appears.
-- Scene 1 is kind "title": hook the viewer in 1–2 sentences and say what they will learn.
-- End with a "summary" scene (3–5 key takeaways). You may put one "quiz" scene right before it when it fits.
+${F && F.part > 1 ? `- Do NOT start with a title, greeting or introduction: this part continues the same video directly${F.prev ? ' (the previous part ended with the scene «' + F.prev + '»)' : ''}.` : '- Scene 1 is kind "title": hook the viewer in 1–2 sentences and say what they will learn.'}
+${F && F.part < F.parts ? '- Do NOT end with a summary, quiz or goodbye: the next part of the video continues right after this one.' : '- End with a "summary" scene (3–5 key takeaways). You may put one "quiz" scene right before it when it fits.'}
 - Vary the kinds: points, steps (a process/procedure in order), compare (two things side by side), definition (a key term), number (an important number/value/dose/date/statistic), example (a concrete real-life or worked example).
 - On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, 2–5 items. It summarizes the narration; it is not a copy of it.
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
@@ -390,7 +392,7 @@ const DB = {
   async keep(keys, name = 'audio') { // يمسح الصوت/الصور اللي مبقتش مستخدمة في أي مشروع
     try {
       const d = await this.open(); const st = d.transaction(name, 'readwrite').objectStore(name);
-      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k) && !String(k).startsWith('prev_')) st.delete(k); }); // prev_ = عينات الأصوات، بتفضل
+      const q = st.getAllKeys(); q.onsuccess = () => q.result.forEach(k => { if (!keys.has(k) && !/^(prev_|nurpdf_)/.test(String(k))) st.delete(k); }); // prev_ = عينات الأصوات، nurpdf_ = PDF المواد: بيفضلوا
     } catch (e) { }
   }
 };
@@ -2663,7 +2665,7 @@ function logIt(kind, msg) { LOG.push({ t: new Date().toTimeString().slice(0, 8),
 window.addEventListener('error', e => logIt('crash', (e.message || '') + (e.filename ? ' @' + String(e.filename).split('/').pop() + ':' + e.lineno : '')));
 window.addEventListener('unhandledrejection', e => logIt('crash', e.reason && e.reason.message || e.reason));
 const ASK_GUIDE = `App: "فهّمني Fahhemny" turns study material into a narrated explainer video (for nursing students; linked to the Nursora app). Free: a Gemini key (Settings ⚙️) writes the scenes and the voice.
-Screens: Home (list of videos) → New (paste text/PDF/photo) → Edit (tabs: 🎬 المشاهد = title, «▶️ شغّل الكل» preview, «✨ صلّح الفيديو كله», scene cards (closed: tap ✏️ عدّل to open; inside: heading, narration, items, image, cartoon place + acted effects chips, «✨ صلّح المشهد ده»), «🎬 اعمل الفيديو» at the bottom; 🎨 الشكل = shape (land/port), colors, «🎭 شكل الشرح» (🧸 cartoon = original cartoon nurse beside a whiteboard or walking into a patient room acting the narration; 🎬 live = realistic AI photos/clips per shot; none = normal slides), subtitles; 🎙️ الصوت = Gemini voices (free daily limit), phone voice (APK), own voice (record/clone), speaking style; ⚙️ نيرسورا = video language, end sentence, Nursora brand, lesson, auto-send, delete) → Play (watch, download, share, send to the Nursora lesson).
+Screens: Home (list of videos; card «📚 نيرسورا» → #nur = Nursora subjects; a subject #nur/<id> keeps that subject's PDF uploaded once, «🔎 اعرف الفصول» finds the chapters with page ranges and links each to a Nursora lesson, «＋ اعمل فصل فيديو» / «🎬 اعمل الفيديو» explains EVERY page of the chapter fully (not a summary, 4 pages per Gemini request, all in one video), «⏩ كمّل الشرح» resumes if it stopped; ⚙️ edits a chapter's pages/lesson) → New (paste text/PDF/photo) → Edit (tabs: 🎬 المشاهد = title, «▶️ شغّل الكل» preview, «✨ صلّح الفيديو كله», scene cards (closed: tap ✏️ عدّل to open; inside: heading, narration, items, image, cartoon place + acted effects chips, «✨ صلّح المشهد ده»), «🎬 اعمل الفيديو» at the bottom; 🎨 الشكل = shape (land/port), colors, «🎭 شكل الشرح» (🧸 cartoon = original cartoon nurse beside a whiteboard or walking into a patient room acting the narration; 🎬 live = realistic AI photos/clips per shot; none = normal slides), subtitles; 🎙️ الصوت = Gemini voices (free daily limit), phone voice (APK), own voice (record/clone), speaking style; ⚙️ نيرسورا = video language, end sentence, Nursora brand, lesson, auto-send, delete) → Play (watch, download, share, send to the Nursora lesson).
 Common problems: "الحصة المجانية خلصت"/429 = Gemini free daily quota, wait until tomorrow or pick the phone voice; bad key = re-paste the key in Settings; cartoon board drawings come from a free image service and can be slow or fail (the video continues with the emoji; «🔄» redraws, or turn drawings off); a coma patient blinking / wrong acting = fix the scene's effects (cues); edits need «🎬 اعمل الفيديو» again to show in the video; old design showing = close and reopen the app twice (update cache); no internet = writing and voices need internet.`;
 /* 🟠 Claude (Ahmed: «دخّلك إنت في البرنامج وتساعدني، وأدفع مع جيميناي») — بمفتاح Anthropic بتاعه (مدفوع)، متخزّن على الجهاز بس */
 const jsSchema = s => { const o = { type: String(s.type || 'string').toLowerCase() }; if (s.enum) o.enum = s.enum;
@@ -2812,6 +2814,228 @@ User: ${t}`;
 };
 const UNDO = {};
 
+/* ============================== 📚 قسم نيرسورا (Ahmed: «اعملي قسم خاص بنيرسورا… أرفع PDF المادة مرة واحدة،
+   ولما أدوس على المادة ألاقي الـ PDF وفيديوهات الفصول بالترتيب، ومن فوق إضافة فصل كفيديو… ومش عايز تلخيص،
+   عايز اللي في الـ PDF يتشرح كله»)
+   - S.nur[sid] = { pdf: {name,size,pages}, chapters: [{id,title,from,to,li,pid}] }   (sid = id المادة في بنك نيرسورا)
+   - الـ PDF نفسه في IndexedDB: 'nurpdf_<sid>' = { blob, name } (cleanupAudio مبيمسحوش).
+   - «اعرف الفصول»: Gemini بيقرا الـ PDF (أجزاء لو كبير) ويطلّع بداية كل فصل + يربطه بدرس نيرسورا.
+   - «اعمل الفيديو»: pdf-lib بيقطع صفحات الفصل بس، وبيتشرح ٤ صفحات في كل طلب بوضع «شرح كامل» (o.full في buildPrompt)
+     وكلها بتتجمّع في فيديو واحد. لو وقف في النص: P.fullNext = الصفحة الجاية و«⏩ كمّل». */
+const PDFLIB = { p: null, load() { return this.p || (this.p = new Promise((res, rej) => { if (window.PDFLib) return res(window.PDFLib); const sc = document.createElement('script'); sc.src = 'pdf-lib.min.js?v=1'; sc.onload = () => res(window.PDFLib); sc.onerror = () => { this.p = null; rej(new Error('مقدرتش أفتح أداة الـ PDF، اتأكد من النت وجرّب تاني')); }; document.head.appendChild(sc); })); } };
+const NS = sid => { S.nur = S.nur || {}; return (S.nur[sid] = S.nur[sid] || { chapters: [] }); };
+async function nurPdf(sid) { const r = await DB.get('nurpdf_' + sid); return r && r.blob ? r : null; }
+async function pdfDoc(blob) { const L = await PDFLIB.load(); return L.PDFDocument.load(await blob.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false }); }
+/** صفحات from..to (من ١) في PDF صغير لوحده */
+async function pdfPart(doc, from, to) {
+  const L = await PDFLIB.load(); const out = await L.PDFDocument.create(); const idx = [];
+  for (let i = from - 1; i < to; i++) idx.push(i);
+  (await out.copyPages(doc, idx)).forEach(pg => out.addPage(pg));
+  return new Blob([await out.save()], { type: 'application/pdf' });
+}
+async function gjson(parts, schema, temp = 0.2) {
+  const body = { contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: temp } };
+  const { json } = await G.generate(await G.textModels(), body, x => busy.sub('جوجل طالب نستنى شوية… ' + x + ' ث'));
+  const raw = ((((json.candidates || [])[0] || {}).content || {}).parts || []).map(x => x.text || '').join('');
+  try { return JSON.parse(raw); } catch (e) { const m = raw.match(/\{[\s\S]*\}/); if (m) try { return JSON.parse(m[0]); } catch (e2) { } throw new GErr('الرد جه ناقص، جرّب تاني', 'x'); }
+}
+const nurSubj = async sid => (await NUR.bank()).find(x => x.id === sid);
+const chProj = ch => ch && ch.pid ? getProject(ch.pid) : null;
+const nurKey = (sid, li) => sid + '-' + (li + 1);
+
+/** يعرف فصول الكتاب (بداية كل فصل) ويربطها بدروس نيرسورا */
+async function nurDetect(sid, onStep) {
+  const f = await nurPdf(sid); if (!f) throw new Error('ارفع الـ PDF الأول');
+  const sb = await nurSubj(sid); const doc = await pdfDoc(f.blob); const n = doc.getPageCount();
+  const whole = f.blob.size <= 12e6 && n <= 150;
+  const step = whole ? n : clamp(Math.floor(n * 9e6 / f.blob.size), 8, 60);
+  const found = [];
+  for (let a = 1; a <= n; a += step) {
+    if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+    const b = Math.min(n, a + step - 1); onStep('بيقرا الكتاب ويدوّر على الفصول… صفحة ' + a + '–' + b + ' من ' + n, (a - 1) / n);
+    const blob = whole ? f.blob : await pdfPart(doc, a, b);
+    const d = await gjson([{ inlineData: { mimeType: 'application/pdf', data: await readFileB64(blob) } }, { text:
+      `This PDF file holds pages ${a}–${b} of a ${n}-page nursing course book (subject: ${sb ? sb.en : 'nursing'}). List, in order, every CHAPTER (or main unit / lecture) that STARTS inside these pages. For each one: title = its short title as written in the book (keep the book's language); page = the page of THIS file where it starts, counting PDF pages from 1 = the first page of this file (NOT the printed page number). Skip the cover, the table of contents, the index and references. Do not list sub-sections, only real chapters/units/lectures. If no chapter starts in these pages, return an empty list.` }],
+      { type: 'OBJECT', properties: { chapters: { type: 'ARRAY', items: { type: 'OBJECT', properties: { title: { type: 'STRING' }, page: { type: 'INTEGER' } }, required: ['title', 'page'] } } }, required: ['chapters'] });
+    (d.chapters || []).forEach(c => { const pg = a - 1 + clamp(parseInt(c.page, 10) || 1, 1, b - a + 1); const t = String(c.title || '').trim().slice(0, 90); if (t) found.push({ title: t, from: pg }); });
+  }
+  found.sort((x, y) => x.from - y.from);
+  const list = found.filter((c, i) => !i || c.from !== found[i - 1].from);
+  list.forEach((c, i) => { c.to = i + 1 < list.length ? Math.max(c.from, list[i + 1].from - 1) : n; c.li = -1; });
+  if (list.length && sb && sb.levels.length) {
+    onStep('بيربط الفصول بدروس نيرسورا…', 0.97);
+    try {
+      const m = await gjson([{ text: `Nursora app lessons of the subject "${sb.en}" (number: title):\n${sb.levels.map((l, i) => (i + 1) + ': ' + l.title).join('\n')}\n\nChapters of the course book, in order (number: title):\n${list.map((c, i) => (i + 1) + ': ' + c.title).join('\n')}\n\nFor each book chapter, in the same order, give the number of the Nursora lesson whose topic it is, or 0 if no lesson fits. Several chapters may share one lesson. Return {"lessons":[...]} with exactly ${list.length} numbers.` }],
+        { type: 'OBJECT', properties: { lessons: { type: 'ARRAY', items: { type: 'INTEGER' } } }, required: ['lessons'] }, 0);
+      (m.lessons || []).forEach((v, i) => { v = parseInt(v, 10); if (list[i] && v >= 1 && v <= sb.levels.length) list[i].li = v - 1; });
+    } catch (e) { if (e && e.status === 'cancel') throw e; }
+  }
+  const N = NS(sid); const old = N.chapters || [];
+  N.chapters = list.map(c => { const o = old.find(x => x.pid && getProject(x.pid) && (x.title === c.title || x.from === c.from)); return { id: o ? o.id : uid(), title: c.title, from: c.from, to: c.to, li: o && o.li >= 0 && c.li < 0 ? o.li : c.li, pid: o ? o.pid : null }; })
+    .concat(old.filter(x => x.pid && getProject(x.pid) && !list.some(c => c.title === x.title || c.from === x.from))) // فصول عليها فيديو بتفضل
+    .sort((x, y) => x.from - y.from);
+  save(); return N.chapters.length;
+}
+
+/** فيديو الفصل: شرح كامل لكل صفحة (٤ صفحات في كل طلب)، وكله في فيديو واحد */
+async function nurMake(sid, ch, onStep) {
+  const f = await nurPdf(sid); if (!f) throw new Error('ارفع الـ PDF الأول');
+  const sb = await nurSubj(sid); const doc = await pdfDoc(f.blob); const n = doc.getPageCount();
+  const from = clamp(ch.from, 1, n), to = clamp(ch.to, from, n), PER = 4;
+  let P = chProj(ch); if (P && !P.fullNext) P = null;
+  const start = P ? P.fullNext : from; const parts = Math.ceil((to - from + 1) / PER);
+  for (let a = start; a <= to; a += PER) {
+    if (busy.cancelled) break;
+    const b = Math.min(to, a + PER - 1), part = Math.floor((a - from) / PER) + 1;
+    onStep('بيشرح صفحة ' + a + (b > a ? '–' + b : '') + ' (الفصل من ' + from + ' لـ ' + to + ') · جزء ' + part + ' من ' + parts, (a - from) / (to - from + 1));
+    const blob = await pdfPart(doc, a, b);
+    const last = P && P.scenes[P.scenes.length - 1];
+    const r = await writeScript({ imgKeys: [], text: '', notes: S.nurNotes || '', files: [new File([blob], 'pages-' + a + '-' + b + '.pdf', { type: 'application/pdf' })], lang: S.lang, minutes: 'auto', level: S.level, tone: S.tone, lessons: [], live: !!S.live && !S.toon, toon: !!S.toon, liveWho: S.liveWho || 'f',
+      full: { part, parts, chapter: ch.title, from: a, to: b, prev: last ? last.heading : '' } });
+    if (!P) {
+      const keepDraft = S.draft; S.draft = {}; P = newProject(ch.title, r.scenes); S.draft = keepDraft;
+      if (ch.li >= 0 && sb && sb.levels[ch.li]) P.lesson = lessonRef({ sid, li: ch.li, key: nurKey(sid, ch.li), label: sb.title + ' · المستوى ' + (ch.li + 1) + ': ' + sb.levels[ch.li].title });
+      P.nur = { sid, ch: ch.id }; ch.pid = P.id;
+    } else P.scenes.push(...r.scenes.filter((x, i) => !(i === 0 && x.kind === 'title')));
+    P.fullNext = b < to ? b + 1 : null; P.fullTo = to; P.t = Date.now(); save();
+  }
+  return P;
+}
+
+function nurPdfInfo(N) { const d = N.pdf; return d ? `📄 <bdi>${esc(d.name)}</bdi> · ${d.pages} صفحة · ${(d.size / 1048576).toFixed(1)} ميجا` : ''; }
+function viewNur() {
+  app.innerHTML = `${header('📚 نيرسورا')}
+  <div class="card"><p class="note" style="margin:0">اختار المادة: ارفع الـ PDF بتاعها <b>مرة واحدة</b>، والتطبيق يعرف فصولها ويرتّب فيديو كل فصل مع درسه في نيرسورا.</p></div>
+  <div id="nsl"><div class="card"><p class="note">بيجيب مواد نيرسورا…</p></div></div>`;
+  bindGo();
+  NUR.bank().then(B => {
+    const el = $('#nsl'); if (!el) return;
+    el.innerHTML = B.map(sb => {
+      const N = (S.nur || {})[sb.id] || {}; const vids = S.projects.filter(x => x.lesson && x.lesson.sid === sb.id);
+      const done = new Set(vids.map(x => x.lesson.li)).size;
+      return `<div class="card proj" data-go="#nur/${encodeURIComponent(sb.id)}" role="button"><div class="em">${N.pdf ? '📘' : '📕'}</div>
+        <div class="info"><b>${esc(sb.title)}</b><small>${N.pdf ? '📄 الـ PDF موجود · ' + (N.chapters || []).length + ' فصل' : '📄 لسه مفيش PDF'} · 🎬 ${done} من ${sb.levels.length} دروس ليها فيديو</small></div><span class="arr">←</span></div>`;
+    }).join('');
+    bindGo(el);
+  }).catch(e => { const el = $('#nsl'); if (el) el.innerHTML = `<div class="card warn"><p class="note">${esc(e.message)}</p></div>`; });
+}
+
+async function viewNurSub(sid) {
+  app.innerHTML = `${header('📚 …', '#nur')}<div class="card"><p class="note">بيفتح المادة…</p></div>`; bindGo();
+  let sb; try { sb = await nurSubj(sid); } catch (e) { }
+  if (!/^#nur\//.test(location.hash)) return;
+  if (!sb) { app.innerHTML = `${header('📚 نيرسورا', '#nur')}<div class="card warn"><p class="note">مقدرتش ألاقي المادة دي في نيرسورا (لازم نت أول مرة).</p></div>`; return bindGo(); }
+  const N = NS(sid); const chs = N.chapters || [];
+  const lesTitle = li => li >= 0 && sb.levels[li] ? sb.levels[li].title : '';
+  const chRow = (ch, i) => {
+    const P = chProj(ch); const st = !P ? '' : P.fullNext ? `⏸️ اتشرح لحد صفحة ${P.fullNext - 1} من ${ch.to}` : P.sent ? '✅ متبعت لنيرسورا' : '🎬 الشرح جاهز (لسه مبعتش)';
+    const dup = ch.li >= 0 && chs.some(x => x !== ch && x.li === ch.li && chProj(x));
+    return `<div class="card chrow" data-ch="${ch.id}"><div class="num">${i + 1}</div><div class="info"><b>${esc(ch.title)}</b>
+      <small>📄 صفحة ${ch.from}–${ch.to} (${ch.to - ch.from + 1} صفحة)${ch.li >= 0 ? ' · 📚 درس ' + (ch.li + 1) + ': ' + esc(lesTitle(ch.li)) : ' · مش مربوط بدرس'}</small>
+      ${st ? `<small class="st">${st}</small>` : ''}${dup && P ? '<small class="st">⚠️ فيه فصل تاني على نفس الدرس: نيرسورا بتعرض آخر فيديو اتبعت بس</small>' : ''}
+      <div class="row chb">${!P ? '<button class="btn sm" data-a="make">🎬 اعمل الفيديو</button>' : (P.fullNext ? '<button class="btn sm" data-a="make">⏩ كمّل الشرح</button>' : '') + `<button class="btn sm ghost" data-go="#play/${P.id}">▶️</button><button class="btn sm ghost" data-go="#edit/${P.id}">✏️</button>`}
+      <button class="btn sm ghost" data-a="edit">⚙️</button></div></div></div>`;
+  };
+  const lesRows = sb.levels.map((l, li) => {
+    const vids = S.projects.filter(x => x.lesson && x.lesson.sid === sid && x.lesson.li === li).sort((x, y) => y.t - x.t);
+    return `<div class="lesrow"><span class="num sm">${li + 1}</span><span class="grow">${esc(l.title)}</span>${vids.length ? vids.map(x => `<button class="btn sm ghost" data-go="#play/${x.id}" title="${esc(x.title)}">${x.sent && x.sent.key === x.lesson.key ? '✅' : '🎬'} ▶️</button>`).join('') : '<small>لسه</small>'}</div>`;
+  }).join('');
+  app.innerHTML = `${header('📚 ' + sb.title, '#nur')}
+  <button class="btn big" id="nadd">＋ اعمل فصل فيديو</button>
+  <div class="card">${N.pdf ? `<b>${nurPdfInfo(N)}</b><div class="row" style="margin-top:8px"><button class="btn sm" id="ndet">🔎 ${chs.length ? 'اعرف الفصول تاني' : 'اعرف الفصول'}</button><button class="btn sm ghost" id="nchg">🔄 غيّر الـ PDF</button></div>`
+    : `<div class="drop" id="nup">📄 ارفع PDF المادة دي (مرة واحدة بس)</div><p class="note">بعد كده كل فصل تختاره من هنا، من غير ما ترفع حاجة تاني.</p>`}
+    <input type="file" id="npf" accept=".pdf,application/pdf" hidden></div>
+  <div class="card note-card"><p class="note" style="margin:0">📖 <b>شرح كامل مش تلخيص:</b> كل صفحة في الفصل بتتشرح بكل اللي فيها وبنفس الترتيب (٤ صفحات في كل مرة، وكلهم بيتجمّعوا في فيديو واحد).</p></div>
+  <h3>الفصول بالترتيب ${chs.length ? '(' + chs.length + ')' : ''}</h3>
+  ${chs.length ? chs.map(chRow).join('') : `<div class="card"><p class="note">${N.pdf ? 'دوس «🔎 اعرف الفصول» والتطبيق يقرا الكتاب ويطلّعها، أو «＋ اعمل فصل فيديو» وحدّد الصفحات بنفسك.' : 'ارفع الـ PDF الأول.'}</p></div>`}
+  <h3>دروس نيرسورا</h3><div class="card lesl">${lesRows}</div>`;
+  bindGo();
+  const pick = () => $('#npf').click();
+  if ($('#nup')) $('#nup').onclick = pick;
+  if ($('#nchg')) $('#nchg').onclick = () => { if (confirm('تغيّر الـ PDF بتاع ' + sb.title + '؟\nالفيديوهات اللي اتعملت بتفضل.')) pick(); };
+  $('#npf').onchange = async e => {
+    const file = e.target.files[0]; e.target.value = ''; if (!file) return;
+    busy.cancelled = false; busy.show('بيحفظ الـ PDF على الموبايل… 📄', file.name, null);
+    try {
+      const doc = await pdfDoc(file); const pages = doc.getPageCount();
+      await DB.put('nurpdf_' + sid, { blob: file, name: file.name }); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (x) { }
+      N.pdf = { name: file.name, size: file.size, pages }; save(); busy.hide();
+      if (S.key) await detect(); else { toast('اتحفظ ✅ (محتاج مفتاح Gemini علشان يعرف الفصول)'); render(); }
+    } catch (x) { busy.hide(); errorMsg(new Error('الملف ده مش راضي يفتح كـ PDF' + (x && x.message ? ' (' + x.message + ')' : ''))); }
+  };
+  const detect = async () => {
+    if (!S.key) { toast('محتاج المفتاح المجاني الأول'); return go('#settings'); }
+    busy.cancelled = false; busy.show('بيعرف فصول الكتاب… 🔎', '', 0, true);
+    try { const k = await nurDetect(sid, (t, p) => { $('#busy-t').textContent = t; busy.sub('', p); }); busy.hide(); toast(k ? 'لقيت ' + k + ' فصل ✅ راجع الصفحات' : 'ملقتش فصول واضحة، ضيفها بنفسك من «＋ اعمل فصل فيديو»', 5000); }
+    catch (x) { busy.hide(); errorMsg(x); }
+    render();
+  };
+  if ($('#ndet')) $('#ndet').onclick = detect;
+  $('#nadd').onclick = () => { if (!N.pdf) { toast('ارفع الـ PDF بتاع المادة الأول'); return pick(); } chEdit(null); };
+  $$('.chrow').forEach(r => {
+    const ch = chs.find(x => x.id === r.dataset.ch); if (!ch) return;
+    $$('[data-a]', r).forEach(b => b.onclick = () => b.dataset.a === 'edit' ? chEdit(ch) : makeDlg(ch));
+  });
+  // فصل جديد / تعديل فصل: اسمه + صفحاته + درسه في نيرسورا
+  function chEdit(ch) {
+    const nP = N.pdf ? N.pdf.pages : 999; const last = chs[chs.length - 1];
+    const c = ch || { title: '', from: last ? Math.min(nP, last.to + 1) : 1, to: nP, li: -1 };
+    const d = document.createElement('div'); d.className = 'ovl';
+    d.innerHTML = `<div class="ovl-box" style="text-align:start"><b>${ch ? '⚙️ الفصل' : '＋ فصل جديد'}</b>
+      <label class="f">اسم الفصل</label><input type="text" id="cht" value="${esc(c.title)}" placeholder="مثلاً: Chapter 3 — Shock">
+      <label class="f">الصفحات في الـ PDF (من ${nP})</label><div class="row"><input type="number" id="chf" min="1" max="${nP}" value="${c.from}" class="grow"><span style="align-self:center">لـ</span><input type="number" id="cht2" min="1" max="${nP}" value="${c.to}" class="grow"></div>
+      <p class="note">رقم الصفحة في ملف الـ PDF نفسه (اللي بيظهر في قارئ الـ PDF)، مش الرقم المطبوع في الكتاب.</p>
+      <label class="f">📚 درسه في نيرسورا</label><select id="chl"><option value="-1">— مش مربوط بدرس —</option>${sb.levels.map((l, i) => `<option value="${i}"${c.li === i ? ' selected' : ''}>درس ${i + 1}: ${esc(l.title)}</option>`).join('')}</select>
+      <div class="row" style="margin-top:12px"><button class="btn grow" data-y>${ch ? '✅ احفظ' : '✅ احفظ واعمل الفيديو'}</button>${ch ? '<button class="btn ghost" data-del>🗑️</button>' : ''}<button class="btn ghost" data-n>إلغاء</button></div></div>`;
+    document.body.appendChild(d);
+    const close = backClose(() => d.remove());
+    $('[data-n]', d).onclick = () => { close(); d.remove(); };
+    if ($('[data-del]', d)) $('[data-del]', d).onclick = () => { if (!confirm('تمسح الفصل ده من القايمة؟ (الفيديو بتاعه مش هيتمسح)')) return; N.chapters = chs.filter(x => x !== ch); save(); close(); d.remove(); render(); };
+    $('[data-y]', d).onclick = () => {
+      const t = $('#cht', d).value.trim(), f = parseInt($('#chf', d).value, 10), to = parseInt($('#cht2', d).value, 10), li = parseInt($('#chl', d).value, 10);
+      if (!t) return toast('اكتب اسم الفصل'); if (!(f >= 1 && to >= f && to <= nP)) return toast('الصفحات مش مظبوطة (من ١ لـ ' + nP + ')');
+      const x = ch || { id: uid(), pid: null }; Object.assign(x, { title: t.slice(0, 90), from: f, to, li });
+      if (!ch) N.chapters = chs.concat([x]); N.chapters.sort((p, q) => p.from - q.from); save(); close(); d.remove();
+      if (!ch) setTimeout(() => makeDlg(x), 350); else render(); // بعد ما الرجوع (history.back) يخلص، وإلا الشاشة الجديدة تتقفل معاه
+    };
+  }
+  // قبل ما يبدأ: لغة + شكل + كرتون/حي + ملاحظات
+  function makeDlg(ch) {
+    if (!S.key) { toast('محتاج المفتاح المجاني الأول'); return go('#settings'); }
+    const P0 = chProj(ch); const resume = P0 && P0.fullNext;
+    const pages = ch.to - (resume ? P0.fullNext : ch.from) + 1, reqs = Math.ceil(pages / 4);
+    const style = S.toon ? 'toon' : S.live ? 'live' : 'plain';
+    const d = document.createElement('div'); d.className = 'ovl';
+    d.innerHTML = `<div class="ovl-box" style="text-align:start"><b>🎬 ${esc(ch.title)}</b>
+      <p class="note">📄 ${resume ? 'هيكمّل من صفحة ' + P0.fullNext + ' لـ ' + ch.to : 'صفحة ' + ch.from + ' لـ ' + ch.to} · ${pages} صفحة → شرح كامل لكل صفحة، فيديو حوالي ${Math.max(1, Math.round(pages * 1.3))} دقيقة. الكتابة ${reqs} ${reqs === 1 ? 'طلب' : 'طلبات'} لجوجل (حوالي ${Math.max(1, Math.round(reqs * 0.6))} دقيقة).</p>
+      ${resume ? '' : `<label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', MAIN_LANGS.map(k => [k, LANGS[k].label]), S.lang)}
+      <label class="f">📐 الشكل</label>${chipGroup('shape', [['land', '▭ عرضي'], ['port', '▯ طولي']], S.shape)}
+      <label class="f">🎨 الأسلوب</label>${chipGroup('style', [['plain', '📝 عادي'], ['toon', '🧸 كرتون'], ['live', '🎬 صور حقيقية']], style)}
+      <label class="f">✍️ ملاحظات (اختياري)</label><textarea id="mkn" placeholder="مثلاً: اشرح المصطلحات بالإنجليزي وقول معناها بالعربي">${esc(S.nurNotes || '')}</textarea>`}
+      <div class="row" style="margin-top:12px"><button class="btn grow" data-y>${resume ? '⏩ كمّل' : '✨ اشرح الفصل كله'}</button><button class="btn ghost" data-n>إلغاء</button></div></div>`;
+    document.body.appendChild(d);
+    const close = backClose(() => d.remove());
+    bindChips(d, (k, v) => { if (k === 'style') { S.toon = v === 'toon'; S.live = v === 'live'; } else S[k] = v; save(); });
+    $('[data-n]', d).onclick = () => { close(); d.remove(); };
+    $('[data-y]', d).onclick = async () => {
+      if ($('#mkn', d)) { S.nurNotes = $('#mkn', d).value.trim(); save(); }
+      close(); d.remove();
+      busy.cancelled = false; busy.show('بيشرح الفصل… ✍️', '', 0, true);
+      let P = null;
+      try {
+        P = await nurMake(sid, ch, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة · كل صفحة بتتشرح كلها', p); });
+        busy.hide();
+        if (!P) return render();
+        if (P.fullNext) { toast('وقف عند صفحة ' + P.fullNext + ' — اللي اتشرح محفوظ، دوس «⏩ كمّل الشرح»', 6000); return render(); }
+        toast('الفصل اتشرح كله ✨ (' + P.scenes.length + ' مشهد) راجعه واعمل الفيديو', 5000); go('#edit/' + P.id);
+      } catch (x) {
+        busy.hide(); const Pn = chProj(ch);
+        errorMsg(Pn && Pn.fullNext ? new Error(x.message + '\n\nاللي اتشرح لحد صفحة ' + (Pn.fullNext - 1) + ' محفوظ: دوس «⏩ كمّل الشرح» بعدين.') : x); render();
+      }
+    };
+  }
+}
+
 function render() {
   if (player) { player.destroy(); player = null; }
   try { localStorage.setItem('fahhemny_last', location.hash); } catch (e) { } // نرجع لنفس الشاشة لو التطبيق اتقفل
@@ -2821,6 +3045,7 @@ function render() {
   if (v === 'edit' && getProject(id)) return viewEdit(getProject(id));
   if (v === 'play' && getProject(id)) return viewPlay(getProject(id));
   if (v === 'settings') return viewSettings();
+  if (v === 'nur') return id ? viewNurSub(decodeURIComponent(id)) : viewNur();
   return viewHome();
 }
 
@@ -2838,6 +3063,7 @@ function viewHome() {
   ${S.key ? '' : `<div class="card warn"><b>خطوة واحدة قبل ما تبدأ 🔑</b><p class="note" style="font-size:14px">التطبيق بيستخدم ذكاء جوجل الاصطناعي (Gemini) ببلاش. محتاج تعمل مفتاح مجاني مرة واحدة بس، وبياخد دقيقة.</p><button class="btn" data-go="#settings">جهّز المفتاح المجاني</button></div>`}
   <div class="card hero"><h2>عندك درس صعب؟ 🎬</h2><p>الصق الدرس أو ارفع PDF أو صور من الكتاب، وفهّمني يكتب شرح مبسّط ويعمله فيديو بصوت حلو وترجمة.</p>
   <button class="btn big light" data-go="#new">＋ فيديو جديد</button></div>
+  <div class="card proj nurgo" data-go="#nur" role="button"><div class="em">📚</div><div class="info"><b>نيرسورا: موادّك وفصولها</b><small>PDF كل مادة مرة واحدة · فيديو لكل فصل بالترتيب · شرح كامل من غير تلخيص</small></div><span class="arr">←</span></div>
   <h3>فيديوهاتي</h3>
   ${list.length ? list.map(p => `<div class="card proj"><div class="em">${esc((p.scenes[0] || {}).emoji || '🎬')}</div>
     <div class="info"><b>${esc(p.title)}</b><small>${p.scenes.length} مشهد · ${esc(LANGS[p.lang].label)} · ${new Date(p.t).toLocaleDateString('ar-EG')}</small></div>

@@ -188,3 +188,18 @@ select.lang2{margin-top:8px}
 .amsg .aby{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
 .updbar{position:fixed;top:0;left:0;right:0;z-index:80;border:0;padding:12px 14px calc(12px);background:linear-gradient(135deg,#16a34a,#0f9d8a);color:#fff;font:inherit;font-weight:800;font-size:15px;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer}
 .busy-e{display:block;margin-top:4px;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+/* 📚 قسم نيرسورا */
+.nurgo{cursor:pointer;border-color:#7c3aed55}
+.proj .arr{font-size:20px;color:var(--muted)}
+.chrow{display:flex;gap:12px;align-items:flex-start}
+.chrow .info{flex:1;min-width:0}
+.chrow .info b{display:block}
+.chrow .info small{display:block;font-size:12px;margin-top:2px}
+.chrow .st{font-weight:700}
+.chrow .chb{margin-top:8px}
+.num{flex:none;width:36px;height:36px;border-radius:12px;background:var(--field);display:flex;align-items:center;justify-content:center;font-weight:800}
+.num.sm{width:28px;height:28px;border-radius:9px;font-size:13px}
+.lesl{padding:8px 12px}
+.lesrow{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.lesrow:last-child{border-bottom:0}
+.lesrow .grow{flex:1;min-width:0;font-size:14px}
