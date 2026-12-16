@@ -207,6 +207,16 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Resume after a stop (Ahmed: «أي تحميل لو وقف وفصل لما أجي أشغّله يكمّل ميجيبش من الأول»)
+- **Voice:** every group (and every scene, for hf/el/phone) is saved to the DB as soon as it is done.
+  - When `P.revoice` is set, the cache is ignored. So `putVoice` stores each re-recorded key in `P.revDone` (saved), and `prepareAudio` keeps those keys.
+  - `doneRevoice` clears `revDone`.
+  - The progress line reads «(N مشهد اتسجّلوا قبل كده ✅)».
+  - Test t53: 40 scenes, the 3rd request fails, then the rerun makes 2 requests instead of 4.
+- **Cartoon description:** `TOON.describe` now sends 10 scenes per request (`describe1`) and saves after each batch. If Google is slow, the remaining scenes are done the next time.
+- **Already resumable:** Nursora chapter writing (`P.fullNext`), cartoon/live pictures and clips (saved one by one), and the upload (parts).
+- **Not resumable:** the screen recording of the video itself (MediaRecorder cannot append). Once it finishes, it is cached in `vid_<id>`.
+
 ## 📚 Nursora section (#nur): his request was «قسم خاص بنيرسورا… أرفع PDF المادة مرة واحدة… الفصول بالترتيب… ومش عايز تلخيص»
 - The home card «📚 نيرسورا» opens `#nur`, which lists the Nursora subjects from the bank (`NUR.bank()`). Each card shows whether the PDF is there, the chapter count, and how many lessons have a video.
 - `#nur/<sid>` (`viewNurSub`) is the subject screen. From top to bottom:

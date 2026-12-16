@@ -620,9 +620,17 @@ const TOON = {
   want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title' && placeOf(sc) !== 'room'; },
   /** المشاهد اللي ملهاش وصف رسمة → طلب Gemini واحد */
   /** onNote اختياري: بيكتب الثواني اللي فاتت. أقصى حاجة ~٤٠ ثانية، وبعدها بنكمّل من غيره (المشاهد بتتمثّل بالكلمات والرسمة إيموجي) */
+  /** (Ahmed: «أي تحميل لو وقف لما أشغّله يكمّل ميجيبش من الأول»): ١٠ مشاهد في كل طلب، وكل دفعة بتتحفظ على طول */
   async describe(P, onNote, limit = 40000) {
-    const miss = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || actStale(sc));
-    if (!miss.length || !S.key) return;
+    const all = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || actStale(sc));
+    if (!all.length || !S.key) return;
+    for (let a = 0; a < all.length; a += 10) {
+      if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+      const ok = await this.describe1(P, all.slice(a, a + 10), all.length > 10 ? (t => onNote && onNote(t + ' · ' + (a + 1) + '–' + Math.min(all.length, a + 10) + ' من ' + all.length)) : onNote, limit);
+      save(); if (!ok) break; // جوجل اتأخر/وقع → نكمّل من غيره، والباقي يتعمل المرة الجاية
+    }
+  },
+  async describe1(P, miss, onNote, limit) {
     try {
       const body = { contents: [{ role: 'user', parts: [{ text: toonRule() + '\nWrite toon for each of these scenes of a nursing explainer video, in order. Return JSON {"scenes":[{"toon":"...","place":"...","patient":"...","cues":[...]}, ...]} in the same order.\n' + miss.map((sc, k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 500)).join('\n') }] }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: { type: 'OBJECT', properties: actSchema() } } }, required: ['scenes'] } } };
@@ -638,7 +646,8 @@ const TOON = {
       miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}, stale = actStale(sc), was = !!sc.actFor;
         if (r.toon && (!sc.toon || (stale && was && !sc.toonUser))) sc.toon = String(r.toon).trim().slice(0, 300); // الكلام اتغيّر → الرسمة كمان
         if (stale) { const a = cleanAct(r); if (sc.placeUser) delete a.place; Object.assign(sc, a); sc.cuesSet = 1; delete sc.cuesNone; sc.actAsked = 1; sc.actFor = actKey(sc); } });
-    } catch (e) { if (e && e.status === 'cancel') throw e; logIt('error', 'وصف الرسومات: ' + (e && e.message || e)); onNote && onNote(e && e.status === 'slow' ? 'جوجل اتأخر، هكمّل من غير الوصف… ⏩' : 'الوصف مطلعش، هكمّل من غيره… ⏩'); }
+      return true;
+    } catch (e) { if (e && e.status === 'cancel') throw e; logIt('error', 'وصف الرسومات: ' + (e && e.message || e)); onNote && onNote(e && e.status === 'slow' ? 'جوجل اتأخر، هكمّل من غير الوصف… ⏩' : 'الوصف مطلعش، هكمّل من غيره… ⏩'); return false; }
   },
   async one(P, sc, i, again, quick) {
     if (!sc.toon) return false;
@@ -973,7 +982,9 @@ async function nativeSave(blob, name) {
 }
 function nativeVoices() { try { return JSON.parse(NATIVE.voices() || '[]'); } catch (e) { return []; } }
 
-const doneRevoice = P => { if (P.revoice) { delete P.revoice; P.voiceGen = (P.voiceGen || 0) + 1; } };
+const doneRevoice = P => { delete P.revDone; if (P.revoice) { delete P.revoice; P.voiceGen = (P.voiceGen || 0) + 1; } };
+/** وإحنا بنعيد تسجيل الصوت: اللي اتسجّل بيتعلّم عليه، فلو وقف في النص بيكمّل من غير ما يعيده */
+async function putVoice(P, k, f) { await DB.put(k, f); if (P.revoice) { (P.revDone = P.revDone || []).push(k); if (P.revDone.length > 400) P.revDone.shift(); save(); } }
 /** يجهّز صوت كل المشاهد (من الكاش لو موجود). يرجّع مصفوفة Float32Array أو null لكل مشهد. */
 async function prepareAudio(P) {
   const voice = P.voice; const L = LANGS[P.lang]; const style = P.vstyle || '';
@@ -982,8 +993,8 @@ async function prepareAudio(P) {
   const need = [];
   for (let i = 0; i < P.scenes.length; i++) {
     const sc = P.scenes[i]; if (!sc.narration) continue;
-    const c = await DB.get(audioKey(sc, voice, P.lang, style));
-    if (c && !(P.revoice && voice !== 'rec')) segs[i] = c; else need.push(i);
+    const k = audioKey(sc, voice, P.lang, style); const c = await DB.get(k);
+    if (c && (!(P.revoice && voice !== 'rec') || (P.revDone || []).includes(k))) segs[i] = c; else need.push(i);
   }
   if (!need.length) return segs;
 
@@ -994,7 +1005,7 @@ async function prepareAudio(P) {
       if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
       const i = need[n]; busy.sub('بيعمل المشهد ' + (i + 1) + ' بصوتك' + (voice === 'hf' ? ' (الموديل المجاني ممكن يبطّأ)' : ''), n / need.length);
       const f = await cloneSay(P.scenes[i].narration, voice, P.lang);
-      segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
+      segs[i] = f; await putVoice(P, audioKey(P.scenes[i], voice, P.lang, style), f);
     } } finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } }
     doneRevoice(P); return segs;
   }
@@ -1006,7 +1017,7 @@ async function prepareAudio(P) {
       const i = need[n]; busy.sub('بيسجّل صوت المشهد ' + (i + 1) + ' من ' + P.scenes.length, n / need.length);
       const b64 = await nativeSynth(P.scenes[i].narration, L.locale, voice.slice(2), style);
       const f = trim(await decodeToRate(b64ToBytes(b64)));
-      segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
+      segs[i] = f; await putVoice(P, audioKey(P.scenes[i], voice, P.lang, style), f);
     }
     doneRevoice(P); return segs;
   }
@@ -1023,7 +1034,7 @@ async function prepareAudio(P) {
   for (let gi = 0; gi < groups.length; gi++) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
     const grp = groups[gi];
-    busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length, gi / groups.length);
+    busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length + (allI.length > need.length ? ' (' + (allI.length - need.length) + ' مشهد اتسجّلوا قبل كده ✅)' : ''), gi / groups.length);
     const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nKeep exactly the same voice, pitch, speed and energy from the first word to the last. Make a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
@@ -1035,7 +1046,8 @@ async function prepareAudio(P) {
     const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
     const f = /wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE);
     const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.length));
-    for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await DB.put(audioKey(P.scenes[grp[j]], voice, P.lang, style), parts[j]); }
+    for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await putVoice(P, audioKey(P.scenes[grp[j]], voice, P.lang, style), parts[j]); }
+    save();
   }
   doneRevoice(P); save();
   return segs;
