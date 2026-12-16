@@ -137,6 +137,18 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   shown instead of the emoji. Editor per scene: «🎨 الرسمة اللي على السبورة» (`data-k="toon"`) + «🔄 رسمة تانية» (`retoon`) / ✕; «🔄 كل الرسومات من جديد».
   Clip/live controls are hidden in toon mode (only «▶️ شوف المشهد ده»).
 - Tested with Gemini + Pollinations mocked (rendered frames landscape/portrait, f/m); the real Pollinations cartoon output not reachable from the sandbox.
+- **Patient room** (Ahmed: «إيه اللي دخّل الفراشة؟ عايز الفيديو يمشي على الكلام: يروح لأوضة فيها مريض على السرير والأعراض بتحصل»; the 🦋 was
+  Gemini's emoji for the butterfly-shaped thyroid): `placeOf(sc)` = `sc.place` (Gemini / editor select «🎭 المشهد ده») else auto: narration
+  mentions a patient/bed and kind isn't title/quiz/summary/compare → `room`. `Renderer.roomScene` = full-screen cartoon hospital room
+  (window, AC, heart monitor, bed, patient `patientOf`: f / m / old_f / old_m via `toonHead`, shared with the nurse), heading + item chips in a
+  top strip (never over the picture), nurse walks in (`drawToon` `o.walk`, `o.aim`) and points as each cue fires; speech bubble (`speech`).
+  `cuesOf(sc)` = `sc.cues` [{say, fx}] from Gemini (time = where `say` is in the narration) else keyword regexes `FX_KEYS` over the narration
+  (Arabic + English). Effects `FX` (~32): thyroid gland glowing on the neck, tremor (hands shake on the blanket), fast/slow pulse (monitor
+  ECG speed + red HR + beating heart), heat/fever (sweat, heat waves, thermometer, AC air), cold, pain (burst at head/chest/belly), dizzy, tired,
+  cough, breathless, bulging eyes, weight ↓/↑ scale, thirst, BP high/low on the monitor, sugar, anxious, nausea, itch, confusion, better,
+  and `NEAR_FX` (check_pulse, listen, injection, iv) where the nurse walks up to the bed. Effects stay on once started (they add up).
+  `toonRule` asks Gemini for place/patient/cues (schema `actSchema`, `cleanAct`); `TOON.describe` asks once for old scenes (`sc.actAsked`).
+  Board drawings (`TOON.want`) skip room scenes. Editor note lists the effects in order. Tested with renders + mocked Gemini.
 - CSS: `[hidden]{display:none!important}` added (`.row` used to override `hidden`, so `#elivebox` stayed visible).
 
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)

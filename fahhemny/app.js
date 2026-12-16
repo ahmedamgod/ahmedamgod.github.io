@@ -214,7 +214,7 @@ function sceneSchema(withAr, live, toon) {
             narration: { type: 'STRING' },
             ...(withAr ? { ar: { type: 'ARRAY', items: { type: 'STRING' } } } : {}),
             ...(live ? { shots: { type: 'ARRAY', items: { type: 'STRING' } } } : {}),
-            ...(toon ? { toon: { type: 'STRING' } } : {})
+            ...(toon ? actSchema() : {})
           },
           required: ['kind', 'heading', 'emoji', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : [], toon ? ['toon'] : []),
           propertyOrdering: ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer', 'image', 'narration'].concat(withAr ? ['ar'] : [], live ? ['shots'] : [], toon ? ['toon'] : [])
@@ -357,7 +357,7 @@ function cleanScene(s) {
     narration: String(s.narration || '').replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim(),
     ar: Array.isArray(s.ar) ? s.ar.map(x => String(x).replace(/[*•#_`]/g, '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 40) : [],
     shots: Array.isArray(s.shots) ? s.shots.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [], shot: String(s.shot || (Array.isArray(s.shots) && s.shots[0]) || '').trim().slice(0, 400), live: typeof s.live === 'string' ? s.live : '', clip: typeof s.clip === 'string' ? s.clip : '',
-    toon: String(s.toon || '').trim().slice(0, 300), toonImg: typeof s.toonImg === 'string' ? s.toonImg : ''
+    toon: String(s.toon || '').trim().slice(0, 300), toonImg: typeof s.toonImg === 'string' ? s.toonImg : '', ...cleanAct(s)
   };
 }
 
@@ -522,19 +522,82 @@ const LIVE = {
 /* ============================== كرتون (Ahmed: «حركات كرتونية أخف من الفيديوهات الحقيقية… والكلام بيغطي على الصور») ==============================
    شخصية كرتون مرسومة بالكود (صفر نت) بتتكلم وبقها ماشي مع الصوت، جنبها سبورة فيها الرسمة والنقط، والكلام في فقاعة جنبها مش فوق الصورة.
    الرسمة اللي على السبورة (اختياري): صورة كرتون صغيرة لكل مشهد من Pollinations (640×480 ≈ ٤٠–٨٠ كيلو، مرة واحدة وتتحفظ). */
+/* أوضة المريض (Ahmed: «الفيديو يمشي على الكلام اللي بيتقال: يروح لأوضة فيها مريض على السرير، والأعراض تحصل قدامك») */
+const FX = {
+  neck_swell: 'الغدة/الرقبة', tremor: 'رعشة', fast_pulse: 'نبض سريع', slow_pulse: 'نبض بطيء', heat: 'حر وعرق', fever: 'سخونية', cold: 'برد',
+  pain: 'ألم', pain_head: 'صداع', pain_chest: 'ألم في الصدر', pain_belly: 'ألم في البطن', dizzy: 'دوخة', tired: 'تعب ونوم', cough: 'كحة',
+  breathless: 'نهجان', eyes_bulge: 'عين جاحظة', weight_loss: 'وزن بينزل', weight_gain: 'وزن بيزيد', thirst: 'عطش', bp_high: 'ضغط عالي',
+  bp_low: 'ضغط واطي', sugar_high: 'سكر عالي', sugar_low: 'سكر واطي', anxious: 'قلق وعصبية', nausea: 'غثيان', itch: 'حكة', confusion: 'لخبطة',
+  check_pulse: 'الممرض بيقيس النبض', listen: 'بيسمع بالسماعة', injection: 'حقنة', pills: 'دوا', iv: 'محلول', better: 'اتحسن'
+};
+const FX_KEYS = [
+  ['tremor', /رعش|رجف|بتترعش|بيترعش|tremor|shak(ing|y)/],
+  ['fast_pulse', /(النبض|نبض|ضربات القلب)[^.،,]{0,20}(سريع|بسرع|عالي)|سرعة (في )?(النبض|ضربات)|خفقان|tachycard|palpitation|(fast|rapid|racing) (heart|pulse)/],
+  ['slow_pulse', /(النبض|نبض|ضربات القلب)[^.،,]{0,20}(بطي|واطي)|bradycard|slow (heart|pulse)/],
+  ['heat', /(مش طايق|ميستحملش|متستحملش|مش مستحمل)[^.،,]{0,15}(الحر|التكييف|الحرار)|محرور|بيعرق|بتعرق|عرقان|عرق كتير|heat intolerance|sweat/],
+  ['fever', /سخوني|سخن|حمى|حرار[ةه] (عالي|مرتفع)|fever|pyrex/],
+  ['cold', /(مش طايق|ميستحملش|متستحملش)[^.،,]{0,15}البرد|بردان|بتبرد|cold intolerance|chills/],
+  ['pain_head', /صداع|وجع (في )?(الراس|الدماغ)|headache/],
+  ['pain_chest', /(^|\s)(ال)?([أا]لم|وجع) (في )?(الصدر|صدر)|chest pain/],
+  ['pain_belly', /(^|\s)(ال)?([أا]لم|وجع|مغص) (في )?(البطن|بطن|المعد)|abdominal pain|stomach ache/],
+  ['pain', /(^|\s)(ب?ال)?[أا]لم($|[\s،,.])|وجع|بيتوجع|بتتوجع|\bpain/],
+  ['dizzy', /دوخ|دايخ|دوار|dizz|vertigo/],
+  ['tired', /تعبان|خمول|[إا]رهاق|نعسان|fatigue|tired|letharg/],
+  ['cough', /كحة|سعال|بيكح|بتكح|cough/],
+  ['breathless', /نهجان|بينهج|بتنهج|ضيق (في )?(التنفس|النفس)|صعوبة في التنفس|short(ness)? of breath|dyspn/],
+  ['eyes_bulge', /جحوظ|جاحظ|عين(ين|يها|يه)? (بارز|طالع|جاحظ)|exophthalm|bulging eye/],
+  ['neck_swell', /الغد[ةه]|غد[ةه] |تضخم|الرقب[ةه]|goit|thyroid|neck swelling/],
+  ['weight_loss', /(وزن)[^.،,]{0,14}(بيقل|بينزل|نزل|قل|بيخس)|بيخس|نحاف|weight loss|losing weight/],
+  ['weight_gain', /(وزن)[^.،,]{0,14}(بيزيد|زاد|يزيد)|سمن|weight gain/],
+  ['thirst', /عطش|بيشرب مي[اه] كتير|thirst|polydips/],
+  ['bp_high', /(الضغط|ضغط)[^.،,]{0,14}(عالي|مرتفع|بيعلى)|hypertens|high blood pressure/],
+  ['bp_low', /(الضغط|ضغط)[^.،,]{0,14}(واطي|منخفض|بيوطى)|hypotens|low blood pressure/],
+  ['sugar_high', /(السكر|سكر)[^.،,]{0,14}(عالي|مرتفع)|hyperglyc/],
+  ['sugar_low', /(السكر|سكر)[^.،,]{0,14}(واطي|منخفض)|hypoglyc/],
+  ['anxious', /قلق|عصبي|متوتر|توتر|anxi|nervous|irritab/],
+  ['nausea', /غثيان|ترجيع|قيء|بترجع|بيرجع|nausea|vomit/],
+  ['itch', /حك[ةه]|هرش|طفح|itch|rash/],
+  ['confusion', /تشوش|لخبط|مش مركز|confus/],
+  ['check_pulse', /(نقيس|بنقيس|قيس|قياس) (ال)?نبض|check (the |her |his )?pulse/],
+  ['listen', /سماع[ةه]|بنسمع|نسمع|listen|auscult/],
+  ['injection', /حقن|[إا]بر[ةه]|[أا]نسولين|inject|insulin/],
+  ['pills', /دوا|أقراص|اقراص|حبوب|برشام|medication|tablet|pill/],
+  ['iv', /محلول|كانيول|(في |على )الوريد|\biv\b|drip|cannula|infusion/],
+  ['better', /اتحسن|بقى [أا]حسن|بقت [أا]حسن|improv|feels better/]
+];
+const NEAR_FX = new Set(['check_pulse', 'listen', 'injection', 'iv']);
+/** المشهد ده سبورة ولا أوضة مريض؟ (sc.place من الذكاء الاصطناعي أو من المحرر، وإلا من الكلام) */
+function placeOf(sc) {
+  if (sc.place === 'room' || sc.place === 'board') return sc.place;
+  if (/title|quiz|summary|compare|image/.test(sc.kind)) return 'board';
+  return /المريض|مريض|العيان|سرير|patient|bedside|\bbed\b/i.test(sc.narration || '') ? 'room' : 'board';
+}
+function patientOf(sc) {
+  if (/^(f|m|old_f|old_m)$/.test(sc.patient || '')) return sc.patient;
+  const n = sc.narration || ''; const f = /المريض[ةه]|مريض[ةه]|عندها|ست |she |her |woman|lady/i.test(n);
+  return (/عجوز|مسن|كبير[ةه]? في السن|elderly|old (man|woman)/i.test(n) ? 'old_' : '') + (f ? 'f' : 'm');
+}
+/** الحاجات اللي هتحصل في الأوضة ووقت كل واحدة (نسبة من الكلام): من الذكاء الاصطناعي (sc.cues) وإلا من كلمات الكلام نفسه */
+function cuesOf(sc) {
+  const n = String(sc.narration || '').toLowerCase(), L = Math.max(1, n.length), out = [], seen = new Set();
+  const add = (fx, pos) => { if (!FX[fx] || seen.has(fx)) return; seen.add(fx); out.push({ fx, f: clamp(pos / L, 0, 0.95) }); };
+  (sc.cues || []).forEach(c => { if (!c || !FX[c.fx]) return; const w = normAr(c.say || ''); let pos = w ? normAr(n).indexOf(w) : -1; add(c.fx, pos >= 0 ? pos * L / Math.max(1, normAr(n).length) : out.length * L / 6); });
+  if (!(sc.cues && sc.cues.length)) FX_KEYS.forEach(([fx, re]) => { const m = n.match(re); if (m) { if (fx === 'pain' && (seen.has('pain_head') || seen.has('pain_chest') || seen.has('pain_belly'))) return; add(fx, m.index); } });
+  return out.sort((a, b) => a.f - b.f).slice(0, 7);
+}
 const TOON = {
   prompt(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; },
-  want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title'; },
+  want(sc) { return !(sc.kind === 'image' && sc.img) && sc.kind !== 'title' && placeOf(sc) !== 'room'; },
   /** المشاهد اللي ملهاش وصف رسمة → طلب Gemini واحد */
   async describe(P) {
-    const miss = P.scenes.filter(sc => this.want(sc) && !sc.toon);
+    const miss = P.scenes.filter(sc => (this.want(sc) && !sc.toon) || (!sc.place && !sc.actAsked && !/title|quiz|summary|compare/.test(sc.kind)));
     if (!miss.length || !S.key) return;
     try {
-      const body = { contents: [{ role: 'user', parts: [{ text: toonRule() + '\nWrite toon for each of these scenes of a nursing explainer video, in order. Return JSON {"scenes":[{"toon":"..."}, ...]} in the same order.\n' + miss.map((sc, k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 400)).join('\n') }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: { type: 'OBJECT', properties: { toon: { type: 'STRING' } } } } }, required: ['scenes'] } } };
+      const body = { contents: [{ role: 'user', parts: [{ text: toonRule() + '\nWrite toon for each of these scenes of a nursing explainer video, in order. Return JSON {"scenes":[{"toon":"...","place":"...","patient":"...","cues":[...]}, ...]} in the same order.\n' + miss.map((sc, k) => (k + 1) + '. ' + sc.heading + ' — ' + sc.narration.slice(0, 500)).join('\n') }] }],
+        generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: { type: 'OBJECT', properties: actSchema() } } }, required: ['scenes'] } } };
       const { json } = await G.generate(await G.textModels(), body);
       const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-      miss.forEach((sc, k) => { const x = ((d.scenes || [])[k] || {}).toon; if (x) sc.toon = String(x).trim().slice(0, 300); });
+      miss.forEach((sc, k) => { const r = (d.scenes || [])[k] || {}; if (r.toon && !sc.toon) sc.toon = String(r.toon).trim().slice(0, 300); if (!sc.place && !sc.actAsked) { Object.assign(sc, cleanAct(r)); sc.actAsked = 1; } });
     } catch (e) { if (e && e.status === 'cancel') throw e; }
   },
   async one(P, sc, i, again) {
@@ -554,7 +617,14 @@ const TOON = {
   }
 };
 function toonRule() {
-  return `- CARTOON VIDEO: a friendly cartoon nurse character talks to the viewer next to a whiteboard. For EVERY scene except the title also write toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the scene's idea visually (the organ, the equipment, the steps as simple objects, a cartoon patient in a simple situation…). Never ask for text, letters, numbers or labels in the drawing. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
+  return `- CARTOON VIDEO: a friendly cartoon nurse character explains, either next to a whiteboard (place "board") or inside a cartoon PATIENT ROOM where a patient sits in bed and the symptoms are acted out while she talks (place "room"). Prefer "room" whenever the scene is about a patient case, signs and symptoms, nursing care or assessment at the bedside, and write that narration like the nurse showing the students a real patient ("بصوا على المريضة اللي في أول سرير…", "لاحظوا…"). Use "board" for the title, definitions, numbers, comparisons, quiz and summary.
+  For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–6 things to act out IN THE ORDER they are said, each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}} (board scenes: empty);
+  toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the idea (board scenes only), never with text/letters/numbers. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
+}
+function actSchema() { return { toon: { type: 'STRING' }, place: { type: 'STRING', enum: ['room', 'board'] }, patient: { type: 'STRING', enum: ['f', 'm', 'old_f', 'old_m'] }, cues: { type: 'ARRAY', items: { type: 'OBJECT', properties: { say: { type: 'STRING' }, fx: { type: 'STRING', enum: Object.keys(FX) } } } } }; }
+function cleanAct(s) {
+  return { place: s.place === 'room' || s.place === 'board' ? s.place : '', patient: /^(f|m|old_f|old_m)$/.test(s.patient || '') ? s.patient : '',
+    cues: Array.isArray(s.cues) ? s.cues.filter(c => c && FX[c.fx]).map(c => ({ say: String(c.say || '').slice(0, 60), fx: c.fx })).slice(0, 7) : [] };
 }
 const TOON_T = { name: 'كرتون', bg1: '#FFF4DE', bg2: '#FFE3C4', acc: '#FF7A45', acc2: '#16A394', text: '#23213A', sub: 'rgba(35,33,58,.72)', card: 'rgba(35,33,58,.05)', cardLine: 'rgba(35,33,58,.14)', dot: 'rgba(0,0,0,.04)', light: true };
 function liveRule(who) {
@@ -1498,11 +1568,15 @@ class Renderer {
     const lt = t - S1.start;
     // دخول وخروج المشهد
     const fin = ease(lt / 0.45), fout = clamp((S1.dur - lt) / 0.35, 0, 1);
-    if (this.toon) this.toonBoard();
+    const room = this.toon && placeOf(S1.sc) === 'room';
+    if (this.toon && !room) { // السبورة ثابتة، إلا لو المشهد اللي قبله/بعده أوضة مريض (يبقى تظهر وتختفي بنعومة)
+      const nb = [this.TL.scenes[S1.i - 1], this.TL.scenes[S1.i + 1]].some(x => x && placeOf(x.sc) === 'room');
+      ctx.globalAlpha = nb ? Math.min(fin, fout) : 1; this.toonBoard(); ctx.globalAlpha = 1;
+    }
     ctx.globalAlpha = Math.min(fin, fout);
     this.drawScene(S1, lt);
     ctx.globalAlpha = 1;
-    if (this.toon) this.toonActor(t, S1, lt);
+    if (this.toon && !room) this.toonActor(t, S1, lt);
     this.chrome(t, S1);
     ctx.restore();
   }
@@ -1672,16 +1746,16 @@ class Renderer {
     ctx.direction = this.rtl ? 'rtl' : 'ltr'; this.lines(F, x0 + bw / 2, by + bh / 2, '#23213A', 'center', true);
     ctx.restore();
   }
-  /** الشخصية نفسها (رسم كرتون أصلي بالكود): رجلين على الأرض عند (cx, fy)، s = المقاس. */
-  drawToon(cx, fy, s, t, talk, pose, point, who) {
+  /** الشخصية نفسها (رسم كرتون أصلي بالكود): رجلين على الأرض عند (cx, fy)، s = المقاس. o.walk = مرحلة المشي، o.aim = 'right' تشاور يمين */
+  drawToon(cx, fy, s, t, talk, pose, point, who, o = {}) {
     const ctx = this.ctx, O = '#2A2238', skin = '#F2C29B', scrub = '#1FA89A', scrubD = '#168A7E', E = (x, y, rx, ry) => ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
     const sh = (fn, fill, lw = 5) => { ctx.beginPath(); fn(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.lineWidth = lw; ctx.strokeStyle = O; ctx.stroke(); };
     const R = (x, y, w, h, r) => { if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
     ctx.save(); ctx.translate(cx, fy); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     ctx.fillStyle = 'rgba(60,30,10,.16)'; ctx.beginPath(); E(0, 0, 150, 20); ctx.fill();
-    sh(() => R(-68, -178, 58, 172, 26), scrubD); sh(() => R(10, -178, 58, 172, 26), scrubD);
-    sh(() => E(-44, -8, 46, 19), '#fff'); sh(() => E(44, -8, 46, 19), '#fff');
-    const bob = Math.sin(t * 2.4) * 4 + talk * 4; ctx.translate(0, -bob);
+    const wk = o.walk != null ? Math.sin(o.walk) * 0.38 : 0;
+    [[-39, wk], [39, -wk]].forEach(([lx, a]) => { ctx.save(); ctx.translate(lx, -178); ctx.rotate(a); sh(() => R(-29, 0, 58, 172, 26), scrubD); sh(() => E(-5 * Math.sign(lx) * 0 + (lx < 0 ? -5 : 5), 170, 46, 19), '#fff'); ctx.restore(); });
+    const bob = o.walk != null ? Math.abs(Math.sin(o.walk)) * 10 : Math.sin(t * 2.4) * 4 + talk * 4; ctx.translate(0, -bob);
     sh(() => R(-24, -425, 48, 50, 12), skin); // الرقبة
     sh(() => { ctx.moveTo(-90, -392); ctx.quadraticCurveTo(-126, -382, -122, -300); ctx.lineTo(-118, -165); ctx.quadraticCurveTo(0, -150, 118, -165); ctx.lineTo(122, -300); ctx.quadraticCurveTo(126, -382, 90, -392); ctx.closePath(); }, scrub);
     sh(() => { ctx.moveTo(-34, -392); ctx.lineTo(0, -338); ctx.lineTo(34, -392); ctx.closePath(); }, skin, 4);
@@ -1697,44 +1771,186 @@ class Renderer {
       ctx.strokeStyle = scrub; ctx.lineWidth = 36; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + 70 * Math.cos(a1), sy + 70 * Math.sin(a1)); ctx.stroke();
       sh(() => E(hx + 6 * Math.cos(a2), hy + 6 * Math.sin(a2), 22, 22), skin, 5);
     };
-    const L = (a, b, k) => a + (b - a) * k, sw = Math.sin(t * 1.8) * 0.05, g = talk * 0.25;
-    const up = this.land ? [-0.35, -0.45] : [-1.15, -1.35];
+    const L = (a, b, k) => a + (b - a) * k, sw = Math.sin(o.walk != null ? o.walk : t * 1.8) * (o.walk != null ? 0.3 : 0.05), g = talk * 0.25;
+    const up = o.aim === 'right' || this.land ? [-0.35, -0.45] : [-1.15, -1.35];
     if (pose === 'wave') arm(100, -372, -0.95, -1.75 + 0.45 * Math.sin(t * 7));
-    else arm(100, -372, L(Math.PI / 2 - 0.3 - g, up[0], point), L(Math.PI / 2 - 0.2 - g + sw, up[1] + 0.06 * Math.sin(t * 6), point));
+    else arm(100, -372, L(Math.PI / 2 - 0.3 - g + sw, up[0], point), L(Math.PI / 2 - 0.2 - g + sw, up[1] + 0.06 * Math.sin(t * 6), point));
     if (pose === 'think') arm(-100, -372, Math.PI / 2 + 0.05, -0.75 + 0.05 * Math.sin(t * 2));
-    else arm(-100, -372, Math.PI / 2 + 0.28 + g * 0.6, Math.PI / 2 + 0.18 - sw + g);
-    // الراس
+    else arm(-100, -372, Math.PI / 2 + 0.28 + g * 0.6 - sw, Math.PI / 2 + 0.18 - sw + g);
     ctx.save(); ctx.translate(0, -470); ctx.rotate(Math.sin(t * 1.7) * 0.05 + (pose === 'think' ? -0.08 : 0));
-    if (who === 'f') {
-      const HJ = '#EEE8FB';
+    this.toonHead(who, t, talk, { look: pose === 'think' ? [-2, -7] : [5, -1], think: pose === 'think' });
+    ctx.restore(); ctx.restore();
+  }
+  /** راس كرتون عند (0,0). who: f / m / old_f / old_m. m: {look, think, eyes (حجم العين), lids (٠–١ مقفولة), mouth: smile|frown|big|o|wavy, brows: up|frown, tint, hj (لون الطرحة)} */
+  toonHead(who, t, talk, m = {}) {
+    const ctx = this.ctx, O = '#2A2238', skin = '#F2C29B', E = (x, y, rx, ry) => ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+    const sh = (fn, fill, lw = 5) => { ctx.beginPath(); fn(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.lineWidth = lw; ctx.strokeStyle = O; ctx.stroke(); };
+    const old = /^old_/.test(who), f = /f$/.test(who);
+    if (f) {
+      const HJ = m.hj || '#EEE8FB';
       sh(() => { ctx.moveTo(-96, 18); ctx.quadraticCurveTo(-142, 96, -112, 112); ctx.lineTo(112, 112); ctx.quadraticCurveTo(142, 96, 96, 18); ctx.closePath(); }, HJ);
       sh(() => E(0, 2, 106, 116), HJ); sh(() => E(0, 10, 74, 84), skin);
     } else {
       sh(() => E(-84, 10, 14, 20), skin); sh(() => E(84, 10, 14, 20), skin); sh(() => E(0, 0, 84, 92), skin);
-      ctx.fillStyle = 'rgba(45,35,35,.45)'; ctx.beginPath(); ctx.moveTo(-82, 10); ctx.quadraticCurveTo(-75, 100, 0, 100); ctx.quadraticCurveTo(75, 100, 82, 10); ctx.quadraticCurveTo(60, 72, 0, 74); ctx.quadraticCurveTo(-60, 72, -82, 10); ctx.fill();
-      sh(() => { ctx.moveTo(-86, -8); ctx.quadraticCurveTo(-92, -98, 0, -100); ctx.quadraticCurveTo(92, -98, 86, -8); ctx.quadraticCurveTo(64, -58, 0, -60); ctx.quadraticCurveTo(-64, -58, -86, -8); ctx.closePath(); }, '#2B2B2B', 4);
+      const hc = old ? '#B9B9C3' : '#2B2B2B';
+      if (!old) { ctx.fillStyle = 'rgba(45,35,35,.45)'; ctx.beginPath(); ctx.moveTo(-82, 10); ctx.quadraticCurveTo(-75, 100, 0, 100); ctx.quadraticCurveTo(75, 100, 82, 10); ctx.quadraticCurveTo(60, 72, 0, 74); ctx.quadraticCurveTo(-60, 72, -82, 10); ctx.fill(); }
+      sh(() => { ctx.moveTo(-86, -8); ctx.quadraticCurveTo(-92, -98, 0, -100); ctx.quadraticCurveTo(92, -98, 86, -8); ctx.quadraticCurveTo(64, -58, 0, -60); ctx.quadraticCurveTo(-64, -58, -86, -8); ctx.closePath(); }, hc, 4);
     }
-    const ph = t % 3.7, bl = ph < 0.14 ? Math.max(0.08, Math.abs(ph / 0.07 - 1)) : 1, look = pose === 'think' ? [-2, -7] : [5, -1];
+    if (m.tint) { ctx.fillStyle = m.tint; ctx.beginPath(); E(0, f ? 10 : 0, f ? 74 : 84, f ? 84 : 92); ctx.fill(); }
+    const ph = (t + (m.ph || 0)) % 3.7, bl0 = ph < 0.14 ? Math.max(0.08, Math.abs(ph / 0.07 - 1)) : 1, bl = Math.min(bl0, 1 - (m.lids || 0) * 0.85), es = m.eyes || 1, look = m.look || [0, 0];
     [-30, 30].forEach(ex => {
-      sh(() => E(ex, -4, 15, 19 * bl), '#fff', 4);
-      if (bl > 0.3) { ctx.fillStyle = O; ctx.beginPath(); E(ex + look[0], -2 + look[1], 8.5, 8.5 * bl); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); E(ex + look[0] + 3, -5 + look[1], 2.8, 2.8); ctx.fill(); }
-      ctx.strokeStyle = O; ctx.lineWidth = 6; const by = -36 - talk * 6 - (pose === 'think' && ex < 0 ? 6 : 0);
-      ctx.beginPath(); ctx.moveTo(ex - 16, by + 4); ctx.quadraticCurveTo(ex, by - 6, ex + 16, by + 4); ctx.stroke();
-      if (who === 'f') { ctx.lineWidth = 3.5; ctx.beginPath(); const sx2 = ex + (ex < 0 ? -14 : 14); ctx.moveTo(sx2, -12); ctx.lineTo(sx2 + (ex < 0 ? -7 : 7), -18); ctx.stroke(); }
+      sh(() => E(ex, -4, 15 * es, 19 * es * bl), '#fff', 4);
+      if (bl > 0.3) { ctx.fillStyle = O; ctx.beginPath(); E(ex + look[0], -2 + look[1] * bl, 8.5, 8.5 * Math.min(1, bl * 1.2)); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); E(ex + look[0] + 3, -5 + look[1] * bl, 2.8, 2.8); ctx.fill(); }
+      if (m.lids > 0.2) { ctx.strokeStyle = O; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ex - 15, -4 - 19 * bl); ctx.lineTo(ex + 15, -4 - 19 * bl); ctx.stroke(); }
+      ctx.strokeStyle = O; ctx.lineWidth = 6; const by = -36 - talk * 6 - (m.think && ex < 0 ? 6 : 0) - (m.brows === 'up' ? 8 : 0) - (es - 1) * 20;
+      ctx.beginPath(); if (m.brows === 'frown') { ctx.moveTo(ex - 16, by + (ex < 0 ? -2 : 8)); ctx.lineTo(ex + 16, by + (ex < 0 ? 8 : -2)); } else { ctx.moveTo(ex - 16, by + 4); ctx.quadraticCurveTo(ex, by - 6, ex + 16, by + 4); } ctx.stroke();
+      if (f && !old) { ctx.lineWidth = 3.5; ctx.beginPath(); const sx2 = ex + (ex < 0 ? -14 : 14); ctx.moveTo(sx2, -12); ctx.lineTo(sx2 + (ex < 0 ? -7 : 7), -18); ctx.stroke(); }
+      if (old) { ctx.lineWidth = 4; ctx.strokeStyle = '#5B6475'; ctx.beginPath(); ctx.arc(ex, -4, 22, 0, Math.PI * 2); ctx.stroke(); }
     });
+    if (old) { ctx.strokeStyle = '#5B6475'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(8, -6); ctx.stroke(); ctx.strokeStyle = 'rgba(42,34,56,.35)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-26, 30); ctx.quadraticCurveTo(-34, 40, -26, 50); ctx.moveTo(26, 30); ctx.quadraticCurveTo(34, 40, 26, 50); ctx.stroke(); }
     ctx.fillStyle = 'rgba(255,110,110,.28)'; ctx.beginPath(); E(-50, 24, 13, 10); E(50, 24, 13, 10); ctx.fill();
     ctx.strokeStyle = '#D9946A'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-3, 6); ctx.quadraticCurveTo(7, 18, -6, 21); ctx.stroke();
-    if (who === 'm') { ctx.fillStyle = 'rgba(45,35,35,.75)'; ctx.beginPath(); E(0, 33, 22, 6); ctx.fill(); }
-    if (talk < 0.08) { ctx.strokeStyle = O; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-20, 42); ctx.quadraticCurveTo(0, 58, 20, 42); ctx.stroke(); }
-    else {
+    if (/^m$/.test(who)) { ctx.fillStyle = 'rgba(45,35,35,.75)'; ctx.beginPath(); E(0, 33, 22, 6); ctx.fill(); }
+    const mo = m.mouth || 'smile'; ctx.strokeStyle = O; ctx.lineWidth = 5;
+    if (talk >= 0.08) {
       const rx = 16 + 6 * talk, ry = 5 + 17 * talk;
       sh(() => E(0, 46, rx, ry), '#7A2338', 4);
       ctx.save(); ctx.beginPath(); E(0, 46, rx - 2, ry - 2); ctx.clip();
       ctx.fillStyle = '#F07A8A'; ctx.beginPath(); E(0, 46 + ry * 0.75, rx * 0.7, ry * 0.5); ctx.fill();
       if (talk > 0.35) { ctx.fillStyle = '#fff'; ctx.fillRect(-rx, 46 - ry, rx * 2, ry * 0.38); }
       ctx.restore();
+    } else if (mo === 'frown') { ctx.beginPath(); ctx.moveTo(-18, 52); ctx.quadraticCurveTo(0, 38, 18, 52); ctx.stroke(); }
+    else if (mo === 'big') { sh(() => { ctx.moveTo(-24, 40); ctx.quadraticCurveTo(0, 70, 24, 40); ctx.closePath(); }, '#7A2338', 4); }
+    else if (mo === 'o') sh(() => E(0, 47, 8, 10), '#7A2338', 4);
+    else if (mo === 'wavy') { ctx.beginPath(); ctx.moveTo(-18, 46); ctx.quadraticCurveTo(-9, 40, 0, 46); ctx.quadraticCurveTo(9, 52, 18, 46); ctx.stroke(); }
+    else { ctx.beginPath(); ctx.moveTo(-20, 42); ctx.quadraticCurveTo(0, 58, 20, 42); ctx.stroke(); }
+  }
+  /** فقاعة كلام: box = {x0, x1, by (فوق), bh}, ذيل لـ (ax, ay) */
+  speech(F, x0, x1, by, bh, ax, ay, p) {
+    const ctx = this.ctx, u = this.u, O = '#2A2238', bw = x1 - x0, k = 0.9 + 0.1 * p;
+    ctx.save(); ctx.globalAlpha *= 0.4 + 0.6 * p; ctx.translate(ax, ay); ctx.scale(k, k); ctx.translate(-ax, -ay);
+    const tx = clamp(ax, x0 + 30 * u, x1 - 30 * u), below = ay > by + bh, ty = below ? by + bh : by;
+    ctx.beginPath(); ctx.moveTo(tx - 16 * u, ty); ctx.lineTo(ax, ay); ctx.lineTo(tx + 16 * u, ty); ctx.closePath(); ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = 3 * u; ctx.strokeStyle = O; ctx.stroke();
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.18)'; ctx.shadowBlur = 12 * u; ctx.shadowOffsetY = 4 * u; this.rr(x0, by, bw, bh, 22 * u, '#fff'); ctx.restore();
+    this.rr(x0, by, bw, bh, 22 * u, null, O); ctx.lineWidth = 3 * u; ctx.strokeStyle = O; ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillRect(tx - 14 * u, ty - 4 * u, 28 * u, 8 * u);
+    ctx.direction = this.rtl ? 'rtl' : 'ltr'; this.lines(F, x0 + bw / 2, by + bh / 2, '#23213A', 'center', true);
+    ctx.restore();
+  }
+  /** أوضة المريض: الممرض/ة بيدخل، المريض على السرير، وكل عرض بيحصل في الوقت اللي بيتقال فيه */
+  roomScene(S1, lt) {
+    const ctx = this.ctx, W = this.W, H = this.H, u = this.u, sc = S1.sc, t = S1.start + lt, land = this.land, T = this.T, O = '#2A2238';
+    if (!S1._cues) { const a0 = S1.aStart - S1.start; S1._cues = cuesOf(sc).map(c => ({ fx: c.fx, at: a0 + c.f * S1.ad - 0.15 })); }
+    const C = S1._cues, on = fx => { const c = C.find(x => x.fx === fx); return c && lt >= c.at ? clamp((lt - c.at) / 0.5, 0, 1) : 0; }, has = fx => on(fx) > 0;
+    const y0 = (land ? 196 : 392) * u, k = land ? Math.min(W / 1000, (H - y0) / 560) : W / 850, x0 = land ? (W - 1000 * k) / 2 : W / 2 - 555 * k, wallY = y0 + 430 * k;
+    // الحيطة والأرض (الشاشة كلها)
+    let g = ctx.createLinearGradient(0, 0, 0, wallY); g.addColorStop(0, '#EAF6F3'); g.addColorStop(1, '#D3ECE6'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, wallY);
+    ctx.fillStyle = '#C9D3DD'; ctx.fillRect(0, wallY, W, H - wallY); ctx.fillStyle = '#9FB0C0'; ctx.fillRect(0, wallY, W, 8 * u);
+    ctx.strokeStyle = 'rgba(80,100,120,.18)'; ctx.lineWidth = 2 * u; for (let xx = -W; xx < W * 2; xx += 70 * u) { ctx.beginPath(); ctx.moveTo(xx, wallY); ctx.lineTo(xx + (xx - W / 2) * 0.6, H); ctx.stroke(); }
+    // العنوان + الكلمات المهمة فوق (مش فوق الصورة)
+    const R0 = { tx0: 40 * u, tx1: W - 40 * u, ty0: 78 * u };
+    const hh = this.heading(sc, R0, lt, land ? 38 : 40); const items = sceneItems(sc), rv = S1.reveal || [];
+    { let cx = this.rtl ? W - 40 * u : 40 * u, cy = R0.ty0 + hh + (land ? 4 : 10) * u; const fs = (land ? 22 : 24) * u, ch = fs * 1.75;
+      items.forEach((it, i) => { const p = ease((lt - (rv[i] || 0)) / 0.4); if (p <= 0) return; ctx.font = this.font(fs, 700); const txt = it.length > 46 ? it.slice(0, 44) + '…' : it; const w = ctx.measureText(txt).width + 30 * u;
+        if (land ? (this.rtl ? cx - w < 40 * u : cx + w > W - 40 * u) : true) { if (land || i) { cx = this.rtl ? W - 40 * u : 40 * u; cy += ch + 8 * u; } }
+        const bx = this.rtl ? cx - w : cx; ctx.save(); ctx.globalAlpha *= p; ctx.translate(0, (1 - p) * 10 * u); this.rr(bx, cy, w, ch, ch / 2, '#fff', 'rgba(42,34,56,.25)');
+        ctx.fillStyle = T.text; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, bx + w / 2, cy + ch / 2 + 1 * u); ctx.restore();
+        cx = this.rtl ? cx - w - 10 * u : cx + w + 10 * u; }); }
+    ctx.save(); ctx.translate(x0, y0); ctx.scale(k, k); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const E = (x, y, rx, ry) => ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2), RR = (x, y, w, h, r) => { if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); };
+    const sh = (fn, fill, lw = 4) => { ctx.beginPath(); fn(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } ctx.lineWidth = lw; ctx.strokeStyle = O; ctx.stroke(); };
+    // شباك + تكييف
+    sh(() => RR(300, 40, 150, 150, 10), '#BFE6FF'); ctx.strokeStyle = O; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(375, 40); ctx.lineTo(375, 190); ctx.moveTo(300, 115); ctx.lineTo(450, 115); ctx.stroke();
+    sh(() => { ctx.moveTo(290, 30); ctx.lineTo(330, 30); ctx.quadraticCurveTo(320, 120, 334, 200); ctx.lineTo(290, 200); ctx.closePath(); }, '#F7C873');
+    sh(() => RR(520, 18, 170, 52, 10), '#fff'); ctx.strokeStyle = 'rgba(42,34,56,.4)'; ctx.lineWidth = 3; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(535, 54 + i * 5); ctx.lineTo(675, 54 + i * 5); ctx.stroke(); }
+    // جهاز القلب
+    const fast = has('fast_pulse'), slow = has('slow_pulse'), hr = fast ? 132 : slow ? 46 : 82, spd = fast ? 2.8 : slow ? 0.65 : 1.2;
+    ctx.strokeStyle = O; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(950, 210); ctx.lineTo(950, 530); ctx.stroke(); sh(() => E(950, 532, 40, 8), '#8C9BB0');
+    sh(() => RR(870, 110, 125, 100, 10), '#13202F');
+    ctx.save(); ctx.beginPath(); ctx.rect(878, 118, 109, 60); ctx.clip(); ctx.strokeStyle = fast ? '#FF6B6B' : '#4ADE80'; ctx.lineWidth = 3; ctx.beginPath();
+    for (let x = 0; x <= 109; x += 1.5) { const ph = ((x / 109) * 2.2 - t * spd) % 1, q = ph < 0 ? ph + 1 : ph; const y = 158 - (q > 0.42 && q < 0.46 ? (q - 0.42) / 0.04 * 34 : q >= 0.46 && q < 0.5 ? 34 - (q - 0.46) / 0.04 * 44 : q >= 0.5 && q < 0.53 ? -10 + (q - 0.5) / 0.03 * 10 : q > 0.62 && q < 0.72 ? Math.sin((q - 0.62) / 0.1 * Math.PI) * 6 : 0); x ? ctx.lineTo(878 + x, y) : ctx.moveTo(878, y); }
+    ctx.stroke(); ctx.restore();
+    ctx.direction = 'ltr'; ctx.font = this.font(22, 800); ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = fast || slow ? (Math.sin(t * 8) > -0.3 ? '#FF6B6B' : '#7f1d1d') : '#4ADE80'; ctx.fillText('♥ ' + hr, 882, 194);
+    if (has('bp_high') || has('bp_low')) { ctx.font = this.font(17, 800); ctx.fillStyle = has('bp_high') ? '#FF6B6B' : '#7DD3FC'; ctx.fillText(has('bp_high') ? '170/105' : '85/50', 930, 194); }
+    // محلول
+    if (has('iv')) { sh(() => RR(918, 30, 40, 60, 10), 'rgba(190,230,255,.9)'); ctx.strokeStyle = '#7DB3D8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(938, 90); ctx.quadraticCurveTo(880, 260, 752, 340); ctx.stroke(); ctx.fillStyle = '#7DB3D8'; ctx.beginPath(); E(938, 96 + ((t * 40) % 20), 3, 4); ctx.fill(); }
+    // السرير
+    const who = patientOf(sc), pf = /f$/.test(who);
+    sh(() => RR(600, 150, 200, 190, 24), '#9FB7D6'); sh(() => E(700, 255, 88, 40), '#fff');
+    const sk = '#F2C29B', gown = '#BFE3F5', jit = has('tremor') ? 1 : 0, cold = has('cold'), shiv = cold ? Math.sin(t * 50) * 2 : 0;
+    const breath = has('breathless') ? Math.sin(t * 9) * 5 : Math.sin(t * 2) * 1.5;
+    ctx.save(); ctx.translate(shiv, 0);
+    sh(() => RR(636, 262 - breath, 128, 110 + breath, 30), gown); ctx.fillStyle = 'rgba(42,34,56,.18)'; [[660, 300], [700, 320], [740, 296], [680, 345], [725, 350]].forEach(([x, y]) => { ctx.beginPath(); E(x, y, 4, 4); ctx.fill(); });
+    if (has('itch')) { ctx.fillStyle = '#EF4444'; [[652, 330], [664, 322], [742, 334], [734, 326], [748, 320]].forEach(([x, y]) => { ctx.beginPath(); E(x, y, 3.5, 3.5); ctx.fill(); }); }
+    sh(() => RR(688, 236, 24, 32, 8), sk);
+    ctx.restore();
+    sh(() => RR(470, 340, 420, 60, 22), '#F6B8C8'); ctx.strokeStyle = 'rgba(42,34,56,.25)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(490, 360); ctx.quadraticCurveTo(560, 372, 620, 358); ctx.stroke();
+    ctx.save(); ctx.translate(shiv, 0);
+    // الدراعات فوق البطانية (بترتعش لو فيه رعشة)
+    const tr = j => jit ? Math.sin(t * 46 + j) * 5 : 0;
+    [[650, 284, 664, 352, 0], [750, 284, 736, 352, 2]].forEach(([sx, sy, hx, hy, j]) => { const dx = tr(j), dy = tr(j + 1) * 0.6;
+      ctx.strokeStyle = O; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx + dx, hy + dy); ctx.stroke(); ctx.strokeStyle = sk; ctx.lineWidth = 22; ctx.stroke();
+      ctx.strokeStyle = gown; ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (hx - sx) * 0.4, sy + (hy - sy) * 0.4); ctx.stroke();
+      if (jit) { ctx.strokeStyle = 'rgba(42,34,56,.55)'; ctx.lineWidth = 3; [-1, 1].forEach(sd => { ctx.beginPath(); ctx.arc(hx + dx, hy + dy, 20 + 4 * Math.abs(Math.sin(t * 12)), sd > 0 ? -0.6 : Math.PI - 0.6, sd > 0 ? 0.6 : Math.PI + 0.6); ctx.stroke(); }); } });
+    if (has('thirst')) { sh(() => { ctx.moveTo(724, 318); ctx.lineTo(752, 318); ctx.lineTo(748, 352); ctx.lineTo(728, 352); ctx.closePath(); }, 'rgba(190,230,255,.9)', 3); }
+    // الراس
+    const mood = { look: has('anxious') ? [Math.sin(t * 3) * 5, 0] : [-4, 0], ph: 1.3, hj: '#F2A7C3' };
+    if (has('pain') || has('pain_head') || has('pain_chest') || has('pain_belly')) Object.assign(mood, { mouth: 'frown', brows: 'frown', lids: 0.35 });
+    if (has('tired')) Object.assign(mood, { lids: 0.6, mouth: 'o' }); if (has('anxious') || has('confusion')) Object.assign(mood, { brows: 'up', mouth: 'wavy' });
+    if (has('heat') || has('fever')) mood.tint = 'rgba(255,70,50,' + 0.22 * Math.max(on('heat'), on('fever')) + ')';
+    if (cold) mood.tint = 'rgba(80,140,255,.22)'; if (has('nausea')) Object.assign(mood, { tint: 'rgba(90,190,90,.28)', mouth: 'wavy' });
+    if (has('eyes_bulge')) mood.eyes = 1 + 0.35 * on('eyes_bulge'); if (has('better')) Object.assign(mood, { mouth: 'big', brows: '', lids: 0, tint: null });
+    ctx.save(); ctx.translate(700 + (jit ? tr(5) * 0.3 : 0), 200 - breath * 0.5); ctx.scale(0.6, 0.6); ctx.rotate(Math.sin(t * 1.3) * 0.03); this.toonHead(who, t, 0, mood); ctx.restore();
+    if (has('neck_swell')) { // الغدة الدرقية نفسها على الرقبة (شكل فراشة) وبتنوّر
+      const pr = on('neck_swell'), b = (1 + 0.08 * Math.sin(t * 5)) * pr; ctx.save(); ctx.translate(700, 268); ctx.scale(b, b);
+      const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, 46); gl.addColorStop(0, 'rgba(255,200,60,.55)'); gl.addColorStop(1, 'rgba(255,200,60,0)'); ctx.fillStyle = gl; ctx.beginPath(); E(0, 0, 46, 34); ctx.fill();
+      [-1, 1].forEach(d => { ctx.save(); ctx.rotate(d * 0.35); sh(() => E(d * 14, 0, 13, 20), '#FB923C', 3); ctx.restore(); }); sh(() => RR(-8, 4, 16, 8, 4), '#FB923C', 3);
+      ctx.restore();
     }
-    ctx.restore(); ctx.restore();
+    ctx.restore();
+    // السرير
+    sh(() => RR(455, 392, 450, 30, 10), '#fff'); sh(() => RR(445, 418, 470, 26, 8), '#8C9BB0'); sh(() => RR(445, 330, 24, 100, 8), '#8C9BB0');
+    [470, 890].forEach(x => { ctx.strokeStyle = O; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x, 444); ctx.lineTo(x, 505); ctx.stroke(); sh(() => E(x, 512, 12, 12), '#475569'); });
+    // تأثيرات فوق المريض
+    const hx = 700, hy = 200;
+    if (has('heat') || has('fever')) {
+      for (let i = 0; i < 3; i++) { const q = (t * 0.9 + i / 3) % 1; ctx.fillStyle = 'rgba(96,165,250,' + (1 - q) + ')'; ctx.beginPath(); const x = hx + [-38, 36, -10][i], y = hy - 30 + q * 60; ctx.moveTo(x, y - 9); ctx.quadraticCurveTo(x + 7, y + 3, x, y + 7); ctx.quadraticCurveTo(x - 7, y + 3, x, y - 9); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(249,115,22,.75)'; ctx.lineWidth = 4; for (let i = 0; i < 3; i++) { ctx.beginPath(); const x = hx - 30 + i * 30; for (let y = 0; y <= 40; y += 4) { const xx = x + Math.sin(y / 6 + t * 6 + i) * 5; y ? ctx.lineTo(xx, hy - 75 - y) : ctx.moveTo(xx, hy - 75); } ctx.stroke(); }
+      if (has('fever') || has('heat')) { sh(() => RR(792, 150, 16, 70, 8), '#fff', 3); const lv = 20 + 40 * Math.max(on('heat'), on('fever')); ctx.fillStyle = '#EF4444'; ctx.fillRect(796, 214 - lv, 8, lv); sh(() => E(800, 224, 13, 13), '#EF4444', 3); }
+      if (has('heat')) { ctx.strokeStyle = 'rgba(96,165,250,.7)'; ctx.lineWidth = 3; for (let i = 0; i < 3; i++) { const q = (t * 1.2 + i / 3) % 1; ctx.beginPath(); ctx.moveTo(540 + i * 50, 74 + q * 50); ctx.quadraticCurveTo(555 + i * 50, 84 + q * 50, 545 + i * 50, 94 + q * 50); ctx.stroke(); } }
+    }
+    if (cold) { ctx.fillStyle = '#7DD3FC'; ctx.font = this.font(26, 700); ctx.textAlign = 'center'; for (let i = 0; i < 4; i++) { const q = (t * 0.4 + i / 4) % 1; ctx.fillText('❄', 600 + i * 70, 60 + q * 260); } }
+    if (fast || slow) { const b = fast ? 1 + 0.18 * Math.max(0, Math.sin(t * 13.8)) : 1 + 0.12 * Math.max(0, Math.sin(t * 4.8)); ctx.save(); ctx.translate(820, 290); ctx.scale(b, b); sh(() => { ctx.moveTo(0, 12); ctx.bezierCurveTo(-30, -8, -18, -32, 0, -16); ctx.bezierCurveTo(18, -32, 30, -8, 0, 12); }, '#EF4444', 3); ctx.restore();
+      if (fast) { ctx.strokeStyle = 'rgba(239,68,68,.7)'; ctx.lineWidth = 3; [16, 26].forEach(r => { ctx.beginPath(); ctx.arc(820, 286, r + 8 * ((t * 2.3) % 1), -0.8, 0.8); ctx.stroke(); }); } }
+    const burst = (x, y) => { const p2 = 1 + 0.15 * Math.sin(t * 9); ctx.save(); ctx.translate(x, y); ctx.scale(p2, p2); sh(() => { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 9 : 20; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(r, 0); } ctx.closePath(); }, '#FDE047', 3); ctx.restore(); };
+    if (has('pain_head')) burst(hx + 52, hy - 50); if (has('pain_chest')) burst(hx + 30, 300); if (has('pain_belly')) burst(hx, 335); if (has('pain') && !has('pain_head') && !has('pain_chest') && !has('pain_belly')) burst(hx + 54, hy - 40);
+    if (has('dizzy') || has('confusion')) { ctx.font = this.font(24, 900); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; for (let i = 0; i < 3; i++) { const a = t * 3 + i * 2.1; ctx.fillStyle = has('dizzy') ? '#F59E0B' : '#6366F1'; ctx.fillText(has('dizzy') ? '★' : '?', hx + Math.cos(a) * 50, hy - 70 + Math.sin(a) * 12); } }
+    if (has('tired')) { ctx.font = this.font(26, 900); ctx.textAlign = 'center'; ctx.fillStyle = '#6366F1'; for (let i = 0; i < 3; i++) { const q = (t * 0.5 + i / 3) % 1; ctx.globalAlpha = 1 - q; ctx.fillText('z', hx + 50 + q * 40, hy - 40 - q * 70); } ctx.globalAlpha = 1; }
+    if (has('cough')) { const q = (t * 1.4) % 1; ctx.fillStyle = 'rgba(148,163,184,' + (0.8 - q * 0.8) + ')'; [0, 1, 2].forEach(i => { ctx.beginPath(); E(hx - 40 - q * 60 - i * 14, hy + 30 - i * 8, 10 + q * 8, 8 + q * 6); ctx.fill(); }); }
+    if (has('breathless')) { ctx.strokeStyle = 'rgba(100,116,139,.6)'; ctx.lineWidth = 3; for (let i = 0; i < 3; i++) { const q = (t * 2 + i / 3) % 1; ctx.beginPath(); ctx.moveTo(hx - 32 - q * 40, hy + 26 + i * 6); ctx.lineTo(hx - 52 - q * 40, hy + 26 + i * 6); ctx.stroke(); } }
+    if (has('anxious')) { ctx.strokeStyle = 'rgba(99,102,241,.7)'; ctx.lineWidth = 3; [-1, 1].forEach(sd => { ctx.beginPath(); for (let y = 0; y <= 40; y += 4) { const x = hx + sd * 72 + Math.sin(y / 5 + t * 8) * 4; y ? ctx.lineTo(x, hy - 20 + y) : ctx.moveTo(x, hy - 20); } ctx.stroke(); }); }
+    if (has('nausea')) { ctx.strokeStyle = 'rgba(34,197,94,.8)'; ctx.lineWidth = 4; ctx.beginPath(); for (let a = 0; a < 12; a += 0.3) { const r = a * 2.2, x = hx + Math.cos(a + t * 4) * r, y = 330 + Math.sin(a + t * 4) * r * 0.6; a ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
+    if (has('better')) { ctx.fillStyle = '#F59E0B'; ctx.font = this.font(26, 900); ctx.textAlign = 'center'; for (let i = 0; i < 4; i++) { const a = i * 1.6 + t; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 5 + i); ctx.fillText('✦', hx + Math.cos(a) * 80, hy - 20 + Math.sin(a) * 40); } ctx.globalAlpha = 1; }
+    // ميزان / سكر / دوا (على الأرض وعلى ترابيزة)
+    if (has('weight_loss') || has('weight_gain')) { sh(() => RR(330, 488, 100, 34, 10), '#E2E8F0'); sh(() => RR(355, 494, 50, 16, 4), '#13202F', 2); const dn = has('weight_loss'); ctx.fillStyle = dn ? '#EF4444' : '#F59E0B'; ctx.save(); ctx.translate(450, 470 + Math.sin(t * 4) * 4); ctx.rotate(dn ? Math.PI : 0); sh(() => { ctx.moveTo(0, -24); ctx.lineTo(16, 0); ctx.lineTo(6, 0); ctx.lineTo(6, 20); ctx.lineTo(-6, 20); ctx.lineTo(-6, 0); ctx.lineTo(-16, 0); ctx.closePath(); }, dn ? '#EF4444' : '#F59E0B', 3); ctx.restore(); }
+    if (has('sugar_high') || has('sugar_low')) { sh(() => RR(812, 300, 44, 60, 10), '#60A5FA', 3); sh(() => RR(818, 308, 32, 20, 4), '#E0F2FE', 2); ctx.font = this.font(16, 900); ctx.fillStyle = has('sugar_high') ? '#B91C1C' : '#1D4ED8'; ctx.textAlign = 'center'; ctx.fillText(has('sugar_high') ? '▲' : '▼', 834, 319); }
+    if (has('pills')) { sh(() => { ctx.moveTo(470, 330); ctx.lineTo(500, 330); ctx.lineTo(496, 352); ctx.lineTo(474, 352); ctx.closePath(); }, '#fff', 3); ctx.fillStyle = '#F472B6'; ctx.beginPath(); E(480, 326, 6, 4); E(491, 324, 6, 4); ctx.fill(); }
+    // الممرض/ة بيدخل، ويقرّب من المريض لو هيقيس/يسمع/يدّي حقنة
+    const near = C.find(c => NEAR_FX.has(c.fx)), wIn = clamp(lt / 1.4, 0, 1), wNear = near ? clamp((lt - near.at) / 1.0, 0, 1) : 0;
+    const nx = -110 + 340 * ease(wIn) + 230 * ease(wNear), walking = (wIn > 0 && wIn < 1) || (wNear > 0 && wNear < 1);
+    let point = 0; C.forEach(c => { const d = lt - c.at; if (d >= -0.1 && d < 1.8) point = Math.max(point, ease((d + 0.1) / 0.35) * clamp((1.8 - d) / 0.4, 0, 1)); }); if (wNear >= 1 && near) point = 0.85;
+    const talk = this.talkAmp(S1, t), nw = this.P.liveWho === 'm' ? 'm' : 'f';
+    this.drawToon(nx, 540, 0.6, t, walking ? 0 : talk, 'talk', walking ? 0 : point, nw, { walk: walking ? lt * 9 : null, aim: 'right' });
+    if (has('injection') && wNear >= 1) { ctx.save(); ctx.translate(nx + 165, 335); ctx.rotate(-0.25); sh(() => RR(-30, -7, 50, 14, 4), '#E0F2FE', 3); ctx.strokeStyle = O; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(42, 0); ctx.moveTo(-30, 0); ctx.lineTo(-42, 0); ctx.stroke(); ctx.restore(); }
+    if (has('listen') && wNear >= 1) { ctx.strokeStyle = '#4B5565'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(nx + 30, 300); ctx.quadraticCurveTo(nx + 120, 360, 690, 312); ctx.stroke(); sh(() => E(690, 310, 11, 11), '#C9D1DC', 3); }
+    if (has('check_pulse') && wNear >= 1) { ctx.fillStyle = '#EF4444'; ctx.font = this.font(22, 900); ctx.textAlign = 'center'; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(t * 9); ctx.fillText('♥', 664, 318); ctx.globalAlpha = 1; }
+    ctx.restore();
+    // فقاعة الكلام
+    if (this.P.subs === false) return;
+    const sub = S1.subs.find(x => t >= x.a && t < x.b + 0.15); if (!sub) return;
+    const headY = y0 + (540 - 590 * 0.6) * k, sx = x0 + nx * k, p = ease((t - sub.a) / 0.18);
+    if (land) { const bx0 = clamp(sx - 190 * u, 20 * u, W - 420 * u), bx1 = bx0 + 400 * u, yb = headY - 16 * u; const F = this.fit(sub.t, bx1 - bx0 - 36 * u, Math.max(50 * u, yb - y0 - 26 * u), 24 * u, 17 * u, 700); const bh = F.lines.length * F.lh + 24 * u; this.speech(F, bx0, bx1, yb - bh, bh, sx + 10 * u, headY + 4 * u, p); }
+    else { const by = y0 + 560 * k + 18 * u, F = this.fit(sub.t, W - 84 * u, H - by - 150 * u, 30 * u, 20 * u, 700), bh = F.lines.length * F.lh + 28 * u; this.speech(F, 24 * u, W - 24 * u, by + 14 * u, bh, clamp(sx, 60 * u, W - 60 * u), by - 6 * u, p); }
   }
   regions() {
     const W = this.W, H = this.H, u = this.u, m = 56 * u;
@@ -1845,6 +2061,7 @@ class Renderer {
   drawScene2(S1, lt) {
     const sc = S1.sc; const R0 = this.regions(); const u = this.u, T = this.T, W = this.W, H = this.H;
     const t = S1.start + lt; const img = (sc.img && !this._live && this.imgs[sc.img]) || (this.toon && sc.toonImg && this.imgs[sc.toonImg]) || null;
+    if (this.toon && placeOf(sc) === 'room') return this.roomScene(S1, lt);
     if (sc.kind === 'title' && this.toon) { // العنوان جوه السبورة (نفس الشكل بمقاس أصغر)
       const B = this.boardRect(), ctx = this.ctx, cx = (B.x0 + B.x1) / 2, bw = B.x1 - B.x0, bh = B.y1 - B.y0;
       if (img) this.photo(img, cx, B.y0 + bh * 0.3, bw * 0.7, bh * 0.4, lt, S1.dur); else this.emoji(sc.emoji, cx, B.y0 + bh * 0.28, (this.land ? 100 : 110) * u, t, (lt - 0.1) / 0.7);
@@ -2619,7 +2836,7 @@ function viewEdit(P) {
         else if (k === 'shots') { sc.shots = v.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 6); sc.shot = sc.shots[0] || ''; }
         else if (k === 'answer') sc.answer = clamp((parseInt(v, 10) || 1) - 1, 0, 9);
         else sc[k] = v;
-        if (k === 'kind') { save2(); drawScenes(); return; }
+        if (k === 'kind' || k === 'place') { save2(); drawScenes(); return; }
         save2();
       });
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
@@ -2728,7 +2945,9 @@ function sceneCard(sc, i, n, showAr, live, P) {
     ${k === 'quiz' ? `<label>رقم الإجابة الصح</label><input type="number" min="1" max="6" data-k="answer" value="${sc.answer + 1}">` : ''}
     <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
-    ${P && P.toon && k !== 'title' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
+    ${P && P.toon && !/title|quiz|summary|compare/.test(k) && !(k === 'image' && sc.img) ? `<label>🎭 المشهد ده</label><select data-k="place"><option value=""${sc.place ? '' : ' selected'}>✨ تلقائي (${placeOf(Object.assign({}, sc, { place: '' })) === 'room' ? 'أوضة مريض' : 'سبورة'})</option><option value="room"${sc.place === 'room' ? ' selected' : ''}>🛏️ أوضة مريض: الأعراض بتحصل قدامك</option><option value="board"${sc.place === 'board' ? ' selected' : ''}>🧑‍🏫 سبورة</option></select>
+    ${placeOf(sc) === 'room' ? `<small class="note">🛏️ هيحصل بالترتيب مع الكلام: ${cuesOf(sc).map(c => FX[c.fx]).join(' ← ') || 'المريض على السرير بس (اكتب الأعراض في الكلام زي «رعشة، نبض سريع، عرق»)'}</small>` : ''}` : ''}
+    ${P && P.toon && k !== 'title' && placeOf(sc) !== 'room' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
     <div class="imgrow">${sc.toonImg ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg ? '<button class="btn danger sm" data-act="notoon">✕</button>' : ''}</div>` : ''}
     ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>
     <small class="note">الكلام ده ≈ ${needShots(P, sc)} لقطة · كل لقطة بتكمّل من آخر فريم في اللي قبلها</small>
