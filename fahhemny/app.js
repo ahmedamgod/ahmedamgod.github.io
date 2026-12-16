@@ -2558,6 +2558,34 @@ window.addEventListener('unhandledrejection', e => logIt('crash', e.reason && e.
 const ASK_GUIDE = `App: "فهّمني Fahhemny" turns study material into a narrated explainer video (for nursing students; linked to the Nursora app). Free: a Gemini key (Settings ⚙️) writes the scenes and the voice.
 Screens: Home (list of videos) → New (paste text/PDF/photo) → Edit (tabs: 🎬 المشاهد = title, «▶️ شغّل الكل» preview, «✨ صلّح الفيديو كله», scene cards (closed: tap ✏️ عدّل to open; inside: heading, narration, items, image, cartoon place + acted effects chips, «✨ صلّح المشهد ده»), «🎬 اعمل الفيديو» at the bottom; 🎨 الشكل = shape (land/port), colors, «🎭 شكل الشرح» (🧸 cartoon = original cartoon nurse beside a whiteboard or walking into a patient room acting the narration; 🎬 live = realistic AI photos/clips per shot; none = normal slides), subtitles; 🎙️ الصوت = Gemini voices (free daily limit), phone voice (APK), own voice (record/clone), speaking style; ⚙️ نيرسورا = video language, end sentence, Nursora brand, lesson, auto-send, delete) → Play (watch, download, share, send to the Nursora lesson).
 Common problems: "الحصة المجانية خلصت"/429 = Gemini free daily quota, wait until tomorrow or pick the phone voice; bad key = re-paste the key in Settings; cartoon board drawings come from a free image service and can be slow or fail (the video continues with the emoji; «🔄» redraws, or turn drawings off); a coma patient blinking / wrong acting = fix the scene's effects (cues); edits need «🎬 اعمل الفيديو» again to show in the video; old design showing = close and reopen the app twice (update cache); no internet = writing and voices need internet.`;
+/* 🟠 Claude (Ahmed: «دخّلك إنت في البرنامج وتساعدني، وأدفع مع جيميناي») — بمفتاح Anthropic بتاعه (مدفوع)، متخزّن على الجهاز بس */
+const jsSchema = s => { const o = { type: String(s.type || 'string').toLowerCase() }; if (s.enum) o.enum = s.enum;
+  if (s.properties) { o.properties = {}; for (const k in s.properties) o.properties[k] = jsSchema(s.properties[k]); o.additionalProperties = false; o.required = (s.required || []).filter(k => k in s.properties); }
+  if (s.items) o.items = jsSchema(s.items); return o; };
+const CL = {
+  MODEL: 'claude-opus-5-5',
+  async req(body) {
+    let r; try { r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': S.ckey, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01', 'anthropic-dangerous-direct-browser-access': 'true' }, body: JSON.stringify(body) }); }
+    catch (e) { throw new GErr('مفيش نت، أو Claude مش متاح دلوقتي', 'net'); }
+    const j = await r.json().catch(() => ({})); if (r.ok) return j;
+    const m = (j.error && j.error.message) || ('HTTP ' + r.status), e = new GErr(
+      r.status === 401 || r.status === 403 ? 'مفتاح Claude غلط أو اتلغى. حط مفتاح جديد من الإعدادات ⚙️' :
+      /credit|balance|billing/i.test(m) ? 'رصيد Claude خلص. اشحن من console.anthropic.com ← Billing' :
+      r.status === 429 ? 'Claude طالب نستنى شوية (طلبات كتير). جرّب كمان دقيقة' :
+      r.status === 529 || r.status >= 500 ? 'Claude مشغول دلوقتي، جرّب كمان شوية' : 'Claude: ' + m, r.status === 401 ? 'badkey' : r.status);
+    e.raw = m; throw e;
+  },
+  /** طلب واحد بيرجّع JSON حسب الـ schema (نفس شكل schema بتاعة Gemini) */
+  async json(text, schema) {
+    const base = { model: this.MODEL, max_tokens: 16000, messages: [{ role: 'user', content: text }] };
+    let j; try { j = await this.req(Object.assign({}, base, { fallbacks: 'default', output_config: { effort: 'medium', format: { type: 'json_schema', schema: jsSchema(schema) } } })); }
+    catch (e) { if (e.status !== 400 || /credit|balance|billing/i.test(e.raw || '')) throw e; // لو الـ schema أو حاجة في الطلب مش مقبولة: نطلب JSON بالكلام بس
+      j = await this.req(Object.assign({}, base, { output_config: { effort: 'medium' }, messages: [{ role: 'user', content: text + '\n\nAnswer with ONE JSON object only, no other text.' }] })); }
+    if (j.stop_reason === 'refusal') throw new GErr('Claude رفض يرد على الطلب ده', 'x');
+    const t = (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
+    return JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+  }
+};
 const ASK = {
   P: null,
   pid() { const [v, id] = location.hash.replace(/^#/, '').split('/'); return (v === 'edit' || v === 'play') && getProject(id) ? getProject(id) : null; },
@@ -2569,20 +2597,21 @@ const ASK = {
   open() {
     const P = this.P = this.pid(), H = this.hist(P);
     const d = document.createElement('div'); d.className = 'ovl ask'; document.body.appendChild(d);
-    d.innerHTML = `<div class="ovl-box askbox"><div class="askh"><b>🤖 المساعد${P ? ' · ' + esc(P.title) : ''}</b><button class="icon-btn" id="askx" aria-label="اقفل">✕</button></div>
+    d.innerHTML = `<div class="ovl-box askbox"><div class="askh"><b>🤖 المساعد${P ? ' · ' + esc(P.title) : ''}</b><select id="askai" aria-label="مين يرد"><option value="gemini">✨ Gemini (مجاني)</option><option value="claude"${S.askAI === 'claude' ? ' selected' : ''}>🟠 Claude (مدفوع)</option></select><button class="icon-btn" id="askx" aria-label="اقفل">✕</button></div>
       <div class="askm" id="askm"></div>
       <div class="askin"><textarea id="askt" rows="2" dir="auto" placeholder="${P ? 'مثلاً: المشهد ٣ الكلام فيه غلط… / خلّي الألوان أزرق / ليه الرسومات مش ظاهرة؟' : 'اسألني عن أي حاجة في التطبيق أو أي مشكلة حصلت'}"></textarea><button class="btn" id="asks" type="button">➤</button></div></div>`;
     const m = $('#askm', d);
     const show = () => { m.innerHTML = (H.length ? '' : `<div class="amsg a">أهلاً 👋 أنا مساعد فهّمني. قولّي أي مشكلة أو أي تعديل عايزه${P ? ' في الفيديو ده' : ''}، وأنا هعمله وأقولك عملت إيه بالظبط.${LOG.some(x => x.kind !== 'toast') ? '<br><small>شايف إن فيه أخطاء حصلت قريب، اسألني «إيه اللي حصل؟»</small>' : ''}</div>`)
-      + H.map((x, k) => `<div class="amsg ${x.r}">${esc(x.t)}${x.did && x.did.length ? '<div class="adid"><b>🛠️ عملت:</b><ul>' + x.did.map(z => '<li>' + esc(z) + '</li>').join('') + '</ul></div>' : ''}${(x.btn || []).map((z, j) => `<button class="btn ghost sm" data-ab="${k}:${j}">${esc(z.l)}</button>`).join('')}${x.undo && UNDO[x.undo] ? `<button class="btn ghost sm" data-undo="${x.undo}">↩️ رجّع زي ما كان</button>` : ''}</div>`).join('');
+      + H.map((x, k) => `<div class="amsg ${x.r}">${x.by ? `<small class="aby">${x.by === 'claude' ? '🟠 Claude' : '✨ Gemini'}</small>` : ''}${esc(x.t)}${x.did && x.did.length ? '<div class="adid"><b>🛠️ عملت:</b><ul>' + x.did.map(z => '<li>' + esc(z) + '</li>').join('') + '</ul></div>' : ''}${(x.btn || []).map((z, j) => `<button class="btn ghost sm" data-ab="${k}:${j}">${esc(z.l)}</button>`).join('')}${x.undo && UNDO[x.undo] ? `<button class="btn ghost sm" data-undo="${x.undo}">↩️ رجّع زي ما كان</button>` : ''}</div>`).join('');
       $$('[data-ab]', m).forEach(b => b.onclick = () => { const [k, j] = b.dataset.ab.split(':').map(Number); this.btn(H[k].btn[j], close); });
       $$('[data-undo]', m).forEach(b => b.onclick = () => { const u = UNDO[b.dataset.undo]; if (!u || !P) return; const o = JSON.parse(u); Object.keys(o).forEach(k => { if (k !== 'chat') P[k] = o[k]; }); delete UNDO[b.dataset.undo]; P.t = Date.now(); save(); H.push({ r: 'a', t: '↩️ رجّعت كل حاجة زي ما كانت قبل التعديل ده.' }); save(); show(); this.refresh(); });
       m.scrollTop = m.scrollHeight; };
     let closed = false; const close = () => { if (!closed) { closed = true; d.remove(); } }; const unback = backClose(close);
     $('#askx', d).onclick = () => { unback(); close(); };
+    $('#askai', d).onchange = e => { S.askAI = e.target.value; save(); if (S.askAI === 'claude' && !S.ckey) toast('حط مفتاح Claude الأول من الإعدادات ⚙️ (تحت مفتاح Gemini)', 4500); };
     const send = async () => {
       const t = $('#askt', d).value.trim(); if (!t || this.busy) return;
-      if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات ⚙️');
+      if (!S.key && !(S.askAI === 'claude' && S.ckey)) return toast(S.askAI === 'claude' ? 'حط مفتاح Claude من الإعدادات ⚙️' : 'محتاج مفتاح Gemini من الإعدادات ⚙️');
       H.push({ r: 'u', t }); $('#askt', d).value = ''; show(); m.insertAdjacentHTML('beforeend', '<div class="amsg a wait">⏳ بفكّر…</div>'); m.scrollTop = m.scrollHeight;
       this.busy = true; $('#asks', d).disabled = true;
       try { const r = await this.ask(P, H, t, s => { const w = $('.wait', m); if (w) w.textContent = '⏳ جوجل طالب نستنى ' + s + ' ث…'; }); H.push(r); }
@@ -2626,10 +2655,15 @@ Device: ${NATIVE ? 'Android app' : 'browser'}; screen ${location.hash || '#home'
 Conversation so far:
 ${H.slice(-13, -1).map(x => (x.r === 'u' ? 'User: ' : 'Assistant: ') + x.t + (x.did && x.did.length ? ' [did: ' + x.did.join('; ') + ']' : '')).join('\n')}
 User: ${t}`;
-    const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: this.schema(), temperature: 0.4 } };
-    const { json } = await G.generate(await G.textModels(), body, onWait);
-    const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-    const out = { r: 'a', t: String(d.reply || '').trim() || 'تمام.', did: [], btn: [] };
+    const gem = async () => { const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: this.schema(), temperature: 0.4 } };
+      const { json } = await G.generate(await G.textModels(), body, onWait);
+      return JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join('')); };
+    let d, by = 'gemini', warn = '';
+    if (S.askAI === 'claude' && S.ckey) {
+      try { d = await CL.json(text, this.schema()); by = 'claude'; }
+      catch (e) { logIt('error', e.message || e); if (!S.key || e.status === 'cancel') throw e; warn = '⚠️ ' + (e.message || e) + '\nفرديت عليك بـ Gemini المجاني بدل كده.\n\n'; d = await gem(); }
+    } else d = await gem();
+    const out = { r: 'a', by, t: warn + (String(d.reply || '').trim() || 'تمام.'), did: [], btn: [] };
     if (P && (d.ops || []).some(o => o.op !== 'button')) { const u = uid(); UNDO[u] = JSON.stringify(P); out.undo = u; }
     for (const o of d.ops || []) { try { this.apply(P, o, out); } catch (e) { out.did.push('⚠️ مقدرتش أعمل خطوة: ' + (e.message || e)); } }
     if (!out.did.length) delete out.undo;
@@ -3409,6 +3443,17 @@ function viewSettings() {
     <p class="note">مجاني ومش محتاج فيزا. المفتاح بيتحفظ على جهازك بس. جوجل بتدي عدد طلبات محدود في اليوم مجانًا، ولو خلص بيرجع تاني اليوم اللي بعده.</p>
   </div>
   <div class="card">
+    <b>🟠 Claude في المساعد 🤖 (اختياري — مدفوع)</b>
+    <p class="note" style="font-size:14px">Claude بيفهم ويصلّح أدق من Gemini، بس بفلوس: حوالي ٥ سنت (٠٫٠٥ دولار) للرسالة. Gemini فاضل مجاني، وفي المساعد بتختار مين يرد. لو Claude وقع (رصيد خلص مثلاً) Gemini بيرد بداله.</p>
+    <ol class="steps">
+      <li>افتح <a href="https://console.anthropic.com" target="_blank" rel="noopener">console.anthropic.com</a> واعمل حساب (ده غير اشتراك claude.ai)</li>
+      <li><b dir="ltr">Settings</b> ← <b dir="ltr">Billing</b> ← اشحن رصيد (أقل حاجة ٥ دولار بالفيزا)</li>
+      <li><b dir="ltr">API Keys</b> ← <b dir="ltr">Create Key</b> ← سمّيه فهّمني وانسخه (بيبدأ بـ <span dir="ltr">sk-ant-</span>) والصقه هنا</li>
+    </ol>
+    <div class="keybox"><input type="password" id="ckey" placeholder="sk-ant-…" value="${esc(S.ckey || '')}" autocomplete="off"><button class="btn sm" id="cksave">احفظ</button></div>
+    <p class="note">بيتحفظ على جهازك بس. فضّيه واحفظ علشان تشيله.</p>
+  </div>
+  <div class="card">
     <b>📤 البعت لنيرسورا (GitHub token)</b>
     <p class="note" style="font-size:14px">علشان زرار «ابعته لدرس نيرسورا» يرفع الفيديو ويربطه بالدرس لوحده. بتعمله مرة واحدة:</p>
     <ol class="steps">
@@ -3491,6 +3536,7 @@ function viewSettings() {
     try { const f = await cloneSay(SAMPLE.egy, 'hf', 'egy'); busy.sub = sub0; HF.maxRounds = Infinity; st.className = 'ok'; st.textContent = '✅ شغال (' + HF.space() + ')! ده صوتك بالنسخة المجانية'; playBuf(f); }
     catch (e) { busy.sub = sub0; HF.maxRounds = Infinity; st.className = 'bad'; st.textContent = '❌ ' + e.message; }
   };
+  $('#cksave').onclick = () => { const v = $('#ckey').value.trim(); if (v && !/^sk-ant-/.test(v)) return toast('مفتاح Claude بيبدأ بـ sk-ant-'); S.ckey = v; if (v) S.askAI = 'claude'; save(); toast(v ? '🟠 اتحفظ، والمساعد هيرد بـ Claude' : 'اتشال مفتاح Claude'); };
   $('#ghsave').onclick = async () => {
     S.gh = $('#gh').value.trim(); save(); const r = $('#ghres');
     if (!S.gh) { r.className = 'note'; r.textContent = 'اتمسح'; return; }

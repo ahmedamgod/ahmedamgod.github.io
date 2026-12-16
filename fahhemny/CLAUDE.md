@@ -188,6 +188,14 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `button` (make/pview n/all/edit/settings → buttons in the chat, real taps so audio works). The app lists what was done («🛠️ عملت:»), adds
   «↩️ رجّع زي ما كان» (snapshot in memory `UNDO`), and «🎬 اعمل الفيديو تاني» when `P.made` (set when a video is made). Editor re-renders after changes.
 
+- **Claude option** (Ahmed: «دخّلك إنت في البرنامج… وأدفع مع جيميناي»): `CL` calls the Messages API straight from the page with his own key
+  `S.ckey` (localStorage only; Settings card `#ckey`/`#cksave`, steps for console.anthropic.com). Raw `fetch` (static no-build PWA) with headers
+  `x-api-key`, `anthropic-version: 2026-10-21`, `anthropic-dangerous-direct-browser-access: true`, `anthropic-beta: server-side-fallback-2026-07-01`;
+  body `model: claude-opus-5-5`, `max_tokens 16000`, `fallbacks: "default"`, `output_config: {effort: medium, format: json_schema}` (Gemini schema →
+  `jsSchema`: lowercase types + `additionalProperties:false`); on a 400 (not credit) it retries without format/fallbacks and parses the JSON from text.
+  Checks `stop_reason === 'refusal'`, reads only `text` blocks. Chat header `#askai` picks Gemini/Claude (`S.askAI`); if Claude fails and a Gemini key
+  exists, Gemini answers with a ⚠️ line saying why. Messages show `.aby` (who answered). ~$0.05 per message.
+
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
   `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =
