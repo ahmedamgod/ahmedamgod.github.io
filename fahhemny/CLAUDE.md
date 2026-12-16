@@ -195,6 +195,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   (`generate` tries one more model, then stops with a message), and «إلغاء» aborts the fetch at once (only while `#busy` is shown).
   `busy.show` adds a seconds counter `#busy-e`.
 
+- New effects `warm` (orange blanket unrolls over the patient + warm waves; cold snow/blue tint fade out; nurse walks to the bed) and
+  `emergency` (red siren over the bed + red room flash). Regexes widened: iv (محاليل/بالوريد/وريدي/جلوكوز…), pills (هرمون/ثيروكسين…).
+  Up to 8 effects per scene; the AI is told to include treatments too.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).

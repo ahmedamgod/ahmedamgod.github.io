@@ -542,7 +542,7 @@ const FX = {
   breathless: 'نهجان', eyes_bulge: 'عين جاحظة', weight_loss: 'وزن بينزل', weight_gain: 'وزن بيزيد', thirst: 'عطش', bp_high: 'ضغط عالي',
   bp_low: 'ضغط واطي', sugar_high: 'سكر عالي', sugar_low: 'سكر واطي', anxious: 'قلق وعصبية', nausea: 'غثيان', itch: 'حكة', confusion: 'لخبطة',
   coma: 'غيبوبة (مش واعي)', swollen: 'وش منفوخ', oxygen: 'أكسجين',
-  check_pulse: 'الممرض بيقيس النبض', listen: 'بيسمع بالسماعة', injection: 'حقنة', pills: 'دوا', iv: 'محلول', better: 'اتحسن'
+  check_pulse: 'الممرض بيقيس النبض', listen: 'بيسمع بالسماعة', injection: 'حقنة', pills: 'دوا', iv: 'محلول', warm: 'تدفية (بطانية)', emergency: 'طوارئ (إنذار)', better: 'اتحسن'
 };
 const FX_KEYS = [
   ['tremor', /رعش|رجف|بتترعش|بيترعش|tremor|shak(ing|y)/],
@@ -578,11 +578,13 @@ const FX_KEYS = [
   ['check_pulse', /(نقيس|بنقيس|قيس|قياس) (ال)?نبض|check (the |her |his )?pulse/],
   ['listen', /سماع[ةه]|بنسمع|نسمع|listen|auscult/],
   ['injection', /حقن|[إا]بر[ةه]|[أا]نسولين|inject|insulin/],
-  ['pills', /دوا|أقراص|اقراص|حبوب|برشام|medication|tablet|pill/],
-  ['iv', /محلول|كانيول|(في |على )الوريد|\biv\b|drip|cannula|infusion/],
+  ['pills', /دوا|أقراص|اقراص|حبوب|برشام|هرمون|ثيروكسين|ليفوثيروكسين|levothyrox|thyrox|hormone|medication|tablet|pill/],
+  ['iv', /محلول|محاليل|كانيول|كانيولا|(في |على |ع |ف )ال?وريد|بالوريد|وريدي|جلوكوز|ملح[ةه]? (في|بال)|\biv\b|drip|cannula|infusion|fluids/],
+  ['warm', /[نتي]?دف[ّ]?[يىئ]|تدفئ|بطاني[ةه]|[نت]غط[يّ]|نغطيه|نغطيها|rewarm|warm(ing)? (him|her|the patient|up)|blanket|heater/],
+  ['emergency', /طوار[ئىي]|[إا]سعاف|حالة (خطيرة|حرجة)|خطر على حياته|emergency|critical|life.threat/],
   ['better', /اتحسن|بقى [أا]حسن|بقت [أا]حسن|improv|feels better/]
 ];
-const NEAR_FX = new Set(['check_pulse', 'listen', 'injection', 'iv']);
+const NEAR_FX = new Set(['check_pulse', 'listen', 'injection', 'iv', 'warm']);
 /** المشهد ده سبورة ولا أوضة مريض؟ (sc.place من الذكاء الاصطناعي أو من المحرر، وإلا من الكلام) */
 function placeOf(sc) {
   if (sc.place === 'room' || sc.place === 'board') return sc.place;
@@ -602,7 +604,7 @@ function cuesOf(sc) {
   (manual ? sc.cues || [] : []).forEach(c => { if (!c || !FX[c.fx]) return; const w = normAr(c.say || ''); const pos = w ? nn.indexOf(w) : -1; const last = out.length ? out[out.length - 1].f : 0;
     add(c.fx, pos >= 0 ? pos * L / Math.max(1, nn.length) : Math.min(0.9, out.length ? last + 0.12 : 0.1) * L); out[out.length - 1] && !out[out.length - 1].say && (out[out.length - 1].say = c.say || ''); });
   if (!manual) FX_KEYS.forEach(([fx, re]) => { const m = n.match(re); if (m) { if (fx === 'pain' && (seen.has('pain_head') || seen.has('pain_chest') || seen.has('pain_belly'))) return; add(fx, m.index + (m[0].length - m[0].trimStart().length)); if (out[out.length - 1].fx === fx) out[out.length - 1].say = m[0].trim().split(/\s+/).slice(0, 3).join(' '); } });
-  return out.sort((a, b) => a.f - b.f).slice(0, 7);
+  return out.sort((a, b) => a.f - b.f).slice(0, 8);
 }
 const TOON = {
   prompt(sc) { return 'Cute flat 2D cartoon illustration for a nursing lesson, simple rounded shapes, thick clean dark outlines, soft pastel colors, plain white background, friendly educational picture-book style: ' + (sc.toon || sc.heading) + '. No text, no letters, no words, no labels, no numbers.'; },
@@ -656,13 +658,13 @@ const TOON = {
 function toonRule() {
   return `- CARTOON VIDEO: a friendly cartoon nurse character explains, either next to a whiteboard (place "board") or inside a cartoon PATIENT ROOM where a patient sits in bed and the symptoms are acted out while she talks (place "room"). Prefer "room" whenever the scene is about a patient case, signs and symptoms, nursing care or assessment at the bedside, and write that narration like the nurse showing the students a real patient ("بصوا على المريضة اللي في أول سرير…", "لاحظوا…"). Use "board" for the title, definitions, numbers, comparisons, quiz and summary.
   An unconscious patient (coma, fainting) MUST get fx "coma" (eyes closed, not moving) and never fx that need an awake patient (tremor, anxious, eyes_bulge…).
-  For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–6 things to act out IN THE ORDER they are said, each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}} (board scenes: empty);
+  For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–8 things to act out IN THE ORDER they are said (the signs AND what is done for the patient: warming, IV fluids, medicine/hormones, injection, oxygen…), each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}} (board scenes: empty);
   toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the idea (board scenes only), never with text/letters/numbers. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
 }
 function actSchema() { return { toon: { type: 'STRING' }, place: { type: 'STRING', enum: ['room', 'board'] }, patient: { type: 'STRING', enum: ['f', 'm', 'old_f', 'old_m'] }, cues: { type: 'ARRAY', items: { type: 'OBJECT', properties: { say: { type: 'STRING' }, fx: { type: 'STRING', enum: Object.keys(FX) } } } } }; }
 function cleanAct(s) {
   return { place: s.place === 'room' || s.place === 'board' ? s.place : '', patient: /^(f|m|old_f|old_m)$/.test(s.patient || '') ? s.patient : '',
-    cues: Array.isArray(s.cues) ? s.cues.filter(c => c && FX[c.fx]).map(c => ({ say: String(c.say || '').slice(0, 60), fx: c.fx })).slice(0, 7) : [] };
+    cues: Array.isArray(s.cues) ? s.cues.filter(c => c && FX[c.fx]).map(c => ({ say: String(c.say || '').slice(0, 60), fx: c.fx })).slice(0, 8) : [] };
 }
 const TOON_T = { name: 'كرتون', bg1: '#FFF4DE', bg2: '#FFE3C4', acc: '#FF7A45', acc2: '#16A394', text: '#23213A', sub: 'rgba(35,33,58,.72)', card: 'rgba(35,33,58,.05)', cardLine: 'rgba(35,33,58,.14)', dot: 'rgba(0,0,0,.04)', light: true };
 function liveRule(who) {
@@ -1964,7 +1966,7 @@ class Renderer {
     // السرير
     const who = patientOf(sc), pf = /f$/.test(who);
     sh(() => RR(600, 150, 200, 190, 24), '#9FB7D6'); sh(() => E(700, 255, 88, 40), '#fff');
-    const sk = '#F2C29B', gown = '#BFE3F5', jit = has('tremor') && !has('coma') ? 1 : 0, cold = has('cold'), shiv = cold ? Math.sin(t * 50) * 2 : 0;
+    const sk = '#F2C29B', gown = '#BFE3F5', jit = has('tremor') && !has('coma') ? 1 : 0, warmP = on('warm'), cold = has('cold') && warmP < 1, shiv = cold ? Math.sin(t * 50) * 2 * (1 - warmP) : 0;
     const breath = has('breathless') ? Math.sin(t * 9) * 5 : Math.sin(t * 2) * 1.5;
     ctx.save(); ctx.translate(shiv, 0);
     sh(() => RR(636, 262 - breath, 128, 110 + breath, 30), gown); ctx.fillStyle = 'rgba(42,34,56,.18)'; [[660, 300], [700, 320], [740, 296], [680, 345], [725, 350]].forEach(([x, y]) => { ctx.beginPath(); E(x, y, 4, 4); ctx.fill(); });
@@ -1979,13 +1981,19 @@ class Renderer {
       ctx.strokeStyle = O; ctx.lineWidth = 30; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(hx + dx, hy + dy); ctx.stroke(); ctx.strokeStyle = sk; ctx.lineWidth = 22; ctx.stroke();
       ctx.strokeStyle = gown; ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(sx + (hx - sx) * 0.4, sy + (hy - sy) * 0.4); ctx.stroke();
       if (jit) { ctx.strokeStyle = 'rgba(42,34,56,.55)'; ctx.lineWidth = 3; [-1, 1].forEach(sd => { ctx.beginPath(); ctx.arc(hx + dx, hy + dy, 20 + 4 * Math.abs(Math.sin(t * 12)), sd > 0 ? -0.6 : Math.PI - 0.6, sd > 0 ? 0.6 : Math.PI + 0.6); ctx.stroke(); }); } });
+    if (warmP > 0) { // بطانية تقيلة دافية بتتفرد على المريض
+      ctx.save(); ctx.beginPath(); ctx.rect(460, 290 + (1 - warmP) * 110, 440, 120); ctx.clip();
+      sh(() => RR(478, 296, 404, 104, 26), '#F97316'); ctx.strokeStyle = 'rgba(255,237,213,.75)'; ctx.lineWidth = 5;
+      for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(500 + i * 66, 304); ctx.lineTo(500 + i * 66, 392); ctx.stroke(); }
+      ctx.strokeStyle = 'rgba(255,237,213,.55)'; ctx.beginPath(); ctx.moveTo(486, 348); ctx.lineTo(874, 348); ctx.stroke(); ctx.restore();
+    }
     if (has('thirst')) { sh(() => { ctx.moveTo(724, 318); ctx.lineTo(752, 318); ctx.lineTo(748, 352); ctx.lineTo(728, 352); ctx.closePath(); }, 'rgba(190,230,255,.9)', 3); }
     // الراس
     const mood = { look: has('anxious') ? [Math.sin(t * 3) * 5, 0] : [-4, 0], ph: 1.3, hj: '#F2A7C3' };
     if (has('pain') || has('pain_head') || has('pain_chest') || has('pain_belly')) Object.assign(mood, { mouth: 'frown', brows: 'frown', lids: 0.35 });
     if (has('tired')) Object.assign(mood, { lids: 0.6, mouth: 'o' }); if (has('anxious') || has('confusion')) Object.assign(mood, { brows: 'up', mouth: 'wavy' });
     if (has('heat') || has('fever')) mood.tint = 'rgba(255,70,50,' + 0.22 * Math.max(on('heat'), on('fever')) + ')';
-    if (cold) mood.tint = 'rgba(80,140,255,.22)'; if (has('nausea')) Object.assign(mood, { tint: 'rgba(90,190,90,.28)', mouth: 'wavy' });
+    if (cold) mood.tint = 'rgba(80,140,255,' + (0.22 * (1 - warmP)).toFixed(3) + ')'; if (has('nausea')) Object.assign(mood, { tint: 'rgba(90,190,90,.28)', mouth: 'wavy' });
     if (has('eyes_bulge')) mood.eyes = 1 + 0.35 * on('eyes_bulge'); if (has('better')) Object.assign(mood, { mouth: 'big', brows: '', lids: 0, tint: null });
     const coma = has('coma'); if (coma) Object.assign(mood, { closed: true, mouth: 'slack', brows: '', eyes: 1, look: [0, 0], tint: cold ? 'rgba(120,150,200,.3)' : 'rgba(150,150,170,.25)' });
     if (has('swollen')) { mood.puffy = on('swollen'); if (!coma) mood.lids = Math.max(mood.lids || 0, 0.35); }
@@ -2011,7 +2019,7 @@ class Renderer {
       if (has('fever') || has('heat')) { sh(() => RR(792, 150, 16, 70, 8), '#fff', 3); const lv = 20 + 40 * Math.max(on('heat'), on('fever')); ctx.fillStyle = '#EF4444'; ctx.fillRect(796, 214 - lv, 8, lv); sh(() => E(800, 224, 13, 13), '#EF4444', 3); }
       if (has('heat')) { ctx.strokeStyle = 'rgba(96,165,250,.7)'; ctx.lineWidth = 3; for (let i = 0; i < 3; i++) { const q = (t * 1.2 + i / 3) % 1; ctx.beginPath(); ctx.moveTo(540 + i * 50, 74 + q * 50); ctx.quadraticCurveTo(555 + i * 50, 84 + q * 50, 545 + i * 50, 94 + q * 50); ctx.stroke(); } }
     }
-    if (cold) { ctx.fillStyle = '#7DD3FC'; ctx.font = this.font(26, 700); ctx.textAlign = 'center'; for (let i = 0; i < 4; i++) { const q = (t * 0.4 + i / 4) % 1; ctx.fillText('❄', 600 + i * 70, 60 + q * 260); } }
+    if (cold) { ctx.fillStyle = '#7DD3FC'; ctx.globalAlpha = 1 - warmP; ctx.font = this.font(26, 700); ctx.textAlign = 'center'; for (let i = 0; i < 4; i++) { const q = (t * 0.4 + i / 4) % 1; ctx.fillText('❄', 600 + i * 70, 60 + q * 260); } ctx.globalAlpha = 1; }
     if (fast || slow) { const b = fast ? 1 + 0.18 * Math.max(0, Math.sin(t * 13.8)) : 1 + 0.12 * Math.max(0, Math.sin(t * 4.8)); ctx.save(); ctx.translate(820, 290); ctx.scale(b, b); sh(() => { ctx.moveTo(0, 12); ctx.bezierCurveTo(-30, -8, -18, -32, 0, -16); ctx.bezierCurveTo(18, -32, 30, -8, 0, 12); }, '#EF4444', 3); ctx.restore();
       if (fast) { ctx.strokeStyle = 'rgba(239,68,68,.7)'; ctx.lineWidth = 3; [16, 26].forEach(r => { ctx.beginPath(); ctx.arc(820, 286, r + 8 * ((t * 2.3) % 1), -0.8, 0.8); ctx.stroke(); }); } }
     const burst = (x, y) => { const p2 = 1 + 0.15 * Math.sin(t * 9); ctx.save(); ctx.translate(x, y); ctx.scale(p2, p2); sh(() => { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, r = i % 2 ? 9 : 20; i ? ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r) : ctx.moveTo(r, 0); } ctx.closePath(); }, '#FDE047', 3); ctx.restore(); };
@@ -2023,6 +2031,14 @@ class Renderer {
     if (has('anxious')) { ctx.strokeStyle = 'rgba(99,102,241,.7)'; ctx.lineWidth = 3; [-1, 1].forEach(sd => { ctx.beginPath(); for (let y = 0; y <= 40; y += 4) { const x = hx + sd * 72 + Math.sin(y / 5 + t * 8) * 4; y ? ctx.lineTo(x, hy - 20 + y) : ctx.moveTo(x, hy - 20); } ctx.stroke(); }); }
     if (has('nausea')) { ctx.strokeStyle = 'rgba(34,197,94,.8)'; ctx.lineWidth = 4; ctx.beginPath(); for (let a = 0; a < 12; a += 0.3) { const r = a * 2.2, x = hx + Math.cos(a + t * 4) * r, y = 330 + Math.sin(a + t * 4) * r * 0.6; a ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.stroke(); }
     if (has('better')) { ctx.fillStyle = '#F59E0B'; ctx.font = this.font(26, 900); ctx.textAlign = 'center'; for (let i = 0; i < 4; i++) { const a = i * 1.6 + t; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 5 + i); ctx.fillText('✦', hx + Math.cos(a) * 80, hy - 20 + Math.sin(a) * 40); } ctx.globalAlpha = 1; }
+    if (warmP > 0) { ctx.strokeStyle = 'rgba(249,115,22,' + (0.7 * warmP).toFixed(3) + ')'; ctx.lineWidth = 4; for (let i = 0; i < 4; i++) { const q = (t * 0.7 + i / 4) % 1; ctx.globalAlpha = 1 - q; ctx.beginPath(); const x = 540 + i * 90; for (let y = 0; y <= 36; y += 4) { const xx = x + Math.sin(y / 6 + t * 5 + i) * 6; y ? ctx.lineTo(xx, 290 - q * 70 - y) : ctx.moveTo(xx, 290 - q * 70); } ctx.stroke(); } ctx.globalAlpha = 1; }
+    if (has('emergency')) { // لمبة طوارئ حمرا بتلف فوق الباب + الأوضة بتنوّر أحمر
+      const fl = 0.5 + 0.5 * Math.sin(t * 10); ctx.save(); ctx.translate(780, 42);
+      const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, 90); gl.addColorStop(0, 'rgba(239,68,68,' + (0.45 * fl).toFixed(3) + ')'); gl.addColorStop(1, 'rgba(239,68,68,0)'); ctx.fillStyle = gl; ctx.beginPath(); E(0, 0, 90, 90); ctx.fill();
+      sh(() => RR(-22, 8, 44, 12, 4), '#64748B', 3); sh(() => { ctx.moveTo(-18, 8); ctx.lineTo(-18, -8); ctx.arc(0, -8, 18, Math.PI, 0); ctx.lineTo(18, 8); ctx.closePath(); }, fl > 0.5 ? '#EF4444' : '#991B1B', 3);
+      ctx.strokeStyle = 'rgba(239,68,68,' + fl.toFixed(3) + ')'; ctx.lineWidth = 4; [-1, 1].forEach(d => { ctx.beginPath(); ctx.moveTo(d * 28, -14); ctx.lineTo(d * 42, -22); ctx.moveTo(d * 30, 0); ctx.lineTo(d * 46, 0); ctx.stroke(); });
+      ctx.restore(); ctx.fillStyle = 'rgba(239,68,68,' + (0.07 * fl).toFixed(3) + ')'; ctx.fillRect(-1000, -1000, 3000, 3000);
+    }
     // ميزان / سكر / دوا (على الأرض وعلى ترابيزة)
     if (has('weight_loss') || has('weight_gain')) { sh(() => RR(330, 488, 100, 34, 10), '#E2E8F0'); sh(() => RR(355, 494, 50, 16, 4), '#13202F', 2); const dn = has('weight_loss'); ctx.fillStyle = dn ? '#EF4444' : '#F59E0B'; ctx.save(); ctx.translate(450, 470 + Math.sin(t * 4) * 4); ctx.rotate(dn ? Math.PI : 0); sh(() => { ctx.moveTo(0, -24); ctx.lineTo(16, 0); ctx.lineTo(6, 0); ctx.lineTo(6, 20); ctx.lineTo(-6, 20); ctx.lineTo(-6, 0); ctx.lineTo(-16, 0); ctx.closePath(); }, dn ? '#EF4444' : '#F59E0B', 3); ctx.restore(); }
     if (has('sugar_high') || has('sugar_low')) { sh(() => RR(812, 300, 44, 60, 10), '#60A5FA', 3); sh(() => RR(818, 308, 32, 20, 4), '#E0F2FE', 2); ctx.font = this.font(16, 900); ctx.fillStyle = has('sugar_high') ? '#B91C1C' : '#1D4ED8'; ctx.textAlign = 'center'; ctx.fillText(has('sugar_high') ? '▲' : '▼', 834, 319); }
