@@ -149,6 +149,14 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   and `NEAR_FX` (check_pulse, listen, injection, iv) where the nurse walks up to the bed. Effects stay on once started (they add up).
   `toonRule` asks Gemini for place/patient/cues (schema `actSchema`, `cleanAct`); `TOON.describe` asks once for old scenes (`sc.actAsked`).
   Board drawings (`TOON.want`) skip room scenes. Editor note lists the effects in order. Tested with renders + mocked Gemini.
+- **Fix a scene with AI + coma** (Ahmed: the myxedema-coma patient was blinking and looking around «كأنه محصلّوش حاجة… عايز أعدّل على كل
+  سلايد لو فيه مشكلة، بالـAI»): new FX `coma` (eyes closed `toonHead m.closed`, slack mouth, head tilted, no tremor/anxious), `swollen`
+  (puffy cheeks, `m.puffy`), `oxygen` (mask + tube + wall outlet); `cold` also matches ساقع / hypothermia. Every scene card has `.aibox`:
+  textarea «فيه حاجة غلط…» + «✨ صلّح المشهد ده» → `aiFixScene(P, i, req)` = one Gemini request with the current scene JSON (+ place/patient/cues
+  in toon, shots in live) and the one-scene schema `sceneSchema(...).properties.scenes.items`; replaces text/act, keeps id/media; sets
+  `cuesSet`. Room scenes also show the effects as chips (`.fxrow`): ✕ removes, «➕ زوّد حاجة تحصل» adds (`sc.cues` + `sc.cuesSet = 1` = manual list,
+  even empty; added cues without `say` go after the last one). `cuesOf` now returns `say` too. Toon mode hides the live/clip buttons in `.allbox`.
+  Tested with mocked Gemini (request carries the user text + FX list; coma frame rendered).
 - CSS: `[hidden]{display:none!important}` added (`.row` used to override `hidden`, so `#elivebox` stayed visible).
 
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)

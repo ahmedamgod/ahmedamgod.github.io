@@ -144,3 +144,10 @@ select.lang2{margin-top:8px}
 #myvcard hr{border:0;border-top:1px solid rgba(0,0,0,.08);margin:14px 0}
 .fpbox{margin-top:10px;padding:12px;border-radius:14px;background:rgba(91,59,240,.07)}
 .dnlv{flex-wrap:wrap;gap:6px}.dnlv .btn{min-width:30%}
+.fxrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px}
+.fxc{display:inline-flex;align-items:center;gap:4px;background:var(--field);border:1px solid var(--line);border-radius:999px;padding:4px 6px 4px 10px;font-size:13px;font-weight:700}
+.fxc button{border:0;background:none;color:inherit;cursor:pointer;font-size:12px;opacity:.6;padding:2px 4px}
+.fxrow select{width:auto;flex:1;min-width:150px;padding:6px 10px;font-size:13px}
+.aibox{margin-top:10px;padding:10px;border-radius:14px;background:var(--field);border:1px dashed var(--line)}
+.aibox textarea{min-height:56px}
+.aibox .btn{margin-top:6px;width:100%}

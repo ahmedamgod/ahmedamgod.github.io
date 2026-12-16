@@ -528,6 +528,7 @@ const FX = {
   pain: 'ألم', pain_head: 'صداع', pain_chest: 'ألم في الصدر', pain_belly: 'ألم في البطن', dizzy: 'دوخة', tired: 'تعب ونوم', cough: 'كحة',
   breathless: 'نهجان', eyes_bulge: 'عين جاحظة', weight_loss: 'وزن بينزل', weight_gain: 'وزن بيزيد', thirst: 'عطش', bp_high: 'ضغط عالي',
   bp_low: 'ضغط واطي', sugar_high: 'سكر عالي', sugar_low: 'سكر واطي', anxious: 'قلق وعصبية', nausea: 'غثيان', itch: 'حكة', confusion: 'لخبطة',
+  coma: 'غيبوبة (مش واعي)', swollen: 'وش منفوخ', oxygen: 'أكسجين',
   check_pulse: 'الممرض بيقيس النبض', listen: 'بيسمع بالسماعة', injection: 'حقنة', pills: 'دوا', iv: 'محلول', better: 'اتحسن'
 };
 const FX_KEYS = [
@@ -536,7 +537,10 @@ const FX_KEYS = [
   ['slow_pulse', /(النبض|نبض|ضربات القلب)[^.،,]{0,20}(بطي|واطي)|bradycard|slow (heart|pulse)/],
   ['heat', /(مش طايق|ميستحملش|متستحملش|مش مستحمل)[^.،,]{0,15}(الحر|التكييف|الحرار)|محرور|بيعرق|بتعرق|عرقان|عرق كتير|heat intolerance|sweat/],
   ['fever', /سخوني|سخن|حمى|حرار[ةه] (عالي|مرتفع)|fever|pyrex/],
-  ['cold', /(مش طايق|ميستحملش|متستحملش)[^.،,]{0,15}البرد|بردان|بتبرد|cold intolerance|chills/],
+  ['coma', /غيبوب|فاقد الوعي|فقد الوعي|مش واعي|وعيه (مش|راح|ضعيف|بيقل)|وعيها (مش|راح|ضعيف|بيقل)|مغمى|coma\b|unconscious|unrespons/],
+  ['cold', /(مش طايق|ميستحملش|متستحملش)[^.،,]{0,15}البرد|بردان|بتبرد|ساقع|انخفاض (في )?(درج[ةه] )?الحرار|hypotherm|cold intolerance|chills/],
+  ['swollen', /منفوخ|منتفخ|وش[ه]? (وارم|متورم)|تورم (في )?الوش|ميكسيديما|الوذم[ةه] المخاطي|myxedema|myxoedema|puffy face|facial (swelling|edema)/],
+  ['oxygen', /[أا]كسجين|تنفس صناعي|جهاز تنفس|oxygen|ventilat|intubat/],
   ['pain_head', /صداع|وجع (في )?(الراس|الدماغ)|headache/],
   ['pain_chest', /(^|\s)(ال)?([أا]لم|وجع) (في )?(الصدر|صدر)|chest pain/],
   ['pain_belly', /(^|\s)(ال)?([أا]لم|وجع|مغص) (في )?(البطن|بطن|المعد)|abdominal pain|stomach ache/],
@@ -581,8 +585,10 @@ function patientOf(sc) {
 function cuesOf(sc) {
   const n = String(sc.narration || '').toLowerCase(), L = Math.max(1, n.length), out = [], seen = new Set();
   const add = (fx, pos) => { if (!FX[fx] || seen.has(fx)) return; seen.add(fx); out.push({ fx, f: clamp(pos / L, 0, 0.95) }); };
-  (sc.cues || []).forEach(c => { if (!c || !FX[c.fx]) return; const w = normAr(c.say || ''); let pos = w ? normAr(n).indexOf(w) : -1; add(c.fx, pos >= 0 ? pos * L / Math.max(1, normAr(n).length) : out.length * L / 6); });
-  if (!(sc.cues && sc.cues.length)) FX_KEYS.forEach(([fx, re]) => { const m = n.match(re); if (m) { if (fx === 'pain' && (seen.has('pain_head') || seen.has('pain_chest') || seen.has('pain_belly'))) return; add(fx, m.index); } });
+  const manual = sc.cuesSet || (sc.cues && sc.cues.length), nn = normAr(n);
+  (manual ? sc.cues || [] : []).forEach(c => { if (!c || !FX[c.fx]) return; const w = normAr(c.say || ''); const pos = w ? nn.indexOf(w) : -1; const last = out.length ? out[out.length - 1].f : 0;
+    add(c.fx, pos >= 0 ? pos * L / Math.max(1, nn.length) : Math.min(0.9, out.length ? last + 0.12 : 0.1) * L); out[out.length - 1] && !out[out.length - 1].say && (out[out.length - 1].say = c.say || ''); });
+  if (!manual) FX_KEYS.forEach(([fx, re]) => { const m = n.match(re); if (m) { if (fx === 'pain' && (seen.has('pain_head') || seen.has('pain_chest') || seen.has('pain_belly'))) return; add(fx, m.index + (m[0].length - m[0].trimStart().length)); if (out[out.length - 1].fx === fx) out[out.length - 1].say = m[0].trim().split(/\s+/).slice(0, 3).join(' '); } });
   return out.sort((a, b) => a.f - b.f).slice(0, 7);
 }
 const TOON = {
@@ -618,6 +624,7 @@ const TOON = {
 };
 function toonRule() {
   return `- CARTOON VIDEO: a friendly cartoon nurse character explains, either next to a whiteboard (place "board") or inside a cartoon PATIENT ROOM where a patient sits in bed and the symptoms are acted out while she talks (place "room"). Prefer "room" whenever the scene is about a patient case, signs and symptoms, nursing care or assessment at the bedside, and write that narration like the nurse showing the students a real patient ("بصوا على المريضة اللي في أول سرير…", "لاحظوا…"). Use "board" for the title, definitions, numbers, comparisons, quiz and summary.
+  An unconscious patient (coma, fainting) MUST get fx "coma" (eyes closed, not moving) and never fx that need an awake patient (tremor, anxious, eyes_bulge…).
   For EVERY scene write: place; patient = "f" | "m" | "old_f" | "old_m" (who is in the bed, room scenes only); cues = for room scenes, 2–6 things to act out IN THE ORDER they are said, each {say: the exact 1–4 words of the narration where it should start, fx: one of ${Object.keys(FX).join(', ')}} (board scenes: empty);
   toon = one short English description (8–20 words) of ONE simple cartoon drawing for the whiteboard that shows the idea (board scenes only), never with text/letters/numbers. Keep on-screen items very short (keywords, ≤ 6 words) because the character says the details.`;
 }
@@ -1796,9 +1803,11 @@ class Renderer {
       if (!old) { ctx.fillStyle = 'rgba(45,35,35,.45)'; ctx.beginPath(); ctx.moveTo(-82, 10); ctx.quadraticCurveTo(-75, 100, 0, 100); ctx.quadraticCurveTo(75, 100, 82, 10); ctx.quadraticCurveTo(60, 72, 0, 74); ctx.quadraticCurveTo(-60, 72, -82, 10); ctx.fill(); }
       sh(() => { ctx.moveTo(-86, -8); ctx.quadraticCurveTo(-92, -98, 0, -100); ctx.quadraticCurveTo(92, -98, 86, -8); ctx.quadraticCurveTo(64, -58, 0, -60); ctx.quadraticCurveTo(-64, -58, -86, -8); ctx.closePath(); }, hc, 4);
     }
+    if (m.puffy) { ctx.fillStyle = skin; ctx.strokeStyle = O; ctx.lineWidth = 4; [-1, 1].forEach(d => { ctx.beginPath(); E(d * (f ? 52 : 62), 26, 26 * m.puffy, 22 * m.puffy); ctx.fill(); ctx.stroke(); }); ctx.fillStyle = skin; ctx.beginPath(); E(0, f ? 14 : 4, f ? 70 : 80, f ? 78 : 86); ctx.fill(); }
     if (m.tint) { ctx.fillStyle = m.tint; ctx.beginPath(); E(0, f ? 10 : 0, f ? 74 : 84, f ? 84 : 92); ctx.fill(); }
     const ph = (t + (m.ph || 0)) % 3.7, bl0 = ph < 0.14 ? Math.max(0.08, Math.abs(ph / 0.07 - 1)) : 1, bl = Math.min(bl0, 1 - (m.lids || 0) * 0.85), es = m.eyes || 1, look = m.look || [0, 0];
     [-30, 30].forEach(ex => {
+      if (m.closed) { ctx.strokeStyle = O; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(ex - 15, -4); ctx.quadraticCurveTo(ex, 6, ex + 15, -4); ctx.stroke(); if (old) { ctx.lineWidth = 4; ctx.strokeStyle = '#5B6475'; ctx.beginPath(); ctx.arc(ex, -4, 22, 0, Math.PI * 2); ctx.stroke(); } return; }
       sh(() => E(ex, -4, 15 * es, 19 * es * bl), '#fff', 4);
       if (bl > 0.3) { ctx.fillStyle = O; ctx.beginPath(); E(ex + look[0], -2 + look[1] * bl, 8.5, 8.5 * Math.min(1, bl * 1.2)); ctx.fill(); ctx.fillStyle = '#fff'; ctx.beginPath(); E(ex + look[0] + 3, -5 + look[1] * bl, 2.8, 2.8); ctx.fill(); }
       if (m.lids > 0.2) { ctx.strokeStyle = O; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(ex - 15, -4 - 19 * bl); ctx.lineTo(ex + 15, -4 - 19 * bl); ctx.stroke(); }
@@ -1822,6 +1831,7 @@ class Renderer {
     } else if (mo === 'frown') { ctx.beginPath(); ctx.moveTo(-18, 52); ctx.quadraticCurveTo(0, 38, 18, 52); ctx.stroke(); }
     else if (mo === 'big') { sh(() => { ctx.moveTo(-24, 40); ctx.quadraticCurveTo(0, 70, 24, 40); ctx.closePath(); }, '#7A2338', 4); }
     else if (mo === 'o') sh(() => E(0, 47, 8, 10), '#7A2338', 4);
+    else if (mo === 'slack') sh(() => E(4, 48, 10, 6), '#7A2338', 4);
     else if (mo === 'wavy') { ctx.beginPath(); ctx.moveTo(-18, 46); ctx.quadraticCurveTo(-9, 40, 0, 46); ctx.quadraticCurveTo(9, 52, 18, 46); ctx.stroke(); }
     else { ctx.beginPath(); ctx.moveTo(-20, 42); ctx.quadraticCurveTo(0, 58, 20, 42); ctx.stroke(); }
   }
@@ -1877,7 +1887,7 @@ class Renderer {
     // السرير
     const who = patientOf(sc), pf = /f$/.test(who);
     sh(() => RR(600, 150, 200, 190, 24), '#9FB7D6'); sh(() => E(700, 255, 88, 40), '#fff');
-    const sk = '#F2C29B', gown = '#BFE3F5', jit = has('tremor') ? 1 : 0, cold = has('cold'), shiv = cold ? Math.sin(t * 50) * 2 : 0;
+    const sk = '#F2C29B', gown = '#BFE3F5', jit = has('tremor') && !has('coma') ? 1 : 0, cold = has('cold'), shiv = cold ? Math.sin(t * 50) * 2 : 0;
     const breath = has('breathless') ? Math.sin(t * 9) * 5 : Math.sin(t * 2) * 1.5;
     ctx.save(); ctx.translate(shiv, 0);
     sh(() => RR(636, 262 - breath, 128, 110 + breath, 30), gown); ctx.fillStyle = 'rgba(42,34,56,.18)'; [[660, 300], [700, 320], [740, 296], [680, 345], [725, 350]].forEach(([x, y]) => { ctx.beginPath(); E(x, y, 4, 4); ctx.fill(); });
@@ -1900,7 +1910,12 @@ class Renderer {
     if (has('heat') || has('fever')) mood.tint = 'rgba(255,70,50,' + 0.22 * Math.max(on('heat'), on('fever')) + ')';
     if (cold) mood.tint = 'rgba(80,140,255,.22)'; if (has('nausea')) Object.assign(mood, { tint: 'rgba(90,190,90,.28)', mouth: 'wavy' });
     if (has('eyes_bulge')) mood.eyes = 1 + 0.35 * on('eyes_bulge'); if (has('better')) Object.assign(mood, { mouth: 'big', brows: '', lids: 0, tint: null });
-    ctx.save(); ctx.translate(700 + (jit ? tr(5) * 0.3 : 0), 200 - breath * 0.5); ctx.scale(0.6, 0.6); ctx.rotate(Math.sin(t * 1.3) * 0.03); this.toonHead(who, t, 0, mood); ctx.restore();
+    const coma = has('coma'); if (coma) Object.assign(mood, { closed: true, mouth: 'slack', brows: '', eyes: 1, look: [0, 0], tint: cold ? 'rgba(120,150,200,.3)' : 'rgba(150,150,170,.25)' });
+    if (has('swollen')) { mood.puffy = on('swollen'); if (!coma) mood.lids = Math.max(mood.lids || 0, 0.35); }
+    ctx.save(); ctx.translate(700 + (jit && !coma ? tr(5) * 0.3 : 0) + (coma ? 10 : 0), 200 - breath * 0.5 + (coma ? 10 : 0)); ctx.scale(0.6, 0.6); ctx.rotate(coma ? 0.32 : Math.sin(t * 1.3) * 0.03); this.toonHead(who, t, 0, mood);
+    if (has('oxygen')) { ctx.fillStyle = 'rgba(167,243,208,.55)'; ctx.strokeStyle = '#2A2238'; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(0, 44, 40, 32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.strokeStyle = 'rgba(42,34,56,.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-40, 40); ctx.lineTo(-90, 10); ctx.moveTo(40, 40); ctx.lineTo(90, 10); ctx.stroke(); }
+    ctx.restore();
+    if (has('oxygen')) { ctx.strokeStyle = '#7DD3C0'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(700, 232); ctx.quadraticCurveTo(820, 300, 860, 120); ctx.stroke(); sh(() => RR(845, 80, 24, 40, 6), '#34D399', 3); }
     if (has('neck_swell')) { // الغدة الدرقية نفسها على الرقبة (شكل فراشة) وبتنوّر
       const pr = on('neck_swell'), b = (1 + 0.08 * Math.sin(t * 5)) * pr; ctx.save(); ctx.translate(700, 268); ctx.scale(b, b);
       const gl = ctx.createRadialGradient(0, 0, 0, 0, 0, 46); gl.addColorStop(0, 'rgba(255,200,60,.55)'); gl.addColorStop(1, 'rgba(255,200,60,0)'); ctx.fillStyle = gl; ctx.beginPath(); E(0, 0, 46, 34); ctx.fill();
@@ -2839,8 +2854,19 @@ function viewEdit(P) {
         if (k === 'kind' || k === 'place') { save2(); drawScenes(); return; }
         save2();
       });
+      const fxNow = () => cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx }));
+      $$('[data-fxdel]', card).forEach(b => b.onclick = () => { const a = fxNow(); a.splice(+b.dataset.fxdel, 1); sc.cues = a; sc.cuesSet = 1; save2(); drawScenes(); });
+      const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; save2(); drawScenes(); };
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
+        if (a === 'aifix') {
+          const req = card.querySelector('.aifix').value.trim(); if (!req) return toast('اكتب الأول إيه اللي عايز يتغيّر في المشهد');
+          if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
+          busy.cancelled = false; busy.show('الذكاء الاصطناعي بيصلّح المشهد ' + (i + 1) + '… ✨', '', null, true);
+          try { await aiFixScene(P, i, req); busy.hide(); save2(); drawScenes(); toast('اتصلّح ✅ شوفه بـ «▶️ شوف المشهد ده»', 3500); }
+          catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+          return;
+        }
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
         if (a === 'pview') { try { await previewScene(P, i); } catch (e) { errorMsg(e); } return; }
         if (a === 'autoclip') {
@@ -2893,6 +2919,7 @@ function viewEdit(P) {
     const sh = P.scenes.filter(x => !(x.kind === 'image' && x.img)), nShot = sh.reduce((a, x) => a + Math.max(1, shotsOf(x).length), 0);
     const nImg = sh.reduce((a, x) => a + livesOf(x).filter(Boolean).length, 0), nClip = sh.reduce((a, x) => a + clipsOf(x).filter(Boolean).length, 0);
     const ps = $('#pvsel'), old = ps.value; ps.innerHTML = P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${clipsDone(x) ? ' 🎥' : clipsOf(x).some(Boolean) ? ' 🎥…' : livesOf(x)[0] && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old && +old < P.scenes.length) ps.value = old;
+    $('#allimg').parentElement.hidden = $('#allnote').hidden = !!P.toon;
     $('#allnote').textContent = '🎞️ ' + nShot + ' لقطة · 🖼️ ' + nImg + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
@@ -2946,7 +2973,8 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <label>🖼️ صورة المشهد ${k === 'image' ? '' : '(اختياري، بتظهر مكان الإيموجي)'}</label>
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
     ${P && P.toon && !/title|quiz|summary|compare/.test(k) && !(k === 'image' && sc.img) ? `<label>🎭 المشهد ده</label><select data-k="place"><option value=""${sc.place ? '' : ' selected'}>✨ تلقائي (${placeOf(Object.assign({}, sc, { place: '' })) === 'room' ? 'أوضة مريض' : 'سبورة'})</option><option value="room"${sc.place === 'room' ? ' selected' : ''}>🛏️ أوضة مريض: الأعراض بتحصل قدامك</option><option value="board"${sc.place === 'board' ? ' selected' : ''}>🧑‍🏫 سبورة</option></select>
-    ${placeOf(sc) === 'room' ? `<small class="note">🛏️ هيحصل بالترتيب مع الكلام: ${cuesOf(sc).map(c => FX[c.fx]).join(' ← ') || 'المريض على السرير بس (اكتب الأعراض في الكلام زي «رعشة، نبض سريع، عرق»)'}</small>` : ''}` : ''}
+    ${placeOf(sc) === 'room' ? `<small class="note">🛏️ هيحصل بالترتيب مع الكلام (دوس ✕ تشيل، أو زوّد من القايمة):</small>
+    <div class="fxrow">${cuesOf(sc).map((c, j) => `<span class="fxc">${FX[c.fx]}<button type="button" data-fxdel="${j}" aria-label="شيل">✕</button></span>`).join('') || '<small class="note">المريض على السرير بس</small>'}<select data-fxadd><option value="">➕ زوّد حاجة تحصل…</option>${Object.entries(FX).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select></div>` : ''}` : ''}
     ${P && P.toon && k !== 'title' && placeOf(sc) !== 'room' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
     <div class="imgrow">${sc.toonImg ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg ? '<button class="btn danger sm" data-act="notoon">✕</button>' : ''}</div>` : ''}
     ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>
@@ -2954,12 +2982,38 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <div class="imgrow">${livesOf(sc).filter(Boolean).length ? livesOf(sc).filter(Boolean).map(k => `<img class="thumb live" data-thumb="${esc(k)}" alt="">`).join('') : '<small class="note">الصور هتتعمل لما تدوس «اعمل الفيديو»</small>'}<button class="btn ghost sm" data-act="relive">${livesOf(sc)[0] ? '🔄 صور تانية' : '🎬 اعملها دلوقتي'}</button></div>` : ''}
     ${P && P.toon ? '<div class="imgrow"><button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button></div>' : k === 'image' && sc.img ? '' : `<label>🎥 مقطع متحرك للمشهد (اختياري — من Kling أو Hailuo ببلاش)</label>
     <div class="imgrow cliprow">${clipsOf(sc).some(Boolean) ? '<span class="note">' + (clipsDone(sc) ? '✅' : '⏳') + ' ' + clipsOf(sc).filter(Boolean).length + ' من ' + Math.max(1, shotsOf(sc).length) + ' مقاطع</span>' : ''}<button class="btn ghost sm" data-act="pview">▶️ شوف المشهد ده</button><button class="btn sm" data-act="autoclip">🤖 حرّكها لوحدها</button><button class="btn ghost sm" data-act="cprompt">📋 انسخ الوصف</button>${livesOf(sc)[0] ? '<button class="btn ghost sm" data-act="dlimg">💾 نزّل الصورة</button>' : ''}<button class="btn ghost sm" data-act="clip">${clipsDone(sc) ? '🔄 غيّر المقاطع' : '＋ ارفع مقطع'}</button>${clipsOf(sc).some(Boolean) ? '<button class="btn danger sm" data-act="noclip">🗑</button>' : ''}</div>`}
-    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>${showAr ? `
+    <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
+    <div class="aibox"><label>✨ فيه حاجة غلط في المشهد ده؟ اكتبها والذكاء الاصطناعي يصلّحها</label><textarea class="aifix" rows="2" placeholder="${P && P.toon ? 'مثلاً: المريض في غيبوبة، لازم عينه تبقى مقفولة ومش بيتحرك، وجسمه ساقع' : 'مثلاً: الكلام طويل، اختصره… أو: زوّد مثال من الواقع'}"></textarea><button class="btn sm" data-act="aifix" type="button">✨ صلّح المشهد ده</button></div>${showAr ? `
     <label>🇪🇬 الترجمة العربي اللي تحت (سطر لكل جملة)</label><textarea class="arsub" data-k="ar" dir="rtl">${esc((sc.ar || []).join('\n'))}</textarea>` : ''}
   </div>`;
 }
 
 const MEM = {}; // صوت وتوقيت آخر فيديو اتعمل لكل مشروع (في الذاكرة)
+/** يصلّح مشهد واحد باللي المستخدم كتبه (Ahmed: «عايز أقدر أعدّل على كل سلايد لو فيه مشكلة، بالذكاء الاصطناعي»): طلب Gemini واحد بيرجّع المشهد كله */
+async function aiFixScene(P, i, req) {
+  const sc = P.scenes[i], toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang);
+  const cur = { kind: sc.kind, heading: sc.heading, emoji: sc.emoji, items: sc.items, left: sc.left, right: sc.right, value: sc.value, answer: sc.answer, narration: sc.narration };
+  if (withAr) cur.ar = sc.ar || [];
+  if (live) cur.shots = shotsOf(sc).filter(Boolean);
+  if (toon) Object.assign(cur, { toon: sc.toon || '', place: placeOf(sc), patient: patientOf(sc), cues: cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx })) });
+  const L = LANGS[P.lang] || {};
+  const text = `You are editing ONE scene (scene ${i + 1} of ${P.scenes.length}) of a nursing explainer video titled "${P.title}". The narration and on-screen text are in ${L.name || P.lang}${isAr(P.lang) && P.lang === 'egy' ? ' (Egyptian colloquial Arabic)' : ''}.
+The user (a nursing teacher) says what is wrong in this scene and how it should be:
+«${req}»
+Return the WHOLE scene as JSON with this fix applied. Change only what the request needs; keep everything else exactly as it is (same language, style and facts). Keep on-screen text short. Medical facts must stay correct.
+` + (toon ? `The video is a cartoon: place "room" = a hospital room, the patient sits in bed and the cues are acted out in order while the nurse talks; place "board" = a whiteboard. cues = [{say: exact 1–4 words from the narration where it starts, fx}] with fx one of: ${Object.entries(FX).map(([k, v]) => k + ' (' + v + ')').join(', ')}. An unconscious patient MUST have fx "coma" (eyes closed, not moving) and no fx that needs an awake patient (tremor, anxious, eyes_bulge, …). patient = f | m | old_f | old_m.
+` : '') + (live ? liveRule(P.liveWho) + '\n' : '') + 'Current scene:\n' + JSON.stringify(cur);
+  const schema = sceneSchema(withAr, live, toon).properties.scenes.items;
+  const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.4 } };
+  const { json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'));
+  const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
+  const n = cleanScene(d);
+  ['kind', 'heading', 'emoji', 'items', 'left', 'right', 'value', 'answer'].forEach(k => { sc[k] = n[k]; });
+  if (n.narration) sc.narration = n.narration;
+  if (withAr && n.ar.length) sc.ar = n.ar;
+  if (live && n.shots.length) { sc.shots = n.shots; sc.shot = n.shots[0]; }
+  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; sc.cues = n.cues; sc.cuesSet = 1; sc.actAsked = 1; }
+}
 function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0, P.toon ? [P.liveWho, P.toonPics !== false ? P.scenes.map(x => x.toonImg) : 0] : 0])); }
 
 async function makeVideo(P) {
