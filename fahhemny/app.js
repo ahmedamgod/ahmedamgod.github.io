@@ -585,7 +585,7 @@ function patientOf(sc) {
 function cuesOf(sc) {
   const n = String(sc.narration || '').toLowerCase(), L = Math.max(1, n.length), out = [], seen = new Set();
   const add = (fx, pos) => { if (!FX[fx] || seen.has(fx)) return; seen.add(fx); out.push({ fx, f: clamp(pos / L, 0, 0.95) }); };
-  const manual = sc.cuesSet || (sc.cues && sc.cues.length), nn = normAr(n);
+  const manual = (sc.cues && sc.cues.length) || sc.cuesNone, nn = normAr(n);
   (manual ? sc.cues || [] : []).forEach(c => { if (!c || !FX[c.fx]) return; const w = normAr(c.say || ''); const pos = w ? nn.indexOf(w) : -1; const last = out.length ? out[out.length - 1].f : 0;
     add(c.fx, pos >= 0 ? pos * L / Math.max(1, nn.length) : Math.min(0.9, out.length ? last + 0.12 : 0.1) * L); out[out.length - 1] && !out[out.length - 1].say && (out[out.length - 1].say = c.say || ''); });
   if (!manual) FX_KEYS.forEach(([fx, re]) => { const m = n.match(re); if (m) { if (fx === 'pain' && (seen.has('pain_head') || seen.has('pain_chest') || seen.has('pain_belly'))) return; add(fx, m.index + (m[0].length - m[0].trimStart().length)); if (out[out.length - 1].fx === fx) out[out.length - 1].say = m[0].trim().split(/\s+/).slice(0, 3).join(' '); } });
@@ -3100,8 +3100,8 @@ function viewEdit(P) {
         save2();
       });
       const fxNow = () => cuesOf(sc).map(c => ({ say: c.say || '', fx: c.fx }));
-      $$('[data-fxdel]', card).forEach(b => b.onclick = () => { const a = fxNow(); a.splice(+b.dataset.fxdel, 1); sc.cues = a; sc.cuesSet = 1; save2(); drawScenes(); });
-      const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; save2(); drawScenes(); };
+      $$('[data-fxdel]', card).forEach(b => b.onclick = () => { const a = fxNow(); a.splice(+b.dataset.fxdel, 1); sc.cues = a; sc.cuesSet = 1; if (!a.length) sc.cuesNone = 1; save2(); drawScenes(); });
+      const fa = card.querySelector('[data-fxadd]'); if (fa) fa.onchange = () => { if (!fa.value) return; const a = fxNow().filter(c => c.fx !== fa.value); a.push({ say: '', fx: fa.value }); sc.cues = a; sc.cuesSet = 1; delete sc.cuesNone; save2(); drawScenes(); };
       $$('[data-act]', card).forEach(b => b.onclick = async () => {
         const a = b.dataset.act;
         if (a === 'open') { const o = !OPEN.has(sc); if (o) OPEN.add(sc); else OPEN.delete(sc); card.classList.toggle('closed', !o); card.querySelector('.tg').textContent = o ? '▲' : '✏️'; return; }
@@ -3115,6 +3115,8 @@ function viewEdit(P) {
           return;
         }
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
+        if (a === 'voice') { actx(); const has = !!(await DB.get(audioKey(sc, P.voice, P.lang, P.vstyle || '')));
+          if (has || await voiceNow(P, false)) { try { await previewScene(P, i); } catch (e) { errorMsg(e); } } return; }
         if (a === 'pview') { try { await previewScene(P, i); } catch (e) { errorMsg(e); } return; }
         if (a === 'autoclip') {
           busy.cancelled = false; busy.show('بيحرّك المشهد ' + (i + 1) + '… 🎥', 'ممكن ياخد كام دقيقة، سيب الشاشة مفتوحة', null, true);
@@ -3225,6 +3227,7 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <div class="sbody">
     <label>${headLabel}</label><input type="text" data-k="heading" value="${esc(sc.heading)}">
     <label>🎙️ الكلام (اللي هيتقال بالصوت)</label><textarea class="nar" data-k="narration">${esc(sc.narration)}</textarea>
+    ${P && P.voice !== 'none' && P.voice !== 'rec' ? '<div class="imgrow"><button class="btn ghost sm" data-act="voice">🔊 اسمع صوت المشهد ده / ظبّطه</button></div>' : ''}
     ${k === 'compare' ? `<div class="grid2"><div><label>الناحية الأولى</label><input type="text" data-k="left" value="${esc(sc.left)}"></div><div><label>الناحية التانية</label><input type="text" data-k="right" value="${esc(sc.right)}"></div></div>` : ''}
     ${valLabel ? `<label>${valLabel}</label><input type="text" data-k="value" value="${esc(sc.value)}">` : ''}
     <label>${itemsLabel}</label><textarea data-k="items" rows="${Math.max(2, sc.items.length + 1)}">${esc(sc.items.join('\n'))}</textarea>
@@ -3309,7 +3312,7 @@ function applyFix(P, i, d) {
   if (n.narration) sc.narration = n.narration;
   if (withAr && n.ar.length) sc.ar = n.ar;
   if (live && n.shots.length) { sc.shots = n.shots; sc.shot = n.shots[0]; }
-  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; if (n.place === 'room' || placeOf(sc) === 'room') { sc.cues = n.cues; sc.cuesSet = 1; } sc.actAsked = 1; }
+  if (toon) { if (n.toon) sc.toon = n.toon; if (n.place) sc.place = n.place; if (n.patient) sc.patient = n.patient; if (n.place === 'room' || placeOf(sc) === 'room') { sc.cues = n.cues; sc.cuesSet = 1; delete sc.cuesNone; } sc.actAsked = 1; }
   const A = sceneForAI(P, sc), NM = { kind: 'نوع المشهد', heading: 'العنوان', emoji: 'الإيموجي', items: 'النقط', left: 'المقارنة', right: 'المقارنة', value: 'المثال/الرقم', answer: 'الإجابة', narration: 'الكلام', ar: 'الترجمة', shots: 'اللقطات', toon: 'الرسمة', place: 'المكان', patient: 'المريض', cues: 'اللي بيحصل في الأوضة' };
   Object.keys(A).forEach(k => { if (JSON.stringify(A[k]) !== JSON.stringify(B[k]) && NM[k] && !ch.includes(NM[k])) ch.push(NM[k]); });
   return ch;

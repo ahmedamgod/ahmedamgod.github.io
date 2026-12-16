@@ -180,6 +180,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - `voiceNow(P, again)` records the voice right away without making the video (Ahmed: «من جوّه السلايد أظبط الصوت»): scene preview button `#pvv`
   («🔊 سجّل الصوت دلوقتي» when missing / «🔄 الصوت مختلف؟» = all scenes again together), and the voice-tab `#revoice` button.
 
+- Scene card has `data-act="voice"` «🔊 اسمع صوت المشهد ده / ظبّطه» under the narration: records (voiceNow) if missing, then opens the preview.
+- `cuesOf`: manual effects only when `sc.cues` is non-empty or `sc.cuesNone` (user deleted every chip). Empty cues from the AI fall back to the
+  keyword regexes (a coma scene showed «المريض على السرير بس»).
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
