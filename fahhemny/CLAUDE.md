@@ -159,6 +159,10 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   Tested with mocked Gemini (request carries the user text + FX list; coma frame rendered).
 - CSS: `[hidden]{display:none!important}` added (`.row` used to override `hidden`, so `#elivebox` stayed visible).
 
+- **Play all** (Ahmed: «أوبشن تشغيل الكل أشوف كله مع بعض»): first option of `#pvsel` = «▶️ شغّل الكل» (default) → `previewAll(P)` = overlay
+  Player over all scenes (brand off, cached scene audio where it exists, else silent text timing), title «المشهد k من n», seek bar, ⏸️/🔁,
+  previous/next scene, back button closes. Nothing is generated or recorded.
+
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via
   `micStart()` (getUserMedia + MediaRecorder → `decodeToRate`), `cleanVoice` (trim + normalize). Saved under `recKey(sc)` =

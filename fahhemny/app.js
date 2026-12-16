@@ -772,6 +772,32 @@ async function previewScene(P, i) {
   const nav = k => { done(); setTimeout(() => previewScene(P, k), 80); };
   const pv = $('#pvprev', d), nx = $('#pvnext', d); if (pv) pv.onclick = () => nav(i - 1); if (nx) nx.onclick = () => nav(i + 1);
 }
+/** «▶️ شغّل الكل» (Ahmed: «أشوف كله مع بعض»): كل المشاهد ورا بعض من غير ما يعمل الفيديو (الصوت اللي اتعمل قبل كده بيشتغل، والباقي من غير صوت) */
+async function previewAll(P, from = 0) {
+  const segs = []; for (const sc of P.scenes) segs.push(P.voice === 'none' ? null : (await DB.get(audioKey(sc, P.voice, P.lang, P.vstyle || ''))) || null);
+  const tmp = Object.assign({}, P, { brand: false });
+  await fontsReady(); const TL = buildTimeline(tmp, segs, null); const imgs = await loadImgs(tmp);
+  const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
+  const nA = segs.filter(Boolean).length, n = P.scenes.length;
+  d.innerHTML = `<div class="ovl-box"><div class="row" style="justify-content:space-between;align-items:center"><b id="pvt"></b><button class="icon-btn" id="pvx" aria-label="اقفل">✕</button></div>
+    <canvas id="pvc" style="width:100%;border-radius:12px;background:#000;margin:8px 0"></canvas>
+    <input type="range" id="pvbar" min="0" max="${TL.total.toFixed(1)}" step="0.1" value="0" style="width:100%">
+    <div class="row"><button class="btn sm" id="pvp">⏸️ وقّف</button><button class="btn ghost sm" id="pvr">🔁 من الأول</button></div>
+    <p class="note">كل المشاهد ورا بعض (${n}) · ${nA === n ? '🔊 بالصوت' : nA ? '🔊 ' + nA + ' من ' + n + ' مشاهد بالصوت (الباقي بيتعمل مع الفيديو)' : 'من غير صوت لسه (الصوت بيتعمل مع الفيديو)'}</p>
+    <div class="row"><button class="btn ghost sm grow" id="pvprev">→ المشهد اللي قبله</button><button class="btn ghost sm grow" id="pvnext">المشهد اللي بعده ←</button></div></div>`;
+  const cur = t => { let k = 0; TL.scenes.forEach((S1, j) => { if (t >= S1.start - 0.01) k = j; }); return k; };
+  let last = -1, drag = false; const title = t => { const k = cur(t); if (k !== last) { last = k; $('#pvt', d).textContent = 'المشهد ' + (k + 1) + ' من ' + n + ': ' + (P.scenes[k].heading || ''); } };
+  const pl = new Player($('#pvc', d), tmp, TL, (t, end) => { title(t); if (!drag) $('#pvbar', d).value = t; if (end) $('#pvp', d).textContent = '▶️ شغّل'; }, imgs);
+  const go = t => { pl.play(Math.max(0, t)); $('#pvp', d).textContent = '⏸️ وقّف'; title(t); };
+  go(TL.scenes[from] ? TL.scenes[from].start : 0);
+  let closed = false; const close = () => { if (closed) return; closed = true; pl.destroy(); pl.R.pauseClips(); d.remove(); };
+  const unback = backClose(close); $('#pvx', d).onclick = () => { unback(); close(); };
+  $('#pvp', d).onclick = () => { if (pl.playing) { pl.pause(); $('#pvp', d).textContent = '▶️ شغّل'; } else { pl.play(); $('#pvp', d).textContent = '⏸️ وقّف'; } };
+  $('#pvr', d).onclick = () => go(0);
+  const bar = $('#pvbar', d); bar.oninput = () => { drag = true; title(+bar.value); }; bar.onchange = () => { drag = false; go(+bar.value); };
+  $('#pvprev', d).onclick = () => { const k = cur(pl.time ? pl.time() : 0); go(TL.scenes[Math.max(0, k - 1)].start); };
+  $('#pvnext', d).onclick = () => { const k = cur(pl.time ? pl.time() : 0); if (k < n - 1) go(TL.scenes[k + 1].start); };
+}
 function clipHelp() {
   const d = document.createElement('div'); d.className = 'ovl'; document.body.appendChild(d);
   d.innerHTML = `<div class="ovl-box"><b>🎥 الناس تتحرك بجد (ببلاش)</b>
@@ -2918,14 +2944,14 @@ function viewEdit(P) {
     $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
     const sh = P.scenes.filter(x => !(x.kind === 'image' && x.img)), nShot = sh.reduce((a, x) => a + Math.max(1, shotsOf(x).length), 0);
     const nImg = sh.reduce((a, x) => a + livesOf(x).filter(Boolean).length, 0), nClip = sh.reduce((a, x) => a + clipsOf(x).filter(Boolean).length, 0);
-    const ps = $('#pvsel'), old = ps.value; ps.innerHTML = P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${clipsDone(x) ? ' 🎥' : clipsOf(x).some(Boolean) ? ' 🎥…' : livesOf(x)[0] && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old && +old < P.scenes.length) ps.value = old;
+    const ps = $('#pvsel'), old = ps.value; ps.innerHTML = '<option value="all">▶️ شغّل الكل (كل المشاهد ورا بعض)</option>' + P.scenes.map((x, k) => `<option value="${k}">▶️ المشهد ${k + 1}: ${esc((x.heading || '').slice(0, 30))}${clipsDone(x) ? ' 🎥' : clipsOf(x).some(Boolean) ? ' 🎥…' : livesOf(x)[0] && P.live ? ' 🖼️' : ''}</option>`).join(''); if (old === 'all' || (old && +old < P.scenes.length)) ps.value = old;
     $('#allimg').parentElement.hidden = $('#allnote').hidden = !!P.toon;
     $('#allnote').textContent = '🎞️ ' + nShot + ' لقطة · 🖼️ ' + nImg + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
   drawScenes();
   const liveOn = () => { if (P.live) return; toonOff(); P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
-  $('#pvgo').onclick = async () => { try { await previewScene(P, +$('#pvsel').value || 0); } catch (e) { errorMsg(e); } };
+  $('#pvgo').onclick = async () => { const v = $('#pvsel').value; try { if (v === 'all') await previewAll(P); else await previewScene(P, +v || 0); } catch (e) { errorMsg(e); } };
   $('#allimg').onclick = async () => {
     liveOn(); busy.cancelled = false; busy.show('بيعمل صور كل المشاهد… 🎬', '', 0, true);
     try { const r = await LIVE.make(P, (n, m) => busy.sub('صورة ' + n + ' من ' + m, (n - 1) / m)); busy.hide(); save2(); drawScenes();
