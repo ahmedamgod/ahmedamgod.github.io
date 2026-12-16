@@ -3115,6 +3115,18 @@ function viewEdit(P) {
           return;
         }
         if (a === 'img') { const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…'); try { sc.img = await saveImage(f); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); } busy.hide(); save2(); drawScenes(); return; }
+        if (a === 'fxauto') { // Ahmed: «زوّد تلقائي على حسب الكلام اللي بيتقال»: الكلمات الأول (فوري)، ولو مفيش جديد الذكاء الاصطناعي يقرا الكلام
+          const cur = fxNow(), have = new Set(cur.map(c => c.fx));
+          const add = cuesOf(Object.assign({}, sc, { cues: [], cuesNone: 0 })).filter(c => !have.has(c.fx)).map(c => ({ say: c.say || '', fx: c.fx }));
+          if (add.length) { sc.cues = cur.concat(add); sc.cuesSet = 1; delete sc.cuesNone; save2(); drawScenes(); return toast('✨ اتزوّد: ' + add.map(c => FX[c.fx]).join('، '), 3500); }
+          if (!S.key) return toast('مفيش حاجات تانية واضحة في الكلام');
+          busy.cancelled = false; busy.show('الذكاء الاصطناعي بيقرا الكلام ويزوّد اللي بيحصل للمريض… ✨', '', null, true);
+          try { await aiFixScene(P, i, 'Read the narration carefully and ADD every sign, symptom or action it mentions that should be acted out on the patient (cues), in the same order as the narration. Keep the cues that are already there. Do not change the narration or anything else.');
+            busy.hide(); save2(); drawScenes(); const nw = cuesOf(sc).filter(c => !have.has(c.fx));
+            toast(nw.length ? '✨ اتزوّد: ' + nw.map(c => FX[c.fx]).join('، ') : 'مفيش حاجات تانية تتمثّل في الكلام ده', 4000); }
+          catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+          return;
+        }
         if (a === 'voice') { actx(); const has = !!(await DB.get(audioKey(sc, P.voice, P.lang, P.vstyle || '')));
           if (has || await voiceNow(P, false)) { try { await previewScene(P, i); } catch (e) { errorMsg(e); } } return; }
         if (a === 'pview') { try { await previewScene(P, i); } catch (e) { errorMsg(e); } return; }
@@ -3236,7 +3248,7 @@ function sceneCard(sc, i, n, showAr, live, P) {
     <div class="imgrow">${sc.img ? `<img class="thumb" data-thumb="${esc(sc.img)}" alt="">` : ''}<button class="btn ghost sm" data-act="img">${sc.img ? '🔄 غيّر الصورة' : '＋ حط صورة'}</button>${sc.img ? '<button class="btn danger sm" data-act="noimg">✕ شيلها</button>' : ''}</div>
     ${P && P.toon && !/title|quiz|summary|compare/.test(k) && !(k === 'image' && sc.img) ? `<label>🎭 المشهد ده</label><select data-k="place"><option value=""${sc.place ? '' : ' selected'}>✨ تلقائي (${placeOf(Object.assign({}, sc, { place: '' })) === 'room' ? 'أوضة مريض' : 'سبورة'})</option><option value="room"${sc.place === 'room' ? ' selected' : ''}>🛏️ أوضة مريض: الأعراض بتحصل قدامك</option><option value="board"${sc.place === 'board' ? ' selected' : ''}>🧑‍🏫 سبورة</option></select>
     ${placeOf(sc) === 'room' ? `<small class="note">🛏️ هيحصل بالترتيب مع الكلام (دوس ✕ تشيل، أو زوّد من القايمة):</small>
-    <div class="fxrow">${cuesOf(sc).map((c, j) => `<span class="fxc">${FX[c.fx]}<button type="button" data-fxdel="${j}" aria-label="شيل">✕</button></span>`).join('') || '<small class="note">المريض على السرير بس</small>'}<select data-fxadd><option value="">➕ زوّد حاجة تحصل…</option>${Object.entries(FX).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select></div>` : ''}` : ''}
+    <div class="fxrow">${cuesOf(sc).map((c, j) => `<span class="fxc">${FX[c.fx]}<button type="button" data-fxdel="${j}" aria-label="شيل">✕</button></span>`).join('') || '<small class="note">المريض على السرير بس</small>'}<select data-fxadd><option value="">➕ زوّد حاجة تحصل…</option>${Object.entries(FX).map(([k2, v]) => `<option value="${k2}">${v}</option>`).join('')}</select><button type="button" class="btn ghost sm" data-act="fxauto">✨ زوّد تلقائي من الكلام</button></div>` : ''}` : ''}
     ${P && P.toon && k !== 'title' && placeOf(sc) !== 'room' && !(k === 'image' && sc.img) ? `<label>🎨 الرسمة اللي على السبورة (بالإنجليزي أحسن)</label><textarea data-k="toon" rows="2" placeholder="a cartoon arm with a blood pressure cuff just above the elbow">${esc(sc.toon || '')}</textarea>
     <div class="imgrow">${sc.toonImg ? `<img class="thumb" data-thumb="${esc(sc.toonImg)}" alt="">` : `<small class="note">${P.toonPics === false ? 'الرسومات مقفولة: هيظهر الإيموجي' : 'الرسمة هتتعمل لما تدوس «اعمل الفيديو»'}</small>`}<button class="btn ghost sm" data-act="retoon">${sc.toonImg ? '🔄 رسمة تانية' : '🎨 ارسمها دلوقتي'}</button>${sc.toonImg ? '<button class="btn danger sm" data-act="notoon">✕</button>' : ''}</div>` : ''}
     ${live ? `<label>🎬 اللقطات ورا بعض (كل سطر لقطة ≈ ${SHOT_SEC} ثواني، بالإنجليزي أحسن)</label><textarea data-k="shots" rows="${clamp(shotsOf(sc).length, 2, 6)}" placeholder="the nurse explaining to nursing students in a skills lab&#10;she walks with them into the patient room">${esc(shotsOf(sc).join('\n'))}</textarea>

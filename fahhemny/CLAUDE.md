@@ -184,6 +184,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 - `cuesOf`: manual effects only when `sc.cues` is non-empty or `sc.cuesNone` (user deleted every chip). Empty cues from the AI fall back to the
   keyword regexes (a coma scene showed «المريض على السرير بس»).
 
+- `data-act="fxauto"` «✨ زوّد تلقائي من الكلام» next to the add-effect select: adds keyword effects missing from the list (instant, with `say`
+  so they land on the right word); if none are new and there is a key, `aiFixScene` is asked to add the cues the narration mentions.
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).
