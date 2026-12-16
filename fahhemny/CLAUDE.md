@@ -108,6 +108,9 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   `P.autoClip` some (default, `VID.pick` = 3 most important scenes: patient/walk/exam shots, not title/quiz/summary) / all / off — editor
   select in the live box; `makeVideo` runs it after the photos (cancel = continue with photos). Per scene «🤖 حرّكها لوحدها».
   Uses `S.hfTok` if set. Tested with mocked Spaces (first one quota error → second one used, 3 clips, scene button).
+- **All at once** (Ahmed: «زرار في الآخر يعمل كله مرة واحدة»): editor card `.allbox` under the scenes: «🎬 اعمل صور كل المشاهد» (`LIVE.make`)
+  and «🤖 حرّك كل المشاهد» (every scene without a clip, `VID.bad` cleared per scene so each scene tries every Space); both turn `P.live` on,
+  skip what is already done (resume), `#allnote` shows «🖼️ n من m ليهم صورة · 🎥 k متحرّكين».
 
 ## Your own voice (Ahmed: «حد بيتكلم زي صوتي» — he chose to have all 3 ways)
 - `rec` «🎙️ صوتي أنا»: `recorder(P)` overlay = teleprompter (big narration text, 🔴/⏹️, ▶️, prev/next, ✅ n of m), mic via

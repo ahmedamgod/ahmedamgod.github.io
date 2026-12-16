@@ -2210,6 +2210,10 @@ function viewEdit(P) {
   <p class="note">عدّل أي كلمة براحتك. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
   <div id="scenes"></div>
   <div class="row"><button class="btn ghost grow" id="add">＋ مشهد جديد</button><button class="btn ghost grow" id="addimg">🖼️ مشهد صورة</button></div>
+  <div class="card allbox" style="margin-top:14px"><b>🎬 كل المشاهد مرة واحدة</b>
+    <p class="note" id="allnote"></p>
+    <div class="row"><button class="btn grow" id="allimg" type="button">🎬 اعمل صور كل المشاهد</button><button class="btn grow" id="allclip" type="button">🤖 حرّك كل المشاهد</button></div>
+    <p class="note">بيكمّل من مكان ما وقف: اللي اتعمل قبل كده مش بيتعاد. التحريك بياخد دقيقة أو اتنين لكل مشهد، سيب الشاشة مفتوحة.</p></div>
   <button class="btn danger sm" id="del" style="margin-top:18px">🗑 امسح الفيديو ده</button>
   <div class="sticky"><div class="in"><button class="btn big" id="make">🎬 اعمل الفيديو</button></div></div>`;
   bindGo();
@@ -2365,9 +2369,32 @@ function viewEdit(P) {
       });
     });
     $('h3', app).textContent = 'المشاهد (' + P.scenes.length + ')';
+    const nImg = P.scenes.filter(x => x.live).length, nClip = P.scenes.filter(x => x.clip).length;
+    $('#allnote').textContent = '🖼️ ' + nImg + ' من ' + P.scenes.length + ' ليهم صورة · 🎥 ' + nClip + ' متحرّكين';
     $$('img[data-thumb]', box).forEach(async im => { const b = await DB.get(im.dataset.thumb, 'img'); if (b) im.src = URL.createObjectURL(b); });
   };
   drawScenes();
+  const liveOn = () => { if (P.live) return; P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
+  $('#allimg').onclick = async () => {
+    liveOn(); busy.cancelled = false; busy.show('بيعمل صور كل المشاهد… 🎬', '', 0, true);
+    try { const r = await LIVE.make(P, (n, m) => busy.sub('صورة ' + n + ' من ' + m, (n - 1) / m)); busy.hide(); save2(); drawScenes();
+      toast(!r.need ? 'كل المشاهد ليها صور خلاص ✅' : r.ok === r.need ? '✅ اتعملت ' + r.ok + ' صورة' : 'اتعمل ' + r.ok + ' من ' + r.need + '. دوس تاني يكمّل الباقي', 4000); }
+    catch (e) { busy.hide(); save2(); drawScenes(); if (!e || e.status !== 'cancel') errorMsg(e); }
+  };
+  $('#allclip').onclick = async () => {
+    liveOn(); const idx = VID.pick(P, 'all'); if (!idx.length) return toast('كل المشاهد متحرّكة خلاص ✅');
+    busy.cancelled = false; busy.show('بيحرّك كل المشاهد… 🎥', '', 0, true); try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
+    let ok = 0;
+    try {
+      for (let n = 0; n < idx.length; n++) { // كل مشهد بيلف على كل الموديلات من جديد
+        const i = idx[n]; VID.bad.clear();
+        if (await VID.one(P, P.scenes[i], i, t => busy.sub('مشهد ' + (i + 1) + ' (' + (n + 1) + ' من ' + idx.length + '): ' + t, n / idx.length))) ok++;
+        save2();
+      }
+      busy.hide(); toast(ok === idx.length ? '✅ كل المشاهد اتحرّكت' : 'اتحرّك ' + ok + ' من ' + idx.length + '. الموديلات المجانية كانت مشغولة، دوس تاني يكمّل الباقي', 5000);
+    } catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); else toast('وقف. اتحرّك ' + ok + ' مشهد، ودوس تاني يكمّل'); }
+    finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } save2(); drawScenes(); }
+  };
   $('#add').onclick = () => { P.scenes.push(cleanScene({ kind: 'points', heading: '', emoji: '💡', items: [], narration: '' })); save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); };
   $('#addimg').onclick = async () => {
     const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…');
