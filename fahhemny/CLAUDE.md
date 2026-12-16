@@ -207,6 +207,21 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Long chapters → parts (Ahmed: «قسّمه لو الفصل كبير»)
+- `nurMake` splits a chapter longer than `NUR_MAXP`=8 pages into equal parts (`chParts`). Each part is its own project, «<title> (جزء k من n)», about 10 min long.
+  - The chapter stores `ch.pids[]` and `ch.parts`; `ch.pid` = the first part, for old code.
+  - Resume works per part: if `fullNext` is set or a part is missing, «⏩ كمّل» continues.
+  - The chapter row lists the parts with ▶️/✏️.
+  - A chapter made before this change as one video stays as one video (`chParts` → 1).
+- Every part links to the same lesson through `P.lesson.part = "<from>-<k>"`. `vidKey(lesson)` = `key~part` is the key in nursy/videos.json; `publish` uses it, and the asset base name has `~` changed to `_`.
+- Nursora (`nursy/app.js` `lessonVids(key)`) shows `key` plus all `key~A-B` entries, ordered by (A, B), as «📼 الجزء n من m». «Watched» and the XP are tracked per video key.
+  - This also means two chapters on one lesson no longer overwrite each other.
+- `splitProject(P)` handles any video longer than 15 min (`estSec`): the edit screen shows the banner «✂️ الفيديو ده طويل… قسّمه N أجزاء».
+  - It splits the video into chunks of about 12 min by scene, adds a silent «جزء k» title card to parts 2 and up, and copies the settings.
+  - Recorded voice is kept, because audio keys depend only on the narration.
+  - If the video belongs to a chapter, `ch.pids` gets the new parts.
+- Tests: t58 (an 18-page chapter makes 3 parts with keys ms-theory-2~3-1..3; 291 scenes → 6 parts of about 11 min) and t59 (Nursora lists the 3 videos in order).
+
 ## Backup Gemini keys (Ahmed: «أسجّل أكتر من جوجل، لو خلصت واحد يدخل على التاني»)
 - Settings → under the key, «🔑 مفاتيح احتياطية» (`#xkeys`, one key per line) is saved to `S.keys` (localStorage only, like `S.key`). «احفظ وجرّبهم» tests each key. «📋 الصق مفتاح جديد» (`#xkpaste`) reads the clipboard (falls back to prompt()), adds the key on a new line, then saves and tests (t56).
 - How rotation works:

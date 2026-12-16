@@ -341,7 +341,9 @@ function lessonRule(ls) {
   return 'NURSORA LESSON (top-level field "lesson"): this video may belong to one lesson of the Nursora nursing app. If the material clearly is the topic of one of these lessons, set lesson = its key EXACTLY as written (before the colon); if none clearly fits, lesson = "".\n' + ls.map(l => l.key + ': ' + l.subj + ' — ' + l.title).join('\n');
 }
 async function lessonList() { try { return await Promise.race([NUR.lessons(), sleep(8000).then(() => [])]); } catch (e) { return []; } }
-const lessonRef = l => l ? { sid: l.sid, li: l.li, key: l.key, label: l.label } : null;
+const lessonRef = l => l ? Object.assign({ sid: l.sid, li: l.li, key: l.key, label: l.label }, l.part ? { part: l.part } : {}) : null;
+/** مفتاح الفيديو في nursy/videos.json: الدرس نفسه، أو «الدرس~صفحة-جزء» لو الدرس عليه كذا فيديو (أجزاء فصل / كذا فصل) → نيرسورا بتعرضهم ورا بعض */
+const vidKey = l => l ? l.key + (l.part ? '~' + l.part : '') : '';
 /** لمشروع مالوش درس: طلب صغير يختار الدرس من العنوان والمشاهد */
 async function guessLesson(P) {
   const ls = await lessonList(); if (!ls.length) return null;
@@ -2603,11 +2605,11 @@ const NUR = {
   /** الرفع على أجزاء (كل جزء ميجا): الجزء اللي اترفع بيفضل، ولو النت فصل وبدأت تاني بيكمّل من الجزء اللي وقف عنده.
       بعد آخر جزء بنكتب طلب صغير في nursy/videos-queue/ → GitHub Actions (nursora-join.yml) يلزق الأجزاء فيديو واحد ويربطه بالدرس. */
   async publish(P, blob, vid, onStep) {
-    const L = P.lesson; const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'; const PART = this.PART || 1048576;
+    const L = Object.assign({}, P.lesson, { key: vidKey(P.lesson) }); const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm'; const PART = this.PART || 1048576;
     const mb = (blob.size / 1048576).toFixed(1);
     onStep('بيجهّز مكان الفيديوهات…', 0.02); const rel = await this.release();
     let st = P.up;
-    if (!st || st.vid !== vid || st.size !== blob.size || st.key !== L.key) { st = P.up = { vid, key: L.key, base: `${L.key}-${Date.now().toString(36)}`, size: blob.size, n: Math.max(1, Math.ceil(blob.size / PART)), ext }; save(); }
+    if (!st || st.vid !== vid || st.size !== blob.size || st.key !== L.key) { st = P.up = { vid, key: L.key, base: `${L.key.replace(/[^\w-]/g, '_')}-${Date.now().toString(36)}`, size: blob.size, n: Math.max(1, Math.ceil(blob.size / PART)), ext }; save(); }
     const pname = i => `${st.base}.p${String(i).padStart(3, '0')}`;
     const have = new Set((await this.assets(rel)).filter(a => a.name.startsWith(st.base + '.p') && a.state === 'uploaded').map(a => a.name));
     const doneBytes = () => { let b = 0; for (let i = 0; i < st.n; i++) if (have.has(pname(i))) b += Math.min(PART, blob.size - i * PART); return b; };
@@ -2930,35 +2932,73 @@ async function nurDetect(sid, onStep) {
     } catch (e) { if (e && e.status === 'cancel') throw e; }
   }
   const N = NS(sid); const old = N.chapters || [];
-  N.chapters = list.map(c => { const o = old.find(x => x.pid && getProject(x.pid) && (x.title === c.title || x.from === c.from)); return { id: o ? o.id : uid(), title: c.title, from: c.from, to: c.to, li: o && o.li >= 0 && c.li < 0 ? o.li : c.li, pid: o ? o.pid : null }; })
+  N.chapters = list.map(c => { const o = old.find(x => x.pid && getProject(x.pid) && (x.title === c.title || x.from === c.from)); return Object.assign({ id: o ? o.id : uid(), title: c.title, from: c.from, to: c.to, li: o && o.li >= 0 && c.li < 0 ? o.li : c.li, pid: o ? o.pid : null }, o && o.pids ? { pids: o.pids, parts: o.parts, split: o.split, from: o.from, to: o.to } : {}); })
     .concat(old.filter(x => x.pid && getProject(x.pid) && !list.some(c => c.title === x.title || c.from === x.from))) // فصول عليها فيديو بتفضل
     .sort((x, y) => x.from - y.from);
   save(); return N.chapters.length;
 }
 
-/** فيديو الفصل: شرح كامل لكل صفحة (٤ صفحات في كل طلب)، وكله في فيديو واحد */
+/** (Ahmed: «قسّمه لو الفصل كبير»): الفصل اللي أكتر من ٨ صفحات بيتقسم أجزاء متساوية (كل جزء فيديو لوحده ≈ ١٠ دقايق)،
+    وكل جزء بيتربط بنفس الدرس بمفتاح «درس~صفحة البداية-رقم الجزء» → نيرسورا بتعرض الأجزاء ورا بعض. */
+const NUR_MAXP = 8;
+function chParts(ch) {
+  const total = ch.to - ch.from + 1;
+  const n = ch.parts || (ch.pid && !(ch.pids && ch.pids.length > 1) && getProject(ch.pid) && !ch.split ? 1 : Math.max(1, Math.ceil(total / NUR_MAXP)));
+  const per = Math.ceil(total / n); const out = [];
+  for (let k = 0; k < n; k++) { const a = ch.from + k * per; if (a > ch.to) break; out.push({ k, from: a, to: Math.min(ch.to, a + per - 1) }); }
+  return out;
+}
+const chPids = ch => ch.pids || (ch.pid ? [ch.pid] : []);
+/** فيديو الفصل: شرح كامل لكل صفحة (٤ صفحات في كل طلب)، وكل جزء فيديو لوحده */
 async function nurMake(sid, ch, onStep) {
   const f = await nurPdf(sid); if (!f) throw new Error('ارفع الـ PDF الأول');
   const sb = await nurSubj(sid); const doc = await pdfDoc(f.blob); const n = doc.getPageCount();
-  const from = clamp(ch.from, 1, n), to = clamp(ch.to, from, n), PER = 4;
-  let P = chProj(ch); if (P && !P.fullNext) P = null;
-  const start = P ? P.fullNext : from; const parts = Math.ceil((to - from + 1) / PER);
-  for (let a = start; a <= to; a += PER) {
-    if (busy.cancelled) break;
-    const b = Math.min(to, a + PER - 1), part = Math.floor((a - from) / PER) + 1;
-    onStep('بيشرح صفحة ' + a + (b > a ? '–' + b : '') + ' (الفصل من ' + from + ' لـ ' + to + ') · جزء ' + part + ' من ' + parts, (a - from) / (to - from + 1));
-    const blob = await pdfPart(doc, a, b);
-    const last = P && P.scenes[P.scenes.length - 1];
-    const r = await writeScript({ imgKeys: [], text: '', notes: S.nurNotes || '', files: [new File([blob], 'pages-' + a + '-' + b + '.pdf', { type: 'application/pdf' })], lang: S.lang, minutes: 'auto', level: S.level, tone: S.tone, lessons: [], live: !!S.live && !S.toon, toon: !!S.toon, liveWho: S.liveWho || 'f',
-      full: { part, parts, chapter: ch.title, from: a, to: b, prev: last ? last.heading : '' } });
-    if (!P) {
-      const keepDraft = S.draft; S.draft = {}; P = newProject(ch.title, r.scenes); S.draft = keepDraft;
-      if (ch.li >= 0 && sb && sb.levels[ch.li]) P.lesson = lessonRef({ sid, li: ch.li, key: nurKey(sid, ch.li), label: sb.title + ' · المستوى ' + (ch.li + 1) + ': ' + sb.levels[ch.li].title });
-      P.nur = { sid, ch: ch.id }; ch.pid = P.id;
-    } else P.scenes.push(...r.scenes.filter((x, i) => !(i === 0 && x.kind === 'title')));
-    P.fullNext = b < to ? b + 1 : null; P.fullTo = to; P.t = Date.now(); save();
+  ch.from = clamp(ch.from, 1, n); ch.to = clamp(ch.to, ch.from, n);
+  const parts = chParts(ch); ch.parts = parts.length; ch.pids = chPids(ch); const PER = 4; let lastP = null;
+  for (const pt of parts) {
+    let P = getProject(ch.pids[pt.k]); if (P && !P.fullNext) { lastP = P; continue; }
+    const start = P ? P.fullNext : pt.from; const chunks = Math.ceil((pt.to - pt.from + 1) / PER);
+    const name = ch.title + (parts.length > 1 ? ' (جزء ' + (pt.k + 1) + ' من ' + parts.length + ')' : '');
+    for (let a = start; a <= pt.to; a += PER) {
+      if (busy.cancelled) return P || lastP;
+      const b = Math.min(pt.to, a + PER - 1), part = Math.floor((a - pt.from) / PER) + 1;
+      onStep((parts.length > 1 ? '📼 الجزء ' + (pt.k + 1) + ' من ' + parts.length + ' · ' : '') + 'بيشرح صفحة ' + a + (b > a ? '–' + b : '') + ' (الفصل من ' + ch.from + ' لـ ' + ch.to + ')', (a - ch.from) / (ch.to - ch.from + 1));
+      const blob = await pdfPart(doc, a, b);
+      const last = P && P.scenes[P.scenes.length - 1];
+      const r = await writeScript({ imgKeys: [], text: '', notes: S.nurNotes || '', files: [new File([blob], 'pages-' + a + '-' + b + '.pdf', { type: 'application/pdf' })], lang: S.lang, minutes: 'auto', level: S.level, tone: S.tone, lessons: [], live: !!S.live && !S.toon, toon: !!S.toon, liveWho: S.liveWho || 'f',
+        full: { part, parts: chunks, chapter: name, from: a, to: b, prev: last ? last.heading : '' } });
+      if (!P) {
+        const keepDraft = S.draft; S.draft = {}; P = newProject(name, r.scenes); S.draft = keepDraft;
+        if (ch.li >= 0 && sb && sb.levels[ch.li]) P.lesson = lessonRef({ sid, li: ch.li, key: nurKey(sid, ch.li), label: sb.title + ' · المستوى ' + (ch.li + 1) + ': ' + sb.levels[ch.li].title, part: ch.from + '-' + (pt.k + 1) });
+        P.nur = { sid, ch: ch.id, part: pt.k }; ch.pids[pt.k] = P.id; ch.pid = ch.pids[0];
+      } else P.scenes.push(...r.scenes.filter((x, i) => !(i === 0 && x.kind === 'title')));
+      P.fullNext = b < pt.to ? b + 1 : null; P.fullTo = pt.to; P.t = Date.now(); save();
+    }
+    lastP = P;
   }
-  return P;
+  return lastP;
+}
+
+/** (Ahmed: «قسّمه لو الفصل كبير») فيديو طويل → كذا فيديو (≈ ١٢ دقيقة كل واحد). الصوت اللي اتسجّل بيفضل (مربوط بالكلام نفسه). */
+const estSec = P => P.scenes.reduce((a, sc) => a + Math.max(3, (sc.narration || sc.heading || '').length / 14) + 1, 0);
+function splitProject(P, maxSec = 720) {
+  const total = estSec(P), n = Math.ceil(total / maxSec); if (n < 2) return [P];
+  const per = total / n, groups = [[]]; let acc = 0;
+  P.scenes.forEach(sc => { const d = Math.max(3, (sc.narration || sc.heading || '').length / 14) + 1; if (acc >= per * groups.length && groups.length < n && groups[groups.length - 1].length) groups.push([]); groups[groups.length - 1].push(sc); acc += d; });
+  const base = P.title.replace(/\s*\(جزء \d+ من \d+\)$/, ''), ch = P.nur && S.nur && S.nur[P.nur.sid] ? (S.nur[P.nur.sid].chapters || []).find(c => c.id === P.nur.ch) : null;
+  const tag = P.lesson ? (P.lesson.part ? P.lesson.part.split('-')[0] : (ch ? ch.from : 0)) : 0;
+  const out = groups.map((scs, k) => {
+    const Q = k === 0 ? P : JSON.parse(JSON.stringify(P));
+    if (k) { Q.id = uid(); ['sent', 'up', 'made', 'chat', 'fullNext', 'revoice', 'revDone'].forEach(x => delete Q[x]); S.projects.push(Q); }
+    Q.title = base + ' (جزء ' + (k + 1) + ' من ' + groups.length + ')';
+    Q.scenes = k ? JSON.parse(JSON.stringify(scs)) : scs;
+    if (k) Q.scenes.unshift(cleanScene({ kind: 'title', heading: Q.title, emoji: '📼', items: [base], narration: '' })); // كارت «جزء ٢» من غير كلام
+    if (Q.lesson) Q.lesson.part = tag + '-' + (k + 1);
+    Q.t = Date.now() - k; if (P.nur) Q.nur = Object.assign({}, P.nur, { part: k });
+    return Q;
+  });
+  if (ch) { ch.pids = out.map(x => x.id); ch.pid = ch.pids[0]; ch.parts = out.length; ch.split = 1; }
+  delete P.sent; delete P.up; save(); return out;
 }
 
 function nurPdfInfo(N) { const d = N.pdf; return d ? `📄 <bdi>${esc(d.name)}</bdi> · ${d.pages} صفحة · ${(d.size / 1048576).toFixed(1)} ميجا` : ''; }
@@ -2987,17 +3027,22 @@ async function viewNurSub(sid) {
   const N = NS(sid); const chs = N.chapters || [];
   const lesTitle = li => li >= 0 && sb.levels[li] ? sb.levels[li].title : '';
   const chRow = (ch, i) => {
-    const P = chProj(ch); const st = !P ? '' : P.fullNext ? `⏸️ اتشرح لحد صفحة ${P.fullNext - 1} من ${ch.to}` : P.sent ? '✅ متبعت لنيرسورا' : '🎬 الشرح جاهز (لسه مبعتش)';
-    const dup = ch.li >= 0 && chs.some(x => x !== ch && x.li === ch.li && chProj(x));
+    const parts = chParts(ch), pids = chPids(ch), Ps = parts.map(pt => getProject(pids[pt.k]));
+    const stOf = (P, pt) => !P ? '' : P.fullNext ? `⏸️ اتشرح لحد صفحة ${P.fullNext - 1} من ${pt.to}` : P.sent ? '✅ متبعت لنيرسورا' : '🎬 الشرح جاهز (لسه مبعتش)';
+    const anyLeft = Ps.some((P, k) => !P || P.fullNext), started = Ps.some(Boolean);
+    const dup = ch.li >= 0 && chs.some(x => x !== ch && x.li === ch.li && chPids(x).some(getProject));
+    const partRows = parts.length > 1 ? parts.map(pt => { const P = Ps[pt.k]; return `<div class="prow"><span class="num sm">${pt.k + 1}</span><span class="grow"><small>📼 صفحة ${pt.from}–${pt.to}${P ? ' · ' + stOf(P, pt) : ''}</small></span>${P ? `<button class="btn sm ghost" data-go="#play/${P.id}">▶️</button><button class="btn sm ghost" data-go="#edit/${P.id}">✏️</button>` : ''}</div>`; }).join('') : '';
+    const one = parts.length === 1 ? Ps[0] : null;
     return `<div class="card chrow" data-ch="${ch.id}"><div class="num">${i + 1}</div><div class="info"><b>${esc(ch.title)}</b>
-      <small>📄 صفحة ${ch.from}–${ch.to} (${ch.to - ch.from + 1} صفحة)${ch.li >= 0 ? ' · 📚 درس ' + (ch.li + 1) + ': ' + esc(lesTitle(ch.li)) : ' · مش مربوط بدرس'}</small>
-      ${st ? `<small class="st">${st}</small>` : ''}${dup && P ? '<small class="st">⚠️ فيه فصل تاني على نفس الدرس: نيرسورا بتعرض آخر فيديو اتبعت بس</small>' : ''}
-      <div class="row chb">${!P ? '<button class="btn sm" data-a="make">🎬 اعمل الفيديو</button>' : (P.fullNext ? '<button class="btn sm" data-a="make">⏩ كمّل الشرح</button>' : '') + `<button class="btn sm ghost" data-go="#play/${P.id}">▶️</button><button class="btn sm ghost" data-go="#edit/${P.id}">✏️</button>`}
+      <small>📄 صفحة ${ch.from}–${ch.to} (${ch.to - ch.from + 1} صفحة)${parts.length > 1 ? ' · ✂️ ' + parts.length + ' أجزاء' : ''}${ch.li >= 0 ? ' · 📚 درس ' + (ch.li + 1) + ': ' + esc(lesTitle(ch.li)) : ' · مش مربوط بدرس'}</small>
+      ${one ? `<small class="st">${stOf(one, parts[0])}</small>` : ''}${dup && started ? '<small class="st">📚 الدرس ده عليه فيديوهات من فصل تاني كمان: نيرسورا بتعرضهم كلهم ورا بعض</small>' : ''}
+      ${partRows}
+      <div class="row chb">${anyLeft ? `<button class="btn sm" data-a="make">${started ? '⏩ كمّل' : '🎬 اعمل ' + (parts.length > 1 ? 'الأجزاء' : 'الفيديو')}</button>` : ''}${one ? `<button class="btn sm ghost" data-go="#play/${one.id}">▶️</button><button class="btn sm ghost" data-go="#edit/${one.id}">✏️</button>` : ''}
       <button class="btn sm ghost" data-a="edit">⚙️</button></div></div></div>`;
   };
   const lesRows = sb.levels.map((l, li) => {
     const vids = S.projects.filter(x => x.lesson && x.lesson.sid === sid && x.lesson.li === li).sort((x, y) => y.t - x.t);
-    return `<div class="lesrow"><span class="num sm">${li + 1}</span><span class="grow">${esc(l.title)}</span>${vids.length ? vids.map(x => `<button class="btn sm ghost" data-go="#play/${x.id}" title="${esc(x.title)}">${x.sent && x.sent.key === x.lesson.key ? '✅' : '🎬'} ▶️</button>`).join('') : '<small>لسه</small>'}</div>`;
+    return `<div class="lesrow"><span class="num sm">${li + 1}</span><span class="grow">${esc(l.title)}</span>${vids.length ? vids.map(x => `<button class="btn sm ghost" data-go="#play/${x.id}" title="${esc(x.title)}">${x.sent && x.sent.key === vidKey(x.lesson) ? '✅' : '🎬'} ▶️</button>`).join('') : '<small>لسه</small>'}</div>`;
   }).join('');
   app.innerHTML = `${header('📚 ' + sb.title, '#nur')}
   <button class="btn big" id="nadd">＋ اعمل فصل فيديو</button>
@@ -3061,12 +3106,13 @@ async function viewNurSub(sid) {
   // قبل ما يبدأ: لغة + شكل + كرتون/حي + ملاحظات
   function makeDlg(ch) {
     if (!S.key) { toast('محتاج المفتاح المجاني الأول'); return go('#settings'); }
-    const P0 = chProj(ch); const resume = P0 && P0.fullNext;
-    const pages = ch.to - (resume ? P0.fullNext : ch.from) + 1, reqs = Math.ceil(pages / 4);
+    const parts = chParts(ch), pids = chPids(ch); let pages = 0, firstLeft = null;
+    parts.forEach(pt => { const Q = getProject(pids[pt.k]); if (Q && !Q.fullNext) return; const st = Q ? Q.fullNext : pt.from; pages += pt.to - st + 1; if (firstLeft == null) firstLeft = st; });
+    const resume = pids.some(getProject); const P0 = { fullNext: firstLeft }; const reqs = Math.ceil(pages / 4) + parts.length - 1;
     const style = S.toon ? 'toon' : S.live ? 'live' : 'plain';
     const d = document.createElement('div'); d.className = 'ovl';
     d.innerHTML = `<div class="ovl-box" style="text-align:start"><b>🎬 ${esc(ch.title)}</b>
-      <p class="note">📄 ${resume ? 'هيكمّل من صفحة ' + P0.fullNext + ' لـ ' + ch.to : 'صفحة ' + ch.from + ' لـ ' + ch.to} · ${pages} صفحة → شرح كامل لكل صفحة، فيديو حوالي ${Math.max(1, Math.round(pages * 1.3))} دقيقة. الكتابة ${reqs} ${reqs === 1 ? 'طلب' : 'طلبات'} لجوجل (حوالي ${Math.max(1, Math.round(reqs * 0.6))} دقيقة).</p>
+      <p class="note">📄 ${resume ? 'هيكمّل من صفحة ' + P0.fullNext + ' لـ ' + ch.to : 'صفحة ' + ch.from + ' لـ ' + ch.to} · ${pages} صفحة → شرح كامل لكل صفحة، فيديو حوالي ${Math.max(1, Math.round(pages * 1.3))} دقيقة${parts.length > 1 ? ' مقسومة ' + parts.length + ' فيديوهات (كل واحد حوالي ' + Math.round((ch.to - ch.from + 1) / parts.length * 1.3) + ' دقيقة)' : ''}. الكتابة ${reqs} ${reqs === 1 ? 'طلب' : 'طلبات'} لجوجل (حوالي ${Math.max(1, Math.round(reqs * 0.6))} دقيقة).</p>
       ${resume ? '' : `<label class="f">🗣️ لغة الشرح</label>${chipGroup('lang', MAIN_LANGS.map(k => [k, LANGS[k].label]), S.lang)}
       <label class="f">📐 الشكل</label>${chipGroup('shape', [['land', '▭ عرضي'], ['port', '▯ طولي']], S.shape)}
       <label class="f">🎨 الأسلوب</label>${chipGroup('style', [['plain', '📝 عادي'], ['toon', '🧸 كرتون'], ['live', '🎬 صور حقيقية']], style)}
@@ -3085,11 +3131,12 @@ async function viewNurSub(sid) {
         P = await nurMake(sid, ch, (t, p) => { $('#busy-t').textContent = t; busy.sub('سيب الشاشة مفتوحة · كل صفحة بتتشرح كلها', p); });
         busy.hide();
         if (!P) return render();
-        if (P.fullNext) { toast('وقف عند صفحة ' + P.fullNext + ' — اللي اتشرح محفوظ، دوس «⏩ كمّل الشرح»', 6000); return render(); }
+        if (P.fullNext || chPids(ch).length < chParts(ch).length || busy.cancelled) { toast('وقف في النص — اللي اتشرح محفوظ، دوس «⏩ كمّل»', 6000); return render(); }
+        if (chParts(ch).length > 1) { toast('الفصل اتشرح كله ✨ ' + chParts(ch).length + ' أجزاء، كل جزء فيديو لوحده', 5000); return render(); }
         toast('الفصل اتشرح كله ✨ (' + P.scenes.length + ' مشهد) راجعه واعمل الفيديو', 5000); go('#edit/' + P.id);
       } catch (x) {
-        busy.hide(); const Pn = chProj(ch);
-        errorMsg(Pn && Pn.fullNext ? new Error(x.message + '\n\nاللي اتشرح لحد صفحة ' + (Pn.fullNext - 1) + ' محفوظ: دوس «⏩ كمّل الشرح» بعدين.') : x); render();
+        busy.hide();
+        errorMsg(chPids(ch).some(getProject) ? new Error(x.message + '\n\nاللي اتشرح محفوظ: دوس «⏩ كمّل» بعدين.') : x); render();
       }
     };
   }
@@ -3264,6 +3311,7 @@ function viewEdit(P) {
     <label class="f">▶️ اتفرّج قبل ما تعمل الفيديو</label>
     <div class="row"><select id="pvsel" class="grow"></select><button class="btn ghost" id="pvgo" type="button">▶️ شغّل</button></div></div>
   <div class="aibox" style="margin-bottom:12px"><label>✨ صلّح الفيديو كله بالذكاء الاصطناعي</label><textarea id="aiall" rows="2" placeholder="اكتب المشاكل اللي شايفها (أو سيبها فاضية وهو يراجع كل المشاهد لوحده)"></textarea><button class="btn sm" id="aiallgo" type="button">✨ راجع وصلّح كل المشاهد</button></div>
+  ${estSec(P) > 900 ? `<div class="card warn splitbox"><b>✂️ الفيديو ده طويل (${P.scenes.length} مشهد ≈ ${Math.round(estSec(P) / 60)} دقيقة)</b><p class="note" style="margin:4px 0 8px">فيديو بالطول ده تقيل على الموبايل وعلى حصة جوجل. قسّمه ${Math.ceil(estSec(P) / 720)} فيديوهات (كل واحد ≈ ١٢ دقيقة). الصوت اللي اتسجّل مش هيضيع${P.lesson ? '، وكل الأجزاء هتتربط بنفس الدرس في نيرسورا وتظهر ورا بعض' : ''}.</p><button class="btn sm" id="dosplit">✂️ قسّمه ${Math.ceil(estSec(P) / 720)} أجزاء</button></div>` : ''}
   <h3 id="scn">المشاهد (${P.scenes.length})</h3>
   <p class="note">دوس ✏️ على المشهد علشان تفتحه وتعدّله. «الكلام» هو اللي هيتقال بالصوت، والباقي اللي هيظهر على الشاشة.</p>
   <div id="scenes"></div>
@@ -3443,7 +3491,7 @@ function viewEdit(P) {
   });
   lessonSelect(P.lesson && P.lesson.key).then(({ html, ls }) => {
     const sel = $('#lesson'); if (!sel) return; sel.innerHTML = html;
-    sel.onchange = () => { const l = ls.find(x => x.key === sel.value); P.lesson = lessonRef(l); P.lessonAI = false; save2(); };
+    sel.onchange = () => { const l = ls.find(x => x.key === sel.value); const part = P.lesson && P.lesson.part; P.lesson = lessonRef(l && part ? Object.assign({}, l, { part }) : l); P.lessonAI = false; save2(); };
   }).catch(() => { const sel = $('#lesson'); if (sel) sel.innerHTML = '<option value="">مقدرتش أجيب الدروس (محتاج نت)</option>'; });
   $$('.sw').forEach(b => b.onclick = () => { $$('.sw').forEach(x => x.classList.remove('on')); b.classList.add('on'); P.theme = b.dataset.th; S.theme = P.theme; save2(); });
 
@@ -3584,6 +3632,10 @@ function viewEdit(P) {
     const f = await pickImage(); if (!f) return; busy.show('بيحفظ الصورة…');
     try { const key = await saveImage(f); P.scenes.push(cleanScene({ kind: 'image', heading: '', emoji: '🖼️', items: [], narration: '', img: key })); } catch (e) { busy.hide(); return toast('الصورة دي مش راضية تفتح'); }
     busy.hide(); save2(); drawScenes(); setTimeout(() => box.lastElementChild.scrollIntoView({ behavior: 'smooth' }), 50); toast('اكتب الكلام اللي هيتقال على الصورة');
+  };
+  if ($('#dosplit')) $('#dosplit').onclick = () => {
+    const n = Math.ceil(estSec(P) / 720); if (!confirm('تقسم «' + P.title + '» لـ ' + n + ' فيديوهات؟')) return;
+    const out = splitProject(P); MEM && delete MEM[P.id]; toast('اتقسم ' + out.length + ' فيديوهات ✂️ ده الجزء الأول، والباقي في «فيديوهاتي»', 6000); render();
   };
   $('#del').onclick = () => { if (!confirm('تمسح الفيديو ده خالص؟')) return; S.projects = S.projects.filter(x => x !== P); save(); cleanupAudio(); go('#home'); };
   $('#make').onclick = () => makeVideo(P);

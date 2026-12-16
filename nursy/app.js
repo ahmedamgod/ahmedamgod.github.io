@@ -1554,7 +1554,7 @@ VIEWS.subject = () => {
     return `<div class="lvl ${cls}" style="animation-delay:${i * 60}ms">
       <button class="node" data-act="level" data-id="${s.id}" data-i="${i}" aria-label="المستوى ${i + 1}">${node}</button>
       <button class="info" data-act="level" data-id="${s.id}" data-i="${i}"><b>${i + 1}. ${esc(l.title)}</b>
-        <small>${l.questions.length} سؤال ${rec.best != null ? ` · أفضل نتيجة ${rec.best}%` : ''}${VIDEOS[lessonKey(s.id, i)] ? ' · <span style="color:var(--pri2);font-weight:800">فيه فيديو شرح</span>' : ''}</small>
+        <small>${l.questions.length} سؤال ${rec.best != null ? ` · أفضل نتيجة ${rec.best}%` : ''}${(n => n ? ' · <span style="color:var(--pri2);font-weight:800">' + (n > 1 ? 'فيه ' + n + ' فيديوهات شرح' : 'فيه فيديو شرح') + '</span>' : '')(lessonVids(lessonKey(s.id, i)).length)}</small>
         ${rec.passed ? `<div class="stars">${[1, 2, 3].map(k => star(k <= rec.stars)).join('')}</div>` : (open ? '<div><small style="color:var(--pri2);font-weight:800">الشرح والأسئلة ←</small></div>' : '')}</button></div>`;
   }).join('')}
   </div>`;
@@ -1566,6 +1566,11 @@ VIEWS.subject = () => {
 let VIDEOS = {};
 try { VIDEOS = JSON.parse(localStorage.getItem('nursora_videos') || '{}') || {}; } catch (e) {}
 const lessonKey = (sid, li) => sid + '-' + (li + 1);
+/** كل فيديوهات الدرس بالترتيب: «المادة-المستوى» نفسه، و«المادة-المستوى~صفحة-جزء» (فصل كبير اتقسم أجزاء، أو كذا فصل على نفس الدرس) */
+function lessonVids(key) {
+  const ord = k => { if (k === key) return -1; const m = /~(\d+)-(\d+)$/.exec(k); return m ? +m[1] * 1000 + +m[2] : 1e9; };
+  return Object.keys(VIDEOS).filter(k => (k === key || k.startsWith(key + '~')) && VIDEOS[k] && VIDEOS[k].url).sort((a, b) => ord(a) - ord(b)).map(k => Object.assign({ k }, VIDEOS[k]));
+}
 async function loadVideos() {
   try {
     const r = await fetch('videos.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
@@ -1590,10 +1595,10 @@ function factHtml(q) { // كل سؤال بيتحوّل لمعلومة: الإج�
 }
 VIEWS.lesson = () => {
   const s = subjById(VIEW.p.id), li = +VIEW.p.i, l = s && s.levels[li]; if (!l) return VIEWS.home();
-  const key = lessonKey(s.id, li), v = VIDEOS[key];
-  const video = v && v.url
-    ? `<div class="vbox"><video id="lvid" controls playsinline preload="metadata" src="${esc(v.url)}"></video></div>
-       <p class="vnote">${esc(v.title || '')}${st.watched[key] ? ' · <b>اتفرجت عليه</b>' : ' · اتفرج للآخر وخد +15 نقطة'}</p>`
+  const key = lessonKey(s.id, li), vs = lessonVids(key);
+  const video = vs.length
+    ? vs.map((v, n) => `${vs.length > 1 ? `<h3 class="vpart">📼 الجزء ${n + 1} من ${vs.length}</h3>` : ''}<div class="vbox"><video class="lvid" data-k="${esc(v.k)}" controls playsinline preload="metadata" src="${esc(v.url)}"></video></div>
+       <p class="vnote" data-k="${esc(v.k)}">${esc(v.title || '')}${st.watched[v.k] ? ' · <b>اتفرجت عليه</b>' : ' · اتفرج للآخر وخد +15 نقطة'}</p>`).join('')
     : `<div class="vbox empty">${ART.mascot('happy', 'class="vm"')}<div><b>فيديو شرح الدرس ده جاي قريب</b><small>لحد ما ينزل، اقرا أهم المعلومات تحت وبعدين ادخل على الأسئلة.</small></div></div>`;
   return `
   <div class="topbar"><button class="iconbtn" data-act="subject" data-id="${s.id}" aria-label="رجوع">${IC.back}</button>
@@ -1606,13 +1611,13 @@ VIEWS.lesson = () => {
   <div class="startbar"><button class="btn" data-act="play" data-id="${s.id}" data-i="${li}">${IC.play} ابدأ الأسئلة (${l.questions.length})</button></div>`;
 };
 AFTER.lesson = () => {
-  const vid = $('#lvid'); if (!vid) return;
-  const key = lessonKey(VIEW.p.id, +VIEW.p.i);
+  document.querySelectorAll('video.lvid').forEach(vid => { const key = vid.dataset.k;
   vid.addEventListener('ended', () => {
     if (st.watched[key]) return;
     st.watched[key] = Date.now(); st.xp += 15; save(); SND.win(); FX.rain(60); toast('برافو! خلّصت فيديو الشرح: +15 نقطة');
   });
-  vid.addEventListener('error', () => { const n = $('.vnote'); if (n) n.textContent = 'الفيديو محتاج نت علشان يشتغل'; });
+  vid.addEventListener('error', () => { const n = document.querySelector('.vnote[data-k="' + CSS.escape(key) + '"]'); if (n) n.textContent = 'الفيديو محتاج نت علشان يشتغل'; });
+  });
 };
 
 /* شاشة السؤال */

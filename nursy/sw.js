@@ -1,8 +1,8 @@
 /* Service Worker لنيرسورا: بيحفظ ملفات التطبيق علشان يشتغل من غير إنترنت.
    الطريقة: الشبكة الأول (علشان أحدث نسخة)، ولو مفيش نت ناخد من الكاش.
    لما تعدّل أي ملف: زوّد رقم CACHE وكمان ?v= في index.html. */
-const CACHE = 'nursy-v2';
-const SHELL = ['./', 'index.html', 'styles.css?v=2', 'app.js?v=2', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
+const CACHE = 'nursy-v3';
+const SHELL = ['./', 'index.html', 'styles.css?v=3', 'app.js?v=3', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'fonts/cairo-arabic.woff2', 'fonts/cairo-latin.woff2', '../shared/web/about.js'];
 
 self.addEventListener('install', e => e.waitUntil(

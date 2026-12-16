@@ -361,3 +361,4 @@ body.in-quiz #app{padding-bottom:30px}
 .fact p{margin:8px 0 2px;padding-top:8px;border-top:1px dashed var(--line);font-size:14px;line-height:1.8;color:var(--txt)}
 .fact[open]{border-inline-start-color:var(--gold)}
 .startbar{position:sticky;bottom:calc(var(--nav) + 10px);margin-top:14px;z-index:15}
+.vpart{margin:14px 4px 6px;font-size:15px;font-weight:900}

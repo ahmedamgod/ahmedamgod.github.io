@@ -34,6 +34,7 @@ Tapping an open level opens `VIEWS.lesson`: lesson video (from `videos.json`) or
 `ACTS.level` = open lesson, `ACTS.play` = start round (result «حاول تاني» uses play, «راجع الشرح» goes back to the lesson).
 `videos.json` = `{ "<subjectId>-<level number from 1>": {url, title, date, asset, type} }`, loaded at boot (no-store, cached in
 localStorage `nursora_videos`); levels with a video show «فيه فيديو شرح». Watching a video to the end once = +15 XP (`st.watched`).
+A lesson can have several videos: keys `<subjectId>-<level>~<page>-<part>` (a big chapter split into parts in Fahhemny, or several chapters on one lesson). `lessonVids(key)` returns the plain key first, then the parts ordered by page/part. The lesson screen shows them as «📼 الجزء n من m», and «watched» + the +15 XP are tracked per video key.
 **Fahhemny writes videos.json itself** (its «ابعته لدرس نيرسورا» button: video → release `nursora-videos` asset, then a commit to main).
 sw.js never caches videos (mp4/webm/range) and goes network-first for videos.json. nursy-apk.yml ignores `nursy/videos.json`.
 
