@@ -117,8 +117,15 @@ class GErr extends Error {
 const G = {
   base: 'https://generativelanguage.googleapis.com/v1beta/',
   _models: null,
-  async req(path, body) {
-    if (!S.key) throw new GErr('محتاج مفتاح Gemini الأول', 'nokey');
+  /** (Ahmed: «أسجّل أكتر من جوجل، لو خلصت واحد يدخل على التاني») S.keys = مفاتيح احتياطية. S.keyOut[kind+hash] = يوم الحصة اللي خلصت فيه.
+      الحصة بتاعة جوجل بتتجدد نص الليل بتوقيت كاليفورنيا (~١٠ الصبح مصر) → اليوم بيتحسب من ٨ UTC. */
+  keysAll() { return [S.key].concat(S.keys || []).filter((k, i, a) => k && a.indexOf(k) === i); },
+  day() { return Math.floor((Date.now() - 8 * 3600e3) / 864e5); },
+  outKey(kind, k) { S.keyOut = S.keyOut || {}; S.keyOut[kind + hash(k)] = this.day(); for (const x in S.keyOut) if (S.keyOut[x] < this.day()) delete S.keyOut[x]; save(); },
+  pickKey(kind) { const out = S.keyOut || {}; return this.keysAll().find(k => out[kind + hash(k)] !== this.day()) || null; },
+  async req(path, body, key) {
+    key = key || S.key;
+    if (!key) throw new GErr('محتاج مفتاح Gemini الأول', 'nokey');
     let r, j = null, why = '';
     // الطلب ممكن يعلّق من غير رد: حد أقصى (الصوت أطول) + «إلغاء» بيوقفه فورًا
     const ac = window.AbortController ? new AbortController() : null, lim = /tts/.test(path) ? 150000 : 90000;
@@ -126,7 +133,7 @@ const G = {
     try {
       r = await fetch(this.base + path, {
         method: body ? 'POST' : 'GET', signal: ac ? ac.signal : undefined,
-        headers: Object.assign({ 'x-goog-api-key': S.key }, body ? { 'Content-Type': 'application/json' } : {}),
+        headers: Object.assign({ 'x-goog-api-key': key }, body ? { 'Content-Type': 'application/json' } : {}),
         body: body ? JSON.stringify(body) : undefined
       });
       try { j = await r.json(); } catch (e) { if (why) throw e; }
@@ -182,10 +189,25 @@ const G = {
   },
   /** يجرّب الموديلات بالترتيب: حصة الدقيقة → يستنى، حصة اليوم/مش موجود → الموديل اللي بعده. */
   async generate(models, body, onWait) {
+    const kind = models.some(m => /tts/.test(m)) ? 'tts' : 'txt'; let tried = 0;
+    for (;;) {
+      const key = this.pickKey(kind) || S.key; const n = this.keysAll().length;
+      try { return await this.generate1(models, body, onWait, key); }
+      catch (e) {
+        const other = key !== S.key || n > 1;
+        if (!(other && (e.status === 429 || (e.status === 'badkey' && key !== S.key)))) throw e;
+        this.outKey(kind, key); tried++;
+        if (!this.pickKey(kind) || tried >= n) throw e.status === 429 ? new GErr('الحصة المجانية خلصت في كل المفاتيح (' + n + '). جرّب تاني بكرة' + (NATIVE ? '، أو اختار «صوت الموبايل»' : '') + '.', 429) : e;
+        logIt('note', 'مفتاح ' + (this.keysAll().indexOf(key) + 1) + (e.status === 429 ? ' حصته خلصت' : ' مش شغال') + ' → المفتاح اللي بعده');
+        if (!$('#busy').hidden) busy.sub('🔑 حصة المفتاح ' + (this.keysAll().indexOf(key) + 1) + ' خلصت… بيكمّل بالمفتاح اللي بعده');
+      }
+    }
+  },
+  async generate1(models, body, onWait, key) {
     let last = null, slow = 0;
     for (const m of models) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        try { return { model: m, json: await this.req('models/' + m + ':generateContent', body) }; }
+        try { return { model: m, json: await this.req('models/' + m + ':generateContent', body, key) }; }
         catch (e) {
           last = e;
           if (e.status === 'badkey' || e.status === 'nokey' || e.status === 'net' || e.status === 'cancel') throw e;
@@ -3824,6 +3846,10 @@ function viewSettings() {
     <div class="keybox"><input type="password" id="key" placeholder="AQ.… / AIza…" value="${esc(S.key)}" autocomplete="off"><button class="btn sm" id="show">👁️</button></div>
     <div class="row" style="margin-top:10px"><button class="btn grow" id="savekey">احفظ وجرّب</button></div>
     <p id="kres" class="note"></p>
+    <details class="xkeys"${(S.keys || []).length ? ' open' : ''}><summary>🔑 مفاتيح احتياطية من حسابات جوجل تانية (${(S.keys || []).length})</summary>
+      <p class="note">لما الحصة المجانية بتاعة مفتاح تخلص، التطبيق بينقل للي بعده لوحده (بنفس الصوت). حط كل مفتاح في سطر.</p>
+      <textarea id="xkeys" dir="ltr" placeholder="AQ.…&#10;AIza…" style="min-height:90px">${esc((S.keys || []).join('\n'))}</textarea>
+      <div class="row" style="margin-top:8px"><button class="btn sm grow" id="xksave">احفظ وجرّبهم</button></div><p id="xkres" class="note"></p></details>
     <p class="note">مجاني ومش محتاج فيزا. المفتاح بيتحفظ على جهازك بس. جوجل بتدي عدد طلبات محدود في اليوم مجانًا، ولو خلص بيرجع تاني اليوم اللي بعده.</p>
   </div>
   <div class="card">
@@ -3932,6 +3958,13 @@ function viewSettings() {
       const j = await x.json(); if (j.permissions && !j.permissions.push) throw new Error('الـ token مالوش صلاحية كتابة (Contents: Read and write)');
       r.className = 'ok'; r.textContent = '✅ تمام! تقدر تبعت الفيديوهات لنيرسورا';
     } catch (e) { r.className = 'bad'; r.textContent = '❌ ' + e.message; }
+  };
+  $('#xksave').onclick = async () => {
+    const ks = $('#xkeys').value.split(/[\s,]+/).map(x => x.trim()).filter(x => x.length >= 30 && x !== S.key).filter((x, i, a) => a.indexOf(x) === i);
+    S.keys = ks; save(); const r = $('#xkres'); if (!ks.length) { r.textContent = 'مفيش مفاتيح احتياطية'; return; }
+    r.className = 'note'; r.textContent = 'بيجرّب ' + ks.length + ' مفتاح…'; const res = [];
+    for (let i = 0; i < ks.length; i++) { try { await G.req('models?pageSize=1', null, ks[i]); res.push((i + 2) + ' ✅'); } catch (e) { res.push((i + 2) + (e.status === 'badkey' ? ' ❌ مش شغال' : ' ⚠️ ' + e.message.slice(0, 40))); } }
+    r.textContent = 'المفاتيح: ' + res.join(' · ') + ' (المفتاح ١ = اللي فوق)';
   };
   $('#show').onclick = () => { const k = $('#key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   $('#savekey').onclick = async () => {

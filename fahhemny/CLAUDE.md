@@ -207,6 +207,17 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Backup Gemini keys (Ahmed: «أسجّل أكتر من جوجل، لو خلصت واحد يدخل على التاني»)
+- Settings → under the key, «🔑 مفاتيح احتياطية» (`#xkeys`, one key per line) is saved to `S.keys` (localStorage only, like `S.key`). «احفظ وجرّبهم» tests each key.
+- How rotation works:
+  - `G.generate` wraps `generate1(models, body, onWait, key)`, and `G.req` takes a `key` argument.
+  - When every model returns 429, or a backup key is bad, that key is marked used up for today in `S.keyOut[kind+hash(key)]`. `kind` is `tts` or `txt`, because their quotas are separate.
+  - It then moves on to the next key. The day is counted from 08:00 UTC, which is the Pacific midnight reset.
+  - The voice stays the same because the voice name and the model are the same on every key.
+- When every key is used up, the message is «الحصة المجانية خلصت في كل المفاتيح (n)».
+- Test t55.
+- He was told this may go against Google's free-tier terms (using several accounts to get around limits), so it is his decision.
+
 ## Resume after a stop (Ahmed: «أي تحميل لو وقف وفصل لما أجي أشغّله يكمّل ميجيبش من الأول»)
 - **Voice:** every group (and every scene, for hf/el/phone) is saved to the DB as soon as it is done.
   - When `P.revoice` is set, the cache is ignored. So `putVoice` stores each re-recorded key in `P.revDone` (saved), and `prepareAudio` keeps those keys.
