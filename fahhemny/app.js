@@ -1027,28 +1027,46 @@ async function prepareAudio(P) {
   // لو الفيديو كله يدخل في طلب واحد، بنعيد تسجيله كله مع بعض (نفس عدد الطلبات) علشان الصوت يبقى واحد.
   const allI = P.scenes.map((x, i) => x.narration ? i : -1).filter(i => i >= 0);
   if (need.length < allI.length && allI.length <= 12 && allI.reduce((a, i) => a + P.scenes[i].narration.length, 0) <= 2400) need.splice(0, need.length, ...allI);
-  const vname = voice.slice(2); const groups = []; let g = [], len = 0;
-  need.forEach(i => { const l = P.scenes[i].narration.length; if (g.length && (len + l > 2400 || g.length >= 12)) { groups.push(g); g = []; len = 0; } g.push(i); len += l; });
-  if (g.length) groups.push(g);
+  const vname = voice.slice(2);
+  // حجم الجزء: ٢٤٠٠ حرف، ولو جوجل رجّع من غير صوت بنصغّره (وبيتحفظ للفيديو ده في P.ttsLim)
+  const regroup = (ids, lim) => { const out = []; let g = [], len = 0; ids.forEach(i => { const l = P.scenes[i].narration.length; if (g.length && (len + l > lim || g.length >= 12)) { out.push(g); g = []; len = 0; } g.push(i); len += l; }); if (g.length) out.push(g); return out; };
+  let lim = P.ttsLim || 2400; const groups = regroup(need, lim);
   const models0 = await G.ttsModels(), models = P.ttsModel && models0.includes(P.ttsModel) ? [P.ttsModel].concat(models0.filter(m => m !== P.ttsModel)) : models0; // نفس الموديل اللي سجّل قبل كده
-  for (let gi = 0; gi < groups.length; gi++) {
+  // (Ahmed: «الصوت مش بيتعمل وكل شوية بيعيد من الأول» — «الصوت مرجعش»): جوجل أحيانًا بيرجّع رد من غير صوت (خصوصًا مع الكلام الطويل).
+  // بدل ما نقف: نجرّب الجزء تاني، ولو فضل نقسمه نصين… لحد مشهد واحد. وكل جزء بيخلص بيتحفظ (لو وقف يكمّل من مكانه).
+  const queue = groups.slice(), total = need.length; let doneN = 0, gi = 0; const tries = new Map(), bad = [];
+  while (queue.length) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
-    const grp = groups[gi];
-    busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length + (allI.length > need.length ? ' (' + (allI.length - need.length) + ' مشهد اتسجّلوا قبل كده ✅)' : ''), gi / groups.length);
+    const grp = queue.shift(); gi++;
+    const pr = doneN / total;
+    busy.sub('بيسجّل الصوت… ' + doneN + ' من ' + total + ' مشهد' + (allI.length > need.length ? ' (' + (allI.length - need.length) + ' اتسجّلوا قبل كده ✅)' : ''), pr);
     const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nKeep exactly the same voice, pitch, speed and energy from the first word to the last. Make a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
-    const { json, model } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
-    P.ttsModel = model;
-    const part = (((json.candidates || [])[0] || {}).content || {}).parts || [];
+    const tk = grp.join(','), n = (tries.get(tk) || 0) + 1; tries.set(tk, n);
+    const ms = n > 1 ? models.slice(1).concat(models.slice(0, 1)) : models; // المحاولة التانية: موديل تاني الأول
+    const { json, model } = await G.generate(ms, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', pr));
+    const cand = (json.candidates || [])[0] || {};
+    const part = (cand.content || {}).parts || [];
     const inl = (part.find(p => p.inlineData) || {}).inlineData;
-    if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
+    if (!inl) {
+      const why = (json.promptFeedback && json.promptFeedback.blockReason) || cand.finishReason || 'no audio';
+      logIt('error', 'الصوت مرجعش (' + why + ') مشاهد ' + grp.map(i => i + 1).join(','));
+      if (grp.length > 1) { // الجزء كبير عليه: نصّين، والباقي كمان أصغر (من غير ما نضيّع طلبات من الحصة)
+        const gl = grp.reduce((a, i) => a + P.scenes[i].narration.length, 0); lim = Math.max(300, Math.min(lim, Math.floor(gl / 2))); P.ttsLim = lim;
+        const h = Math.ceil(grp.length / 2); const rest = queue.splice(0).flat(); queue.push(grp.slice(0, h), grp.slice(h), ...regroup(rest, lim)); continue;
+      }
+      if (n < 2) { queue.unshift(grp); await sleep(1500); continue; } // مشهد واحد: نجرّبه تاني مرة بموديل تاني
+      bad.push(grp[0]); doneN++; continue; // نسيبه ونكمّل الباقي، ونقول عليه في الآخر
+    }
+    P.ttsModel = model;
     const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
     const f = /wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE);
     const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.length));
     for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await putVoice(P, audioKey(P.scenes[grp[j]], voice, P.lang, style), parts[j]); }
-    save();
+    doneN += grp.length; save();
   }
+  if (bad.length) { save(); throw new GErr('اتسجّل صوت كل المشاهد ✅ ما عدا ' + (bad.length === 1 ? 'المشهد ' : 'المشاهد ') + bad.map(i => i + 1).join('، ') + ': جوجل مش راضي يطلّع ' + (bad.length === 1 ? 'له' : 'لهم') + ' صوت. افتح ' + (bad.length === 1 ? 'المشهد ده' : 'كل واحد') + ' وعدّل الكلام شوية (شيل الرموز والعلامات أو قصّره) ودوس «اعمل الفيديو» تاني — هيسجّل ' + (bad.length === 1 ? 'ده بس' : 'دول بس') + '.', 'x'); }
   doneRevoice(P); save();
   return segs;
 }

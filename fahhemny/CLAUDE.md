@@ -213,6 +213,11 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   - `doneRevoice` clears `revDone`.
   - The progress line reads «(N مشهد اتسجّلوا قبل كده ✅)».
   - Test t53: 40 scenes, the 3rd request fails, then the rerun makes 2 requests instead of 4.
+- **«الصوت مرجعش» (a 291-scene chapter):** Gemini TTS sometimes answers with no audio (finishReason OTHER), especially for big groups.
+  - Now a group that fails is split in half at once (no request wasted on retrying the same size). The remaining queue is regrouped with a smaller limit, saved in `P.ttsLim`.
+  - A single scene gets one retry with another TTS model first. If it still fails, it is skipped (`bad`) and every other scene is still recorded and saved.
+  - At the end, one error names the bad scenes so he can edit them; pressing again records only those.
+  - Test t54.
 - **Cartoon description:** `TOON.describe` now sends 10 scenes per request (`describe1`) and saves after each batch. If Google is slow, the remaining scenes are done the next time.
 - **Already resumable:** Nursora chapter writing (`P.fullNext`), cartoon/live pictures and clips (saved one by one), and the upload (parts).
 - **Not resumable:** the screen recording of the video itself (MediaRecorder cannot append). Once it finishes, it is cached in `vid_<id>`.
