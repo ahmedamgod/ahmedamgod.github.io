@@ -286,7 +286,7 @@ ${F ? '- FULL EXPLANATION, NOT A SUMMARY: simplify the WORDS, never the CONTENT.
 ${F && F.part > 1 ? `- Do NOT start with a title, greeting or introduction: this part continues the same video directly${F.prev ? ' (the previous part ended with the scene «' + F.prev + '»)' : ''}.` : '- Scene 1 is kind "title": hook the viewer in 1–2 sentences and say what they will learn.'}
 ${F && F.part < F.parts ? '- Do NOT end with a summary, quiz or goodbye: the next part of the video continues right after this one.' : '- End with a "summary" scene (3–5 key takeaways). You may put one "quiz" scene right before it when it fits.'}
 - Vary the kinds: points, steps (a process/procedure in order), compare (two things side by side), definition (a key term), number (an important number/value/dose/date/statistic), example (a concrete real-life or worked example).
-- On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, 2–5 items. It summarizes the narration; it is not a copy of it.
+- On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, usually 2–5 items; when the narration names more things (e.g. 8 parts of speech) list ALL of them, up to 10 (they are shown in two columns). It summarizes the narration; it is not a copy of it.
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
 - emoji = exactly one emoji that illustrates the scene.
 ${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
@@ -403,7 +403,7 @@ function normCompare(sc) {
 function cleanScene(s) {
   s = s || {};
   const kind = KINDS[s.kind] ? s.kind : 'points';
-  let items = Array.isArray(s.items) ? s.items.map(x => String(x).trim()).filter(Boolean).slice(0, 6) : [];
+  let items = Array.isArray(s.items) ? s.items.map(x => String(x).trim()).filter(Boolean).slice(0, 10) : []; // لحد ١٠ (أكتر من ٥ بتتعرض عمودين)
   const o = {
     id: uid(), kind, heading: String(s.heading || '').trim(), emoji: String(s.emoji || '💡').trim().slice(0, 8) || '💡',
     items, left: String(s.left || '').trim(), right: String(s.right || '').trim(), value: String(s.value || '').trim(),
@@ -2280,7 +2280,7 @@ class Renderer {
     }
     if (sc.kind === 'title') return this.sTitle(sc, R0, lt, t, img, S1.dur);
     if (sc.kind === 'image' && img) return this.sImage(sc, S1, R0, lt, img);
-    const fullWidth = sc.kind === 'compare';
+    const fullWidth = sc.kind === 'compare' || (/^(points|steps|summary)$/.test(sc.kind) && sc.items.length > 5 && !(sc.img && this.imgs[sc.img])); // قايمة كبيرة (عمودين): السبورة كلها
     let R = R0;
     if (!fullWidth && img) {
       if (this.land) this.photo(img, R.vx, R.vy, R.vw, R.vh, lt, S1.dur);
@@ -2351,24 +2351,30 @@ class Renderer {
     }
   }
 
+  /** (Ahmed: «عايز التمن حاجات موجودين وجنب بعض علشان الخط ميصغرش»): أكتر من ٥ نقاط → عمودين */
   sList(sc, S1, box, lt) {
     const u = this.u, T = this.T, ctx = this.ctx; const items = sc.items; const n = items.length; if (!n) return;
-    const gap = 12 * u; const avail = box.y1 - box.y0; const ch = Math.min(this.land ? 104 : 132, (avail - gap * (n - 1)) / n / u) * u;
-    box = Object.assign({}, box, { y0: box.y0 + Math.max(0, avail - (ch * n + gap * (n - 1))) * 0.35 });
+    const avgLen = items.reduce((a, x) => a + x.length, 0) / n;
+    const cols = n > 5 && (this.land || avgLen <= 28 || n > 7) ? 2 : 1, per = Math.ceil(n / cols);
+    const gap = 12 * u; const avail = box.y1 - box.y0; const ch = Math.min(this.land ? 104 : 132, (avail - gap * (per - 1)) / per / u) * u;
+    box = Object.assign({}, box, { y0: box.y0 + Math.max(0, avail - (ch * per + gap * (per - 1))) * 0.35 });
     const steps = sc.kind === 'steps', sum = sc.kind === 'summary';
+    const w = (box.x1 - box.x0 - gap * (cols - 1)) / cols;
     items.forEach((it, i) => {
       const at = S1.reveal[i] || 0; const p = ease((lt - at) / 0.45); if (p <= 0) return;
-      const y = box.y0 + i * (ch + gap); const w = box.x1 - box.x0;
+      const c = Math.floor(i / per), r = i % per;
+      const x0 = this.rtl ? box.x1 - (c + 1) * w - c * gap : box.x0 + c * (w + gap), x1 = x0 + w;
+      const y = box.y0 + r * (ch + gap);
       ctx.save(); ctx.globalAlpha *= p; const off = (1 - p) * 40 * u * (this.rtl ? 1 : -1);
       ctx.translate(off, 0);
-      this.rr(box.x0, y, w, ch, 18 * u, T.card, T.cardLine);
-      const cr = Math.min(ch * 0.32, 26 * u); const cx = this.rtl ? box.x1 - 22 * u - cr : box.x0 + 22 * u + cr; const cyy = y + ch / 2;
-      if (steps && i < n - 1) { ctx.fillStyle = T.acc; ctx.globalAlpha *= 0.5; ctx.fillRect(cx - 2 * u, cyy + cr, 4 * u, ch + gap - cr * 2); ctx.globalAlpha /= 0.5; }
+      this.rr(x0, y, w, ch, 18 * u, T.card, T.cardLine);
+      const cr = Math.min(ch * 0.32, (cols > 1 ? 22 : 26) * u); const cx = this.rtl ? x1 - (cols > 1 ? 16 : 22) * u - cr : x0 + (cols > 1 ? 16 : 22) * u + cr; const cyy = y + ch / 2;
+      if (steps && r < per - 1 && i < n - 1) { ctx.fillStyle = T.acc; ctx.globalAlpha *= 0.5; ctx.fillRect(cx - 2 * u, cyy + cr, 4 * u, ch + gap - cr * 2); ctx.globalAlpha /= 0.5; }
       ctx.fillStyle = sum ? T.acc2 : T.acc; ctx.beginPath(); ctx.arc(cx, cyy, cr, 0, 7); ctx.fill();
       ctx.fillStyle = T.light ? '#fff' : '#1b1340'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       if (sum) { ctx.font = this.font(cr * 1.2, 900); ctx.fillText('✓', cx, cyy + 1 * u); }
       else { ctx.font = this.font(cr * 1.05, 900); ctx.fillText(this.num(i + 1), cx, cyy + 2 * u); }
-      const tx = this.rtl ? cx - cr - 18 * u : cx + cr + 18 * u; const tw = w - (cr * 2 + 58 * u);
+      const pad = cols > 1 ? 12 : 18; const tx = this.rtl ? cx - cr - pad * u : cx + cr + pad * u; const tw = w - (cr * 2 + (cols > 1 ? 40 : 58) * u);
       const F = this.fit(it, tw, ch - 16 * u, (this.land ? 34 : 36) * u, 18 * u, 700, 1.28);
       this.lines(F, tx, cyy, T.text, 'start', true);
       ctx.restore();
@@ -3733,7 +3739,7 @@ Return {scenes: [...the same number of scenes, same order...], note}.
   return { note: String(d.note || '').trim(), changed, bad: arr.length !== P.scenes.length };
 }
 function fixRules() {
-  return `Rules: ENGLISH WORDS must stay in English (Latin letters), never transliterated into Arabic letters (fix any like «أ ليتل ميت» → "a little meat"). A compare scene must have real left/right names (not A/B) and 2–4 rows each "first side || second side"; otherwise make it "points". change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
+  return `Rules: LISTS: if the narration names N things (e.g. the 8 parts of speech), items must contain ALL N, one per item, short (1–4 words each), up to 10 — never drop, merge or cut them to fewer (they are shown in two columns so the text stays big). ENGLISH WORDS must stay in English (Latin letters), never transliterated into Arabic letters (fix any like «أ ليتل ميت» → "a little meat"). A compare scene must have real left/right names (not A/B) and 2–4 rows each "first side || second side"; otherwise make it "points". change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
 note = a short message in Egyptian Arabic to the teacher listing exactly what you changed (scene numbers), or saying that nothing needed changing and why.
 `;
 }

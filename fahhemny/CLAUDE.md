@@ -207,6 +207,16 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
   a white card pops above the bed when said, then becomes a chip in a list on the left. `fxName(c)` names any cue. Up to 10 cues.
   The scene button is now «🎬 خلّي الذكاء الاصطناعي يقرا الكلام ويمثّله» (`fxauto`): AI first, keywords only without a key.
 
+## Long lists in two columns (Ahmed: «عايز التمن حاجات موجودين وجنب بعض… مرة يمسحهم ومرة يعملي ٦»)
+- Root cause: `cleanScene` cut items to 6, so the AI chat/fix could never keep 8. The limit is now 10.
+- The prompt ("usually 2–5, but list ALL when the narration names more, up to 10") and `fixRules()` (the LISTS rule: never drop or merge) say the same. The assistant's scene op uses `fixRules()` too.
+- `sList`:
+  - With more than 5 items it uses 2 columns, filled column by column (1–4 then 5–8) and starting from the right in RTL.
+  - Portrait uses 2 columns only when items are short (avg ≤ 28 chars) or there are more than 7.
+  - The step connector lines stay inside a column.
+- `drawScene2`: a points/steps/summary list with more than 5 items takes the whole board width (`fullWidth`, the small emoji goes in the corner) unless the scene has a real photo.
+- Test t61 (`p8-*.jpg`).
+
 ## Compare scenes + English spelling (Ahmed: «مش بيكتب المقارنات… ومش مظبوطة في الكتابة»)
 - The AI sometimes returned compare scenes with left/right "A"/"B" and rows without "||", which left the board empty. `normCompare(sc)` (called from `cleanScene`, so also for AI fixes, and once at startup for old projects) repairs them:
   - rows "x vs/ضد/مقابل/قصاد/| y" become "x || y"
