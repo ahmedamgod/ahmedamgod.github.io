@@ -172,6 +172,11 @@ Live: https://ahmedamgod.github.io/fahhemny/ (after merge to main). No build ste
 
 - `TOON.describe(P, onNote, limit=40000)`: one Gemini call before the drawings; shows elapsed seconds + Google wait, races a 40 s limit and then continues without it (keywords act the room, emoji instead of a drawing); failures go to `LOG`.
 
+- **Same voice in every scene** (Ahmed: «سلايد ٤ الصوت متغيّر»): a scene recorded alone in another Gemini TTS request sounds different. `prepareAudio`
+  (Gemini branch): if the whole video fits one request (≤12 scenes, ≤2400 chars) and only some scenes need audio, it re-records ALL of them together
+  (same number of requests). The model that recorded is kept in `P.ttsModel` and tried first next time. Director's notes ask for the same voice
+  throughout. `P.revoice` (voice tab `#revoice`, assistant op `revoice`) ignores the cache once; `doneRevoice` bumps `P.voiceGen` (in `sig` only when set).
+
 ## Editor layout (Ahmed: «حاسس إني تهت، جمّعلي الحاجات بشكل منسّق»)
 - `viewEdit` = sticky tab bar `#etabs` (`data-tab`) + panels `.tabp[data-p]`; current tab in module var `ETAB` (kept across re-renders).
   - 🎬 المشاهد (`sc`): steps card, `#ttl`, `#pvsel`/`#pvgo`, `#aiall` box, `#scenes`, `#add`/`#addimg`, `#allbox` (only when `P.live && !P.toon`).

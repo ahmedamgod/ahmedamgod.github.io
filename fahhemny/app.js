@@ -934,6 +934,7 @@ async function nativeSave(blob, name) {
 }
 function nativeVoices() { try { return JSON.parse(NATIVE.voices() || '[]'); } catch (e) { return []; } }
 
+const doneRevoice = P => { if (P.revoice) { delete P.revoice; P.voiceGen = (P.voiceGen || 0) + 1; } };
 /** يجهّز صوت كل المشاهد (من الكاش لو موجود). يرجّع مصفوفة Float32Array أو null لكل مشهد. */
 async function prepareAudio(P) {
   const voice = P.voice; const L = LANGS[P.lang]; const style = P.vstyle || '';
@@ -943,7 +944,7 @@ async function prepareAudio(P) {
   for (let i = 0; i < P.scenes.length; i++) {
     const sc = P.scenes[i]; if (!sc.narration) continue;
     const c = await DB.get(audioKey(sc, voice, P.lang, style));
-    if (c) segs[i] = c; else need.push(i);
+    if (c && !(P.revoice && voice !== 'rec')) segs[i] = c; else need.push(i);
   }
   if (!need.length) return segs;
 
@@ -956,7 +957,7 @@ async function prepareAudio(P) {
       const f = await cloneSay(P.scenes[i].narration, voice, P.lang);
       segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
     } } finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } }
-    return segs;
+    doneRevoice(P); return segs;
   }
 
   if (voice.startsWith('p:')) {
@@ -968,22 +969,27 @@ async function prepareAudio(P) {
       const f = trim(await decodeToRate(b64ToBytes(b64)));
       segs[i] = f; await DB.put(audioKey(P.scenes[i], voice, P.lang, style), f);
     }
-    return segs;
+    doneRevoice(P); return segs;
   }
 
   // Gemini: نجمّع المشاهد في دفعات (كل دفعة طلب واحد) علشان الحصة المجانية صغيرة
+  // (Ahmed: «سلايد ٤ الصوت متغيّر عن الباقي»): مشهد اتسجّل لوحده في طلب تاني بيطلع بنبرة مختلفة.
+  // لو الفيديو كله يدخل في طلب واحد، بنعيد تسجيله كله مع بعض (نفس عدد الطلبات) علشان الصوت يبقى واحد.
+  const allI = P.scenes.map((x, i) => x.narration ? i : -1).filter(i => i >= 0);
+  if (need.length < allI.length && allI.length <= 12 && allI.reduce((a, i) => a + P.scenes[i].narration.length, 0) <= 2400) need.splice(0, need.length, ...allI);
   const vname = voice.slice(2); const groups = []; let g = [], len = 0;
   need.forEach(i => { const l = P.scenes[i].narration.length; if (g.length && (len + l > 2400 || g.length >= 12)) { groups.push(g); g = []; len = 0; } g.push(i); len += l; });
   if (g.length) groups.push(g);
-  const models = await G.ttsModels();
+  const models0 = await G.ttsModels(), models = P.ttsModel && models0.includes(P.ttsModel) ? [P.ttsModel].concat(models0.filter(m => m !== P.ttsModel)) : models0; // نفس الموديل اللي سجّل قبل كده
   for (let gi = 0; gi < groups.length; gi++) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
     const grp = groups[gi];
     busy.sub('بيسجّل الصوت… جزء ' + (gi + 1) + ' من ' + groups.length, gi / groups.length);
-    const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nMake a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
+    const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nKeep exactly the same voice, pitch, speed and energy from the first word to the last. Make a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
-    const { json } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
+    const { json, model } = await G.generate(models, body, s => busy.sub('جوجل طالب نستنى شوية… ' + s + ' ث', gi / groups.length));
+    P.ttsModel = model;
     const part = (((json.candidates || [])[0] || {}).content || {}).parts || [];
     const inl = (part.find(p => p.inlineData) || {}).inlineData;
     if (!inl) throw new GErr('الصوت مرجعش، جرّب تاني', 'x');
@@ -992,6 +998,7 @@ async function prepareAudio(P) {
     const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.length));
     for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await DB.put(audioKey(P.scenes[grp[j]], voice, P.lang, style), parts[j]); }
   }
+  doneRevoice(P); save();
   return segs;
 }
 
@@ -2643,7 +2650,7 @@ const ASK = {
     return { type: 'OBJECT', properties: {
       reply: { type: 'STRING' },
       ops: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
-        op: { type: 'STRING', enum: ['set', 'scene', 'add', 'del', 'move', 'button'] },
+        op: { type: 'STRING', enum: ['set', 'scene', 'add', 'del', 'move', 'button', 'revoice'] },
         n: { type: 'INTEGER' }, key: { type: 'STRING' }, value: { type: 'STRING' }, to: { type: 'INTEGER' }, scene: sc } } }
     }, required: ['reply'] };
   },
@@ -2654,6 +2661,7 @@ ${ASK_GUIDE}
 Ops you can return (only when a change is wanted or clearly needed; never invent changes):
 - {op:"set", key, value}: key one of title | shape (land|port) | theme (${Object.keys(THEMES).join('|')}) | voice (${GVOICES.map(g => 'g:' + g[0]).join('|')}|none) | vstyle (${Object.keys(VSTYLES).map(k => k || '""').join('|')}) | subs (true|false) | subAr (true|false) | toon (true|false) | live (true|false) | liveWho (f|m) | toonPics (true|false).
 - {op:"scene", n, scene}: replace scene n (1-based) with the WHOLE scene object, the fix applied (keep everything else as it is). ${fixRules()}${P && P.toon ? toonFixRules() : ''}
+- {op:"revoice"}: re-record the voice of ALL scenes together next time the video is made (use when one scene's voice sounds different from the others).
 - {op:"add", n, scene}: insert a new scene at position n. {op:"del", n}. {op:"move", n, to}.
 - {op:"button", key}: show a button for the user: make (make the video again, needed after changes when the video was made) | pview with n (watch scene n) | all (watch all scenes) | edit (open the editor) | settings.
 Explain errors from the log in simple words and what to do. If you cannot do something in the app (e.g. a paid service), say so honestly. reply must not repeat the list of ops; the app shows the user what was done.
@@ -2687,6 +2695,7 @@ User: ${t}`;
       return;
     }
     if (!P) return;
+    if (o.op === 'revoice') { if (P.voice !== 'none' && P.voice !== 'rec') { P.revoice = 1; did('الصوت كله هيتسجّل من جديد مع بعض لما تعمل الفيديو (علشان يبقى بنفس النبرة)'); if (!out.btn.some(b => b.a === 'make')) out.btn.push({ a: 'make', l: '🎬 اعمل الفيديو' }); } return; }
     const v = String(o.value == null ? '' : o.value).trim(), on = /^(true|1|on|yes)$/i.test(v);
     if (o.op === 'set') {
       const k = o.key;
@@ -2923,6 +2932,7 @@ function viewEdit(P) {
     <div class="fpbox" id="fpbox" hidden></div>
     <label class="f">🎚️ طريقة الكلام</label><select id="vstyle">${Object.entries(VSTYLES).map(([k, v]) => `<option value="${k}"${(P.vstyle || '') === k ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
     <p class="note" id="vnote"></p>
+    <button class="btn ghost sm" id="revoice" type="button" style="width:100%;margin-top:6px">🔄 مشهد صوته مختلف؟ سجّل صوت الفيديو كله من جديد</button>
   </div>
   </div>
   <div class="tabp" data-p="more" hidden>
@@ -3020,6 +3030,7 @@ function viewEdit(P) {
   }
   $('#subs').onchange = e => { P.subs = e.target.checked; S.subs = P.subs; save2(); };
   $('#brand').onchange = e => { P.brand = e.target.checked; S.brand = P.brand; save2(); $('#bopts').hidden = !P.brand; };
+  $('#revoice').onclick = () => { if (P.voice === 'none' || P.voice === 'rec') return toast(P.voice === 'rec' ? 'ده صوتك انت: سجّل المشهد تاني بنفسك' : 'الفيديو ده من غير صوت'); P.revoice = 1; save2(); toast('تمام ✅ لما تدوس «🎬 اعمل الفيديو» الصوت كله هيتسجّل مع بعض بنفس النبرة', 4500); };
   $('#vstyle').onchange = e => { P.vstyle = e.target.value; S.vstyle = P.vstyle; save2(); };
   $('#vplay').onclick = async () => {
     if (P.voice === 'rec') { const sc = P.scenes.find(x => x.narration); const f = sc && await DB.get(recKey(sc)); return f ? playBuf(f) : toast('لسه مسجّلتش. دوس «🎙️ سجّل الكلام بصوتك»'); }
@@ -3296,7 +3307,7 @@ function fixReport(title, changed, note) {
   d.innerHTML = `<div class="ovl-box"><b>${esc(title)}</b>${changed ? `<p class="note" style="margin-top:8px">✏️ ${esc(changed)}</p>` : ''}${note ? `<p style="white-space:pre-line;margin:8px 0">${esc(note)}</p>` : ''}<button class="btn" id="frok" style="width:100%">تمام</button></div>`;
   let closed = false; const close = () => { if (!closed) { closed = true; d.remove(); } }; const unback = backClose(close); $('#frok', d).onclick = () => { unback(); close(); };
 }
-function sig(P) { return hash(JSON.stringify([P.title, P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0, P.toon ? [P.liveWho, P.toonPics !== false ? P.scenes.map(x => x.toonImg) : 0] : 0])); }
+function sig(P) { return hash(JSON.stringify([P.title, ...(P.voiceGen ? ['vg' + P.voiceGen] : []), P.voice, P.vstyle || '', P.lang, P.subAr !== false, P.scenes, P.brand !== false, P.brand === true ? PBO(P) : 0, P.lesson ? P.lesson.label : '', P.live ? P.scenes.map(x => x.live) : 0, P.toon ? [P.liveWho, P.toonPics !== false ? P.scenes.map(x => x.toonImg) : 0] : 0])); }
 
 async function makeVideo(P) {
   actx(); // من الضغطة نفسها، علشان التسجيل التلقائي بعد كده يشتغل
