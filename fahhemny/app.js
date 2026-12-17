@@ -128,7 +128,7 @@ const G = {
     if (!key) throw new GErr('محتاج مفتاح Gemini الأول', 'nokey');
     let r, j = null, why = '';
     // الطلب ممكن يعلّق من غير رد: حد أقصى (الصوت أطول) + «إلغاء» بيوقفه فورًا
-    const ac = window.AbortController ? new AbortController() : null, lim = /tts/.test(path) ? 150000 : 90000;
+    const ac = window.AbortController ? new AbortController() : null, lim = /tts/.test(path) ? 150000 : (G.lim || 90000);
     const to = setTimeout(() => { why = 'slow'; ac && ac.abort(); }, lim), cw = setInterval(() => { if (busy.cancelled && !$('#busy').hidden) { why = 'cancel'; ac && ac.abort(); } }, 300);
     try {
       r = await fetch(this.base + path, {
@@ -3783,8 +3783,8 @@ function viewEdit(P) {
   const liveOn = () => { if (P.live) return; toonOff(); P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
   $('#aiallgo').onclick = async () => {
     if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
-    busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'كل ٦ مشاهد في طلب، وكل دفعة بتتحفظ', 0, true);
-    try { const r = await aiFixAll(P, $('#aiall').value.trim(), (a, n) => busy.sub('بيراجع المشاهد ' + (a + 1) + '–' + Math.min(n, a + 6) + ' من ' + n, a / n)); busy.hide(); save2(); drawScenes();
+    busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'كل كام مشهد في طلب، وكل دفعة بتتحفظ', 0, true);
+    try { const r = await aiFixAll(P, $('#aiall').value.trim(), (a, n) => busy.sub('بيراجع من المشهد ' + (a + 1) + ' (من ' + n + ')', a / n)); busy.hide(); save2(); drawScenes();
       fixReport(r.bad ? '⚠️ الرد جه ناقص، محدش اتغيّر' : r.changed ? '✅ اتصلّح ' + r.changed + ' مشهد' : 'ℹ️ مفيش حاجة اتغيّرت', r.changed ? 'شوفهم بـ «▶️ شغّل الكل» فوق' : r.bad ? 'جرّب تاني' : 'اكتب المشاكل بالتفصيل (رقم المشهد وإيه الغلط)', r.note); }
     catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
   };
@@ -3887,14 +3887,17 @@ Return the WHOLE scene as JSON with this fix applied, plus note.
     دلوقتي دفعات ٦ مشاهد (كل دفعة بتتحفظ على طول، ولو وقف بيكمّل من P.fixAt)، ومع كل دفعة نتيجة الفحص التلقائي boardIssues،
     وفي الآخر بيقول بأمانة إيه اللي لسه فيه مشكلة. */
 async function aiFixAll(P, req, onStep) {
-  const toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang), L = LANGS[P.lang] || {}, B = 6, N = P.scenes.length;
+  const toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang), L = LANGS[P.lang] || {}, N = P.scenes.length;
   const q = req || 'راجع الفيديو كله وصلّح أي حاجة غلط أو مش متناسقة';
   const sig0 = hash(q + '|' + N); if (!P.fixRun || P.fixRun.sig !== sig0) P.fixRun = { sig: sig0, at: 0, changed: 0, notes: [] };
   const R = P.fixRun, outline = P.scenes.map((sc, i) => (i + 1) + '. ' + sc.heading).join('\n');
   const item = JSON.parse(JSON.stringify(sceneSchema(withAr, live, toon).properties.scenes.items));
-  for (let a = R.at; a < N; a += B) {
+  // (Ahmed: «كل شوية بيقولي جوجل بطيء جدًا»): Pro كان بطيء وحصته صغيرة، و٦ مشاهد في رد واحد كبير → بقى Flash الأول، ٤ مشاهد،
+  // ولو جوجل اتأخر الدفعة بتصغر (٤ → ٢ → ١) وبيكمّل بدل ما يقف؛ واللي خلص بيتحفظ
+  let slowN = 0;
+  for (let a = R.at; a < N;) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
-    const ids = []; for (let i = a; i < Math.min(N, a + B); i++) ids.push(i);
+    const B = R.sz || 4; const ids = []; for (let i = a; i < Math.min(N, a + B); i++) ids.push(i);
     onStep && onStep(a, N);
     const checks = ids.map(i => [i, boardIssues(P.scenes[i])]).filter(x => x[1].length).map(([i, v]) => 'scene ' + (i + 1) + ': ' + v.join('; ')).join('\n');
     const text = `You are reviewing scenes ${a + 1}–${ids[ids.length - 1] + 1} of ${N} of a nursing explainer video titled "${P.title}" (narration and on-screen text in ${L.name || P.lang}${P.lang === 'egy' ? ', Egyptian colloquial Arabic' : ''}).
@@ -3906,15 +3909,27 @@ Return {scenes: [exactly ${ids.length} scenes, same order], note}. note = Egypti
       'Outline of the whole video:\n' + outline + '\nScenes to review (JSON):\n' + JSON.stringify(ids.map(i => Object.assign({ n: i + 1 }, sceneForAI(P, P.scenes[i]))));
     const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: item }, note: { type: 'STRING' } }, required: ['scenes', 'note'] }, temperature: 0.3 } };
     let arr = [], d = {};
+    let slowHere = false;
     for (let tr = 0; tr < 2 && arr.length !== ids.length; tr++) {
-      const { json } = await G.generate(tr ? await G.textModels() : await G.smartModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'));
+      let json;
+      G.lim = 120000;
+      try { ({ json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'))); }
+      catch (e) { if (e && e.status === 'slow') { slowHere = true; break; } throw e; }
+      finally { G.lim = 0; }
       try { d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.filter(x => !x.thought).map(x => x.text || '').join('')); } catch (e) { d = {}; }
       arr = Array.isArray(d.scenes) ? d.scenes : [];
     }
-    if (arr.length !== ids.length) { save(); throw new GErr('الرد جه ناقص في المشاهد ' + (a + 1) + '–' + (ids[ids.length - 1] + 1) + '. اللي قبلها اتحفظ، دوس تاني وهيكمّل من هنا', 'x'); }
+    if (slowHere || arr.length !== ids.length) {
+      if (slowHere) slowN++;
+      if (B > 1 && slowN < 6) { R.sz = Math.max(1, Math.floor(B / 2)); R.okRun = 0; save(); busy.sub('جوجل بطيء… بيكمّل بـ ' + R.sz + ' مشهد في المرة'); continue; }
+      R.sz = 2; R.okRun = 0; save();
+      throw new GErr((slowHere ? 'جوجل بطيء جدًا دلوقتي.' : 'الرد جه ناقص.') + (a ? ' اتراجع ' + a + ' مشهد من ' + N + ' واتحفظوا ✅ — دوس «راجع وصلّح» تاني كمان شوية وهيكمّل من المشهد ' + (a + 1) : ' لسه مبدأش — جرّب كمان شوية') + '.', 'x');
+    }
     ids.forEach((i, k) => { if (applyFix(P, i, arr[k]).length) R.changed++; });
     if (String(d.note || '').trim()) R.notes.push(String(d.note).trim());
-    R.at = a + B; save();
+    R.at = a + ids.length; a = R.at; slowN = 0;
+    R.okRun = (R.okRun || 0) + 1; if (R.okRun >= 2 && (R.sz || 4) < 4) { R.sz = Math.min(4, (R.sz || 4) * 2); R.okRun = 0; } // جوجل رجع سريع → الدفعة تكبر تاني (طلبات أقل)
+    save();
   }
   const left = P.scenes.map((sc, i) => [i, boardIssues(sc).filter(x => /NOT on the board/.test(x))]).filter(x => x[1].length);
   const res = { note: R.notes.join('\n') + (left.length ? '\n\n⚠️ لسه فيه كلام إنجليزي بيتقال ومش مكتوب على السبورة في المشاهد: ' + left.map(x => x[0] + 1).join('، ') + ' (ممكن تكون كلمات عادية زي is/are، اتفرج عليهم)' : ''), changed: R.changed, bad: false };

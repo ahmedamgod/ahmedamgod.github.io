@@ -454,3 +454,9 @@ APK on the phone were not tested in the sandbox.
   word, not the end of the previous pause). `letterFrac(txt,pos)`. Used in `buildTimeline` (`S1.smap`, `S1.reveal`, `S1.subs`), room cues and
   `toonPic`. No audio → old proportional timing. Test t71: reveal within 0.17–0.25 s before the word (intended lead), subtitles on the voice.
 - Fixed a race in `TOON.pic`: `Object.assign({}, sc.picImg, {[h]: await …})` read picImg before the await, so two drawings finishing together lost one (t65 flaky 2/3 → 6/6 runs 3/3).
+
+## Fix-all no longer stops on «جوجل بطيء جدًا» (Ahmed's screenshot after 8 minutes)
+- Cause: fix-all used Pro first (slow, tiny free quota → 429 waits) with 6 scenes per reply; two 90 s timeouts → `generate1` threw «جوجل بطيء جدًا».
+- Now: Flash list (`G.textModels`) only, `G.lim = 120000` per request (G.req uses `G.lim || 90000`), batch `R.sz` starts at 4; on slow/short reply
+  the batch halves (4→2→1) and the same scenes are retried; after 2 good batches it doubles back up to 4. If even 1 scene is too slow, it saves and
+  throws «اتراجع N مشهد… هيكمّل من المشهد N+1» (resume via `P.fixRun`, which restarts at size 2). Test t72 (mocked slow once / always / resume).
