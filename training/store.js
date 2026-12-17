@@ -641,7 +641,7 @@
             const ref = db.collection("users").doc(fu.uid);
             let snap = await ref.get();
             const username = (fu.email || "").split("@")[0];
-            if (!snap.exists && username === MASTER_USERNAME) {
+            if (!snap.exists && username === MASTER_USERNAME && fu.email === usernameToEmail(MASTER_USERNAME)) {
               await ref.set({ username, name: "مدير النظام", role: "master", active: true, ts: Date.now() });
               snap = await ref.get();
             }
@@ -700,14 +700,62 @@
             : await auth.signInWithPopup(googleProvider());
         } catch (e) { googleCheck = false; throw googleError(e); }
         const fu = cred.user;
-        if (!(fu.email || "").endsWith("@" + EMAIL_DOMAIN)) {
+        const has = await db.collection("users").doc(fu.uid).get().then((d) => d.exists).catch(() => false);
+        if (!has) {
           // a Google account that isn't tied to any app account: don't leave an empty login behind
           try { if (cred.additionalUserInfo && cred.additionalUserInfo.isNewUser) await fu.delete(); else await auth.signOut(); } catch (e) { await auth.signOut().catch(() => {}); }
           googleCheck = false;
-          throw new Error("حساب جوجل ده مش مربوط بحساب في التطبيق. ادخل مرة باسم المستخدم والباسورد واربطه، أو كلم الأدمن بتاعك");
+          throw new Error("حساب جوجل ده مش متسجل في التطبيق. دوس «اطلب حساب جديد» واختار التسجيل بجوجل، أو ادخل باسم المستخدم واربطه");
         }
         googleCheck = false;
         await onUser(fu);
+      },
+      /** sign-up with Google, step 1: sign in with the Google account and keep it while the form is filled */
+      async googleSignupStart(idToken) {
+        googleCheck = true;
+        let cred;
+        try { cred = await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken)); }
+        catch (e) { googleCheck = false; throw googleError(e); }
+        const fu = cred.user;
+        const has = await db.collection("users").doc(fu.uid).get().then((d) => d.exists).catch(() => false);
+        if (has) { googleCheck = false; await onUser(fu); return { existing: true }; }
+        return { existing: false, email: fu.email || "", name: fu.displayName || "", isNew: !!(cred.additionalUserInfo && cred.additionalUserInfo.isNewUser) };
+      },
+      async googleSignupCancel() {
+        const fu = auth.currentUser;
+        try { if (fu) { const has = await db.collection("users").doc(fu.uid).get().then((d) => d.exists).catch(() => true); if (!has) await fu.delete(); else await auth.signOut(); } } catch (e) { await auth.signOut().catch(() => {}); }
+        googleCheck = false;
+      },
+      /** sign-up with Google, step 2: write the request for the signed-in Google account (no password) */
+      async registerGoogle({ name, jobTitle, company, phone, code, newProjectName }) {
+        const fu = auth.currentUser;
+        if (!fu) throw new Error("ادخل بجوجل الأول");
+        let joinPid = null, joinName = "";
+        if (!newProjectName) {
+          const p = await this.lookupCode(code);
+          if (!p) throw new Error("اختار مشروعك من القايمة");
+          joinPid = p.pid; joinName = p.name || "";
+        }
+        // a username from the Gmail address, unique
+        let base = cleanUsername((fu.email || "user").split("@")[0]).replace(/[^a-z0-9._-]/g, "").slice(0, 24);
+        if (base.length < 3 || base === MASTER_USERNAME) base = "user" + base;
+        let username = base, n = 1;
+        while ((await db.collection("logins").doc(username).get()).exists) username = base + (++n);
+        try {
+          let projectId = joinPid, extra = { role: "officer" };
+          if (newProjectName) {
+            const ref = db.collection("projects").doc();
+            const pcode = randomCode(6);
+            await ref.set({ id: ref.id, name: newProjectName, code: pcode, status: "pending", notifyTopic: randomTopic(), createdBy: fu.uid, ts: Date.now() });
+            await db.collection("codes").doc(pcode).set({ pid: ref.id, name: newProjectName, createdBy: fu.uid, active: false });
+            projectId = ref.id; extra = { role: "master", isOwner: true };
+          }
+          await db.collection("users").doc(fu.uid).set(Object.assign({ username, name, jobTitle, position: jobTitle, company, phone, google: fu.email || "", projectId, projectName: newProjectName || joinName, active: false, status: "pending", ts: Date.now() }, extra));
+          await db.collection("logins").doc(username).set({ email: fu.email || "", uid: fu.uid, google: true });
+        } catch (e) { throw authError(e); }
+        googleCheck = false;
+        await onUser(fu);
+        return username;
       },
       hasGoogle() { const u = auth.currentUser; return !!u && u.providerData.some((p) => p.providerId === "google.com"); },
       async linkGoogle(idToken) {
