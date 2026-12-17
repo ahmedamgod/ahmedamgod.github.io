@@ -294,6 +294,7 @@ ${F && F.part < F.parts ? '- Do NOT end with a summary, quiz or goodbye: the nex
 - Vary the kinds: points, steps (a process/procedure in order), compare (two things side by side), definition (a key term), number (an important number/value/dose/date/statistic), example (a concrete real-life or worked example).
 - On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, usually 2–5 items; when the narration names more things (e.g. 8 parts of speech) list ALL of them, up to 10 (they are shown in two columns). It summarizes the narration; it is not a copy of it.
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
+${matchRules()}
 - emoji = exactly one emoji that a student instantly connects with the scene (an obvious object or symbol: 🫀 heart, 💊 medicine, 🩺 assessment, 📝 definition, ❓ quiz). Never a pun or a shape look-alike (no 🦋 for the thyroid); when unsure use 📘.
 ${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
 ` : '- image = 0 in every scene.\n'}${o.live ? liveRule(o.liveWho) + '\n' : ''}${o.toon ? toonRule() + '\n' : ''}- Fields per kind:
@@ -1897,12 +1898,24 @@ class Renderer {
       const tw = ctx.measureText(tt).width + 34 * u; const x = this.rtl ? W - m - tw : m;
       this.rr(x, 22 * u, tw, 40 * u, 20 * u, T.card); ctx.fillStyle = T.sub; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(tt, x + tw / 2, 43 * u);
       // نقط المشاهد
-      const n = this.TL.scenes.length; const dw = 10 * u, gap = 8 * u; const total = Math.min(n, 14) * (dw + gap);
-      let dx = this.rtl ? m + markW + total : W - m - markW - total;
-      for (let i = 0; i < Math.min(n, 14); i++) {
-        const on = i === Math.min(S1.i, 13); ctx.fillStyle = on ? T.acc : T.cardLine;
-        const xx = this.rtl ? dx - i * (dw + gap) - dw : dx + i * (dw + gap);
-        this.rr(xx, 38 * u, on ? dw * 2 : dw, dw, dw / 2, ctx.fillStyle);
+      // (Ahmed: «النقط البرتقالي بتعدّي على الشرايح الموجودة وبعدين بتثبت… خليها أرقام»): كانت ١٤ نقطة بس، فبعد المشهد ١٤ تفضل واقفة.
+      // لحد ١٢ مشهد نقط (واحدة لكل مشهد)، أكتر من كده رقم «٨ / ٣٧»
+      const n = this.TL.scenes.length;
+      if (n <= 12) {
+        const dw = 10 * u, gap = 8 * u; const total = n * (dw + gap);
+        let dx = this.rtl ? m + markW + total : W - m - markW - total;
+        for (let i = 0; i < n; i++) {
+          const on = i === S1.i; ctx.fillStyle = on ? T.acc : T.cardLine;
+          const xx = this.rtl ? dx - i * (dw + gap) - dw : dx + i * (dw + gap);
+          this.rr(xx, 38 * u, on ? dw * 2 : dw, dw, dw / 2, ctx.fillStyle);
+        }
+      } else {
+        const a = String(S1.i + 1), b = ' / ' + n; ctx.save(); ctx.direction = 'ltr'; ctx.textBaseline = 'middle';
+        ctx.font = this.font(24 * u, 900); const wa = ctx.measureText(a).width; ctx.font = this.font(20 * u, 700); const wb = ctx.measureText(b).width;
+        const pw = wa + wb + 30 * u, px = this.rtl ? m + markW : W - m - markW - pw;
+        this.rr(px, 22 * u, pw, 40 * u, 20 * u, T.card);
+        ctx.textAlign = 'left'; ctx.font = this.font(24 * u, 900); ctx.fillStyle = T.acc; ctx.fillText(a, px + 15 * u, 43 * u);
+        ctx.font = this.font(20 * u, 700); ctx.fillStyle = T.sub; ctx.fillText(b, px + 15 * u + wa, 43 * u); ctx.restore();
       }
     }
     // الترجمة
@@ -3748,8 +3761,8 @@ function viewEdit(P) {
   const liveOn = () => { if (P.live) return; toonOff(); P.live = true; S.live = true; save2(); $('#elive').checked = true; $('#elivebox').hidden = false; $('#eautobox').hidden = false; };
   $('#aiallgo').onclick = async () => {
     if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
-    busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'طلب واحد، ممكن ياخد دقيقة', null, true);
-    try { const r = await aiFixAll(P, $('#aiall').value.trim()); busy.hide(); save2(); drawScenes();
+    busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'كل ٦ مشاهد في طلب، وكل دفعة بتتحفظ', 0, true);
+    try { const r = await aiFixAll(P, $('#aiall').value.trim(), (a, n) => busy.sub('بيراجع المشاهد ' + (a + 1) + '–' + Math.min(n, a + 6) + ' من ' + n, a / n)); busy.hide(); save2(); drawScenes();
       fixReport(r.bad ? '⚠️ الرد جه ناقص، محدش اتغيّر' : r.changed ? '✅ اتصلّح ' + r.changed + ' مشهد' : 'ℹ️ مفيش حاجة اتغيّرت', r.changed ? 'شوفهم بـ «▶️ شغّل الكل» فوق' : r.bad ? 'جرّب تاني' : 'اكتب المشاكل بالتفصيل (رقم المشهد وإيه الغلط)', r.note); }
     catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
   };
@@ -3848,23 +3861,65 @@ Return the WHOLE scene as JSON with this fix applied, plus note.
   return { note: String(d.note || '').trim(), changed: applyFix(P, i, d) };
 }
 /** صلّح الفيديو كله (Ahmed: «فيه حاجات كتير مش متصلّحة»): طلب واحد بيراجع كل المشاهد */
-async function aiFixAll(P, req) {
-  const toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang), L = LANGS[P.lang] || {};
-  const cur = P.scenes.map(sc => sceneForAI(P, sc));
-  const text = `You are reviewing ALL ${P.scenes.length} scenes of a nursing explainer video titled "${P.title}" (narration and on-screen text in ${L.name || P.lang}${P.lang === 'egy' ? ', Egyptian colloquial Arabic' : ''}).
-The user (a nursing teacher) says: «${req || 'راجع الفيديو كله وصلّح أي حاجة غلط أو مش متناسقة'}»
-Return {scenes: [...the same number of scenes, same order...], note}.
-` + fixRules() + (toon ? toonFixRules() : '') + (live ? liveRule(P.liveWho) + '\n' : '') + 'Current scenes:\n' + JSON.stringify(cur);
+/** (Ahmed: «هدوس راجع وصلّح كل المشاهد… ولو مطبّقهاش اتدخّل»): كان طلب واحد لكل المشاهد (٣٧ مشهد = رد طويل بيتقطع → «محدش اتغيّر»).
+    دلوقتي دفعات ٦ مشاهد (كل دفعة بتتحفظ على طول، ولو وقف بيكمّل من P.fixAt)، ومع كل دفعة نتيجة الفحص التلقائي boardIssues،
+    وفي الآخر بيقول بأمانة إيه اللي لسه فيه مشكلة. */
+async function aiFixAll(P, req, onStep) {
+  const toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang), L = LANGS[P.lang] || {}, B = 6, N = P.scenes.length;
+  const q = req || 'راجع الفيديو كله وصلّح أي حاجة غلط أو مش متناسقة';
+  const sig0 = hash(q + '|' + N); if (!P.fixRun || P.fixRun.sig !== sig0) P.fixRun = { sig: sig0, at: 0, changed: 0, notes: [] };
+  const R = P.fixRun, outline = P.scenes.map((sc, i) => (i + 1) + '. ' + sc.heading).join('\n');
   const item = JSON.parse(JSON.stringify(sceneSchema(withAr, live, toon).properties.scenes.items));
-  const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: item }, note: { type: 'STRING' } }, required: ['scenes', 'note'] }, temperature: 0.4 } };
-  const { json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'));
-  const d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.map(x => x.text || '').join(''));
-  const arr = Array.isArray(d.scenes) ? d.scenes : []; let changed = 0;
-  if (arr.length === P.scenes.length) arr.forEach((x, i) => { if (applyFix(P, i, x).length) changed++; });
-  return { note: String(d.note || '').trim(), changed, bad: arr.length !== P.scenes.length };
+  for (let a = R.at; a < N; a += B) {
+    if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
+    const ids = []; for (let i = a; i < Math.min(N, a + B); i++) ids.push(i);
+    onStep && onStep(a, N);
+    const checks = ids.map(i => [i, boardIssues(P.scenes[i])]).filter(x => x[1].length).map(([i, v]) => 'scene ' + (i + 1) + ': ' + v.join('; ')).join('\n');
+    const text = `You are reviewing scenes ${a + 1}–${ids[ids.length - 1] + 1} of ${N} of a nursing explainer video titled "${P.title}" (narration and on-screen text in ${L.name || P.lang}${P.lang === 'egy' ? ', Egyptian colloquial Arabic' : ''}).
+The user (a nursing teacher) says: «${q}»
+Scene numbers in the request refer to the whole video. Apply every point of the request that concerns these scenes, and also review them yourself.
+Return {scenes: [exactly ${ids.length} scenes, same order], note}. note = Egyptian Arabic, what you changed in these scenes (with scene numbers), or "" if nothing.
+` + fixRules() + (toon ? toonFixRules() : '') + (live ? liveRule(P.liveWho) + '\n' : '') +
+      (checks ? 'AUTOMATIC CHECK of these scenes (fix each one: put the missing words on the board as short items with their Arabic meaning, or make the narration match; fix wrong apostrophes):\n' + checks + '\n' : '') +
+      'Outline of the whole video:\n' + outline + '\nScenes to review (JSON):\n' + JSON.stringify(ids.map(i => Object.assign({ n: i + 1 }, sceneForAI(P, P.scenes[i]))));
+    const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: item }, note: { type: 'STRING' } }, required: ['scenes', 'note'] }, temperature: 0.3 } };
+    let arr = [], d = {};
+    for (let tr = 0; tr < 2 && arr.length !== ids.length; tr++) {
+      const { json } = await G.generate(tr ? await G.textModels() : await G.smartModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'));
+      try { d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.filter(x => !x.thought).map(x => x.text || '').join('')); } catch (e) { d = {}; }
+      arr = Array.isArray(d.scenes) ? d.scenes : [];
+    }
+    if (arr.length !== ids.length) { save(); throw new GErr('الرد جه ناقص في المشاهد ' + (a + 1) + '–' + (ids[ids.length - 1] + 1) + '. اللي قبلها اتحفظ، دوس تاني وهيكمّل من هنا', 'x'); }
+    ids.forEach((i, k) => { if (applyFix(P, i, arr[k]).length) R.changed++; });
+    if (String(d.note || '').trim()) R.notes.push(String(d.note).trim());
+    R.at = a + B; save();
+  }
+  const left = P.scenes.map((sc, i) => [i, boardIssues(sc).filter(x => /NOT on the board/.test(x))]).filter(x => x[1].length);
+  const res = { note: R.notes.join('\n') + (left.length ? '\n\n⚠️ لسه فيه كلام إنجليزي بيتقال ومش مكتوب على السبورة في المشاهد: ' + left.map(x => x[0] + 1).join('، ') + ' (ممكن تكون كلمات عادية زي is/are، اتفرج عليهم)' : ''), changed: R.changed, bad: false };
+  delete P.fixRun; save(); return res;
+}
+/** (Ahmed: «الكلام اللي بيتقال مش بيتكتب على السبورة… وأحياناً بيتقال أكتر من اللي على السبورة»، «الأبوستروف في كلمة جمع»، «Ottawa مش فاهم معناها»،
+    «لو قلت جملة أو كلمة يفضل تقول معناها») */
+function matchRules() {
+  return `BOARD = NARRATION: everything the narration says (each idea, term, rule and EVERY example word or sentence) must appear on the board (heading/items/value/left/right) as short keywords in the same order, and the board must not show anything the narration does not say. If the narration says more than fits, put it as more short items (up to 10) instead of leaving it out; if still too much, shorten the narration so it says only what is on the board (never drop board text the narration explains).
+MEANING: whenever the narration says an English word, term, name or example sentence, it immediately gives its Arabic meaning (e.g. "lake يعني بحيرة", "Ottawa، ودي عاصمة كندا", "She runs fast يعني هي بتجري بسرعة"); names of places/people say what they are. On the board an English example may carry a short Arabic meaning in brackets: "lake (بحيرة)".
+ENGLISH SPELLING: correct English everywhere. Plurals NEVER take an apostrophe (nouns, cats, verbs, the 1990s); 's only for possession (the boy's book) and it's only = it is. Check capitals and spelling.
+`;
+}
+/** فحص تلقائي (من غير ذكاء اصطناعي): كلمات إنجليزي بتتقال ومش على السبورة، وأبوستروف في جمع */
+function boardIssues(sc) {
+  if (/^(title|quiz)$/.test(sc.kind)) return [];
+  const board = [sc.heading, ...(sc.items || []), sc.value, sc.left, sc.right].join(' ').toLowerCase(), out = [];
+  const STOP = new Set('the and are for with that this from have has was were you your our its into than then they them their there what when which who how why can will not but all any one two also some such like very more most each other about over under very just'.split(' '));
+  const words = [...new Set((String(sc.narration || '').match(/[A-Za-z][A-Za-z'’-]{2,}/g) || []).map(w => w.replace(/['’]s$/i, '')))];
+  const miss = words.filter(w => !STOP.has(w.toLowerCase()) && !board.includes(w.toLowerCase()));
+  if (miss.length) out.push('said but NOT on the board: ' + miss.slice(0, 12).join(', '));
+  const apo = [...new Set((board + ' ' + String(sc.narration || '')).match(/\b[a-z]+['’]s\b/gi) || [])];
+  if (apo.length) out.push('check the apostrophe (plural or possessive?): ' + apo.join(', '));
+  return out;
 }
 function fixRules() {
-  return `Rules: LISTS: if the narration names N things (e.g. the 8 parts of speech), items must contain ALL N, one per item, short (1–4 words each), up to 10 — never drop, merge or cut them to fewer (they are shown in two columns so the text stays big). ENGLISH WORDS must stay in English (Latin letters), never transliterated into Arabic letters (fix any like «أ ليتل ميت» → "a little meat"). A compare scene must have real left/right names (not A/B) and 2–4 rows each "first side || second side"; otherwise make it "points". change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
+  return matchRules() + `Rules: LISTS: if the narration names N things (e.g. the 8 parts of speech), items must contain ALL N, one per item, short (1–4 words each), up to 10 — never drop, merge or cut them to fewer (they are shown in two columns so the text stays big). ENGLISH WORDS must stay in English (Latin letters), never transliterated into Arabic letters (fix any like «أ ليتل ميت» → "a little meat"). A compare scene must have real left/right names (not A/B) and 2–4 rows each "first side || second side"; otherwise make it "points". change what the request asks. If the request is general or vague (e.g. "many things are wrong, focus", "fix it"), REVIEW it yourself carefully and fix every problem you find: the acted-out visuals (cues) must follow exactly what the narration says, in the same order, and must not contradict it (an unconscious/coma patient has eyes closed and does not move, so no tremor/anxious/bulging eyes; a calm patient is not in pain…); the patient (male/female, old) must match the narration; on-screen items must summarise the narration in the same order and be short; the heading and emoji must fit; medical facts must be correct; the scene kind must fit the content. Keep everything that is already right exactly as it is (same language and style). Never invent new medical claims.
 note = a short message in Egyptian Arabic to the teacher listing exactly what you changed (scene numbers), or saying that nothing needed changing and why.
 `;
 }

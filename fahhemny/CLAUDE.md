@@ -435,3 +435,14 @@ APK on the phone were not tested in the sandbox.
   commit served from a git worktree on port 8766 (`sed` the port), 6 in parallel (`xargs -P 6`), and compares exit codes + normalized output.
   `openall.js` (`node -r ./openall.js tN.js`) injects CSS that opens every editor tab/scene card, so old tests written before the tabbed editor still run.
   Result on 2026-12-17: no differences between old and new; the tests that still fail, fail identically on the old version (old selectors/fixtures).
+
+## Board = narration, meanings, apostrophes, scene counter (Ahmed: «الكلام اللي بيتقال مش بيتكتب على السبورة… الأبوستروف في الجمع… Ottawa… النقط البرتقالي بتثبت… قول معنى الكلمة»)
+- `matchRules()` (in `buildPrompt` and `fixRules`, so script writing, ✨ fix, fix-all and the assistant): BOARD = NARRATION (every idea/term/example
+  said is on the board in order, nothing on the board that isn't said), MEANING (every English word/name/sentence said gets its Arabic meaning,
+  board may show "lake (بحيرة)"), ENGLISH SPELLING (plurals never take an apostrophe).
+- `boardIssues(sc)` = automatic check without AI: English words said but not on the board, and words with 's. Fed to fix-all per batch.
+- `aiFixAll(P, req, onStep)` used to send ALL scenes in one request (37 scenes → cut reply → «محدش اتغيّر»). Now batches of 6 (`P.fixRun` =
+  {sig, at, changed, notes} → resumes after a failure), Pro first then Flash on a short reply, each batch applied and saved at once, scene numbers in
+  the request refer to the whole video (outline sent). The final note lists scenes where English words are still said but not written. Test t70.
+- Scene counter in `chrome()`: there were max 14 dots (the dot stuck on the last one after scene 14). Now ≤ 12 scenes = one dot per scene,
+  more = pill «8 / 37».
