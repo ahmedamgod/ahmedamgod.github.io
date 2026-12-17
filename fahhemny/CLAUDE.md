@@ -413,3 +413,16 @@ APK on the phone were not tested in the sandbox.
 - Old scenes: `TOON.describe` asks once more for scenes without `picsAsked` (also rewrites `toon` unless `toonUser`), so «اعمل الفيديو» updates them.
 - Editor: «🔁 الرسمة بتتغيّر مع الكلام» list (thumb + «لما يقول …» + ✕ `data-picdel` → `picsUser`). AI fix/assistant see and can set `pics`.
   `loadImgs`, `cleanupAudio` keep and `sig` include them; «كل الرسومات من جديد» clears `picImg`. Test t65.
+
+## Strange pictures in the English section + assistant really fixes drawings (Ahmed: «الصور غير دقيقة وغريبة… بلّغت الـAI بيقولي تم التصحيح ومش بيكون متصحح»)
+- His 6 screenshots (grammar scenes) had gray, washed-out, blurry flux outputs that passed the old check. `looksOk` now also measures `whiteF`
+  (min channel > 215) and `strong` (neighbour luminance jump > 45): ok = (whiteF ≥ 0.3 && strong ≥ 0.02) || (strong ≥ 0.06 && colF ≥ 0.3).
+  All 6 crops (scratchpad bad0–5) + bad.png rejected; good.png, synthetic cartoons, line art, our renders pass (t66, t63).
+- New quality flag `toonQ = 2`. `loadImgs` checks old toon pictures without it: a failing one is not loaded (`sc.toonBad = 1`, emoji shown at once,
+  even in preview) and `TOON.make` redraws it. The editor shows «⚠️ الرسمة دي مش واضحة…» under such a thumb.
+- `toonRule`: grammar/language lessons draw ONLY concrete examples named in the narration, else toon "" ("a strange picture is worse than none").
+  First re-read with the new rule (`picsAsked` missing) clears the old drawing when the AI returns empty toon (unless `toonUser`).
+- Assistant: new op `{op:"pic", n, key: remove|redraw, value}` (n=0 = all board scenes) → `ASK.pic` removes (`noPic`) or draws NOW with
+  `TOON.one` (quality-checked) and reports honestly («رسمت… واتأكدت إنها واضحة» / «⚠️ … طلعت مش واضحة، فسبته بالإيموجي»). A `scene` op
+  that changes `toon` redraws right away too. Scenes in the prompt carry `drawing: ok|none|removed|bad` (`drawState`), also in the self-check
+  RESULT. `apply` is async now (awaited in both loops). Test t67.
