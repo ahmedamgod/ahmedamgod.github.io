@@ -82,6 +82,13 @@ Read this first. It is everything the previous session knew about this app.
 - Home card "اربط بجوجل" → `linkGoogle()` (linkWithPopup on the same uid, so the account keeps its fake email and the rules still work). Login "ادخل بحساب جوجل" → `googleLogin()`; a Google account not linked to an app account is deleted/signed out with a message. Needs Google provider enabled + `ahmedamgod.github.io` in Authorized domains (Firebase console). Popup may not work inside the TWA.
 - Lost admin password: Firebase console → Authentication → delete `admin@hse.example.com` → Add user with same email and new password; the app recreates `users/{uid}` for admin on first login.
 
+## Google sign-up (v55)
+- Sign-up form has «سجّل بحساب جوجل» (GIS `signup_with`; APK shows the open-in-Chrome hint). `googleSignupStart(idToken)` signs in with Google
+  (googleCheck keeps onUser away); if `users/{uid}` exists it just logs in. Else username/password fields hide, form submit calls `registerGoogle()`
+  which writes the pending `users/{uid}` (+ `google` email) and `logins/{username}` (username made from the Gmail name, unique) as that Google user,
+  then onUser → waiting screen. Cancel deletes the empty auth user. `googleLogin` now decides by "users doc exists", not by email domain.
+  Those accounts have no password: they always sign in with Google. Demo store has none of these methods (button hidden in demo).
+
 ## Positions and features (v52, he rejected levels)
 - Position (`POSITIONS` in store.js, or free text "أخرى") is only a title shown as a chip. The app does NOT derive features from it.
 - Features (`caps`): induction, import, orders, reports, approve, manage, ticked one by one by whoever approves/edits the account (`accessEditor` in app.js). Everyone has talks, lookup and orders inbox.

@@ -955,7 +955,7 @@
     if (window.AhmedApp || /AhmedApp\//.test(navigator.userAgent)) {
       const url = "https://ahmedamgod.github.io/training/";
       return h("div", { class: "card stack small" },
-        h("div", null, h("span", { class: "g-logo", html: G_LOGO }), " " + (kind === "signin" ? "الدخول بجوجل" : "الربط بجوجل") + " بيشتغل من Chrome بس، مش من جوه التطبيق."),
+        h("div", null, h("span", { class: "g-logo", html: G_LOGO }), " " + (kind === "signin" ? "الدخول بجوجل" : kind === "signup" ? "التسجيل بجوجل" : "الربط بجوجل") + " بيشتغل من Chrome بس، مش من جوه التطبيق."),
         h("button", { class: "btn small", type: "button", onclick: () => { try { window.open(url, "_blank"); } catch (e) { location.href = url; } } }, "افتح في Chrome"));
     }
     const clientId = CFG.googleClientId;
@@ -970,7 +970,7 @@
       google.accounts.id.initialize({ client_id: clientId, callback: (r) => { if (gisCb && r && r.credential) gisCb(r.credential); }, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true, use_fedcm_for_button: true, use_fedcm_for_prompt: true, itp_support: true });
       box.innerHTML = "";
       gisCb = async (token) => { box.style.opacity = ".5"; try { await onToken(token); } finally { box.style.opacity = ""; } };
-      google.accounts.id.renderButton(box, { type: "standard", theme: "outline", size: "large", text: kind === "signin" ? "signin_with" : "continue_with", shape: "pill", locale: "ar", width: Math.min(360, box.clientWidth || 320) });
+      google.accounts.id.renderButton(box, { type: "standard", theme: "outline", size: "large", text: kind === "signin" ? "signin_with" : kind === "signup" ? "signup_with" : "continue_with", shape: "pill", locale: "ar", width: Math.min(360, box.clientWidth || 320) });
       // the account bubble from Chrome ("متابعة باسم ...") so he only taps his Gmail
       if (kind === "signin" && !window.AhmedApp) { try { google.accounts.id.prompt(); } catch (e) {} }
     }).catch(() => { box.replaceWith(fallback); });
@@ -1059,9 +1059,49 @@
       joinBox.hidden = m !== "join"; newBox.hidden = m !== "new";
       btn.textContent = m === "new" ? "ابعت طلب المشروع" : "ابعت طلب الحساب";
     }
+    // sign-up with Google: no username or password to remember
+    let gAcc = null;
+    const pwBox = h("div", { class: "stack" });
+    const userBox = h("div", { class: "stack" });
+    const gBox = h("div", { class: "stack" });
+    function drawGoogle() {
+      gBox.innerHTML = "";
+      if (!S.googleSignupStart) return;
+      if (gAcc) {
+        gBox.appendChild(h("div", { class: "badge ok" }, h("div", { class: "badge-title" }, "✓ هتسجّل بـ " + gAcc.email),
+          h("div", { class: "badge-sub" }, "مش محتاج اسم مستخدم ولا باسورد، هتدخل بعد كده بزرار جوجل."),
+          h("button", { class: "btn small", type: "button", style: "margin-top:8px", onclick: async () => { await S.googleSignupCancel(); gAcc = null; userBox.hidden = false; pwBox.hidden = false; [username, pass, pass2].forEach((i) => { i.required = true; }); drawGoogle(); } }, "إلغاء واستخدم يوزر وباسورد")));
+        return;
+      }
+      gBox.appendChild(googleButton("signup", "سجّل بحساب جوجل", async (token) => {
+        try {
+          const r = await S.googleSignupStart(token);
+          if (r.existing) { toast("إنت عندك حساب بالفعل ✓", "ok"); return; }
+          gAcc = r; if (!name.value) name.value = r.name || "";
+          userBox.hidden = true; pwBox.hidden = true; [username, pass, pass2].forEach((i) => { i.required = false; }); drawGoogle();
+          toast("تمام ✓ كمّل بياناتك تحت", "ok");
+        } catch (ex) { toast(errMsg(ex), "err"); }
+      }));
+      gBox.appendChild(h("div", { class: "or-line" }, h("span", null, "أو بيوزر وباسورد")));
+    }
+    drawGoogle();
     const form = h("form", { class: "stack", onsubmit: async (e) => {
       e.preventDefault();
       if (!jobPick.value()) { toast("اختار منصبك", "err"); return; }
+      if (gAcc) {
+        if (mode === "join" && !code.value) { toast("اختار مشروعك من القايمة", "err"); plist.scrollIntoView({ block: "center" }); return; }
+        if (mode === "new" && projectName.value.trim().length < 3) { toast("اكتب اسم المشروع", "err"); projectName.focus(); return; }
+        if (!name.value.trim()) { toast("اكتب اسمك", "err"); return; }
+        const gph = toWesternDigits(phone.value).replace(/[^\d+]/g, "");
+        if (gph.length < 8) { toast("اكتب رقم تليفون صحيح", "err"); return; }
+        busy(btn, true, "بيبعت...");
+        try {
+          await S.registerGoogle({ name: name.value.trim(), jobTitle: jobPick.value(), company: company.value.trim(), phone: gph,
+            code: mode === "join" ? code.value : "", newProjectName: mode === "new" ? projectName.value.trim() : "" });
+          toast("طلبك اتبعت ✓", "ok");
+        } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
+        return;
+      }
       if (mode === "join" && !code.value) { toast("اختار مشروعك من القايمة", "err"); plist.scrollIntoView({ block: "center" }); return; }
       if (mode === "new" && projectName.value.trim().length < 3) { toast("اكتب اسم المشروع", "err"); projectName.focus(); return; }
       if (pass.value !== pass2.value) { toast("الباسورد مش زي بعضه في الخانتين", "err"); return; }
@@ -1080,16 +1120,18 @@
       } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
     } },
       joinBox, newBox, code,
+      gBox,
       field("الاسم بالكامل", name),
-      field("اسم المستخدم (بالإنجليزي، هتدخل بيه)", username),
+      userBox,
       field("منصبك في السيفتي", jobPick.el),
       h("p", { class: "muted small" }, "الأدمن هو اللي بيحدد مزاياك في التطبيق لما يقبل طلبك."),
       field("الشركة", company),
       field("رقم التليفون", phone),
-      field("الباسورد (6 على الأقل)", pass),
-      field("أكّد الباسورد", pass2),
+      pwBox,
       btn,
       h("a", { class: "btn", href: "#/" }, "عندي حساب، رجوع للدخول"));
+    userBox.appendChild(field("اسم المستخدم (بالإنجليزي، هتدخل بيه)", username));
+    pwBox.append(field("الباسورد (6 على الأقل)", pass), field("أكّد الباسورد", pass2));
     setView(h("div", { class: "login", style: "margin-top:3vh" }, h("h1", null, "طلب حساب جديد"),
       h("p", { class: "muted small" }, "اختار مشروعك واملا بياناتك، وطلبك هيروح للأدمن بتاع المشروع."), form));
   }
@@ -2756,7 +2798,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 54;
+  const APP_VERSION = 55;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
