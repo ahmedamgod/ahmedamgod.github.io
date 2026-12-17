@@ -960,10 +960,12 @@
     const box = h("div", { class: "gis-box" }, h("div", { class: "muted small" }, "بيحمّل جوجل..."));
     loadGis().then(() => {
       gisCb = null;
-      google.accounts.id.initialize({ client_id: clientId, callback: (r) => { if (gisCb && r && r.credential) gisCb(r.credential); }, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true });
+      google.accounts.id.initialize({ client_id: clientId, callback: (r) => { if (gisCb && r && r.credential) gisCb(r.credential); }, ux_mode: "popup", auto_select: false, cancel_on_tap_outside: true, use_fedcm_for_button: true, use_fedcm_for_prompt: true, itp_support: true });
       box.innerHTML = "";
       gisCb = async (token) => { box.style.opacity = ".5"; try { await onToken(token); } finally { box.style.opacity = ""; } };
       google.accounts.id.renderButton(box, { type: "standard", theme: "outline", size: "large", text: kind === "signin" ? "signin_with" : "continue_with", shape: "pill", locale: "ar", width: Math.min(360, box.clientWidth || 320) });
+      // the account bubble from Chrome ("متابعة باسم ...") so he only taps his Gmail
+      if (kind === "signin" && !window.AhmedApp) { try { google.accounts.id.prompt(); } catch (e) {} }
     }).catch(() => { box.replaceWith(fallback); });
     return box;
   }
@@ -2747,7 +2749,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 52;
+  const APP_VERSION = 53;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
