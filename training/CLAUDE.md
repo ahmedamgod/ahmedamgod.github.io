@@ -89,6 +89,13 @@ Read this first. It is everything the previous session knew about this app.
   then onUser → waiting screen. Cancel deletes the empty auth user. `googleLogin` now decides by "users doc exists", not by email domain.
   Those accounts have no password: they always sign in with Google. Demo store has none of these methods (button hidden in demo).
 
+## Google inside the APK (v57, APK 1.2 versionCode 3)
+- `training/android/.../MainActivity.java` adds JS bridge `window.HSEGoogle.pick()` → Credential Manager (phone's accounts sheet,
+  `GetGoogleIdOption` with serverClientId = web client id) → `window.__hseGoogle(token, err)`; `googleButton()` uses it when present
+  (old APKs keep the "open in Chrome" hint). Training-only (no shared code touched); `android.useAndroidX=true` in its gradle.properties.
+- Needs a Google Cloud **Android** OAuth client: package `io.github.ahmedamgod.hsetraining`, SHA-1
+  `F6:2C:19:73:C9:0C:09:0C:BC:24:C8:45:42:84:1A:E0:09:20:36:B0` (hsetraining.jks), same project as the web client.
+
 ## Positions and features (v52, he rejected levels)
 - Position (`POSITIONS` in store.js, or free text "أخرى") is only a title shown as a chip. The app does NOT derive features from it.
 - Features (`caps`): induction, import, orders, reports, approve, manage, ticked one by one by whoever approves/edits the account (`accessEditor` in app.js). Everyone has talks, lookup and orders inbox.
