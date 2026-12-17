@@ -426,3 +426,12 @@ APK on the phone were not tested in the sandbox.
   `TOON.one` (quality-checked) and reports honestly («رسمت… واتأكدت إنها واضحة» / «⚠️ … طلعت مش واضحة، فسبته بالإيموجي»). A `scene` op
   that changes `toon` redraws right away too. Scenes in the prompt carry `drawing: ok|none|removed|bad` (`drawState`), also in the self-check
   RESULT. `apply` is async now (awaited in both loops). Test t67.
+
+## «Everything understandable, and don't break things» (Ahmed: «على كل التطبيق… متبقاش أي حاجة وخلاص، تكون حاجة مفهومة، ومتبوّظليش حاجة لما تصلّح حاجة»)
+- Live photos (`LIVE.one`): `photoOk(blob)` rejects gray/blurry/empty photos (colF < 0.3 and (edge < 4.5 or strong < 0.015)) → second seed → Gemini → else
+  the normal look. Colourful flat images still pass (t24–t26 fixtures). Test t68.
+- Script prompt: emoji must be one a student instantly connects with the scene (no puns/look-alikes like 🦋 for the thyroid; unsure → 📘).
+- **Regression routine** (do this after big changes): scratchpad `runreg.sh` runs every t*.js against the current site (port 8765) AND an old
+  commit served from a git worktree on port 8766 (`sed` the port), 6 in parallel (`xargs -P 6`), and compares exit codes + normalized output.
+  `openall.js` (`node -r ./openall.js tN.js`) injects CSS that opens every editor tab/scene card, so old tests written before the tabbed editor still run.
+  Result on 2026-12-17: no differences between old and new; the tests that still fail, fail identically on the old version (old selectors/fixtures).

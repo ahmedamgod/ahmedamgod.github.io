@@ -294,7 +294,7 @@ ${F && F.part < F.parts ? '- Do NOT end with a summary, quiz or goodbye: the nex
 - Vary the kinds: points, steps (a process/procedure in order), compare (two things side by side), definition (a key term), number (an important number/value/dose/date/statistic), example (a concrete real-life or worked example).
 - On-screen text (heading, items, value, left, right) must be SHORT: heading ≤ 7 words, each item ≤ 9 words, usually 2–5 items; when the narration names more things (e.g. 8 parts of speech) list ALL of them, up to 10 (they are shown in two columns). It summarizes the narration; it is not a copy of it.
 - narration = exactly what the voice says in that scene: 20–80 words, natural speech of a teacher talking to one student. Mention the on-screen items in the same order they are listed. No emojis, no markdown, no symbols like • or *, never say "scene" or "slide".
-- emoji = exactly one emoji that illustrates the scene.
+- emoji = exactly one emoji that a student instantly connects with the scene (an obvious object or symbol: 🫀 heart, 💊 medicine, 🩺 assessment, 📝 definition, ❓ quiz). Never a pun or a shape look-alike (no 🦋 for the thyroid); when unsure use 📘.
 ${isAr(o.lang) ? '' : AR_RULE + '\n'}${o.nImg ? `- PICTURES: the user attached ${o.nImg} picture(s), each labelled "IMAGE n" right before it, and wants them SHOWN inside the video. Put every relevant picture in the scene where it fits best by setting image = its number (1..${o.nImg}); image = 0 means no picture. Use kind "image" for a scene built around one picture (heading = a short caption, items = 0–3 short labels of what to notice, the narration explains what the viewer sees). A picture may also go with another kind (it shows next to the text). Use each relevant picture at least once. Pictures that are only photos of text pages (reading material) should not be shown.
 ` : '- image = 0 in every scene.\n'}${o.live ? liveRule(o.liveWho) + '\n' : ''}${o.toon ? toonRule() + '\n' : ''}- Fields per kind:
   title: heading = the video title; items = [one short subtitle line].
@@ -468,6 +468,8 @@ async function saveImage(file) {
   const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.88));
   const key = 'img_' + uid(); await DB.put(key, blob, 'img'); return key;
 }
+/** صورة حقيقية (شرح حي) مفهومة؟ الصور مش لازم خلفيتها بيضا، بس لازم فيها تفاصيل وخطوط (مش رمادي مغبّش أو فاضية) */
+async function photoOk(blob) { const m = await TOON.looksOk(blob); return m.strong == null || !(m.colF < 0.3 && (m.edge < 4.5 || m.strong < 0.015)); }
 function drawState(sc) { return sc.noPic ? 'removed' : sc.toonBad ? 'bad' : sc.toonImg ? 'ok' : 'none'; }
 async function loadImgs(P) {
   const out = {};
@@ -555,7 +557,10 @@ const LIVE = {
     const prompt = this.prompt(P, sc, i, k); if (!P.seed) P.seed = 1 + Math.floor(Math.random() * 99999);
     if (again && !k) sc.seedX = Math.floor(Math.random() * 99999);
     const seed = P.seed + i * 101 + k * 7 + (sc.seedX || 0);
-    const b = (await this.pollin(P, prompt, seed)) || (await this.gemini(P, prompt));
+    // (Ahmed: «على كل التطبيق… متبقاش أي حاجة، تكون حاجة مفهومة»): صورة رمادي/مغبّشة/فاضية بتترفض → seed تاني، وبعدين Gemini، وإلا الشكل العادي
+    let b = null;
+    for (const sd of [seed, seed + 7777]) { const x = await this.pollin(P, prompt, sd); if (x && await photoOk(x)) { b = x; break; } if (x) logIt('note', 'صورة المشهد ' + (i + 1) + ' طلعت مغبّشة/فاضية واترفضت'); if (!x) break; }
+    if (!b) { const x = await this.gemini(P, prompt); if (x && await photoOk(x)) b = x; }
     if (!b) return false;
     setShotArr(sc, 'lives', k, await saveImage(b)); const ps = (sc.livePs || [sc.liveP]).slice(); ps[k] = hash(prompt); sc.livePs = ps; sc.liveP = ps[0]; return true;
   },
