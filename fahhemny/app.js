@@ -3784,10 +3784,17 @@ function viewEdit(P) {
   $('#aiallgo').onclick = async () => {
     if (!S.key) return toast('محتاج مفتاح Gemini من الإعدادات');
     busy.cancelled = false; busy.show('الذكاء الاصطناعي بيراجع كل المشاهد… ✨', 'كل كام مشهد في طلب، وكل دفعة بتتحفظ', 0, true);
+    try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(true); } catch (e) { }
+    if (P.fixRun) delete P.fixRun.stop;
     try { const r = await aiFixAll(P, $('#aiall').value.trim(), (a, n) => busy.sub('بيراجع من المشهد ' + (a + 1) + ' (من ' + n + ')', a / n)); busy.hide(); save2(); drawScenes();
       fixReport(r.bad ? '⚠️ الرد جه ناقص، محدش اتغيّر' : r.changed ? '✅ اتصلّح ' + r.changed + ' مشهد' : 'ℹ️ مفيش حاجة اتغيّرت', r.changed ? 'شوفهم بـ «▶️ شغّل الكل» فوق' : r.bad ? 'جرّب تاني' : 'اكتب المشاكل بالتفصيل (رقم المشهد وإيه الغلط)', r.note); }
-    catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); }
+    catch (e) { busy.hide(); if (!e || e.status !== 'cancel') errorMsg(e); else if (P.fixRun) { P.fixRun.stop = 1; save(); } }
+    finally { try { NATIVE && NATIVE.keepOn && NATIVE.keepOn(false); } catch (e) { } }
   };
+  // التطبيق اتقفل في نص «راجع وصلّح»؟ أول ما يفتح الفيديو ده يكمّل لوحده (إلا لو كان داس «إلغاء»)
+  if (P.fixRun && P.fixRun.n === P.scenes.length && (P.fixRun.at || 0) < P.scenes.length && S.key && !P.fixRun.stop) {
+    setTimeout(() => { if (!document.body.contains($('#aiallgo')) || !$('#busy').hidden) return; $('#aiall').value = P.fixRun.q || ''; toast('بيكمّل «راجع وصلّح» من المشهد ' + ((P.fixRun.at || 0) + 1) + ' ✨'); $('#aiallgo').click(); }, 1500);
+  }
   $('#pvgo').onclick = async () => { const v = $('#pvsel').value; try { if (v === 'all') await previewAll(P); else await previewScene(P, +v || 0); } catch (e) { errorMsg(e); } };
   $('#allimg').onclick = async () => {
     liveOn(); busy.cancelled = false; busy.show('بيعمل صور كل المشاهد… 🎬', '', 0, true);
@@ -3890,11 +3897,19 @@ async function aiFixAll(P, req, onStep) {
   const toon = !!P.toon, live = !!P.live && !toon, withAr = !isAr(P.lang), L = LANGS[P.lang] || {}, N = P.scenes.length;
   const q = req || 'راجع الفيديو كله وصلّح أي حاجة غلط أو مش متناسقة';
   const sig0 = hash(q + '|' + N); if (!P.fixRun || P.fixRun.sig !== sig0) P.fixRun = { sig: sig0, at: 0, changed: 0, notes: [] };
+  P.fixRun.q = req || ''; P.fixRun.n = N;
   const R = P.fixRun, outline = P.scenes.map((sc, i) => (i + 1) + '. ' + sc.heading).join('\n');
   const item = JSON.parse(JSON.stringify(sceneSchema(withAr, live, toon).properties.scenes.items));
   // (Ahmed: «كل شوية بيقولي جوجل بطيء جدًا»): Pro كان بطيء وحصته صغيرة، و٦ مشاهد في رد واحد كبير → بقى Flash الأول، ٤ مشاهد،
   // ولو جوجل اتأخر الدفعة بتصغر (٤ → ٢ → ١) وبيكمّل بدل ما يقف؛ واللي خلص بيتحفظ
-  let slowN = 0;
+  // (Ahmed: «من غير ما أدوس خلّيه يكمّل»): لما جوجل يبطّأ حتى بمشهد واحد أو النت يقطع → يستنى (٢٠ ث، ٤٠، … لحد دقيقتين) ويكمّل لوحده
+  // من غير حد، لحد ما يخلص أو يدوس «إلغاء». مشهد ردّه بيبوظ ٣ مرات ورا بعض بيتساب (ويتقال في الآخر) علشان ميلفّش عليه على طول.
+  let slowN = 0, waitN = 0, badN = 0; const skipped = [];
+  const waitBack = async (why, a) => {
+    const secs = Math.min(120, 20 * Math.pow(2, waitN++));
+    for (let s2 = secs; s2 > 0; s2--) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); busy.sub(why + ' هيكمّل لوحده بعد ' + s2 + ' ث (اتراجع ' + a + ' من ' + N + ' ✅)', a / N); await sleep(1000); }
+    while (navigator.onLine === false) { if (busy.cancelled) throw new GErr('اتلغى', 'cancel'); busy.sub('📶 مفيش نت… أول ما يرجع هيكمّل لوحده (اتراجع ' + a + ' من ' + N + ' ✅)', a / N); await sleep(2000); }
+  };
   for (let a = R.at; a < N;) {
     if (busy.cancelled) throw new GErr('اتلغى', 'cancel');
     const B = R.sz || 4; const ids = []; for (let i = a; i < Math.min(N, a + B); i++) ids.push(i);
@@ -3914,7 +3929,7 @@ Return {scenes: [exactly ${ids.length} scenes, same order], note}. note = Egypti
       let json;
       G.lim = 120000;
       try { ({ json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'))); }
-      catch (e) { if (e && e.status === 'slow') { slowHere = true; break; } throw e; }
+      catch (e) { if (e && (e.status === 'slow' || e.status === 'net' || e.status === 503 || e.status === 500)) { slowHere = true; break; } throw e; }
       finally { G.lim = 0; }
       try { d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.filter(x => !x.thought).map(x => x.text || '').join('')); } catch (e) { d = {}; }
       arr = Array.isArray(d.scenes) ? d.scenes : [];
@@ -3922,17 +3937,18 @@ Return {scenes: [exactly ${ids.length} scenes, same order], note}. note = Egypti
     if (slowHere || arr.length !== ids.length) {
       if (slowHere) slowN++;
       if (B > 1 && slowN < 6) { R.sz = Math.max(1, Math.floor(B / 2)); R.okRun = 0; save(); busy.sub('جوجل بطيء… بيكمّل بـ ' + R.sz + ' مشهد في المرة'); continue; }
-      R.sz = 2; R.okRun = 0; save();
-      throw new GErr((slowHere ? 'جوجل بطيء جدًا دلوقتي.' : 'الرد جه ناقص.') + (a ? ' اتراجع ' + a + ' مشهد من ' + N + ' واتحفظوا ✅ — دوس «راجع وصلّح» تاني كمان شوية وهيكمّل من المشهد ' + (a + 1) : ' لسه مبدأش — جرّب كمان شوية') + '.', 'x');
+      if (!slowHere && ++badN >= 3) { skipped.push(a + 1); R.at = a + 1; a = R.at; badN = 0; save(); continue; }
+      R.sz = 1; R.okRun = 0; save();
+      await waitBack(slowHere ? '🐢 جوجل بطيء دلوقتي…' : 'الرد جه ناقص…', a); continue;
     }
     ids.forEach((i, k) => { if (applyFix(P, i, arr[k]).length) R.changed++; });
     if (String(d.note || '').trim()) R.notes.push(String(d.note).trim());
-    R.at = a + ids.length; a = R.at; slowN = 0;
+    R.at = a + ids.length; a = R.at; slowN = 0; waitN = 0; badN = 0;
     R.okRun = (R.okRun || 0) + 1; if (R.okRun >= 2 && (R.sz || 4) < 4) { R.sz = Math.min(4, (R.sz || 4) * 2); R.okRun = 0; } // جوجل رجع سريع → الدفعة تكبر تاني (طلبات أقل)
     save();
   }
   const left = P.scenes.map((sc, i) => [i, boardIssues(sc).filter(x => /NOT on the board/.test(x))]).filter(x => x[1].length);
-  const res = { note: R.notes.join('\n') + (left.length ? '\n\n⚠️ لسه فيه كلام إنجليزي بيتقال ومش مكتوب على السبورة في المشاهد: ' + left.map(x => x[0] + 1).join('، ') + ' (ممكن تكون كلمات عادية زي is/are، اتفرج عليهم)' : ''), changed: R.changed, bad: false };
+  const res = { note: R.notes.join('\n') + (skipped.length ? '\n⚠️ المشاهد دي جوجل مقدرش يراجعها واتسابت زي ما هي: ' + skipped.join('، ') : '') + (left.length ? '\n\n⚠️ لسه فيه كلام إنجليزي بيتقال ومش مكتوب على السبورة في المشاهد: ' + left.map(x => x[0] + 1).join('، ') + ' (ممكن تكون كلمات عادية زي is/are، اتفرج عليهم)' : ''), changed: R.changed, bad: false };
   delete P.fixRun; save(); return res;
 }
 /** (Ahmed: «الكلام اللي بيتقال مش بيتكتب على السبورة… وأحياناً بيتقال أكتر من اللي على السبورة»، «الأبوستروف في كلمة جمع»، «Ottawa مش فاهم معناها»،

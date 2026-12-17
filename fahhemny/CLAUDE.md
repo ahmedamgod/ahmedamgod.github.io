@@ -460,3 +460,7 @@ APK on the phone were not tested in the sandbox.
 - Now: Flash list (`G.textModels`) only, `G.lim = 120000` per request (G.req uses `G.lim || 90000`), batch `R.sz` starts at 4; on slow/short reply
   the batch halves (4→2→1) and the same scenes are retried; after 2 good batches it doubles back up to 4. If even 1 scene is too slow, it saves and
   throws «اتراجع N مشهد… هيكمّل من المشهد N+1» (resume via `P.fixRun`, which restarts at size 2). Test t72 (mocked slow once / always / resume).
+- **Never stops by itself** (Ahmed: «من غير ما أدوس خلّيه يكمّل»): at batch size 1 a slow/`net`/5xx reply → `waitBack` countdown (20, 40, 80, 120 s…)
+  «هيكمّل لوحده بعد X ث (اتراجع a من N ✅)», waits for `navigator.onLine`, then retries — forever until «إلغاء». A scene whose reply is broken 3 times
+  in a row is skipped and named in the final note. Screen kept on (`NATIVE.keepOn`). App closed mid-run → opening that video's editor auto-clicks
+  `#aiallgo` after 1.5 s with the saved request (`P.fixRun.q`, `.n` = scene count must match); «إلغاء» sets `P.fixRun.stop` (no auto-resume). Test t73.
