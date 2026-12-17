@@ -952,6 +952,22 @@
   let gisCb = null;
   function googleButton(kind, label, onToken) {
     // inside the Android app (WebView) Google refuses sign-in: say where it works instead of a dead button
+    // new APK (v1.2+): the phone's own Google accounts sheet
+    if (window.HSEGoogle && window.HSEGoogle.pick) {
+      return h("button", { class: "btn google-btn big", type: "button", onclick: (e) => {
+        const b = e.currentTarget; busy(b, true, "اختار حسابك...");
+        window.__hseGoogle = async (token, err) => {
+          window.__hseGoogle = null;
+          try {
+            if (token) await onToken(token);
+            else if (err === "none") toast("مفيش حساب جوجل على الموبايل. ضيفه من Settings ← Accounts", "err");
+            else if (err !== "cancel") toast("جوجل رفض: " + err, "err");
+          } catch (ex) { toast(errMsg(ex), "err"); }
+          finally { busy(b, false); }
+        };
+        try { window.HSEGoogle.pick(); } catch (ex) { window.__hseGoogle = null; busy(b, false); toast(errMsg(ex), "err"); }
+      } }, h("span", { class: "g-logo", html: G_LOGO }), label);
+    }
     if (window.AhmedApp || /AhmedApp\//.test(navigator.userAgent)) {
       const url = "https://ahmedamgod.github.io/training/";
       return h("div", { class: "card stack small" },
@@ -972,7 +988,7 @@
       gisCb = async (token) => { box.style.opacity = ".5"; try { await onToken(token); } finally { box.style.opacity = ""; } };
       google.accounts.id.renderButton(box, { type: "standard", theme: "outline", size: "large", text: kind === "signin" ? "signin_with" : kind === "signup" ? "signup_with" : "continue_with", shape: "pill", locale: "ar", width: Math.min(360, box.clientWidth || 320) });
       // the account bubble from Chrome ("متابعة باسم ...") so he only taps his Gmail
-      if (kind === "signin" && !window.AhmedApp) { try { google.accounts.id.prompt(); } catch (e) {} }
+      if ((kind === "signin" || kind === "signup") && !window.AhmedApp) { try { google.accounts.id.prompt(); } catch (e) {} }
     }).catch(() => { box.replaceWith(fallback); });
     return box;
   }
@@ -2798,7 +2814,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 55;
+  const APP_VERSION = 57;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
