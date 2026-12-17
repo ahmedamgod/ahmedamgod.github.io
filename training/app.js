@@ -951,6 +951,13 @@
   }
   let gisCb = null;
   function googleButton(kind, label, onToken) {
+    // inside the Android app (WebView) Google refuses sign-in: say where it works instead of a dead button
+    if (window.AhmedApp || /AhmedApp\//.test(navigator.userAgent)) {
+      const url = "https://ahmedamgod.github.io/training/";
+      return h("div", { class: "card stack small" },
+        h("div", null, h("span", { class: "g-logo", html: G_LOGO }), " " + (kind === "signin" ? "الدخول بجوجل" : "الربط بجوجل") + " بيشتغل من Chrome بس، مش من جوه التطبيق."),
+        h("button", { class: "btn small", type: "button", onclick: () => { try { window.open(url, "_blank"); } catch (e) { location.href = url; } } }, "افتح في Chrome"));
+    }
     const clientId = CFG.googleClientId;
     const fallback = h("button", { class: "btn google-btn big", type: "button", onclick: async (e) => {
       const b = e.currentTarget; busy(b, true, "بيفتح جوجل...");
@@ -2749,7 +2756,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 53;
+  const APP_VERSION = 54;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}
