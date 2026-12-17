@@ -743,7 +743,7 @@ const TOON = {
       const b = await LIVE.pollin(P, pr, P.seed + i * 31 + (j + 1) * 997 + (again ? Math.floor(Math.random() * 99999) : 0) + a * 7777, [640, 480], { tries: 2, timeout: 40000, wait: 4 });
       if (!b) return false;
       if (!(await this.looksOk(b)).ok) { logIt('note', 'رسمة ' + (j + 2) + ' في المشهد ' + (i + 1) + ' طلعت مغبّشة واترفضت'); continue; }
-      sc.picImg = Object.assign({}, sc.picImg || {}, { [h]: await saveImage(b) }); return true;
+      const key = await saveImage(b); sc.picImg = Object.assign({}, sc.picImg || {}, { [h]: key }); return true; // (بعد الـ await: رسمتين بيخلصوا مع بعض كانت واحدة بتمسح التانية)
     }
     return false;
   },
@@ -1654,6 +1654,22 @@ function chime(buf, at, notes) { // صوت "تِنج" هادي من نغمات �
     for (let i = 0; i < n && s0 + i < buf.length; i++) { const tt = i / RATE; buf[s0 + i] += Math.sin(2 * Math.PI * f * tt) * Math.exp(-tt * d) * v * Math.min(1, tt * 200); }
   });
 }
+/** (Ahmed: «عايز السبورة تظهر مع الكلام»): وقت كل حتة في الكلام من الصوت نفسه مش من طول النص بس.
+    بنعرف أجزاء الصوت اللي فيها كلام (من غير السكتات)، ونوزّع الحروف على وقت الكلام الحقيقي → الوقفات عند الفواصل/آخر الجمل متبوّظش الترتيب.
+    بيرجّع f(frac) = الثواني من أول صوت المشهد للحرف رقم frac (0..1) من الحروف، أو null لو مفيش صوت */
+function speechMap(a) {
+  if (!a || !a.length || a.length < RATE * 0.6) return null;
+  const hop = Math.round(RATE * 0.02), n = Math.floor(a.length / hop); if (n < 10) return null;
+  const e = new Float32Array(n); let pk = 0;
+  for (let i = 0; i < n; i++) { let q = 0; for (let j = i * hop, z = j + hop; j < z; j++) q += a[j] * a[j]; e[i] = Math.sqrt(q / hop); if (e[i] > pk) pk = e[i]; }
+  if (pk < 1e-4) return null;
+  const thr = Math.max(pk * 0.06, 0.003), v = new Uint8Array(n); for (let i = 0; i < n; i++) v[i] = e[i] > thr ? 1 : 0;
+  for (let i = 0; i < n;) { if (v[i]) { i++; continue; } let j = i; while (j < n && !v[j]) j++; if (i > 0 && j < n && j - i <= 6) for (let k = i; k < j; k++) v[k] = 1; i = j; } // سكتة أقل من ١٢٠ms = جوه الكلمة
+  const cum = new Float32Array(n + 1); for (let i = 0; i < n; i++) cum[i + 1] = cum[i] + v[i]; const tot = cum[n]; if (tot < 10) return null;
+  return frac => { const tg = Math.min(tot - 1, clamp(frac, 0, 1) * tot + (frac > 0 ? 4 : 0)); /* +٨٠ms: بداية الجملة الجاية تقع على أول كلامها مش على آخر السكتة اللي قبلها */ let lo = 0, hi = n; while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid + 1] <= tg) lo = mid + 1; else hi = mid; } return lo * hop / RATE; };
+}
+/** نسبة الحروف (من غير مسافات) قبل مكان pos في النص */
+function letterFrac(txt, pos) { const all = txt.replace(/\s/g, '').length || 1; return txt.slice(0, Math.max(0, pos)).replace(/\s/g, '').length / all; }
 function buildTimeline(P, segs, outroAudio) {
   const brand = P.brand !== false && P.brand != null ? true : false; const bo = PBO(P);
   const intro = brand && bo.intro ? BRAND.intro : 0;
@@ -1667,11 +1683,12 @@ function buildTimeline(P, segs, outroAudio) {
     t = end;
     const S1 = { sc, i, start, aStart, ad, end, dur: end - start, audio: a };
     // ظهور النقاط مع كلامها
+    const SM = speechMap(a); S1.smap = SM;
     const items = sceneItems(sc); const nar = normAr(sc.narration); let pos = -1, prevT = aStart - start - 0.1; const rv = [];
     items.forEach((it, k) => {
       const words = normAr(it).split(' ').filter(w => w.length >= 3).sort((x, y) => y.length - x.length).slice(0, 4);
       let best = -1; words.forEach(w => { const p = nar.indexOf(w, pos + 1); if (p >= 0 && (best < 0 || p < best)) best = p; });
-      let lt = best >= 0 ? (aStart - start) + (best / Math.max(1, nar.length)) * ad - 0.25 : (aStart - start) + ad * (0.08 + 0.72 * k / Math.max(1, items.length));
+      let lt = best >= 0 ? (aStart - start) + (SM ? SM(letterFrac(nar, best)) : (best / Math.max(1, nar.length)) * ad) - 0.25 : (aStart - start) + ad * (0.08 + 0.72 * k / Math.max(1, items.length));
       if (best >= 0) pos = best;
       lt = clamp(Math.max(lt, prevT + 0.35), 0.5, Math.max(0.6, (aStart - start) + ad * 0.9));
       rv.push(lt); prevT = lt;
@@ -1681,6 +1698,11 @@ function buildTimeline(P, segs, outroAudio) {
     // الترجمة
     const ph = phrases(sc.narration); const tot = ph.reduce((x, p) => x + p.length, 0) || 1; let c = aStart;
     S1.subs = ph.map(p => { const d = ad * p.length / tot; const o = { a: c, b: c + d, t: p }; c += d; return o; });
+    if (SM) { // الترجمة كمان على الصوت الحقيقي
+      const L0 = ph.map(p => p.replace(/\s/g, '').length), LT = L0.reduce((x, y) => x + y, 0) || 1; let acc = 0;
+      S1.subs.forEach((o, k) => { o.a = aStart + SM(acc / LT); acc += L0[k]; o.b = aStart + SM(acc / LT) + (k === S1.subs.length - 1 ? 0.4 : 0); });
+      for (let k = 0; k + 1 < S1.subs.length; k++) S1.subs[k].b = Math.max(S1.subs[k].b, S1.subs[k + 1].a);
+    }
     // الترجمة العربي الثابتة تحت (لو اللغة مش عربي): كل جملة عربي على وقت جملتها، ولو العدد مختلف نوزّع بالطول
     S1.arSubs = [];
     if (!isAr(P.lang) && P.subAr !== false && sc.ar && sc.ar.length) {
@@ -2090,7 +2112,7 @@ class Renderer {
   /** أوضة المريض: الممرض/ة بيدخل، المريض على السرير، وكل عرض بيحصل في الوقت اللي بيتقال فيه */
   roomScene(S1, lt) {
     const ctx = this.ctx, W = this.W, H = this.H, u = this.u, sc = S1.sc, t = S1.start + lt, land = this.land, T = this.T, O = '#2A2238';
-    if (!S1._cues) { const a0 = S1.aStart - S1.start; S1._cues = cuesOf(sc).map(c => ({ fx: c.fx, at: a0 + c.f * S1.ad - 0.15, emoji: c.emoji, label: c.label })); }
+    if (!S1._cues) { const a0 = S1.aStart - S1.start; S1._cues = cuesOf(sc).map(c => ({ fx: c.fx, at: a0 + (S1.smap ? S1.smap(c.f) : c.f * S1.ad) - 0.15, emoji: c.emoji, label: c.label })); }
     const C = S1._cues, on = fx => { const c = C.find(x => x.fx === fx); return c && lt >= c.at ? clamp((lt - c.at) / 0.5, 0, 1) : 0; }, has = fx => on(fx) > 0;
     const y0 = (land ? 196 : 392) * u, k = land ? Math.min(W / 1000, (H - y0) / 560) : W / 850, x0 = land ? (W - 1000 * k) / 2 : W / 2 - 555 * k, wallY = y0 + 430 * k;
     // الحيطة والأرض (الشاشة كلها)
@@ -2340,7 +2362,7 @@ class Renderer {
   /** رسمة السبورة دلوقتي: بتتغيّر مع الكلام (sc.pics) */
   toonPic(S1, lt) {
     const sc = S1.sc; if (sc.noPic) return null;
-    if (!S1._pics) { const a0 = S1.aStart - S1.start; S1._pics = picsAt(sc, this.imgs).map(x => ({ key: x.key, at: x.f ? a0 + x.f * S1.ad - 0.2 : 0 })); }
+    if (!S1._pics) { const a0 = S1.aStart - S1.start; S1._pics = picsAt(sc, this.imgs).map(x => ({ key: x.key, at: x.f ? a0 + (S1.smap ? S1.smap(x.f) : x.f * S1.ad) - 0.2 : 0 })); }
     let k = null; S1._pics.forEach(x => { if (lt >= x.at) k = x.key; }); if (!k && S1._pics[0]) k = S1._pics[0].key;
     return k ? this.imgs[k] : null;
   }

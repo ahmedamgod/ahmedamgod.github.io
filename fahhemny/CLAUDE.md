@@ -446,3 +446,11 @@ APK on the phone were not tested in the sandbox.
   the request refer to the whole video (outline sent). The final note lists scenes where English words are still said but not written. Test t70.
 - Scene counter in `chrome()`: there were max 14 dots (the dot stuck on the last one after scene 14). Now ≤ 12 scenes = one dot per scene,
   more = pill «8 / 37».
+
+## Board in sync with the voice (Ahmed: «عايز السبورة تظهر مع الكلام، لسه فيه مشاكل»)
+- Item reveal times, subtitles, room cues and changing drawings used to be text-proportional (char position × audio length), which drifts with
+  pauses at commas/sentence ends and English words (test: third item 1.2 s late). `speechMap(audio)` (20 ms RMS frames, threshold 6 % of peak,
+  gaps ≤ 120 ms filled) maps a letter fraction to the time when that much VOICED audio has passed (+80 ms so a phrase start lands on its first
+  word, not the end of the previous pause). `letterFrac(txt,pos)`. Used in `buildTimeline` (`S1.smap`, `S1.reveal`, `S1.subs`), room cues and
+  `toonPic`. No audio → old proportional timing. Test t71: reveal within 0.17–0.25 s before the word (intended lead), subtitles on the voice.
+- Fixed a race in `TOON.pic`: `Object.assign({}, sc.picImg, {[h]: await …})` read picImg before the await, so two drawings finishing together lost one (t65 flaky 2/3 → 6/6 runs 3/3).
