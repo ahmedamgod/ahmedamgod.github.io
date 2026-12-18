@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
@@ -42,6 +44,9 @@
 
         <!-- one tap on the lock-screen bar / widget: records the step + silent photo, no screen (StepService.java) -->
         <service android:name=".StepService" android:exported="false" android:foregroundServiceType="camera|shortService" />
+        <!-- money by voice: records the note (VoiceService), writes it with Gemini when online (VoiceJob) -->
+        <service android:name=".VoiceService" android:exported="false" android:foregroundServiceType="microphone|shortService" />
+        <service android:name=".VoiceJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".Boot" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

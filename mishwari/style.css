@@ -155,3 +155,21 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .pins .pin4 button{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px 2px;font-size:12.5px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:4px}
 .pins .pin4 img{width:40px;height:40px}
 .pins .pinNote{display:block;color:var(--mut);font-size:12px;line-height:1.7}.pins .pinNote b{color:var(--tx);direction:ltr;unicode-bidi:isolate}
+
+/* إضافي + الفلوس بالصوت */
+.row4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:12px}
+.row4 .stat b{font-size:16px}.stat.ot{border-color:rgba(167,139,250,.6)}.stat.ot b{color:var(--pur)}
+.otc{color:var(--pur);font-weight:700}
+.vrow{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.vrow button{border:0;border-radius:20px;padding:14px 6px;font-size:13px;color:#fff;line-height:1.5;user-select:none;-webkit-user-select:none;touch-action:none;transition:transform .1s}
+.vrow i{font-style:normal;font-size:28px;display:block}.vrow b{font-size:15px}
+.vrow .v-out{background:linear-gradient(180deg,#f87171,#b91c1c)}.vrow .v-in{background:linear-gradient(180deg,#4ade80,#15803d)}
+.vrow button.rec{transform:scale(.96);box-shadow:0 0 0 6px rgba(255,255,255,.18)}
+.vrec{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);z-index:90;background:rgba(15,20,32,.94);border:1px solid var(--line);border-radius:24px;padding:22px 26px;
+  display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;min-width:230px}
+.vrec b{font-size:17px}.vrec span{font-size:28px;font-weight:900;direction:ltr}.vrec small{color:var(--mut)}
+.vdot{width:22px;height:22px;border-radius:50%;background:#ef4444;animation:pl2 1s infinite}@keyframes pl2{50%{opacity:.3;transform:scale(.8)}}
+.vpend{font-size:13.5px;border-color:rgba(167,139,250,.5)}
+.mrow.fix{border-color:var(--ac)}.mrow.fix b{color:var(--ac)!important}
+.vbox{background:var(--card2);border-radius:14px;padding:10px;margin-bottom:12px}.vbox audio{width:100%}.vbox p{margin:6px 0 0;font-size:14px;color:var(--mut)}
+.toast{white-space:normal;max-width:92vw;width:max-content;text-align:center;line-height:1.6;border-radius:18px}

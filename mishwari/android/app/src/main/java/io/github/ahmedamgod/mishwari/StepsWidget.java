@@ -54,6 +54,15 @@ public class StepsWidget extends AppWidgetProvider {
             v.setTextColor(LBL[i], done ? 0xFF4ADE80 : isNext && i == 0 ? 0xFF1A1200 : isNext ? 0xFFFFFFFF : 0xFF8C99B5);
             v.setOnClickPendingIntent(CELL[i], Steps.press(c, KEYS[i])); // records in the background (StepService), no screen
         }
+        String rec = VoiceService.recKind;
+        v.setInt(R.id.c_mout, "setBackgroundResource", "out".equals(rec) ? R.drawable.w_rec : R.drawable.w_money);
+        v.setInt(R.id.c_min, "setBackgroundResource", "in".equals(rec) ? R.drawable.w_rec : R.drawable.w_money);
+        v.setTextViewText(R.id.i_mout, "out".equals(rec) ? "⏹" : "💸");
+        v.setTextViewText(R.id.i_min, "in".equals(rec) ? "⏹" : "💰");
+        v.setTextViewText(R.id.l_mout, "out".equals(rec) ? "وقّف" : "خرجت");
+        v.setTextViewText(R.id.l_min, "in".equals(rec) ? "وقّف" : "دخلت");
+        v.setOnClickPendingIntent(R.id.c_mout, Voice.pressIntent(c, "out"));
+        v.setOnClickPendingIntent(R.id.c_min, Voice.pressIntent(c, "in"));
         return v;
     }
 
@@ -62,5 +71,6 @@ public class StepsWidget extends AppWidgetProvider {
         p.edit().putString("state", json).apply();
         refresh(c);
         LockBar.refresh(c);
+        if (Voice.list(c, "money_p").length() > 0) Voice.kick(c); // a key may have just been added
     }
 }

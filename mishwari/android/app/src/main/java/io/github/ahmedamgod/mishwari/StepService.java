@@ -84,6 +84,7 @@ public class StepService extends Service {
             } catch (Throwable e) { name = null; }
         }
         Steps.add(this, k, t, name);
+        MainActivity.ping();
         String msg = Steps.IC[i] + " " + Steps.LBL[i] + " — " + Steps.hhmm(t) + (name != null ? " 📸" : "");
         ui.post(() -> { toast(msg); buzz(90); stop(); });
     }

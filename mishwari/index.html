@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 
@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <div class="row3" id="todayStats"></div>
+    <div class="row4" id="todayStats"></div>
 
     <div class="card">
       <div class="ch"><b>النهارده</b><span class="tag" id="todayTag"></span></div>
@@ -80,6 +80,10 @@
       <button class="nav" id="fNext">‹</button>
     </div>
     <div class="card money" id="fBal"></div>
+    <div class="vrow" id="vRow" hidden>
+      <button data-voice="out" class="v-out"><i>🎙️💸</i>اضغط مطوّل وقول<br><b>خرجت كام وفي إيه</b></button>
+      <button data-voice="in" class="v-in"><i>🎙️💰</i>اضغط مطوّل وقول<br><b>دخلت كام ومنين</b></button>
+    </div>
     <div class="add3">
       <button data-add="in" class="a-in">➕<span>فلوس دخلت</span></button>
       <button data-add="out" class="a-out">➖<span>مصروف</span></button>
@@ -96,6 +100,8 @@
     <div class="card form">
       <label>المرتب الشهري (جنيه)<input type="number" id="sSalary" inputmode="decimal"></label>
       <label>المرتب محسوب على كام يوم<input type="number" id="sDays" inputmode="numeric"></label>
+      <label>ساعات الشغل العادية في اليوم<input type="number" id="sHours" step="0.5" inputmode="decimal"><small>الشغل بيتحسب من «دخلت الموقع» لحد «طلعت من الموقع»، وأي ساعة زيادة = إضافي</small></label>
+      <label>ساعة الإضافي = كام ساعة عادية؟<input type="number" id="sOt" step="0.05" inputmode="decimal"><small>1 = بنفس سعر الساعة (اليوم ÷ ساعات الشغل)، 1.35 أو 1.5 لو بيتحسب أكتر</small></label>
       <label>يوم الجمعة الإضافي = كام يوم؟<input type="number" id="sFriMult" step="0.25" inputmode="decimal"><small>1 = يوم عادي، 1.5 = يوم ونص، 2 = يومين</small></label>
       <label>الشهر بيبدأ يوم<input type="number" id="sCycle" min="1" max="28" inputmode="numeric"><small>لو المرتب بيتحسب من 1 للآخر سيبها 1</small></label>
       <label>معاد وصول الموقع المطلوب<input type="time" id="sDue"><small>عشان أقولك وصلت بدري ولا متأخر</small></label>
@@ -119,6 +125,12 @@
         <button data-pin="home"><img src="icons/sc_home.png" alt="">البيت</button>
       </div>
       <small class="pinNote">دوس على أي واحدة وهيظهرلك «Add» ← دوسها. لو ماظهرش حاجة: <b>App info → Other permissions → Home screen shortcuts → Allow</b> وجرّب تاني.</small>
+    </div>
+    <div class="card form">
+      <b>🎙️ الفلوس بالصوت</b>
+      <label>مفتاح Gemini (مجاني)<input type="text" id="sKey" placeholder="AIza…" autocomplete="off" spellcheck="false" dir="ltr"></label>
+      <small style="color:var(--mut);line-height:1.8;display:block">ده اللي بيكتب كلامك ويطلّع المبلغ والسبب. تعمله مرة واحدة:
+        افتح <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--ac)">aistudio.google.com/apikey</a> ← سجّل بحساب جوجل ← <b dir="ltr">Create API key</b> ← انسخه والصقه هنا.</small>
     </div>
     <div class="card form" id="updCard" hidden>
       <b>التحديثات</b>
@@ -163,9 +175,10 @@
 <!-- sheet -->
 <div class="sheetBg" id="sheetBg" hidden><div class="sheet" id="sheet"></div></div>
 <div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""></div>
+<div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

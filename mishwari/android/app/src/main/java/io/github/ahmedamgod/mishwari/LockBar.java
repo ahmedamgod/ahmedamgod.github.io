@@ -42,7 +42,7 @@ final class LockBar {
         JSONObject times = old ? new JSONObject() : Steps.times(st);
         RemoteViews small = row(c, R.layout.notif_small, next, times), big = row(c, R.layout.notif_big, next, times);
         int lastI = -1; for (int i = 0; i < 4; i++) if (times.has(Steps.K[i])) lastI = i;
-        String sub = lastI < 0 || (st.optBoolean("done") && old) ? "دوس الخطوة وهتتسجل على طول" : Steps.STATE[lastI] + " من " + times.optString(Steps.K[lastI]);
+        String sub = VoiceService.recKind != null ? "🎙️ بيسمعك… قول المبلغ والسبب" : lastI < 0 || (st.optBoolean("done") && old) ? "دوس الخطوة وهتتسجل على طول" : Steps.STATE[lastI] + " من " + times.optString(Steps.K[lastI]);
         big.setTextViewText(R.id.n_status, sub);
         Intent open = new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification n = new Notification.Builder(c, CH)
@@ -69,6 +69,16 @@ final class LockBar {
             v.setTextColor(ICON[i], 0xFF16A34A);
             v.setTextViewText(TIME[i], done ? t : Steps.LBL[i].split(" ")[0]);
             v.setOnClickPendingIntent(CELL[i], Steps.press(c, Steps.K[i]));
+        }
+        // money by voice: 💸 خرجت / 💰 دخلت → VoiceService (tap = record, stops by itself when you stop talking; tap again = stop)
+        String rec = VoiceService.recKind;
+        for (String[] m : new String[][]{{"out", "💸", "خرجت"}, {"in", "💰", "دخلت"}}) {
+            boolean on = m[0].equals(rec);
+            int cell = m[0].equals("out") ? R.id.b_mout : R.id.b_min, ic = m[0].equals("out") ? R.id.e_mout : R.id.e_min, tx = m[0].equals("out") ? R.id.t_mout : R.id.t_min;
+            v.setInt(ic, "setBackgroundResource", on ? R.drawable.n_rec : R.drawable.n_money);
+            v.setTextViewText(ic, on ? "⏹" : m[1]);
+            v.setTextViewText(tx, on ? "وقّف" : m[2]);
+            v.setOnClickPendingIntent(cell, Voice.pressIntent(c, m[0]));
         }
         return v;
     }

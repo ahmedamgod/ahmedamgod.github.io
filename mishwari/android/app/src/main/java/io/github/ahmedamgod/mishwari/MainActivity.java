@@ -56,6 +56,31 @@ public class MainActivity extends WebShell {
                 } catch (Exception e) { return ""; }
             }
             @JavascriptInterface public void doneQueue(String timesJson) { Steps.done(MainActivity.this, timesJson); }
+            /** Money by voice (Voice.java): hold-to-talk in the page = voiceStart(kind) … voiceStop(). "perm" = asked for the mic. */
+            @JavascriptInterface public String voiceStart(String kind) {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 62));
+                    return "perm";
+                }
+                Intent i = new Intent(MainActivity.this, VoiceService.class).setAction("voice." + kind).putExtra("kind", kind).putExtra("auto", false);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i);
+                return "ok";
+            }
+            @JavascriptInterface public void voiceStop() {
+                Intent i = new Intent(MainActivity.this, VoiceService.class).setAction("stop");
+                if (VoiceService.recKind != null) { if (Build.VERSION.SDK_INT >= 26) startForegroundService(i); else startService(i); }
+            }
+            @JavascriptInterface public boolean micOk() { return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED; }
+            @JavascriptInterface public String takeMoney() { return Voice.list(MainActivity.this, "money_q").toString(); }
+            @JavascriptInterface public void doneMoney(String timesJson) { Voice.done(MainActivity.this, timesJson); }
+            @JavascriptInterface public String moneyPending() { return Voice.pendingInfo(MainActivity.this).toString(); }
+            @JavascriptInterface public void moneyRetry() { Voice.kick(MainActivity.this); }
+            @JavascriptInterface public String voiceData(String name) {
+                try {
+                    File f = new File(Voice.dir(MainActivity.this), new File(name).getName());
+                    return "data:audio/aac;base64," + Base64.encodeToString(Files.readAllBytes(f.toPath()), Base64.NO_WRAP);
+                } catch (Exception e) { return ""; }
+            }
             /** One step (ride|in|out|home) as its own home-screen icon. */
             @JavascriptInterface public boolean pinShortcut(String k) { return pin(k); }
         }, "MishwariApp");
@@ -69,10 +94,20 @@ public class MainActivity extends WebShell {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (code == 61) LockBar.refresh(this);
+        if (code == 62 && web != null) web.evaluateJavascript("window.mishwariMic&&window.mishwariMic()", null);
+    }
+
+    /** The page that's open now, so background work (StepService / Voice) can tell it to import. */
+    private static java.lang.ref.WeakReference<MainActivity> live = new java.lang.ref.WeakReference<>(null);
+    static void ping() {
+        MainActivity a = live.get();
+        if (a != null && a.web != null) a.runOnUiThread(() -> a.web.evaluateJavascript("window.mishwariImport&&window.mishwariImport()", null));
     }
 
     @Override protected void onResume() {
         super.onResume();
+        live = new java.lang.ref.WeakReference<>(this);
+        Voice.kick(this);
         LockBar.refresh(this);
         // steps pressed on the lock screen while the app was open in the background: let the page pick them up
         if (web != null) web.evaluateJavascript("window.mishwariImport&&window.mishwariImport()", null);
