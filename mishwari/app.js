@@ -21,8 +21,8 @@ let _db;
 function db() {
   if (_db) return Promise.resolve(_db);
   return new Promise((res, rej) => {
-    const r = indexedDB.open("mishwari", 1);
-    r.onupgradeneeded = () => { r.result.createObjectStore("shifts", { keyPath: "id" }); r.result.createObjectStore("photos", { keyPath: "id" }); };
+    const r = indexedDB.open("mishwari", 2); // v2: + "money" (فلوسي)
+    r.onupgradeneeded = () => { for (const n of ["shifts", "photos", "money"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: "id" }); };
     r.onsuccess = () => res(_db = r.result); r.onerror = () => rej(r.error);
   });
 }
@@ -68,8 +68,9 @@ const nextKey = sh => { let n = 0; STEPS.forEach((s, i) => { if (sh.ev[s.k]) n =
 const idx = k => STEPS.findIndex(s => s.k === k);
 
 /* ---------- state ---------- */
-let shifts = [], photoURLs = {}, active = null;
+let shifts = [], photoURLs = {}, active = null, moneyList = [];
 async function load() {
+  moneyList = (await dbAll("money")).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
   active = shifts.find(s => !s.done) || null;
 }
@@ -290,12 +291,94 @@ function stats(p) {
   return { list, site, travel, away, fri, days, normal: days - fri, per, avgIn, late };
 }
 function moneyHTML(p, short) {
-  const st = stats(p), extra = st.fri * daily() * (S.friMult || 1), total = S.salary + extra;
+  const st = stats(p), w = workMoney(p, st);
   return `<div class="mt">${short ? "المتوقع للشهر ده (" + esc(p.title) + ")" : "المرتب المتوقع"}</div>
-    <div class="mv">${money(total)} <small>جنيه</small></div>
+    <div class="mv">${money(w.expected)} <small>جنيه</small></div>
     <div class="ml"><span>المرتب الأساسي</span><span>${money(S.salary)}</span></div>
-    <div class="ml"><span>إضافي الجمعة (${st.fri} × ${money(daily() * (S.friMult || 1))})</span><span>+ ${money(extra)}</span></div>
+    <div class="ml"><span>إضافي الجمعة (${st.fri} × ${money(daily() * (S.friMult || 1))})</span><span>+ ${money(w.extra)}</span></div>
+    ${w.bonus ? `<div class="ml"><span>🎁 مكافآت وحوافز</span><span>+ ${money(w.bonus)}</span></div>` : ""}
+    ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
+    ${w.got ? `<div class="ml"><span>💼 استلمت من الشغل</span><span>${money(w.got)}</span></div><div class="ml"><span><b>الباقي ليك عندهم</b></span><span><b>${money(w.left)}</b></span></div>` : ""}
     ${short ? "" : `<div class="ml"><span>اليوم بـ</span><span>${daily().toFixed(2)} جنيه</span></div>`}`;
+}
+
+/* ---------- فلوسي: money in / out / deductions ----------
+ * store "money": {id, date:"YYYY-MM-DD", kind:"in"|"out"|"ded", cat, amount, note}
+ * in  = فلوس دخلت (salary / advance / bonus count as "from work"), out = مصروف, ded = خصم من المرتب (lowers what work owes you). */
+const KINDS = {
+  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
+  out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["transport", "🚕 مواصلات"], ["food", "🍔 أكل وشرب"], ["home", "🏠 البيت"], ["bills", "📱 فواتير وشحن"], ["family", "👨‍👩‍👧 العيلة"], ["other", "🧾 تانية"]] },
+  ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["other", "✂️ تاني"]] }
+};
+const WORK_CATS = ["salary", "advance", "bonus"];
+const catLbl = (k, c) => ((KINDS[k] || KINDS.out).cats.find(x => x[0] === c) || ["", c])[1];
+function workMoney(p, st) {
+  const list = moneyList.filter(m => m.date >= p.a && m.date <= p.b), sum = f => list.filter(f).reduce((a, m) => a + (+m.amount || 0), 0);
+  const extra = st.fri * daily() * (S.friMult || 1), bonus = sum(m => m.kind === "in" && m.cat === "bonus"), ded = sum(m => m.kind === "ded");
+  const expected = S.salary + extra + bonus - ded, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
+  return { list, extra, bonus, ded, expected, got, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+}
+let fRef = new Date();
+function renderMoney() {
+  const p = period(fRef), st = stats(p), w = workMoney(p, st), bal = w.inAll - w.outAll;
+  $("#fTitle").textContent = p.title;
+  $("#fBal").innerHTML = `<div class="mt">فاضل معاك من فلوس الشهر ده</div>
+    <div class="mv" style="color:${bal < 0 ? "#f87171" : "var(--ok)"}">${bal < 0 ? "−" : ""}${money(Math.abs(bal))} <small>جنيه</small></div>
+    <div class="ml"><span>➕ فلوس دخلت</span><span>${money(w.inAll)}</span></div>
+    <div class="ml"><span>➖ مصاريف</span><span>${money(w.outAll)}</span></div>`;
+  $("#fWork").innerHTML = `<div class="ch"><b>حسابك مع الشغل</b><span class="tag">${st.days} يوم • ${st.fri} جمعة</span></div>
+    <div class="ml"><span>المرتب + إضافي الجمعة</span><span>${money(S.salary + w.extra)}</span></div>
+    ${w.bonus ? `<div class="ml"><span>🎁 مكافآت</span><span>+ ${money(w.bonus)}</span></div>` : ""}
+    <div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>
+    <div class="ml"><span><b>المستحق ليك</b></span><span><b>${money(w.expected)}</b></span></div>
+    <div class="ml"><span>💼 استلمت (مرتب + سلف + مكافآت)</span><span>${money(w.got)}</span></div>
+    <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>`;
+  // spending by category
+  const by = {}; w.list.filter(m => m.kind === "out").forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
+  const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
+  $("#fCats").innerHTML = cats.length ? cats.map(([c, v]) => `<div class="hb"><span>${catLbl("out", c)}</span><div><i style="width:${v / mx * 100}%"></i></div><b>${money(v)}</b></div>`).join("")
+    : '<div class="empty">لسه مفيش مصاريف الشهر ده</div>';
+  // entries
+  let h = "", cur = "";
+  for (const m of w.list) {
+    if (m.date !== cur) { cur = m.date; h += `<div class="mh">${dayName(m.date)} ${parseYmd(m.date).getDate()} ${MONTHS[parseYmd(m.date).getMonth()]}</div>`; }
+    const k = KINDS[m.kind] || KINDS.out;
+    h += `<button class="mrow" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${esc(m.note || k.lbl)}</span>
+      <b style="color:${k.col}">${m.kind === "in" ? "+" : "−"}${money(m.amount)}</b></button>`;
+  }
+  $("#fList").innerHTML = h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>';
+  $("#fList").querySelectorAll(".mrow").forEach(b => b.onclick = () => openMoney(null, b.dataset.id));
+}
+function openMoney(kind, id) {
+  const old = id ? moneyList.find(m => m.id === id) : null;
+  const m = old ? Object.assign({}, old) : { id: "m" + Date.now(), date: ymd(new Date()), kind, cat: KINDS[kind].cats[0][0], amount: "", note: "" };
+  const draw = () => {
+    const k = KINDS[m.kind];
+    sheet(`<h3>${old ? "تعديل" : k.ic + " " + k.lbl}</h3>
+      <div class="seg">${Object.entries(KINDS).map(([kk, v]) => `<button data-k="${kk}" class="${kk === m.kind ? "on" : ""}">${v.ic} ${v.lbl}</button>`).join("")}</div>
+      <div class="form">
+        <label>المبلغ (جنيه)<input type="number" id="fAmt" inputmode="decimal" value="${m.amount}" placeholder="0" class="amt"></label>
+        <div class="chips">${k.cats.map(([c, l]) => `<button data-c="${c}" class="${c === m.cat ? "on" : ""}">${l}</button>`).join("")}</div>
+        <label>ملاحظة (اختياري)<input type="text" id="fNote" value="${esc(m.note || "")}" placeholder="مثلاً: سلفة من المشرف"></label>
+        <label>التاريخ<input type="date" id="fDate" value="${m.date}"></label>
+      </div>
+      <div class="btns"><button class="btn pri" id="fSave">💾 حفظ</button>${old ? '<button class="btn dan" id="fDel">🗑️ مسح</button>' : ""}</div>
+      <button class="btn wide" id="fClose">إغلاق</button>`);
+    const keep = () => { m.amount = $("#fAmt").value; m.note = $("#fNote").value; m.date = $("#fDate").value; };
+    $("#sheet").querySelectorAll(".seg button").forEach(b => b.onclick = () => { keep(); m.kind = b.dataset.k; m.cat = KINDS[m.kind].cats[0][0]; draw(); });
+    $("#sheet").querySelectorAll(".chips button").forEach(b => b.onclick = () => { keep(); m.cat = b.dataset.c; draw(); });
+    $("#fClose").onclick = closeSheet;
+    $("#fSave").onclick = async () => {
+      keep(); const a = parseFloat(m.amount);
+      if (!(a > 0)) return toast("اكتب المبلغ");
+      if (!m.date) return toast("اختار التاريخ");
+      m.amount = a; m.note = m.note.trim();
+      await dbPut("money", m); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
+    };
+    if (old) $("#fDel").onclick = async () => { if (!confirm("تمسح ده؟")) return; await dbDel("money", m.id); closeSheet(); await load(); renderAll(); };
+    if (!old && !m.amount) setTimeout(() => $("#fAmt").focus(), 250);
+  };
+  draw();
 }
 
 /* ---------- render: log ---------- */
@@ -385,7 +468,11 @@ function csv() {
     rows.push([s.date, dayName(s.date), f(e.ride), f(e.in), f(e.out), f(e.home), c.to != null ? Math.round(c.to / 60000) : "", c.site != null ? hrs(c.site) : "", c.back != null ? Math.round(c.back / 60000) : "", c.total != null ? hrs(c.total) : "", isFri(s.date) ? "جمعة" : ""]);
   }
   rows.push([]); rows.push(["أيام الشغل", st.days]); rows.push(["جمع إضافي", st.fri]);
-  rows.push(["المرتب المتوقع", Math.round(S.salary + st.fri * daily() * (S.friMult || 1))]);
+  const w = workMoney(p, st);
+  rows.push(["المرتب المستحق", Math.round(w.expected)]); rows.push(["استلمت من الشغل", Math.round(w.got)]); rows.push(["الباقي ليك", Math.round(w.left)]);
+  rows.push(["مصاريف الشهر", Math.round(w.outAll)]);
+  if (w.list.length) { rows.push([]); rows.push(["التاريخ", "النوع", "التصنيف", "المبلغ", "ملاحظة"]);
+    for (const m of w.list.slice().reverse()) rows.push([m.date, KINDS[m.kind].lbl, catLbl(m.kind, m.cat).replace(/^\S+\s/, ""), m.amount, m.note || ""]); }
   download("\ufeff" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(",")).join("\n"), "mishwari-" + p.a + ".csv", "text/csv");
 }
 function download(data, name, type) {
@@ -405,7 +492,7 @@ function bindSet() {
   $("#sDue").onchange = e => { S.due = e.target.value; saveS(); renderAll(); };
   for (const [id, k] of [["#sPhoto", "photo"], ["#sFront", "front"], ["#sLoc", "loc"]]) $(id).onchange = e => { S[k] = e.target.checked; saveS(); if (k === "front") facing = null; if (k === "loc" && S.loc) getLoc(); };
   $("#bkOut").onclick = async () => {
-    const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), photos: [] };
+    const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), money: await dbAll("money"), photos: [] };
     if ($("#bkPhotos").checked) for (const p of await dbAll("photos")) data.photos.push({ id: p.id, t: p.t, step: p.step, shift: p.shift, data: await blobToData(p.blob) });
     download(JSON.stringify(data), "mishwari-backup-" + ymd(new Date()) + ".json", "application/json");
   };
@@ -416,6 +503,7 @@ function bindSet() {
       const d = JSON.parse(await f.text()); if (d.app !== "mishwari") throw 0;
       if (!confirm("هترجّع " + d.shifts.length + " يوم" + (d.photos.length ? " و " + d.photos.length + " صورة" : "") + ". الأيام اللي موجودة بنفس الرقم هتتبدل. تمام؟")) return;
       for (const s of d.shifts) await dbPut("shifts", s);
+      for (const m of d.money || []) await dbPut("money", m);
       for (const p of d.photos) await dbPut("photos", { id: p.id, t: p.t, step: p.step, shift: p.shift, blob: await (await fetch(p.data)).blob() });
       if (d.settings) { S = Object.assign({}, DEF, d.settings); saveS(); }
       await load(); renderAll(); renderSet(); toast("رجعت النسخة ✅");
@@ -426,12 +514,12 @@ const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload 
 
 /* ---------- shell ---------- */
 let view_ = "home";
-function renderAll() { renderHome(); if (view_ === "log") renderLog(); if (view_ === "month") renderMonth(); }
+function renderAll() { renderHome(); if (view_ === "log") renderLog(); if (view_ === "month") renderMonth(); if (view_ === "money") renderMoney(); }
 function go(v) {
   view_ = v;
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
-  if (v === "log") renderLog(); if (v === "month") { mRef = new Date(); renderMonth(); } if (v === "set") renderSet();
+  if (v === "log") renderLog(); if (v === "month") { mRef = new Date(); renderMonth(); } if (v === "set") renderSet(); if (v === "money") { fRef = new Date(); renderMoney(); }
   scrollTo(0, 0);
 }
 function tickClock() {
@@ -447,12 +535,21 @@ async function init() {
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => go(b.dataset.v));
   $("#mainBtn").onclick = () => press(); $("#undoBtn").onclick = undo; $("#closeBtn").onclick = closeDay;
   $("#addManual").onclick = () => openShift(null);
+  $("#fPrev").onclick = () => { fRef = new Date(period(fRef).from.getTime() - 86400000); renderMoney(); };
+  $("#fNext").onclick = () => { fRef = new Date(period(fRef).to.getTime() + 86400000); renderMoney(); };
+  document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => openMoney(b.dataset.add));
   $("#mPrev").onclick = () => { mRef = new Date(period(mRef).from.getTime() - 86400000); renderMonth(); };
   $("#mNext").onclick = () => { mRef = new Date(period(mRef).to.getTime() + 86400000); renderMonth(); };
   $("#csvBtn").onclick = csv;
   $("#sheetBg").onclick = e => { if (e.target.id === "sheetBg") closeSheet(); };
   $("#viewer").onclick = () => $("#viewer").hidden = true;
   bindSet();
+  // Android app: in-app update (MainActivity's window.MishwariApp → Updater.java)
+  if (window.MishwariApp) {
+    $("#updCard").hidden = false;
+    try { $("#updVer").textContent = "النسخة اللي عندك: " + MishwariApp.version(); } catch (e) {}
+    $("#updBtn").onclick = () => MishwariApp.checkUpdate();
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   await load(); renderAll(); tickClock(); setInterval(tickClock, 1000);
   // a home-screen button (widget / shortcut) opened the app with ?do=<step>: record that step right away

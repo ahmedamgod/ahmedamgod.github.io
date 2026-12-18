@@ -44,5 +44,7 @@ jobs:
           tag_name: mishwari-latest
           name: "مشواري Mishwari"
           body: "حمّل Mishwari.apk من تحت وثبّته على الموبايل."
-          files: Mishwari.apk
+          files: |
+            Mishwari.apk
+            mishwari/android/version.json
           make_latest: false

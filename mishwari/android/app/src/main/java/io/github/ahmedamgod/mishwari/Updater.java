@@ -1,0 +1,145 @@
+package io.github.ahmedamgod.mishwari;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+/**
+ * Update from inside the app: reads version.json of the "mishwari-latest" release (CI uploads it next to the APK);
+ * a newer versionCode → «تحديث» downloads Mishwari.apk straight into a PackageInstaller session and the phone shows
+ * its own "Update" screen (UpdateDone receives the result). Needs "Install unknown apps" allowed for مشواري once.
+ */
+final class Updater {
+    static final String BASE = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/mishwari-latest/";
+    private static boolean running;
+
+    private Updater() { }
+
+    static int myCode(Context c) {
+        try { return (int) c.getPackageManager().getPackageInfo(c.getPackageName(), 0).getLongVersionCode(); } catch (Throwable t) { return 0; }
+    }
+
+    static String myName(Context c) {
+        try { return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionName; } catch (Throwable t) { return "?"; }
+    }
+
+    /** Auto check (at most every 6 hours) or the «دوّر على تحديث» button (manual = says "you're up to date"). */
+    static void check(Activity a, boolean manual) {
+        if (!manual) {
+            long last = a.getSharedPreferences("upd", 0).getLong("last", 0);
+            if (System.currentTimeMillis() - last < 6 * 3600_000L) return;
+            a.getSharedPreferences("upd", 0).edit().putLong("last", System.currentTimeMillis()).apply();
+        }
+        if (manual) toast(a, "بدوّر على تحديث…");
+        new Thread(() -> {
+            JSONObject v = null; boolean err = false;
+            try {
+                JSONObject j = new JSONObject(new String(get(BASE + "version.json"), "UTF-8"));
+                if (j.optInt("versionCode") > myCode(a)) v = j;
+            } catch (Throwable t) { err = true; }
+            JSONObject fv = v; boolean fe = err;
+            a.runOnUiThread(() -> {
+                if (a.isFinishing()) return;
+                if (fv != null) offer(a, fv);
+                else if (manual) toast(a, fe ? "مفيش نت، جرّب تاني" : "عندك آخر نسخة ✅ (" + myName(a) + ")");
+            });
+        }).start();
+    }
+
+    static void offer(Activity a, JSONObject v) {
+        String notes = v.optString("notes");
+        new AlertDialog.Builder(a).setTitle("🔄 تحديث جديد لمشواري")
+                .setMessage("نسخة " + v.optString("versionName") + " نزلت (اللي عندك " + myName(a) + ")."
+                        + (notes.isEmpty() ? "" : "\n\n" + notes) + "\n\nبياناتك وصورك مش هتتمسح.")
+                .setPositiveButton("تحديث", (d, w) -> start(a))
+                .setNegativeButton("بعدين", null).show();
+    }
+
+    static void start(Activity a) {
+        if (running) return;
+        if (Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
+            new AlertDialog.Builder(a).setTitle("محتاج إذن مرة واحدة")
+                    .setMessage("هفتحلك الإعدادات: فعّل «Allow from this source» لمشواري، وارجع دوس «تحديث» تاني.")
+                    .setPositiveButton("افتح الإعدادات", (d, w) -> {
+                        try { a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))); }
+                        catch (Exception e) { a.startActivity(new Intent(Settings.ACTION_SECURITY_SETTINGS)); }
+                    })
+                    .setNegativeButton("إلغاء", null).show();
+            return;
+        }
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * a.getResources().getDisplayMetrics().density); box.setPadding(pad, pad, pad, pad / 2);
+        TextView tv = new TextView(a); tv.setText("بيتحمّل… 0%"); tv.setGravity(Gravity.CENTER); tv.setTextSize(16);
+        ProgressBar pb = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal); pb.setMax(100);
+        box.addView(tv); box.addView(pb);
+        AlertDialog dlg = new AlertDialog.Builder(a).setTitle("🔄 تحديث مشواري").setView(box).setCancelable(false).show();
+        running = true;
+        new Thread(() -> {
+            PackageInstaller.Session s = null;
+            try {
+                HttpURLConnection h = open(BASE + "Mishwari.apk");
+                long total = h.getContentLengthLong();
+                PackageInstaller pi = a.getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                p.setAppPackageName(a.getPackageName());
+                if (total > 0) p.setSize(total);
+                s = pi.openSession(pi.createSession(p));
+                try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("Mishwari.apk", 0, total > 0 ? total : -1)) {
+                    byte[] buf = new byte[65536]; long done = 0; int n, lastPct = -1;
+                    while ((n = in.read(buf)) > 0) {
+                        out.write(buf, 0, n); done += n;
+                        int pct = total > 0 ? (int) (done * 100 / total) : 0;
+                        if (pct != lastPct) { lastPct = pct; a.runOnUiThread(() -> { pb.setProgress(pct); tv.setText("بيتحمّل… " + pct + "%"); }); }
+                    }
+                    s.fsync(out);
+                }
+                Intent done = new Intent(a, UpdateDone.class);
+                int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+                s.commit(PendingIntent.getBroadcast(a, 7, done, fl).getIntentSender());
+                s.close();
+                a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, "دوس «Update» في الشاشة اللي هتظهر"); });
+            } catch (Throwable t) {
+                if (s != null) try { s.abandon(); } catch (Throwable ignored) { }
+                a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, "التحميل وقف، اتأكد من النت وجرّب تاني"); });
+            } finally { running = false; }
+        }).start();
+    }
+
+    private static HttpURLConnection open(String url) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setConnectTimeout(15_000); h.setReadTimeout(30_000); h.setInstanceFollowRedirects(true);
+        h.setRequestProperty("Cache-Control", "no-cache");
+        if (h.getResponseCode() >= 400) throw new Exception("HTTP " + h.getResponseCode());
+        return h;
+    }
+
+    private static byte[] get(String url) throws Exception {
+        HttpURLConnection h = open(url);
+        try (InputStream in = h.getInputStream()) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n;
+            while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+            return b.toByteArray();
+        }
+    }
+
+    static void toast(Context c, String m) { Toast.makeText(c, m, Toast.LENGTH_LONG).show(); }
+}

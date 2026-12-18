@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 
@@ -61,6 +61,24 @@
     <button class="btn wide" id="csvBtn">⬇️ نزّل الشهر Excel (CSV)</button>
   </section>
 
+  <!-- ===== Money (فلوسي) ===== -->
+  <section id="v-money" class="view">
+    <div class="bar">
+      <button class="nav" id="fPrev">›</button>
+      <h2 id="fTitle"></h2>
+      <button class="nav" id="fNext">‹</button>
+    </div>
+    <div class="card money" id="fBal"></div>
+    <div class="add3">
+      <button data-add="in" class="a-in">➕<span>فلوس دخلت</span></button>
+      <button data-add="out" class="a-out">➖<span>مصروف</span></button>
+      <button data-add="ded" class="a-ded">✂️<span>خصم</span></button>
+    </div>
+    <div class="card money2" id="fWork"></div>
+    <div class="card"><div class="ch"><b>صرفت في إيه</b></div><div id="fCats"></div></div>
+    <div id="fList"></div>
+  </section>
+
   <!-- ===== Settings ===== -->
   <section id="v-set" class="view">
     <h2>الإعدادات</h2>
@@ -75,6 +93,11 @@
       <label class="sw"><span>📸 صورة مع كل ضغطة</span><input type="checkbox" id="sPhoto"></label>
       <label class="sw"><span>🤳 الكاميرا الأمامية الأول</span><input type="checkbox" id="sFront"></label>
       <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
+    </div>
+    <div class="card form" id="updCard" hidden>
+      <b>التحديثات</b>
+      <small id="updVer" style="display:block;color:var(--mut);margin:4px 0 8px"></small>
+      <button class="btn wide" id="updBtn">🔄 دوّر على تحديث</button>
     </div>
     <div class="card form">
       <b>نسخة احتياطية</b>
@@ -93,7 +116,8 @@
 <nav class="tabs">
   <button data-v="home" class="on"><i>⏱️</i>النهارده</button>
   <button data-v="log"><i>📋</i>السجل</button>
-  <button data-v="month"><i>💰</i>الشهر</button>
+  <button data-v="month"><i>📅</i>الشهر</button>
+  <button data-v="money"><i>💵</i>فلوسي</button>
   <button data-v="set"><i>⚙️</i>الإعدادات</button>
 </nav>
 
@@ -115,8 +139,8 @@
 <div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 <script src="../shared/web/about.js"></script>
-<script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:'1.0'}))</script>
+<script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>
 </html>
