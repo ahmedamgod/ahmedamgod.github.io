@@ -38,6 +38,7 @@ public class MainActivity extends WebShell {
         }, "MishwariWidget");
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public String version() { return Updater.myName(MainActivity.this); }
+            @JavascriptInterface public String updateLog() { return getSharedPreferences("upd", 0).getString("log", ""); }
             @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> Updater.check(MainActivity.this, true)); }
             /** Asks the launcher to put the 4-button widget on the home screen. false = launcher can't (add it by hand). */
             @JavascriptInterface public boolean pinWidget() {

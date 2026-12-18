@@ -766,6 +766,7 @@ async function init() {
   if (window.MishwariApp) {
     $("#updCard").hidden = false;
     try { $("#updVer").textContent = "النسخة اللي عندك: " + MishwariApp.version(); } catch (e) {}
+    try { const l = MishwariApp.updateLog && MishwariApp.updateLog(); if (l) { $("#updLog").hidden = false; $("#updLog").textContent = "آخر محاولة: " + l; } } catch (e) {}
     $("#updBtn").onclick = () => MishwariApp.checkUpdate();
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

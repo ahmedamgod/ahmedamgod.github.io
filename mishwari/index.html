@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 
@@ -148,6 +148,9 @@
       <b>التحديثات</b>
       <small id="updVer" style="display:block;color:var(--mut);margin:4px 0 8px"></small>
       <button class="btn wide" id="updBtn">🔄 دوّر على تحديث</button>
+      <small id="updLog" class="mut" hidden></small>
+      <a class="btn wide" id="updApk" href="https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/mishwari-latest/Mishwari.apk" target="_blank" rel="noopener">⬇️ التحديث ماشتغلش؟ نزّل آخر نسخة بإيدك</a>
+      <small class="mut">بتتفتح في المتصفح وتنزل، افتحها من الإشعار ودوس «Update». بياناتك مش هتتمسح.</small>
     </div>
     <div class="card form">
       <b>نسخة احتياطية</b>
@@ -190,7 +193,7 @@
 <div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

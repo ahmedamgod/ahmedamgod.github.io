@@ -158,6 +158,7 @@ final class Updater {
         box.addView(tv); box.addView(pb);
         AlertDialog dlg = new AlertDialog.Builder(a).setTitle("🔄 تحديث مشواري").setView(box).setCancelable(false).show();
         running = true;
+        boolean quiet = canSilent(a); // ask Android for no "Update" screen only when that can work; else the normal screen
         new Thread(() -> {
             PackageInstaller.Session s = null;
             try {
@@ -167,7 +168,8 @@ final class Updater {
                 PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 p.setAppPackageName(a.getPackageName());
                 if (total > 0) p.setSize(total);
-                if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(quiet ? PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED
+                        : PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
                 s = pi.openSession(pi.createSession(p));
                 try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("Mishwari.apk", 0, total > 0 ? total : -1)) {
                     byte[] buf = new byte[65536]; long done = 0; int n, lastPct = -1;
@@ -179,11 +181,11 @@ final class Updater {
                     s.fsync(out);
                 }
                 a.getSharedPreferences("upd", 0).edit().putBoolean("reopen", true).apply(); // Boot opens the app again after the update
-                Intent done = new Intent(a, UpdateDone.class);
+                Intent done = new Intent(a, UpdateDone.class).putExtra("quiet", quiet);
                 int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                 s.commit(PendingIntent.getBroadcast(a, 7, done, fl).getIntentSender());
                 s.close();
-                a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, canSilent(a) ? "بيتركّب… مشواري هيقفل ويفتح تاني لوحده بالنسخة الجديدة" : "دوس «Update» في الشاشة اللي هتظهر"); });
+                a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, quiet ? "بيتركّب… مشواري هيقفل ويفتح تاني لوحده بالنسخة الجديدة" : "دوس «Update» في الشاشة اللي هتظهر"); });
             } catch (Throwable t) {
                 if (s != null) try { s.abandon(); } catch (Throwable ignored) { }
                 a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, "التحميل وقف، اتأكد من النت وجرّب تاني"); });
@@ -206,6 +208,11 @@ final class Updater {
             while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
             return b.toByteArray();
         }
+    }
+
+    /** What happened last time (for the page's update card). */
+    static void log(Context c, String m) {
+        c.getSharedPreferences("upd", 0).edit().putString("log", new java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale.US).format(new java.util.Date()) + " — " + m).apply();
     }
 
     static void toast(Context c, String m) { Toast.makeText(c, m, Toast.LENGTH_LONG).show(); }
