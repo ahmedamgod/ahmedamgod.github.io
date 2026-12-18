@@ -1,5 +1,12 @@
 package io.github.ahmedamgod.mishwari;
 
+import android.appwidget.AppWidgetManager;
+import android.content.ComponentName;
+import android.content.Intent;
+import android.content.pm.ShortcutInfo;
+import android.content.pm.ShortcutManager;
+import android.graphics.drawable.Icon;
+import android.os.Build;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
 
@@ -24,7 +31,39 @@ public class MainActivity extends WebShell {
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public String version() { return Updater.myName(MainActivity.this); }
             @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> Updater.check(MainActivity.this, true)); }
+            /** Asks the launcher to put the 4-button widget on the home screen. false = launcher can't (add it by hand). */
+            @JavascriptInterface public boolean pinWidget() {
+                if (Build.VERSION.SDK_INT < 26) return false;
+                try {
+                    AppWidgetManager m = getSystemService(AppWidgetManager.class);
+                    return m.isRequestPinAppWidgetSupported() && m.requestPinAppWidget(new ComponentName(MainActivity.this, StepsWidget.class), null, null);
+                } catch (Exception e) { return false; }
+            }
+            /** One step (ride|in|out|home) as its own home-screen icon. */
+            @JavascriptInterface public boolean pinShortcut(String k) { return pin(k); }
         }, "MishwariApp");
         web.postDelayed(() -> { if (!isFinishing()) Updater.check(this, false); }, 3000);
+    }
+
+    static final String[][] STEPS = {{"ride", "ركبت", "ركبت العربية"}, {"in", "الموقع", "دخلت الموقع"}, {"out", "طلعت", "طلعت من الموقع"}, {"home", "البيت", "وصلت البيت"}};
+
+    private boolean pin(String k) {
+        if (Build.VERSION.SDK_INT < 26) return false;
+        for (String[] st : STEPS) {
+            if (!st[0].equals(k)) continue;
+            try {
+                ShortcutManager sm = getSystemService(ShortcutManager.class);
+                if (!sm.isRequestPinShortcutSupported()) return false;
+                int icon = getResources().getIdentifier("sc_" + k, "drawable", getPackageName());
+                ShortcutInfo si = new ShortcutInfo.Builder(this, "pin_" + k).setShortLabel(st[1]).setLongLabel(st[2])
+                        .setIcon(Icon.createWithResource(this, icon))
+                        .setIntent(new Intent(this, MainActivity.class).setAction(Intent.ACTION_VIEW)
+                                .putExtra("url", "https://ahmedamgod.github.io/mishwari/?do=" + k)
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                        .build();
+                return sm.requestPinShortcut(si, null);
+            } catch (Exception e) { return false; }
+        }
+        return false;
     }
 }

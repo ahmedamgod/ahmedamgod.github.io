@@ -151,3 +151,7 @@ h2{margin:6px 0 12px;font-size:21px}
 .form input.amt{font-size:28px;font-weight:900;text-align:center}
 .tabs button{font-size:11.5px}
 input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}input[type=number]{-moz-appearance:textfield}
+.pins .pin4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0 8px}
+.pins .pin4 button{background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px 2px;font-size:12.5px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:4px}
+.pins .pin4 img{width:40px;height:40px}
+.pins .pinNote{display:block;color:var(--mut);font-size:12px;line-height:1.7}.pins .pinNote b{color:var(--tx);direction:ltr;unicode-bidi:isolate}

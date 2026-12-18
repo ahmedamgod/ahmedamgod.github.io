@@ -544,6 +544,13 @@ async function init() {
   $("#sheetBg").onclick = e => { if (e.target.id === "sheetBg") closeSheet(); };
   $("#viewer").onclick = () => $("#viewer").hidden = true;
   bindSet();
+  // Android app: put the widget / one-step icons on the home screen (MainActivity.pinWidget / pinShortcut)
+  if (window.MishwariApp && MishwariApp.pinWidget) {
+    $("#pinSet").hidden = false; $("#pinHome").hidden = !!localStorage.getItem("mishwari_pin_hide");
+    $("#pinHide").onclick = () => { localStorage.setItem("mishwari_pin_hide", "1"); $("#pinHome").hidden = true; toast("هتلاقيها في الإعدادات ⚙️"); };
+    document.querySelectorAll("[data-pinw]").forEach(b => b.onclick = () => toast(MishwariApp.pinWidget() ? "دوس «Add» عشان يتحط على الشاشة" : "ضيفه بإيدك: ضغطة طويلة على الشاشة ← Widgets ← مشواري"));
+    document.querySelectorAll("[data-pin]").forEach(b => b.onclick = () => toast(MishwariApp.pinShortcut(b.dataset.pin) ? "دوس «Add» عشان تتحط على الشاشة" : "اضغط ضغطة طويلة على أيقونة مشواري واسحب الخطوة للشاشة"));
+  }
   // Android app: in-app update (MainActivity's window.MishwariApp → Updater.java)
   if (window.MishwariApp) {
     $("#updCard").hidden = false;

@@ -35,8 +35,9 @@
       "url": "./?do=ride",
       "icons": [
         {
-          "src": "icon-192.png",
-          "sizes": "192x192"
+          "src": "icons/sc_ride.png",
+          "sizes": "192x192",
+          "type": "image/png"
         }
       ]
     },
@@ -46,8 +47,9 @@
       "url": "./?do=in",
       "icons": [
         {
-          "src": "icon-192.png",
-          "sizes": "192x192"
+          "src": "icons/sc_in.png",
+          "sizes": "192x192",
+          "type": "image/png"
         }
       ]
     },
@@ -57,8 +59,9 @@
       "url": "./?do=out",
       "icons": [
         {
-          "src": "icon-192.png",
-          "sizes": "192x192"
+          "src": "icons/sc_out.png",
+          "sizes": "192x192",
+          "type": "image/png"
         }
       ]
     },
@@ -68,8 +71,9 @@
       "url": "./?do=home",
       "icons": [
         {
-          "src": "icon-192.png",
-          "sizes": "192x192"
+          "src": "icons/sc_home.png",
+          "sizes": "192x192",
+          "type": "image/png"
         }
       ]
     }

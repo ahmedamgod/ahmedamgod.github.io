@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 
@@ -40,6 +40,17 @@
     </div>
 
     <div class="card money" id="homeMoney"></div>
+    <div class="card pins" id="pinHome" hidden>
+      <div class="ch"><b>📌 زراير مشواري على الشاشة</b><button class="link" id="pinHide">مش دلوقتي</button></div>
+      <button class="btn pri wide" data-pinw>➕ ضيف الويدجت (الـ ٤ زراير مع بعض)</button>
+      <div class="pin4">
+        <button data-pin="ride"><img src="icons/sc_ride.png" alt="">ركبت</button>
+        <button data-pin="in"><img src="icons/sc_in.png" alt="">الموقع</button>
+        <button data-pin="out"><img src="icons/sc_out.png" alt="">طلعت</button>
+        <button data-pin="home"><img src="icons/sc_home.png" alt="">البيت</button>
+      </div>
+      <small class="pinNote">دوس على أي واحدة وهيظهرلك «Add» ← دوسها. لو ماظهرش حاجة: <b>App info → Other permissions → Home screen shortcuts → Allow</b> وجرّب تاني.</small>
+    </div>
   </section>
 
   <!-- ===== Log ===== -->
@@ -94,6 +105,17 @@
       <label class="sw"><span>🤳 الكاميرا الأمامية الأول</span><input type="checkbox" id="sFront"></label>
       <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
     </div>
+<div class="card pins" id="pinSet" hidden>
+      <div class="ch"><b>📌 زراير مشواري على الشاشة</b></div>
+      <button class="btn pri wide" data-pinw>➕ ضيف الويدجت (الـ ٤ زراير مع بعض)</button>
+      <div class="pin4">
+        <button data-pin="ride"><img src="icons/sc_ride.png" alt="">ركبت</button>
+        <button data-pin="in"><img src="icons/sc_in.png" alt="">الموقع</button>
+        <button data-pin="out"><img src="icons/sc_out.png" alt="">طلعت</button>
+        <button data-pin="home"><img src="icons/sc_home.png" alt="">البيت</button>
+      </div>
+      <small class="pinNote">دوس على أي واحدة وهيظهرلك «Add» ← دوسها. لو ماظهرش حاجة: <b>App info → Other permissions → Home screen shortcuts → Allow</b> وجرّب تاني.</small>
+    </div>
     <div class="card form" id="updCard" hidden>
       <b>التحديثات</b>
       <small id="updVer" style="display:block;color:var(--mut);margin:4px 0 8px"></small>
@@ -139,7 +161,7 @@
 <div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>
