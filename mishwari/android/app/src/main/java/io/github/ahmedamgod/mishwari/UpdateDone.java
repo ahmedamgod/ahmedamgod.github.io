@@ -20,7 +20,8 @@ public class UpdateDone extends BroadcastReceiver {
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(confirm); }
-        } else if (st != PackageInstaller.STATUS_SUCCESS && st != PackageInstaller.STATUS_FAILURE_ABORTED) {
+        } else if (st != PackageInstaller.STATUS_SUCCESS) c.getSharedPreferences("upd", 0).edit().putBoolean("reopen", false).apply();
+        if (st != PackageInstaller.STATUS_PENDING_USER_ACTION && st != PackageInstaller.STATUS_SUCCESS && st != PackageInstaller.STATUS_FAILURE_ABORTED) {
             String msg = i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
             Toast.makeText(c, "التحديث ماتمّش" + (msg != null ? ": " + msg : ""), Toast.LENGTH_LONG).show();
         }

@@ -178,11 +178,12 @@ final class Updater {
                     }
                     s.fsync(out);
                 }
+                a.getSharedPreferences("upd", 0).edit().putBoolean("reopen", true).apply(); // Boot opens the app again after the update
                 Intent done = new Intent(a, UpdateDone.class);
                 int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
                 s.commit(PendingIntent.getBroadcast(a, 7, done, fl).getIntentSender());
                 s.close();
-                a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, "دوس «Update» في الشاشة اللي هتظهر"); });
+                a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, canSilent(a) ? "بيتركّب… مشواري هيقفل ويفتح تاني لوحده بالنسخة الجديدة" : "دوس «Update» في الشاشة اللي هتظهر"); });
             } catch (Throwable t) {
                 if (s != null) try { s.abandon(); } catch (Throwable ignored) { }
                 a.runOnUiThread(() -> { try { dlg.dismiss(); } catch (Exception ignored) { } toast(a, "التحميل وقف، اتأكد من النت وجرّب تاني"); });
