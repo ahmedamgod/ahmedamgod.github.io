@@ -922,7 +922,8 @@
       S.googleLogin ? h("div", { class: "or-line" }, h("span", null, "أو")) : null,
       S.googleLogin ? googleButton("signin", "ادخل بحساب جوجل", async (token) => {
         err.textContent = "";
-        try { await S.googleLogin(token); } catch (ex) { err.textContent = errMsg(ex); }
+        try { await S.googleLogin(token); }
+        catch (ex) { S.takeNotice && S.takeNotice(); const m = errMsg(ex); err.textContent = m; toast(m, "err"); }
       }) : null,
       h("a", { href: "#", class: "link small muted", style: "text-align:center", onclick: (e) => { e.preventDefault(); forgotHelp(); } }, "نسيت اسم المستخدم أو الباسورد؟"),
       h("a", { class: "btn", href: "#/signup", style: "margin-top:6px" }, "مش عندك حساب؟ اطلب حساب جديد"),
@@ -1085,8 +1086,8 @@
       if (!S.googleSignupStart) return;
       if (gAcc) {
         gBox.appendChild(h("div", { class: "badge ok" }, h("div", { class: "badge-title" }, "✓ هتسجّل بـ " + gAcc.email),
-          h("div", { class: "badge-sub" }, "مش محتاج اسم مستخدم ولا باسورد، هتدخل بعد كده بزرار جوجل."),
-          h("button", { class: "btn small", type: "button", style: "margin-top:8px", onclick: async () => { await S.googleSignupCancel(); gAcc = null; userBox.hidden = false; pwBox.hidden = false; [username, pass, pass2].forEach((i) => { i.required = true; }); drawGoogle(); } }, "إلغاء واستخدم يوزر وباسورد")));
+          h("div", { class: "badge-sub" }, "هتقدر تدخل بزرار جوجل. واختار كمان اسم مستخدم وباسورد تحت، تدخل بيهم لو جوجل مش متاح."),
+          h("button", { class: "btn small", type: "button", style: "margin-top:8px", onclick: async () => { await S.googleSignupCancel(); gAcc = null; drawGoogle(); } }, "إلغاء (مش عايز جوجل)")));
         return;
       }
       gBox.appendChild(googleButton("signup", "سجّل بحساب جوجل", async (token) => {
@@ -1094,7 +1095,8 @@
           const r = await S.googleSignupStart(token);
           if (r.existing) { toast("إنت عندك حساب بالفعل ✓", "ok"); return; }
           gAcc = r; if (!name.value) name.value = r.name || "";
-          userBox.hidden = true; pwBox.hidden = true; [username, pass, pass2].forEach((i) => { i.required = false; }); drawGoogle();
+          if (!username.value && r.email) username.value = r.email.split("@")[0].toLowerCase().replace(/[^a-z0-9._-]/g, "").slice(0, 30);
+          drawGoogle();
           toast("تمام ✓ كمّل بياناتك تحت", "ok");
         } catch (ex) { toast(errMsg(ex), "err"); }
       }));
@@ -1108,11 +1110,12 @@
         if (mode === "join" && !code.value) { toast("اختار مشروعك من القايمة", "err"); plist.scrollIntoView({ block: "center" }); return; }
         if (mode === "new" && projectName.value.trim().length < 3) { toast("اكتب اسم المشروع", "err"); projectName.focus(); return; }
         if (!name.value.trim()) { toast("اكتب اسمك", "err"); return; }
+        if (pass.value !== pass2.value) { toast("الباسورد مش زي بعضه في الخانتين", "err"); return; }
         const gph = toWesternDigits(phone.value).replace(/[^\d+]/g, "");
         if (gph.length < 8) { toast("اكتب رقم تليفون صحيح", "err"); return; }
         busy(btn, true, "بيبعت...");
         try {
-          await S.registerGoogle({ name: name.value.trim(), jobTitle: jobPick.value(), company: company.value.trim(), phone: gph,
+          await S.registerGoogle({ username: username.value, password: pass.value, name: name.value.trim(), jobTitle: jobPick.value(), company: company.value.trim(), phone: gph,
             code: mode === "join" ? code.value : "", newProjectName: mode === "new" ? projectName.value.trim() : "" });
           toast("طلبك اتبعت ✓", "ok");
         } catch (err) { toast(errMsg(err), "err"); busy(btn, false); }
@@ -2814,7 +2817,7 @@
   }, Math.max(0, 1700 - (Date.now() - splashStart)));
 
   /* ---------- update check: shows a banner when a newer version is published ---------- */
-  const APP_VERSION = 57;
+  const APP_VERSION = 58;
   async function hardReload() {
     try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map((r) => r.unregister())); } catch (e) {}
     try { const ks = await caches.keys(); await Promise.all(ks.map((k) => caches.delete(k))); } catch (e) {}

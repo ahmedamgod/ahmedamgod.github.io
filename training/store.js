@@ -582,6 +582,7 @@
       return s.exists ? Object.assign({ id: s.id }, s.data()) : null;
     }
     let selfUnsub = null, authNotice = "";
+    const GOOGLE_UNKNOWN = "حساب جوجل ده مش متسجل في التطبيق لسه. دوس «مش عندك حساب؟ اطلب حساب جديد» تحت وسجّل بنفس الجيميل.";
     let onUser = async () => {}, googleCheck = false;
     const googleProvider = () => { const p = new firebase.auth.GoogleAuthProvider(); p.setCustomParameters({ prompt: "select_account" }); return p; };
     function googleError(e) {
@@ -705,7 +706,8 @@
           // a Google account that isn't tied to any app account: don't leave an empty login behind
           try { if (cred.additionalUserInfo && cred.additionalUserInfo.isNewUser) await fu.delete(); else await auth.signOut(); } catch (e) { await auth.signOut().catch(() => {}); }
           googleCheck = false;
-          throw new Error("حساب جوجل ده مش متسجل في التطبيق. دوس «اطلب حساب جديد» واختار التسجيل بجوجل، أو ادخل باسم المستخدم واربطه");
+          authNotice = GOOGLE_UNKNOWN;
+          throw new Error(GOOGLE_UNKNOWN);
         }
         googleCheck = false;
         await onUser(fu);
@@ -727,20 +729,24 @@
         googleCheck = false;
       },
       /** sign-up with Google, step 2: write the request for the signed-in Google account (no password) */
-      async registerGoogle({ name, jobTitle, company, phone, code, newProjectName }) {
+      async registerGoogle({ username, password, name, jobTitle, company, phone, code, newProjectName }) {
         const fu = auth.currentUser;
         if (!fu) throw new Error("ادخل بجوجل الأول");
+        username = cleanUsername(username); checkUsername(username);
+        if (String(password).length < 6) throw new Error("الباسورد لازم يكون 6 حروف أو أرقام على الأقل");
+        if ((await db.collection("logins").doc(username).get()).exists) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره");
         let joinPid = null, joinName = "";
         if (!newProjectName) {
           const p = await this.lookupCode(code);
           if (!p) throw new Error("اختار مشروعك من القايمة");
           joinPid = p.pid; joinName = p.name || "";
         }
-        // a username from the Gmail address, unique
-        let base = cleanUsername((fu.email || "user").split("@")[0]).replace(/[^a-z0-9._-]/g, "").slice(0, 24);
-        if (base.length < 3 || base === MASTER_USERNAME) base = "user" + base;
-        let username = base, n = 1;
-        while ((await db.collection("logins").doc(username).get()).exists) username = base + (++n);
+        // the same account also gets a username + password (fake email), for when Google isn't at hand
+        const fake = usernameToEmail(username);
+        if (!(fu.providerData || []).some((p) => p.providerId === "password")) {
+          try { await fu.linkWithCredential(firebase.auth.EmailAuthProvider.credential(fake, password)); }
+          catch (e) { const c = String(e && e.code || ""); if (c.includes("already-in-use")) throw new Error("اسم المستخدم ده موجود قبل كده، اختار غيره"); throw authError(e); }
+        }
         try {
           let projectId = joinPid, extra = { role: "officer" };
           if (newProjectName) {
@@ -751,7 +757,7 @@
             projectId = ref.id; extra = { role: "master", isOwner: true };
           }
           await db.collection("users").doc(fu.uid).set(Object.assign({ username, name, jobTitle, position: jobTitle, company, phone, google: fu.email || "", projectId, projectName: newProjectName || joinName, active: false, status: "pending", ts: Date.now() }, extra));
-          await db.collection("logins").doc(username).set({ email: fu.email || "", uid: fu.uid, google: true });
+          await db.collection("logins").doc(username).set({ email: fake, uid: fu.uid, google: true });
         } catch (e) { throw authError(e); }
         googleCheck = false;
         await onUser(fu);
