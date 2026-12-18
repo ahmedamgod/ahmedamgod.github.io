@@ -1,0 +1,447 @@
+/* مشواري — يحسب وقت ركوب العربية، دخول الموقع، الخروج منه، والرجوع. كل ضغطة بتاخد صورة مختوم عليها الوقت.
+ * كل البيانات على الموبايل (IndexedDB): store "shifts" = الأيام، store "photos" = الصور (Blob).
+ * shift = {id, date:"YYYY-MM-DD" (يوم ركوب العربية), ev:{ride,in,out,home: {t:ms, photo:id|null}}, done:bool, manual:bool}
+ */
+"use strict";
+const $ = s => document.querySelector(s);
+const STEPS = [
+  { k: "ride", lbl: "ركبت العربية", short: "ركبت", ic: "🚐", state: "في الطريق للموقع", col: "#ffb020", cls: "" },
+  { k: "in",   lbl: "دخلت الموقع",  short: "الموقع", ic: "🏗️", state: "جوّه الموقع", col: "#22c55e", cls: "go2" },
+  { k: "out",  lbl: "طلعت من الموقع", short: "طلعت", ic: "🚪", state: "راجع من الموقع", col: "#ef4444", cls: "go3" },
+  { k: "home", lbl: "نزلت من العربية", short: "وصلت", ic: "🏠", state: "خلّصت اليوم 👏", col: "#3b82f6", cls: "go4" }
+];
+const DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const DEF = { salary: 20000, days: 30, friMult: 1, cycle: 1, due: "", photo: true, front: false, loc: false };
+let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("mishwari_set") || "{}"));
+const saveS = () => localStorage.setItem("mishwari_set", JSON.stringify(S));
+
+/* ---------- IndexedDB ---------- */
+let _db;
+function db() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("mishwari", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("shifts", { keyPath: "id" }); r.result.createObjectStore("photos", { keyPath: "id" }); };
+    r.onsuccess = () => res(_db = r.result); r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn) {
+  return db().then(d => new Promise((res, rej) => {
+    const t = d.transaction(store, mode), s = t.objectStore(store); let out;
+    const q = fn(s); if (q) q.onsuccess = () => out = q.result;
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+  }));
+}
+const dbAll = st => tx(st, "readonly", s => s.getAll());
+const dbGet = (st, id) => tx(st, "readonly", s => s.get(id));
+const dbPut = (st, v) => tx(st, "readwrite", s => s.put(v));
+const dbDel = (st, id) => tx(st, "readwrite", s => s.delete(id));
+
+/* ---------- helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parseYmd = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+function tm(t) { const d = new Date(t); let h = d.getHours(); const ap = h < 12 ? "ص" : "م"; h = h % 12 || 12; return h + ":" + pad(d.getMinutes()) + " " + ap; }
+function hhmm(t) { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function clock(ms) { ms = Math.max(0, ms); const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60); }
+function dur(ms) { if (ms == null || ms < 0) return "—"; const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + " س " + (m % 60) + " د" : m + " د"; }
+const hrs = ms => (ms / 3600000).toFixed(1);
+const money = n => Math.round(n).toLocaleString("en-US");
+const dayName = s => DAYS[parseYmd(s).getDay()];
+const isFri = s => parseYmd(s).getDay() === 5;
+const daily = () => S.salary / (S.days || 30);
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2200); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* durations of one shift (live if not finished) */
+function calc(sh, now) {
+  const e = sh.ev, g = k => e[k] && e[k].t, live = !sh.done ? now : null;
+  const seg = (a, b) => g(a) == null ? null : g(b) != null ? g(b) - g(a) : (live && nextKey(sh) === b ? live - g(a) : null);
+  const to = seg("ride", "in"), site = seg("in", "out"), back = seg("out", "home");
+  const first = g("ride") ?? g("in"), last = g("home") ?? g("out") ?? g("in") ?? (live || null);
+  const total = first != null && last != null ? (sh.done ? last : (live || last)) - first : null;
+  return { to, site, back, total };
+}
+const nextKey = sh => { for (const s of STEPS) if (!sh.ev[s.k]) return s.k; return null; };
+
+/* ---------- state ---------- */
+let shifts = [], photoURLs = {}, active = null;
+async function load() {
+  shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
+  active = shifts.find(s => !s.done) || null;
+}
+const startT = s => String((s.ev.ride || s.ev.in || s.ev.out || s.ev.home || { t: 0 }).t).padStart(15, "0");
+async function photoURL(id) {
+  if (!id) return null; if (photoURLs[id]) return photoURLs[id];
+  const p = await dbGet("photos", id); if (!p) return null;
+  return photoURLs[id] = URL.createObjectURL(p.blob);
+}
+
+/* ---------- main action ---------- */
+let busy = false;
+async function press() {
+  if (busy) return; busy = true;
+  try {
+    const sh = active || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: false };
+    const k = nextKey(sh), step = STEPS.find(s => s.k === k);
+    let photo = null;
+    if (S.photo) {
+      const r = await camera(step);
+      if (r === undefined) return; // cancelled
+      photo = r;
+    }
+    const t = photo ? photo.t : Date.now();
+    if (!active) sh.date = ymd(new Date(t));
+    if (photo) await dbPut("photos", { id: photo.id, blob: photo.blob, t, step: k, shift: sh.id });
+    sh.ev[k] = { t, photo: photo ? photo.id : null };
+    if (k === "home") sh.done = true;
+    await dbPut("shifts", sh);
+    if (navigator.vibrate) navigator.vibrate(60);
+    toast(step.ic + " " + step.lbl + " — " + tm(t));
+    await load(); renderAll();
+  } finally { busy = false; }
+}
+async function undo() {
+  if (!active) return;
+  const ks = STEPS.map(s => s.k).filter(k => active.ev[k]); const k = ks.pop(); if (!k) return;
+  if (!confirm("تلغي «" + STEPS.find(s => s.k === k).lbl + "» الساعة " + tm(active.ev[k].t) + "؟")) return;
+  if (active.ev[k].photo) await dbDel("photos", active.ev[k].photo);
+  delete active.ev[k];
+  if (!ks.length) await dbDel("shifts", active.id); else await dbPut("shifts", active);
+  await load(); renderAll();
+}
+async function closeDay() {
+  if (!active || !confirm("تقفل اليوم ده من غير «نزلت من العربية»؟")) return;
+  active.done = true; await dbPut("shifts", active); await load(); renderAll();
+}
+
+/* ---------- camera + stamp ---------- */
+let stream = null, facing = null;
+function camera(step) {
+  return new Promise(async resolve => {
+    const cam = $("#cam"), v = $("#camV");
+    $("#camLbl").textContent = step.ic + " " + step.lbl;
+    const tick = () => $("#camTime").textContent = tm(Date.now());
+    tick(); const iv = setInterval(tick, 1000);
+    const done = r => { clearInterval(iv); stopCam(); cam.hidden = true; resolve(r); };
+    if (facing == null) facing = S.front ? "user" : "environment";
+    const loc = S.loc ? getLoc() : Promise.resolve(null);
+    const start = async () => {
+      stopCam();
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      v.srcObject = stream; cam.classList.toggle("mirror", facing === "user");
+      await v.play().catch(() => {});
+    };
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
+      cam.hidden = false; await start();
+    } catch (e) {
+      cam.hidden = true; clearInterval(iv);
+      return resolve(await filePhoto(step, loc)); // fallback: phone camera app
+    }
+    $("#camShot").onclick = async () => {
+      if (!v.videoWidth) return;
+      const t = Date.now(); document.body.insertAdjacentHTML("beforeend", '<div class="flash"></div>');
+      setTimeout(() => { const f = document.querySelector(".flash"); f && f.remove(); }, 400);
+      const blob = await stampImg(v, v.videoWidth, v.videoHeight, step, t, await withTimeout(loc, 1500), facing === "user");
+      done({ id: "p" + t, blob, t });
+    };
+    $("#camFlip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; try { await start(); } catch (e) { toast("مفيش كاميرا تانية"); } };
+    $("#camSkip").onclick = () => done(null);
+    $("#camX").onclick = () => done(undefined);
+  });
+}
+function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function filePhoto(step, loc) {
+  return new Promise(resolve => {
+    const inp = $("#camFile"); inp.value = "";
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return resolve(null);
+      const t = Date.now(), img = new Image(); img.src = URL.createObjectURL(f);
+      await img.decode().catch(() => {});
+      resolve({ id: "p" + t, blob: await stampImg(img, img.naturalWidth, img.naturalHeight, step, t, await withTimeout(loc, 1500)), t });
+    };
+    inp.click();
+    // لو قفل الكاميرا من غير صورة، نسجل الوقت بدون صورة
+    window.addEventListener("focus", () => setTimeout(() => { if (!inp.files.length) resolve(null); }, 1200), { once: true });
+  });
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+function getLoc() {
+  return new Promise(r => {
+    if (!navigator.geolocation) return r(null);
+    navigator.geolocation.getCurrentPosition(p => r(p.coords), () => r(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+}
+async function stampImg(src, w, h, step, t, loc, mirror) {
+  const max = 1280, sc = Math.min(1, max / Math.max(w, h)), W = Math.round(w * sc), H = Math.round(h * sc);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  if (mirror) { x.translate(W, 0); x.scale(-1, 1); }
+  x.drawImage(src, 0, 0, W, H); x.setTransform(1, 0, 0, 1, 0, 0);
+  try { await document.fonts.load("900 40px Cairo", "١٢:٠٠ ركبت"); } catch (e) {}
+  const u = Math.min(W, H) / 100, d = new Date(t), band = u * 30;
+  const g = x.createLinearGradient(0, H - band * 1.3, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(.35, "rgba(0,0,0,.65)"); g.addColorStop(1, "rgba(0,0,0,.85)");
+  x.fillStyle = g; x.fillRect(0, H - band * 1.3, W, band * 1.3);
+  x.fillStyle = step.col; x.fillRect(0, H - u * 1.2, W, u * 1.2);
+  x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "alphabetic";
+  const R = W - u * 4;
+  x.fillStyle = "#fff"; x.font = "900 " + (u * 11) + "px Cairo, sans-serif";
+  x.fillText(tm(t), R, H - u * 13);
+  x.font = "800 " + (u * 5) + "px Cairo, sans-serif"; x.fillStyle = step.col;
+  x.fillText(step.ic + " " + step.lbl, R, H - u * 25);
+  x.fillStyle = "#e5e7eb"; x.font = "700 " + (u * 4) + "px Cairo, sans-serif";
+  x.fillText(DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear() + "  •  " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()), R, H - u * 5.5);
+  x.textAlign = "left"; x.direction = "ltr"; x.font = "800 " + (u * 3.6) + "px Cairo, sans-serif"; x.fillStyle = "rgba(255,255,255,.75)";
+  x.fillText("مشواري", u * 4, H - u * 5.5);
+  if (loc) { x.font = "600 " + (u * 3) + "px Cairo, sans-serif"; x.fillText("📍 " + loc.latitude.toFixed(5) + ", " + loc.longitude.toFixed(5), u * 4, H - u * 11); }
+  return new Promise(r => c.toBlob(r, "image/jpeg", .82));
+}
+
+/* ---------- render: home ---------- */
+function renderHome() {
+  const now = Date.now(), sh = active, k = sh ? nextKey(sh) : "ride";
+  const step = STEPS.find(s => s.k === k);
+  const lastK = sh ? STEPS.map(s => s.k).filter(x => sh.ev[x]).pop() : null;
+  const lastS = lastK && STEPS.find(s => s.k === lastK);
+  const hero = $("#hero");
+  hero.style.setProperty("--stc", lastS ? lastS.col : "#8c99b5");
+  $("#stateLbl").textContent = lastS ? lastS.state : "مستني تبدأ يومك";
+  $("#timer").textContent = lastS ? clock(now - sh.ev[lastK].t) : "00:00:00";
+  $("#sinceLbl").textContent = lastS ? "من " + tm(sh.ev[lastK].t) + (sh.ev.ride && lastK !== "ride" ? " • من ساعة ما ركبت: " + dur(now - sh.ev.ride.t) : "") : (S.due ? "المطلوب توصل الموقع " + tm(parseYmd(ymd(new Date())).getTime() + toMin(S.due) * 60000) : "دوس الزرار أول ما تركب العربية");
+  $("#stepsBar").innerHTML = STEPS.map(s => {
+    const e = sh && sh.ev[s.k], cls = e ? "done" : s.k === k ? "cur" : "";
+    return `<div class="st ${cls}"><i>${s.ic}</i>${s.short}<span class="t">${e ? hhmm(e.t) : ""}</span></div>`;
+  }).join("");
+  const b = $("#mainBtn"); b.className = "big " + step.cls; $("#mainIc").textContent = step.ic; $("#mainTx").textContent = step.lbl;
+  $("#undoBtn").hidden = !sh; $("#closeBtn").hidden = !(sh && sh.ev.out);
+
+  // today = active shift, else last shift that started today
+  const today = sh || shifts.find(s => s.date === ymd(new Date()));
+  const c = today ? calc(today, now) : {};
+  $("#todayStats").innerHTML = [["🚐 رايح", c.to], ["🏗️ في الموقع", c.site], ["🏠 راجع", c.back]]
+    .map(([l, v]) => `<div class="stat"><small>${l}</small><b>${dur(v)}</b></div>`).join("");
+  const tag = $("#todayTag");
+  if (today && isFri(today.date)) { tag.className = "tag fri"; tag.textContent = "جمعة — يوم إضافي ✨"; }
+  else { const lt = today && lateness(today); tag.className = "tag" + (lt ? lt.cls : ""); tag.textContent = lt ? lt.txt : DAYS[new Date().getDay()]; }
+  renderTimeline(today, $("#timeline"), now);
+  $("#homeMoney").innerHTML = moneyHTML(period(new Date()), true);
+}
+const toMin = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+function lateness(sh) {
+  if (!S.due || !sh.ev.in) return null;
+  const d = new Date(sh.ev.in.t), diff = d.getHours() * 60 + d.getMinutes() - toMin(S.due);
+  if (diff > 0) return { cls: " bad", txt: "اتأخرت " + dur(diff * 60000) };
+  return { cls: " ok", txt: diff === 0 ? "وصلت في المعاد" : "وصلت بدري " + dur(-diff * 60000) };
+}
+async function renderTimeline(sh, el, now) {
+  if (!sh) { el.innerHTML = '<div class="empty">لسه مفيش حاجة النهارده.<br>أول ما تركب العربية دوس الزرار اللي فوق 👆</div>'; return; }
+  const c = calc(sh, now), durs = { ride: ["الطريق للموقع", c.to], in: ["في الموقع", c.site], out: ["الطريق للبيت", c.back] };
+  let h = "";
+  for (const s of STEPS) {
+    const e = sh.ev[s.k]; if (!e) continue;
+    h += `<div class="ev"><div class="eic">${s.ic}</div><div class="ebody"><b>${s.lbl}</b><small>${dayName(ymd(new Date(e.t)))} ${new Date(e.t).getDate()} ${MONTHS[new Date(e.t).getMonth()]}</small></div>
+      <div class="et">${tm(e.t)}</div>${e.photo ? `<img data-ph="${e.photo}" alt="">` : ""}</div>`;
+    if (durs[s.k] && durs[s.k][1] != null) h += `<div class="dur">⏳ ${durs[s.k][0]}: ${dur(durs[s.k][1])}${sh.ev[STEPS[STEPS.indexOf(s) + 1].k] ? "" : " (لسه شغال)"}</div>`;
+  }
+  el.innerHTML = h;
+  fillPhotos(el);
+}
+async function fillPhotos(el) {
+  for (const im of el.querySelectorAll("img[data-ph]")) {
+    const u = await photoURL(im.dataset.ph); if (u) { im.src = u; im.onclick = () => view(u); } else im.remove();
+  }
+}
+function view(u) { $("#viewerImg").src = u; $("#viewer").hidden = false; }
+
+/* ---------- money / periods ---------- */
+function period(ref) {
+  const c = Math.min(28, Math.max(1, S.cycle | 0 || 1));
+  let y = ref.getFullYear(), m = ref.getMonth(); if (ref.getDate() < c) m--;
+  const from = new Date(y, m, c), to = new Date(y, m + 1, c - 1);
+  return { from, to, a: ymd(from), b: ymd(to), title: c === 1 ? MONTHS[from.getMonth()] + " " + from.getFullYear() : `${c} ${MONTHS[from.getMonth()]} ← ${c - 1 || ""} ${MONTHS[to.getMonth()]}` };
+}
+function stats(p) {
+  const list = shifts.filter(s => s.date >= p.a && s.date <= p.b), now = Date.now();
+  let site = 0, travel = 0, away = 0, fri = 0, days = 0, arr = [], late = 0;
+  const per = {};
+  for (const s of list) {
+    const c = calc(s, now);
+    site += c.site || 0; travel += (c.to || 0) + (c.back || 0); away += c.total || 0;
+    if (!per[s.date]) { per[s.date] = 0; days++; if (isFri(s.date)) fri++; }
+    per[s.date] += c.site || 0;
+    if (s.ev.in) { const d = new Date(s.ev.in.t); arr.push(d.getHours() * 60 + d.getMinutes()); const lt = lateness(s); if (lt && lt.cls === " bad") late++; }
+  }
+  const avgIn = arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : null;
+  return { list, site, travel, away, fri, days, normal: days - fri, per, avgIn, late };
+}
+function moneyHTML(p, short) {
+  const st = stats(p), extra = st.fri * daily() * (S.friMult || 1), total = S.salary + extra;
+  return `<div class="mt">${short ? "المتوقع للشهر ده (" + esc(p.title) + ")" : "المرتب المتوقع"}</div>
+    <div class="mv">${money(total)} <small>جنيه</small></div>
+    <div class="ml"><span>المرتب الأساسي</span><span>${money(S.salary)}</span></div>
+    <div class="ml"><span>إضافي الجمعة (${st.fri} × ${money(daily() * (S.friMult || 1))})</span><span>+ ${money(extra)}</span></div>
+    ${short ? "" : `<div class="ml"><span>اليوم بـ</span><span>${daily().toFixed(2)} جنيه</span></div>`}`;
+}
+
+/* ---------- render: log ---------- */
+function renderLog() {
+  const el = $("#logList");
+  if (!shifts.length) { el.innerHTML = '<div class="card empty">السجل فاضي. أيامك هتظهر هنا أول بأول.</div>'; return; }
+  let h = "", cur = "";
+  for (const s of shifts) {
+    const d = parseYmd(s.date), mk = MONTHS[d.getMonth()] + " " + d.getFullYear();
+    if (mk !== cur) { h += `<div class="mh">${mk}</div>`; cur = mk; }
+    const c = calc(s, Date.now()), e = s.ev, f = isFri(s.date);
+    const times = [e.ride, e.in, e.out, e.home].map(x => x ? hhmm(x.t) : "--:--").join(" → ");
+    h += `<button class="day${f ? " fri" : ""}" data-id="${s.id}"><div class="dd"><b>${d.getDate()}</b><small>${dayName(s.date)}</small></div>
+      <div class="di"><b>${f ? "✨ جمعة إضافي" : s.done ? "يوم شغل" : "⏳ شغال دلوقتي"}</b>${s.manual ? " • يدوي" : ""}<div class="dt">${times}</div>
+      رايح ${dur(c.to)} • راجع ${dur(c.back)}</div>
+      <div class="dh"><b>${c.site != null ? hrs(c.site) : "—"}</b><small>ساعة موقع</small></div></button>`;
+  }
+  el.innerHTML = h;
+  el.querySelectorAll(".day").forEach(b => b.onclick = () => openShift(b.dataset.id));
+}
+
+/* ---------- shift sheet: details + edit ---------- */
+function sheet(html) { $("#sheet").innerHTML = html; $("#sheetBg").hidden = false; }
+function closeSheet() { $("#sheetBg").hidden = true; }
+async function openShift(id) {
+  const s = id ? shifts.find(x => x.id === id) : null;
+  const sh = s || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: true, manual: true };
+  const c = calc(sh, Date.now());
+  const ph = STEPS.filter(x => sh.ev[x.k] && sh.ev[x.k].photo);
+  sheet(`<h3>${s ? dayName(sh.date) + " " + parseYmd(sh.date).getDate() + " " + MONTHS[parseYmd(sh.date).getMonth()] : "إضافة يوم يدوي"} ${s && isFri(sh.date) ? '<span class="tag fri">إضافي</span>' : ""}</h3>
+    ${s ? `<div class="row3"><div class="stat"><small>رايح</small><b>${dur(c.to)}</b></div><div class="stat"><small>الموقع</small><b>${dur(c.site)}</b></div><div class="stat"><small>راجع</small><b>${dur(c.back)}</b></div></div>
+    <div class="stat" style="margin-bottom:10px"><small>من ساعة ما ركبت لحد ما نزلت</small><b>${dur(c.total)}</b></div>` : ""}
+    ${ph.length ? `<div class="photos">${ph.map(x => `<figure><img data-ph="${sh.ev[x.k].photo}" alt=""><figcaption>${x.ic} ${x.lbl}</figcaption></figure>`).join("")}</div>` : ""}
+    <div class="form">
+      <label>التاريخ<input type="date" id="eDate" value="${sh.date}"></label>
+      ${STEPS.map(x => `<label>${x.ic} ${x.lbl}<input type="time" id="e_${x.k}" value="${sh.ev[x.k] ? hhmm(sh.ev[x.k].t) : ""}"></label>`).join("")}
+      <small style="color:var(--mut)">لو رجعت بعد نص الليل، الوقت هيتحسب على اليوم اللي بعده لوحده.</small>
+    </div>
+    <div class="btns"><button class="btn pri" id="eSave">💾 حفظ</button>${s ? '<button class="btn dan" id="eDel">🗑️ مسح اليوم</button>' : ""}</div>
+    <button class="btn wide" id="eClose">إغلاق</button>`);
+  fillPhotos($("#sheet"));
+  $("#eClose").onclick = closeSheet;
+  $("#eSave").onclick = async () => {
+    const date = $("#eDate").value; if (!date) return toast("اختار التاريخ");
+    const base = parseYmd(date).getTime(); let prev = null, any = false;
+    for (const x of STEPS) {
+      const v = $("#e_" + x.k).value;
+      if (!v) { if (sh.ev[x.k] && sh.ev[x.k].photo) await dbDel("photos", sh.ev[x.k].photo); delete sh.ev[x.k]; continue; }
+      let t = base + toMin(v) * 60000; if (prev != null && t < prev) t += 86400000; prev = t; any = true;
+      sh.ev[x.k] = { t, photo: sh.ev[x.k] ? sh.ev[x.k].photo : null };
+    }
+    if (!any) return toast("اكتب وقت واحد على الأقل");
+    sh.date = date; if (!s) sh.done = true;
+    if (sh.ev.home) sh.done = true;
+    await dbPut("shifts", sh); closeSheet(); await load(); renderAll(); toast("اتحفظ ✅");
+  };
+  if (s) $("#eDel").onclick = async () => {
+    if (!confirm("تمسح اليوم ده وصوره؟")) return;
+    for (const x of STEPS) if (sh.ev[x.k] && sh.ev[x.k].photo) await dbDel("photos", sh.ev[x.k].photo);
+    await dbDel("shifts", sh.id); closeSheet(); await load(); renderAll(); toast("اتمسح");
+  };
+}
+
+/* ---------- render: month ---------- */
+let mRef = new Date();
+function renderMonth() {
+  const p = period(mRef), st = stats(p);
+  $("#mTitle").textContent = p.title;
+  $("#mMoney").innerHTML = moneyHTML(p, false);
+  const avg = st.avgIn != null ? tm(parseYmd(p.a).getTime() + st.avgIn * 60000) : "—";
+  $("#mStats").innerHTML = [
+    ["أيام اشتغلتها", st.days], ["جمع إضافي", st.fri],
+    ["ساعات في الموقع", hrs(st.site)], ["ساعات في الطريق", hrs(st.travel)],
+    ["بتوصل الموقع في المتوسط", avg], [S.due ? "مرات التأخير" : "متوسط ساعات الموقع/يوم", S.due ? st.late : (st.days ? hrs(st.site / st.days) : "0")]
+  ].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
+  let h = "", mx = 1; const days = [];
+  for (let d = new Date(p.from); d <= p.to; d.setDate(d.getDate() + 1)) { const k = ymd(d); days.push(k); mx = Math.max(mx, st.per[k] || 0); }
+  for (const k of days) { const v = st.per[k] || 0; h += `<div class="${isFri(k) ? "f" : ""}${v ? "" : " z"}" style="height:${Math.max(2, v / mx * 100)}%" title="${k}: ${hrs(v)}"></div>`; }
+  $("#mBars").innerHTML = h;
+  $("#mBars").insertAdjacentHTML("afterend", document.querySelector(".legend") ? "" : '<div class="legend"><span><i style="background:var(--blue)"></i>يوم عادي</span><span><i style="background:var(--ac)"></i>جمعة إضافي</span></div>');
+}
+function csv() {
+  const p = period(mRef), st = stats(p);
+  const rows = [["التاريخ", "اليوم", "ركبت العربية", "دخلت الموقع", "طلعت من الموقع", "نزلت من العربية", "الطريق رايح (دقيقة)", "في الموقع (ساعة)", "الطريق راجع (دقيقة)", "الإجمالي (ساعة)", "إضافي"]];
+  for (const s of st.list.slice().reverse()) {
+    const c = calc(s, Date.now()), e = s.ev, f = x => x ? hhmm(x.t) : "";
+    rows.push([s.date, dayName(s.date), f(e.ride), f(e.in), f(e.out), f(e.home), c.to != null ? Math.round(c.to / 60000) : "", c.site != null ? hrs(c.site) : "", c.back != null ? Math.round(c.back / 60000) : "", c.total != null ? hrs(c.total) : "", isFri(s.date) ? "جمعة" : ""]);
+  }
+  rows.push([]); rows.push(["أيام الشغل", st.days]); rows.push(["جمع إضافي", st.fri]);
+  rows.push(["المرتب المتوقع", Math.round(S.salary + st.fri * daily() * (S.friMult || 1))]);
+  download("\ufeff" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(",")).join("\n"), "mishwari-" + p.a + ".csv", "text/csv");
+}
+function download(data, name, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+/* ---------- settings + backup ---------- */
+function renderSet() {
+  $("#sSalary").value = S.salary; $("#sDays").value = S.days; $("#sFriMult").value = S.friMult; $("#sCycle").value = S.cycle; $("#sDue").value = S.due;
+  $("#sPhoto").checked = S.photo; $("#sFront").checked = S.front; $("#sLoc").checked = S.loc;
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => $("#storageLbl").textContent = "المساحة المستخدمة: " + (e.usage / 1048576).toFixed(1) + " ميجا");
+}
+function bindSet() {
+  const num = (id, k) => $(id).onchange = e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v > 0) { S[k] = v; saveS(); renderAll(); } };
+  num("#sSalary", "salary"); num("#sDays", "days"); num("#sFriMult", "friMult"); num("#sCycle", "cycle");
+  $("#sDue").onchange = e => { S.due = e.target.value; saveS(); renderAll(); };
+  for (const [id, k] of [["#sPhoto", "photo"], ["#sFront", "front"], ["#sLoc", "loc"]]) $(id).onchange = e => { S[k] = e.target.checked; saveS(); if (k === "front") facing = null; if (k === "loc" && S.loc) getLoc(); };
+  $("#bkOut").onclick = async () => {
+    const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), photos: [] };
+    if ($("#bkPhotos").checked) for (const p of await dbAll("photos")) data.photos.push({ id: p.id, t: p.t, step: p.step, shift: p.shift, data: await blobToData(p.blob) });
+    download(JSON.stringify(data), "mishwari-backup-" + ymd(new Date()) + ".json", "application/json");
+  };
+  $("#bkIn").onclick = () => $("#bkFile").click();
+  $("#bkFile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text()); if (d.app !== "mishwari") throw 0;
+      if (!confirm("هترجّع " + d.shifts.length + " يوم" + (d.photos.length ? " و " + d.photos.length + " صورة" : "") + ". الأيام اللي موجودة بنفس الرقم هتتبدل. تمام؟")) return;
+      for (const s of d.shifts) await dbPut("shifts", s);
+      for (const p of d.photos) await dbPut("photos", { id: p.id, t: p.t, step: p.step, shift: p.shift, blob: await (await fetch(p.data)).blob() });
+      if (d.settings) { S = Object.assign({}, DEF, d.settings); saveS(); }
+      await load(); renderAll(); renderSet(); toast("رجعت النسخة ✅");
+    } catch (err) { toast("الملف ده مش نسخة مشواري"); }
+  };
+}
+const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+/* ---------- shell ---------- */
+let view_ = "home";
+function renderAll() { renderHome(); if (view_ === "log") renderLog(); if (view_ === "month") renderMonth(); }
+function go(v) {
+  view_ = v;
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  if (v === "log") renderLog(); if (v === "month") { mRef = new Date(); renderMonth(); } if (v === "set") renderSet();
+  scrollTo(0, 0);
+}
+function tickClock() {
+  const d = new Date(); $("#clock").textContent = tm(d);
+  $("#todayLbl").textContent = DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()];
+  if (view_ === "home" && active) {
+    const lastK = STEPS.map(s => s.k).filter(x => active.ev[x]).pop();
+    $("#timer").textContent = clock(Date.now() - active.ev[lastK].t);
+    if (d.getSeconds() === 0) renderHome();
+  }
+}
+async function init() {
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => go(b.dataset.v));
+  $("#mainBtn").onclick = press; $("#undoBtn").onclick = undo; $("#closeBtn").onclick = closeDay;
+  $("#addManual").onclick = () => openShift(null);
+  $("#mPrev").onclick = () => { mRef = new Date(period(mRef).from.getTime() - 86400000); renderMonth(); };
+  $("#mNext").onclick = () => { mRef = new Date(period(mRef).to.getTime() + 86400000); renderMonth(); };
+  $("#csvBtn").onclick = csv;
+  $("#sheetBg").onclick = e => { if (e.target.id === "sheetBg") closeSheet(); };
+  $("#viewer").onclick = () => $("#viewer").hidden = true;
+  bindSet();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await load(); renderAll(); tickClock(); setInterval(tickClock, 1000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { load().then(renderAll); } });
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+init();

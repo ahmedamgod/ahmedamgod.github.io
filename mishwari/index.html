@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1420">
+<title>مشواري — حساب وقت الشغل</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><img src="icon.svg" alt=""><div><b>مشواري</b><small id="todayLbl"></small></div></div>
+  <div class="clock" id="clock">--:--</div>
+</header>
+
+<main>
+  <!-- ===== Home ===== -->
+  <section id="v-home" class="view on">
+    <div class="hero" id="hero">
+      <div class="state" id="stateLbl">مستني تبدأ يومك</div>
+      <div class="timer" id="timer">00:00:00</div>
+      <div class="since" id="sinceLbl">&nbsp;</div>
+      <div class="steps" id="stepsBar"></div>
+      <button class="big" id="mainBtn"><span class="ic" id="mainIc">🚐</span><span id="mainTx">ركبت العربية</span></button>
+      <div class="minor">
+        <button class="link" id="undoBtn" hidden>↩︎ إلغاء آخر خطوة</button>
+        <button class="link" id="closeBtn" hidden>🔒 اقفل اليوم كدا</button>
+      </div>
+    </div>
+
+    <div class="row3" id="todayStats"></div>
+
+    <div class="card">
+      <div class="ch"><b>النهارده</b><span class="tag" id="todayTag"></span></div>
+      <div id="timeline" class="timeline"></div>
+    </div>
+
+    <div class="card money" id="homeMoney"></div>
+  </section>
+
+  <!-- ===== Log ===== -->
+  <section id="v-log" class="view">
+    <div class="bar"><h2>السجل</h2><button class="btn sm" id="addManual">＋ يوم يدوي</button></div>
+    <div id="logList"></div>
+  </section>
+
+  <!-- ===== Month ===== -->
+  <section id="v-month" class="view">
+    <div class="bar">
+      <button class="nav" id="mPrev">›</button>
+      <h2 id="mTitle"></h2>
+      <button class="nav" id="mNext">‹</button>
+    </div>
+    <div class="card money" id="mMoney"></div>
+    <div class="grid2" id="mStats"></div>
+    <div class="card"><div class="ch"><b>ساعات الموقع كل يوم</b></div><div id="mBars" class="bars"></div></div>
+    <button class="btn wide" id="csvBtn">⬇️ نزّل الشهر Excel (CSV)</button>
+  </section>
+
+  <!-- ===== Settings ===== -->
+  <section id="v-set" class="view">
+    <h2>الإعدادات</h2>
+    <div class="card form">
+      <label>المرتب الشهري (جنيه)<input type="number" id="sSalary" inputmode="decimal"></label>
+      <label>المرتب محسوب على كام يوم<input type="number" id="sDays" inputmode="numeric"></label>
+      <label>يوم الجمعة الإضافي = كام يوم؟<input type="number" id="sFriMult" step="0.25" inputmode="decimal"><small>1 = يوم عادي، 1.5 = يوم ونص، 2 = يومين</small></label>
+      <label>الشهر بيبدأ يوم<input type="number" id="sCycle" min="1" max="28" inputmode="numeric"><small>لو المرتب بيتحسب من 1 للآخر سيبها 1</small></label>
+      <label>معاد وصول الموقع المطلوب<input type="time" id="sDue"><small>عشان أقولك وصلت بدري ولا متأخر</small></label>
+    </div>
+    <div class="card form">
+      <label class="sw"><span>📸 صورة مع كل ضغطة</span><input type="checkbox" id="sPhoto"></label>
+      <label class="sw"><span>🤳 الكاميرا الأمامية الأول</span><input type="checkbox" id="sFront"></label>
+      <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
+    </div>
+    <div class="card form">
+      <b>نسخة احتياطية</b>
+      <div class="btns">
+        <button class="btn" id="bkOut">⬇️ احفظ نسخة</button>
+        <button class="btn" id="bkIn">⬆️ رجّع نسخة</button>
+      </div>
+      <label class="sw"><span>ضمّ الصور في النسخة (الملف هيكبر)</span><input type="checkbox" id="bkPhotos"></label>
+      <input type="file" id="bkFile" accept="application/json,.json" hidden>
+      <small id="storageLbl"></small>
+    </div>
+    <div id="ahmed-about"></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-v="home" class="on"><i>⏱️</i>النهارده</button>
+  <button data-v="log"><i>📋</i>السجل</button>
+  <button data-v="month"><i>💰</i>الشهر</button>
+  <button data-v="set"><i>⚙️</i>الإعدادات</button>
+</nav>
+
+<!-- camera -->
+<div class="cam" id="cam" hidden>
+  <video id="camV" playsinline autoplay muted></video>
+  <div class="camTop"><span id="camLbl"></span><span id="camTime"></span></div>
+  <div class="camBar">
+    <button class="cb" id="camSkip">بدون صورة</button>
+    <button class="shutter" id="camShot" aria-label="صوّر"></button>
+    <button class="cb" id="camFlip">🔄</button>
+  </div>
+  <button class="camX" id="camX">✕</button>
+</div>
+<input type="file" id="camFile" accept="image/*" capture="environment" hidden>
+
+<!-- sheet -->
+<div class="sheetBg" id="sheetBg" hidden><div class="sheet" id="sheet"></div></div>
+<div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""></div>
+<div class="toast" id="toast"></div>
+
+<script src="app.js?v=1"></script>
+<script src="../shared/web/about.js"></script>
+<script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:'1.0'}))</script>
+</body>
+</html>
