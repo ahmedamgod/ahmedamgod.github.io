@@ -10,6 +10,13 @@ import android.widget.Toast;
 public class UpdateDone extends BroadcastReceiver {
     @Override public void onReceive(Context c, Intent i) {
         int st = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        int silent = i.getIntExtra("silent", 0);
+        if (silent > 0) { // background update: never pop a screen; if Android wants a tap, the next open asks normally
+            if (st != PackageInstaller.STATUS_SUCCESS)
+                c.getSharedPreferences("upd", 0).edit().putInt("silentFail", silent).putLong("last", 0).apply();
+            else Updater.file(c).delete();
+            return;
+        }
         if (st == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = i.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(confirm); }

@@ -27,6 +27,9 @@ import java.net.URL;
  * Update from inside the app: reads version.json of the "mishwari-latest" release (CI uploads it next to the APK);
  * a newer versionCode → «تحديث» downloads Mishwari.apk straight into a PackageInstaller session and the phone shows
  * its own "Update" screen (UpdateDone receives the result). Needs "Install unknown apps" allowed for مشواري once.
+ * Silent updates: once مشواري installed itself (it's the phone's "installer" of itself, Android 12+), the auto check downloads
+ * the new APK quietly to filesDir/upd.apk and installs it with USER_ACTION_NOT_REQUIRED when you leave the app (MainActivity.onStop),
+ * so no screen and no button. If Android still wants a tap, the next open shows the normal «تحديث» dialog.
  */
 final class Updater {
     static final String BASE = "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/mishwari-latest/";
@@ -46,7 +49,7 @@ final class Updater {
     static void check(Activity a, boolean manual) {
         if (!manual) {
             long last = a.getSharedPreferences("upd", 0).getLong("last", 0);
-            if (System.currentTimeMillis() - last < 6 * 3600_000L) return;
+            if (System.currentTimeMillis() - last < 3600_000L) return;
             a.getSharedPreferences("upd", 0).edit().putLong("last", System.currentTimeMillis()).apply();
         }
         if (manual) toast(a, "بدوّر على تحديث…");
@@ -59,9 +62,71 @@ final class Updater {
             JSONObject fv = v; boolean fe = err;
             a.runOnUiThread(() -> {
                 if (a.isFinishing()) return;
-                if (fv != null) offer(a, fv);
+                if (fv != null && !manual && canSilent(a)) download(a, fv.optInt("versionCode"));
+                else if (fv != null) offer(a, fv);
                 else if (manual) toast(a, fe ? "مفيش نت، جرّب تاني" : "عندك آخر نسخة ✅ (" + myName(a) + ")");
             });
+        }).start();
+    }
+
+    /** Android 12+, allowed to install, we installed ourselves last time, and silent didn't fail before for this version. */
+    static boolean canSilent(Context c) {
+        if (Build.VERSION.SDK_INT < 31 || !c.getPackageManager().canRequestPackageInstalls()) return false;
+        try {
+            String by = c.getPackageManager().getInstallSourceInfo(c.getPackageName()).getInstallingPackageName();
+            int failed = c.getSharedPreferences("upd", 0).getInt("silentFail", 0); // a version silent couldn't install
+            return c.getPackageName().equals(by) && (failed == 0 || failed <= myCode(c));
+        } catch (Throwable t) { return false; }
+    }
+
+    static java.io.File file(Context c) { return new java.io.File(c.getFilesDir(), "upd.apk"); }
+
+    /** Quietly fetch the new APK; it gets installed when the app goes to the background. */
+    static void download(Context c0, int code) {
+        Context c = c0.getApplicationContext();
+        if (running || c.getSharedPreferences("upd", 0).getInt("ready", 0) == code && file(c).length() > 0) return;
+        running = true;
+        new Thread(() -> {
+            java.io.File tmp = new java.io.File(c.getFilesDir(), "upd.part");
+            try {
+                HttpURLConnection h = open(BASE + "Mishwari.apk");
+                try (InputStream in = h.getInputStream(); OutputStream out = new java.io.FileOutputStream(tmp)) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                }
+                if (tmp.renameTo(file(c))) c.getSharedPreferences("upd", 0).edit().putInt("ready", code).apply();
+            } catch (Throwable t) { tmp.delete(); } finally { running = false; }
+        }).start();
+    }
+
+    /** Leaving the app: install the downloaded update with no screen (the app restarts on its own next time). */
+    static void installReady(Context c0) {
+        Context c = c0.getApplicationContext();
+        int code = c.getSharedPreferences("upd", 0).getInt("ready", 0);
+        java.io.File f = file(c);
+        if (code <= myCode(c)) { if (f.exists()) f.delete(); return; }
+        if (running || !f.exists() || !canSilent(c) || VoiceService.recKind != null) return;
+        running = true;
+        new Thread(() -> {
+            PackageInstaller.Session s = null;
+            try {
+                PackageInstaller pi = c.getPackageManager().getPackageInstaller();
+                PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                p.setAppPackageName(c.getPackageName());
+                p.setSize(f.length());
+                p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
+                s = pi.openSession(pi.createSession(p));
+                try (InputStream in = new java.io.FileInputStream(f); OutputStream out = s.openWrite("Mishwari.apk", 0, f.length())) {
+                    byte[] buf = new byte[65536]; int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    s.fsync(out);
+                }
+                Intent done = new Intent(c, UpdateDone.class).putExtra("silent", code);
+                s.commit(PendingIntent.getBroadcast(c, 8, done, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE).getIntentSender());
+                s.close();
+            } catch (Throwable t) {
+                if (s != null) try { s.abandon(); } catch (Throwable ignored) { }
+            } finally { running = false; }
         }).start();
     }
 
@@ -102,6 +167,7 @@ final class Updater {
                 PackageInstaller.SessionParams p = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
                 p.setAppPackageName(a.getPackageName());
                 if (total > 0) p.setSize(total);
+                if (Build.VERSION.SDK_INT >= 31) p.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED);
                 s = pi.openSession(pi.createSession(p));
                 try (InputStream in = h.getInputStream(); OutputStream out = s.openWrite("Mishwari.apk", 0, total > 0 ? total : -1)) {
                     byte[] buf = new byte[65536]; long done = 0; int n, lastPct = -1;

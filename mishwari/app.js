@@ -370,7 +370,7 @@ function moneyHTML(p, short) {
  * store "money": {id, date:"YYYY-MM-DD", kind:"in"|"out"|"ded", cat, amount, note}
  * in  = فلوس دخلت (salary / advance / bonus count as "from work"), out = مصروف, ded = خصم من المرتب (lowers what work owes you). */
 const KINDS = {
-  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
+  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
   out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["transport", "🚕 مواصلات"], ["food", "🍔 أكل وشرب"], ["home", "🏠 البيت"], ["bills", "📱 فواتير وشحن"], ["family", "👨‍👩‍👧 العيلة"], ["other", "🧾 تانية"]] },
   ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["other", "✂️ تاني"]] }
 };
@@ -381,7 +381,8 @@ function workMoney(p, st) {
   const extra = st.fri * daily() * (S.friMult || 1), bonus = sum(m => m.kind === "in" && m.cat === "bonus"), ded = sum(m => m.kind === "ded");
   const otPay = st.ot / 3600000 * hourRate();
   const expected = S.salary + extra + otPay + bonus - ded, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
-  return { list, extra, otPay, bonus, ded, expected, got, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+  const adv = sum(m => m.kind === "in" && m.cat === "advance");
+  return { list, extra, otPay, bonus, ded, expected, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
 }
 let fRef = new Date();
 function renderMoney() {
@@ -397,7 +398,8 @@ function renderMoney() {
     ${w.bonus ? `<div class="ml"><span>🎁 مكافآت</span><span>+ ${money(w.bonus)}</span></div>` : ""}
     <div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>
     <div class="ml"><span><b>المستحق ليك</b></span><span><b>${money(w.expected)}</b></span></div>
-    <div class="ml"><span>💼 استلمت (مرتب + سلف + مكافآت)</span><span>${money(w.got)}</span></div>
+    ${w.adv ? `<div class="ml"><span>🤝 سلف (بتتخصم من المرتب)</span><span>− ${money(w.adv)}</span></div>` : ""}
+    ${w.got - w.adv ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv)}</span></div>` : ""}
     <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>`;
   // spending by category
   const by = {}; w.list.filter(m => m.kind === "out").forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));

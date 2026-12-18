@@ -121,6 +121,12 @@ public class MainActivity extends WebShell {
         if (web != null) web.evaluateJavascript("window.mishwariImport&&window.mishwariImport();window.mishwariBubble&&window.mishwariBubble()", null);
     }
 
+    /** Left the app: a quietly downloaded update installs now (Updater, Android 12+). */
+    @Override protected void onStop() {
+        super.onStop();
+        if (!isChangingConfigurations()) Updater.installReady(this);
+    }
+
     static final String[][] STEPS = {{"ride", "ركبت", "ركبت العربية"}, {"in", "الموقع", "دخلت الموقع"}, {"out", "طلعت", "طلعت من الموقع"}, {"home", "البيت", "وصلت البيت"}};
 
     private boolean pin(String k) {
