@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 
@@ -43,6 +43,7 @@
     <div class="card money" id="homeMoney"></div>
     <div class="card pins" id="pinHome" hidden>
       <div class="ch"><b>📌 زراير مشواري على الشاشة</b><button class="link" id="pinHide">مش دلوقتي</button></div>
+      <button class="btn wide" data-bubble hidden>🟠 شغّل العلامة الجانبية (دواير فوق أي تطبيق)</button>
       <button class="btn pri wide" data-pinw>➕ ضيف الويدجت (الـ ٤ زراير مع بعض)</button>
       <div class="pin4">
         <button data-pin="ride"><img src="icons/sc_ride.png" alt="">ركبت</button>
@@ -114,10 +115,14 @@
         <label class="sw"><span>🔒 زراير على شاشة القفل</span><input type="checkbox" id="sLock"></label>
         <label class="sw"><span>📸 صوّر من غير كاميرا لما أدوس من القفل / الويدجت</span><input type="checkbox" id="sQPhoto"></label>
       </div>
+      <div id="bubbleSet" hidden>
+        <label class="sw"><span>🟠 العلامة الجانبية (دواير صغيرة فوق أي تطبيق)</span><input type="checkbox" id="sBubble"></label>
+      </div>
       <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
     </div>
 <div class="card pins" id="pinSet" hidden>
       <div class="ch"><b>📌 زراير مشواري على الشاشة</b></div>
+      <button class="btn wide" data-bubble hidden>🟠 شغّل العلامة الجانبية (دواير فوق أي تطبيق)</button>
       <button class="btn pri wide" data-pinw>➕ ضيف الويدجت (الـ ٤ زراير مع بعض)</button>
       <div class="pin4">
         <button data-pin="ride"><img src="icons/sc_ride.png" alt="">ركبت</button>
@@ -179,7 +184,7 @@
 <div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

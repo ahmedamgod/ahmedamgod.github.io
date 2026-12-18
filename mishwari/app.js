@@ -687,6 +687,24 @@ async function init() {
     document.querySelectorAll("[data-pinw]").forEach(b => b.onclick = () => toast(MishwariApp.pinWidget() ? "دوس «Add» عشان يتحط على الشاشة" : "ضيفه بإيدك: ضغطة طويلة على الشاشة ← Widgets ← مشواري"));
     document.querySelectorAll("[data-pin]").forEach(b => b.onclick = () => toast(MishwariApp.pinShortcut(b.dataset.pin) ? "دوس «Add» عشان تتحط على الشاشة" : "اضغط ضغطة طويلة على أيقونة مشواري واسحب الخطوة للشاشة"));
   }
+  // Android app 1.6+: the side bubble over other apps (Bubble.java). "perm" = waiting for "Display over other apps".
+  if (window.MishwariApp && MishwariApp.bubble) {
+    const bs = () => {
+      let v = "off"; try { v = MishwariApp.bubbleState(); } catch (e) {}
+      $("#sBubble").checked = v === "on";
+      document.querySelectorAll("[data-bubble]").forEach(b => b.hidden = v === "on");
+    };
+    const ask = on => {
+      const r = MishwariApp.bubble(on);
+      if (r === "perm") toast("دوّر على مشواري وفعّل «Allow display over other apps» وارجع");
+      else if (r === "on") toast("العلامة في جنب الشاشة 👉 دوس عليها، واسحبها لو عايز تغيّر مكانها");
+      bs();
+    };
+    $("#bubbleSet").hidden = false;
+    $("#sBubble").onchange = e => ask(e.target.checked);
+    document.querySelectorAll("[data-bubble]").forEach(b => b.onclick = () => ask(true));
+    window.mishwariBubble = bs; bs();
+  }
   // Android app: in-app update (MainActivity's window.MishwariApp → Updater.java)
   if (window.MishwariApp) {
     $("#updCard").hidden = false;

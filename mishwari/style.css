@@ -180,3 +180,4 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .sx{position:sticky;top:0;float:left;width:38px;height:38px;margin:-4px -4px 0 0;border-radius:50%;border:1px solid var(--line);background:var(--card2);font-size:16px;z-index:2}
 .viewer .vx{position:fixed;top:calc(14px + env(safe-area-inset-top));left:14px;float:none;background:#000a;color:#fff}
 .photos figcaption{top:0;bottom:auto;border-radius:12px 12px 0 0}
+.pins [data-bubble]{margin-bottom:8px;border-color:#ffb02066}

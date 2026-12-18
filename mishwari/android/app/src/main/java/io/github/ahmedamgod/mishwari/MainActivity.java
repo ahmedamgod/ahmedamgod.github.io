@@ -81,6 +81,9 @@ public class MainActivity extends WebShell {
                     return "data:audio/aac;base64," + Base64.encodeToString(Files.readAllBytes(f.toPath()), Base64.NO_WRAP);
                 } catch (Exception e) { return ""; }
             }
+            /** The side bubble over other apps (Bubble.java): bubble(on) → on|off|perm, bubbleState() → on|off|perm. */
+            @JavascriptInterface public String bubble(boolean on) { return Bubble.set(getApplicationContext(), on); }
+            @JavascriptInterface public String bubbleState() { return Bubble.state(MainActivity.this); }
             /** One step (ride|in|out|home) as its own home-screen icon. */
             @JavascriptInterface public boolean pinShortcut(String k) { return pin(k); }
         }, "MishwariApp");
@@ -109,8 +112,9 @@ public class MainActivity extends WebShell {
         live = new java.lang.ref.WeakReference<>(this);
         Voice.kick(this);
         LockBar.refresh(this);
+        Bubble.sync(this); // back from "Display over other apps": show it
         // steps pressed on the lock screen while the app was open in the background: let the page pick them up
-        if (web != null) web.evaluateJavascript("window.mishwariImport&&window.mishwariImport()", null);
+        if (web != null) web.evaluateJavascript("window.mishwariImport&&window.mishwariImport();window.mishwariBubble&&window.mishwariBubble()", null);
     }
 
     static final String[][] STEPS = {{"ride", "ركبت", "ركبت العربية"}, {"in", "الموقع", "دخلت الموقع"}, {"out", "طلعت", "طلعت من الموقع"}, {"home", "البيت", "وصلت البيت"}};

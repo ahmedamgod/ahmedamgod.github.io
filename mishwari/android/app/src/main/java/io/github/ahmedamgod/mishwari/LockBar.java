@@ -27,6 +27,7 @@ final class LockBar {
     private LockBar() { }
 
     static void refresh(Context c) {
+        Bubble.refresh(); // the side bubble shows the same state
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = c.getSystemService(NotificationManager.class);
         JSONObject st = Steps.state(c);
