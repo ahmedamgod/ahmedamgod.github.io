@@ -3183,7 +3183,8 @@ function splitProject(P, maxSec = 720) {
 
 function nurPdfInfo(N) { const d = N.pdf; return d ? `📄 <bdi>${esc(d.name)}</bdi> · ${d.pages} صفحة · ${(d.size / 1048576).toFixed(1)} ميجا` : ''; }
 function viewNur() {
-  app.innerHTML = `${header('📚 نيرسورا')}
+  S.curFolder = FOLD.nur().id;
+  app.innerHTML = `${header('📚 نيرسورا', '#f/' + FOLD.nur().id)}
   <div class="card"><p class="note" style="margin:0">اختار المادة: ارفع الـ PDF بتاعها <b>مرة واحدة</b>، والتطبيق يعرف فصولها ويرتّب فيديو كل فصل مع درسه في نيرسورا.</p></div>
   <div id="nsl"><div class="card"><p class="note">بيجيب مواد نيرسورا…</p></div></div>`;
   bindGo();
@@ -3332,6 +3333,7 @@ function render() {
   if (v === 'play' && getProject(id)) return viewPlay(getProject(id));
   if (v === 'settings') return viewSettings();
   if (v === 'nur') return id ? viewNurSub(decodeURIComponent(id)) : viewNur();
+  if (v === 'f' && FOLD.get(id)) return viewFolder(FOLD.get(id));
   return viewHome();
 }
 
@@ -3341,22 +3343,106 @@ function header(title, back = '#home') {
 function bindGo(root = app) { $$('[data-go]', root).forEach(b => b.onclick = () => go(b.dataset.go)); }
 function aboutSlot(el) { if (el && window.AhmedAbout) try { el.appendChild(AhmedAbout.card('فهّمني', { dark: matchMedia('(prefers-color-scheme: dark)').matches, version: APP.version })); } catch (e) { } }
 
+/* ============================== 📁 الأقسام (Ahmed: «عايز واجهة كويسة… مش مادة واحدة بس، اسم التمريض لوحده لأني ممكن أزوّد أي حاجة تانية»،
+   و«بيظهرلي الفيديوهات القديمة… حاسس إني متلخبط»: كانت ٤ كروت «PARTS OF SPEECH (…» والعنوان مقصوص قبل «(جزء ١ من ٧)»، فالأجزاء شكلها نسخ قديمة)
+   - S.folders = [{id, name, emoji, nursora}] — أول مرة: «🩺 التمريض» (فيه قسم نيرسورا) وكل الفيديوهات القديمة جواه. P.folder = id القسم.
+   - جوه القسم الفيديوهات متجمّعة: الأجزاء تحت بعض بالترتيب («الجزء ٢ من ٧»)، ولو فيه نسختين من نفس الجزء الأحدث فوق والباقي «نسخة أقدم». */
+const FOLD = {
+  init() {
+    if (!Array.isArray(S.folders) || !S.folders.length) S.folders = [{ id: 'nurse', name: 'التمريض', emoji: '🩺', nursora: 1 }];
+    const ids = new Set(S.folders.map(f => f.id)); let ch = 0;
+    S.projects.forEach(p => { if (!ids.has(p.folder)) { p.folder = S.folders[0].id; ch++; } });
+    if (ch) save();
+  },
+  get(id) { return (S.folders || []).find(f => f.id === id); },
+  cur() { return FOLD.get(S.curFolder) || S.folders[0]; },
+  nur() { return S.folders.find(f => f.nursora) || S.folders[0]; },
+  of(P) { return FOLD.get(P.folder) || S.folders[0]; },
+  list(f) { return S.projects.filter(p => (FOLD.get(p.folder) || S.folders[0]).id === f.id); }
+};
+/** «Parts of Speech (جزء ٢ من ٧)» → {base:'Parts of Speech', k:2, n:7} */
+function titleParts(t) {
+  const m = String(t || '').match(/^(.*?)\s*[(（]\s*(?:ال)?جزء\s*([0-9٠-٩]+)\s*من\s*([0-9٠-٩]+)\s*[)）]\s*$/);
+  const num = x => +String(x).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+  return m ? { base: m[1].trim(), k: num(m[2]), n: num(m[3]) } : { base: String(t || '').trim(), k: 0, n: 0 };
+}
+/** فيديوهات القسم متجمّعة: [{base, items:[{P, k, n, old}] , t}] الأحدث فوق */
+function groupProjects(list) {
+  const G = new Map();
+  list.forEach(P => { const tp = titleParts(P.title), key = tp.base.toLowerCase() + '|' + (P.nur ? P.nur.sid + ':' + P.nur.ch : ''); if (!G.has(key)) G.set(key, { base: tp.base, items: [], t: 0 }); const g = G.get(key); g.items.push({ P, k: tp.k, n: tp.n }); g.t = Math.max(g.t, P.t || 0); });
+  const out = [...G.values()];
+  out.forEach(g => { g.items.sort((a, b) => (a.k - b.k) || (b.P.t - a.P.t)); const seen = new Set(); g.items.forEach(x => { const id = x.k + '/' + x.n; x.old = seen.has(id); seen.add(id); }); g.n = Math.max(0, ...g.items.map(x => x.n)); });
+  return out.sort((a, b) => b.t - a.t);
+}
+function projState(P) { return P.fullNext ? '⏸️ لسه بيتكتب' : P.sent ? '✅ اتبعت لنيرسورا' : P.made ? '🎬 الفيديو اتعمل' : '✏️ لسه بتعدّله'; }
+const fmtWhen = t => { const d = new Date(t || 0); return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('ar-EG', { hour: 'numeric', minute: '2-digit' }); };
+function projRow(x, single) {
+  const P = x.P, label = x.k ? 'الجزء ' + x.k + (x.n ? ' من ' + x.n : '') : single ? '' : 'الفيديو';
+  return `<div class="prow2${x.old ? ' old' : ''}"><div class="pi"><b>${x.old ? '🕘 نسخة أقدم' + (label ? ' من ' + esc(label) : '') : esc(label || '')}</b><small>${P.scenes.length} مشهد · ${projState(P)} · اتعدّل ${fmtWhen(P.t)}</small></div>
+    <button class="icon-btn" data-go="#play/${P.id}" aria-label="شغّل">▶️</button><button class="icon-btn" data-go="#edit/${P.id}" aria-label="عدّل">✏️</button><button class="icon-btn" data-more="${P.id}" aria-label="اختيارات">⋯</button></div>`;
+}
+function groupCard(g) {
+  const one = g.items.length === 1 && !g.items[0].k, P0 = g.items[0].P;
+  return `<div class="card grp"><div class="gh"><div class="em">${esc((P0.scenes[0] || {}).emoji || '🎬')}</div><div class="info"><b>${esc(g.base || 'من غير عنوان')}</b>
+    <small>${g.n > 1 ? g.n + ' أجزاء' : g.items.length > 1 ? g.items.length + ' فيديو' : P0.scenes.length + ' مشهد'} · ${esc((LANGS[P0.lang] || {}).label || '')}${P0.lesson ? ' · 📚 ' + esc(P0.lesson.label) : ''}</small></div></div>
+    ${one ? projRow(g.items[0], true) : g.items.map(x => projRow(x)).join('')}</div>`;
+}
+function bindMore(root, back) {
+  $$('[data-more]', root).forEach(b => b.onclick = () => {
+    const P = getProject(b.dataset.more); if (!P) return;
+    const d = document.createElement('div'); d.className = 'ovl'; let close = null;
+    const others = S.folders.filter(f => f.id !== FOLD.of(P).id);
+    d.innerHTML = `<div class="sheet card"><b style="display:block;margin-bottom:10px">${esc(P.title)}</b>
+      ${others.length ? '<small class="note">📁 انقله لقسم تاني:</small><div class="row wrap" style="margin:6px 0 12px">' + others.map(f => `<button class="btn ghost sm" data-mv="${f.id}">${esc(f.emoji + ' ' + f.name)}</button>`).join('') + '</div>' : ''}
+      <button class="btn ghost" data-mvnew>📁＋ اعمل قسم جديد وانقله فيه</button>
+      <button class="btn danger" data-del style="margin-top:8px">🗑️ امسح الفيديو ده</button>
+      <button class="btn ghost" data-x style="margin-top:8px">رجوع</button></div>`;
+    document.body.appendChild(d);
+    const done = () => { if (close) close(); d.remove(); };
+    close = backClose(() => d.remove());
+    $$('[data-mv]', d).forEach(x => x.onclick = () => { P.folder = x.dataset.mv; save(); done(); toast('اتنقل لـ ' + FOLD.get(P.folder).name); setTimeout(render, 350); });
+    d.querySelector('[data-mvnew]').onclick = () => { const f = folderDlg(); if (!f) return; P.folder = f.id; save(); done(); toast('اتنقل لـ ' + f.name); setTimeout(render, 350); };
+    d.querySelector('[data-del]').onclick = () => { if (!confirm('تمسح «' + P.title + '» خالص؟')) return; S.projects = S.projects.filter(x => x !== P); save(); cleanupAudio(); done(); toast('اتمسح'); setTimeout(render, 350); };
+    d.querySelector('[data-x]').onclick = done; d.onclick = e => { if (e.target === d) done(); };
+  });
+}
+/** قسم جديد (أو تعديل اسم قسم): بيرجّع القسم */
+function folderDlg(f) {
+  const name = prompt(f ? 'اسم القسم:' : 'اسم القسم الجديد (مثلاً: الإنجليزي، الكيمياء، الشغل):', f ? f.name : ''); if (!name || !name.trim()) return null;
+  const em = prompt('إيموجي للقسم (اختياري):', f ? f.emoji : '📁') || '📁';
+  if (f) { f.name = name.trim().slice(0, 40); f.emoji = [...em.trim()].slice(0, 2).join('') || '📁'; save(); return f; }
+  const n = { id: uid(), name: name.trim().slice(0, 40), emoji: [...em.trim()].slice(0, 2).join('') || '📁' }; S.folders.push(n); save(); return n;
+}
+function viewFolder(f) {
+  S.curFolder = f.id; save();
+  const groups = groupProjects(FOLD.list(f));
+  app.innerHTML = `<header class="top"><button class="icon-btn" data-go="#home" aria-label="رجوع">→</button><h1>${esc(f.emoji + ' ' + f.name)}</h1><button class="icon-btn" id="fren" aria-label="غيّر الاسم">✏️</button></header>
+  <button class="btn big" data-go="#new">＋ فيديو جديد في ${esc(f.name)}</button>
+  ${f.nursora ? `<div class="card proj nurgo" data-go="#nur" role="button" style="margin-top:12px"><div class="em">📚</div><div class="info"><b>نيرسورا: موادّك وفصولها</b><small>PDF كل مادة مرة واحدة · فيديو لكل فصل بالترتيب</small></div><span class="arr">←</span></div>` : ''}
+  <h3>الفيديوهات (${FOLD.list(f).length})</h3>
+  ${groups.length ? groups.map(groupCard).join('') : '<div class="card"><p class="note">مفيش فيديوهات هنا لسه. دوس «＋ فيديو جديد».</p></div>'}
+  ${!groups.length && S.folders.length > 1 ? '<button class="btn danger" id="fdel">🗑️ امسح القسم ده</button>' : ''}<div style="height:90px"></div>`;
+  bindGo(); bindMore(app);
+  $('#fren').onclick = () => { if (folderDlg(f)) render(); };
+  const fd = $('#fdel'); if (fd) fd.onclick = () => { if (!confirm('تمسح القسم «' + f.name + '»؟')) return; S.folders = S.folders.filter(x => x !== f); S.curFolder = S.folders[0].id; save(); go('#home'); };
+}
 function viewHome() {
-  const list = S.projects.slice().sort((a, b) => b.t - a.t);
+  const list = S.projects.slice().sort((a, b) => b.t - a.t), last = list[0];
   app.innerHTML = `
   <header class="top"><div class="brand"><img src="icon.svg" alt=""><div><b>فهّمني</b><small>حوّل أي مادة لفيديو شرح بصوت</small></div></div>
   <button class="icon-btn" data-go="#settings" aria-label="الإعدادات">⚙️</button></header>
   ${S.key ? '' : `<div class="card warn"><b>خطوة واحدة قبل ما تبدأ 🔑</b><p class="note" style="font-size:14px">التطبيق بيستخدم ذكاء جوجل الاصطناعي (Gemini) ببلاش. محتاج تعمل مفتاح مجاني مرة واحدة بس، وبياخد دقيقة.</p><button class="btn" data-go="#settings">جهّز المفتاح المجاني</button></div>`}
   <div class="card hero"><h2>عندك درس صعب؟ 🎬</h2><p>الصق الدرس أو ارفع PDF أو صور من الكتاب، وفهّمني يكتب شرح مبسّط ويعمله فيديو بصوت حلو وترجمة.</p>
   <button class="btn big light" data-go="#new">＋ فيديو جديد</button></div>
-  <div class="card proj nurgo" data-go="#nur" role="button"><div class="em">📚</div><div class="info"><b>نيرسورا: موادّك وفصولها</b><small>PDF كل مادة مرة واحدة · فيديو لكل فصل بالترتيب · شرح كامل من غير تلخيص</small></div><span class="arr">←</span></div>
-  <h3>فيديوهاتي</h3>
-  ${list.length ? list.map(p => `<div class="card proj"><div class="em">${esc((p.scenes[0] || {}).emoji || '🎬')}</div>
-    <div class="info"><b>${esc(p.title)}</b><small>${p.scenes.length} مشهد · ${esc(LANGS[p.lang].label)} · ${new Date(p.t).toLocaleDateString('ar-EG')}</small></div>
-    <button class="icon-btn" data-go="#play/${p.id}" aria-label="شغّل">▶️</button><button class="icon-btn" data-go="#edit/${p.id}" aria-label="عدّل">✏️</button></div>`).join('')
-      : `<div class="card"><div class="how"><div><span>📄</span>الصق الدرس أو ارفع PDF/صور</div><div><span>✨</span>الذكاء الاصطناعي يبسّطه لمشاهد</div><div><span>🎬</span>فيديو بصوت وترجمة تنزّله</div></div></div>`}
+
+  ${last ? `<h3>🕘 آخر فيديو اشتغلت عليه</h3>${groupCard({ base: last.title, items: [{ P: last, k: 0, n: 0 }], n: 0 })}` : ''}
+  <h3>📁 أقسامي</h3>
+  <div class="fgrid">${S.folders.map(f => { const L = FOLD.list(f); return `<div class="card fcard" data-go="#f/${f.id}" role="button"><div class="fe">${esc(f.emoji)}</div><b>${esc(f.name)}</b><small>${L.length} فيديو${f.nursora ? ' · 📚 نيرسورا' : ''}</small></div>`; }).join('')}
+    <div class="card fcard add" id="fnew" role="button"><div class="fe">＋</div><b>قسم جديد</b><small>إنجليزي، كيمياء، شغل…</small></div></div>
+  ${list.length ? '' : `<div class="card"><div class="how"><div><span>📄</span>الصق الدرس أو ارفع PDF/صور</div><div><span>✨</span>الذكاء الاصطناعي يبسّطه لمشاهد</div><div><span>🎬</span>فيديو بصوت وترجمة تنزّله</div></div></div>`}
   <div id="about"></div>`;
-  bindGo(); aboutSlot($('#about'));
+  bindGo(); bindMore(app); aboutSlot($('#about'));
+  $('#fnew').onclick = () => { const f = folderDlg(); if (f) go('#f/' + f.id); };
 }
 
 function chipGroup(name, opts, cur) {
@@ -3369,7 +3455,8 @@ function bindChips(root, onChange) {
 let draftFiles = [];
 function viewNew() {
   const d = S.draft || {};
-  app.innerHTML = `${header('فيديو جديد')}
+  app.innerHTML = `${header('فيديو جديد', '#f/' + FOLD.cur().id)}
+  <div class="card"><label class="f">📁 القسم</label><select id="nfold">${S.folders.map(f => `<option value="${f.id}"${f.id === FOLD.cur().id ? ' selected' : ''}>${esc(f.emoji + ' ' + f.name)}</option>`).join('')}<option value="+">📁＋ قسم جديد…</option></select></div>
   <div class="card">
     <label class="f">📚 المادة</label>
     <select id="nles" style="margin-bottom:8px"><option value="">📚 هات المادة من درس في نيرسورا…</option></select>
@@ -3398,6 +3485,7 @@ function viewNew() {
   <p class="note" style="text-align:center">أو <a href="#" id="manual">اكتب المشاهد بنفسك من غير ذكاء اصطناعي</a></p>`;
   bindGo();
   bindChips(app, (k, v) => { S[k] = k === 'minutes' && v !== 'auto' ? +v : v; save(); if (k === 'minutes') $('#mnote').hidden = v !== 'auto'; if (k === 'lang') { $('#lang2').value = ''; $('#arnote').hidden = isAr(v); } });
+  $('#nfold').onchange = e => { if (e.target.value === '+') { const f = folderDlg(); if (f) { S.curFolder = f.id; save(); render(); } else e.target.value = FOLD.cur().id; return; } S.curFolder = e.target.value; save(); };
   $('#lang2').onchange = e => { const v = e.target.value; if (!v) return; S.lang = v; save(); $$('.chips[data-name="lang"] .chip').forEach(c => c.classList.remove('on')); $('#arnote').hidden = isAr(v); };
   const saveDraft = () => { S.draft = { text: $('#txt').value, notes: $('#notes').value, lesson: (S.draft && S.draft.lesson) || null }; save(); };
   $('#txt').oninput = saveDraft; $('#notes').oninput = saveDraft;
@@ -3445,7 +3533,7 @@ function viewNew() {
 
 function newProject(title, scenes) {
   const P = { id: uid(), t: Date.now(), title, scenes, lang: S.lang, shape: S.shape, theme: S.theme, voice: defaultVoice(), vstyle: S.vstyle || '', subs: S.subs, subAr: S.subAr !== false, brand: S.brand !== false, autoSend: S.autoSend !== false, lesson: (S.draft && S.draft.lesson) || null, live: !!S.live && !S.toon, toon: !!S.toon, toonPics: S.toonPics !== false, liveWho: S.liveWho || 'f', autoClip: S.autoClip || 'some', seed: 1 + Math.floor(Math.random() * 99999) };
-  S.projects.push(P); save(); return P;
+  P.folder = (FOLD.cur() || {}).id; S.projects.push(P); save(); return P;
 }
 function defaultVoice() {
   const v = S.voice || 'g:Charon';
@@ -3483,7 +3571,7 @@ function viewEdit(P) {
   if (P.voice.startsWith('p:') && !NATIVE) P.voice = 'g:Charon';
   const save2 = () => { P.t = Date.now(); save(); };
   const pb = PBO(P);
-  app.innerHTML = `${header('تعديل الفيديو')}
+  app.innerHTML = `${header('تعديل الفيديو', '#f/' + FOLD.of(P).id)}
   <div class="etabs" id="etabs"><button type="button" data-tab="sc">🎬 المشاهد</button><button type="button" data-tab="look">🎨 الشكل</button><button type="button" data-tab="voice">🎙️ الصوت</button><button type="button" data-tab="more">⚙️ نيرسورا</button></div>
   <div class="tabp" data-p="sc">
   <div class="card steps"><b>خطوات بسيطة:</b><ol><li>راجع المشاهد تحت (دوس ✏️ على أي مشهد تعدّله).</li><li>اتفرّج عليه بـ «▶️ شغّل».</li><li>لو فيه غلط اكتبه في «✨ صلّح».</li><li>دوس «🎬 اعمل الفيديو» تحت.</li></ol><small class="note">الشكل والألوان في 🎨 · الصوت في 🎙️ · اللغة ونيرسورا في ⚙️</small></div>
@@ -3826,7 +3914,7 @@ function viewEdit(P) {
     const n = Math.ceil(estSec(P) / 720); if (!confirm('تقسم «' + P.title + '» لـ ' + n + ' فيديوهات؟')) return;
     const out = splitProject(P); MEM && delete MEM[P.id]; toast('اتقسم ' + out.length + ' فيديوهات ✂️ ده الجزء الأول، والباقي في «فيديوهاتي»', 6000); render();
   };
-  $('#del').onclick = () => { if (!confirm('تمسح الفيديو ده خالص؟')) return; S.projects = S.projects.filter(x => x !== P); save(); cleanupAudio(); go('#home'); };
+  $('#del').onclick = () => { if (!confirm('تمسح الفيديو ده خالص؟')) return; const f = FOLD.of(P); S.projects = S.projects.filter(x => x !== P); save(); cleanupAudio(); go('#f/' + f.id); };
   $('#make').onclick = () => makeVideo(P);
 }
 
@@ -4079,7 +4167,7 @@ async function viewPlay(P) {
     mem = MEM[P.id] = { sig: sig(P), TL: buildTimeline(P, segs, await prepareOutro(P, false)) };
   }
   const TL = mem.TL; const imgs = mem.imgs || (mem.imgs = await loadImgs(P));
-  app.innerHTML = `${header(P.title)}
+  app.innerHTML = `${header(P.title, '#f/' + FOLD.of(P).id)}
   <div class="stage${P.shape === 'port' ? ' port' : ''}"><canvas id="cv"></canvas></div>
   <div class="ctrl"><button class="icon-btn" id="pp" aria-label="تشغيل">▶️</button><input type="range" id="seek" min="0" max="${TL.total}" step="0.05" value="0"><span class="t" id="tm">0:00 / ${fmt(TL.total)}</span></div>
   <button class="btn big" id="dl">⬇️ نزّل الفيديو</button>
@@ -4333,6 +4421,7 @@ try {
   if (!location.hash && m && getProject(m[2])) history.replaceState(null, '', last);
 } catch (e) { }
 try { S.projects.forEach(p => p.scenes.forEach(normCompare)); } catch (e) { } // مقارنات قديمة ناقصة
+try { FOLD.init(); } catch (e) { console.warn(e); }
 render();
 setTimeout(cleanupAudio, 5000);
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } // الأصوات والفيديوهات المتحفظة متتمسحش لوحدها لو المساحة قلّت

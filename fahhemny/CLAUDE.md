@@ -464,3 +464,14 @@ APK on the phone were not tested in the sandbox.
   «هيكمّل لوحده بعد X ث (اتراجع a من N ✅)», waits for `navigator.onLine`, then retries — forever until «إلغاء». A scene whose reply is broken 3 times
   in a row is skipped and named in the final note. Screen kept on (`NATIVE.keepOn`). App closed mid-run → opening that video's editor auto-clicks
   `#aiallgo` after 1.5 s with the saved request (`P.fixRun.q`, `.n` = scene count must match); «إلغاء» sets `P.fixRun.stop` (no auto-resume). Test t73.
+
+## 📁 Folders + grouped videos (Ahmed: «عايز واجهة كويسة… اسم التمريض لوحده لأني ممكن أزوّد أي حاجة تانية» + «بيجيبلي الفيديوهات القديمة، متلخبط»)
+- Cause of the confusion: home cards cut the title with ellipsis («PARTS OF SPEECH (…»), so the 7 parts of a Nursora chapter looked like old copies.
+- `FOLD` (app.js): `S.folders = [{id, name, emoji, nursora}]`; first run creates «🩺 التمريض» (`id 'nurse'`, `nursora:1`) and puts every project
+  there (`P.folder`). `FOLD.cur()` (= `S.curFolder`, set when a folder or #nur is opened, or by the new-video select `#nfold`), `FOLD.nur()`, `FOLD.of(P)`.
+  `newProject` puts new videos in `FOLD.cur()`; split parts copy `folder`.
+- Home (`viewHome`): hero + «🕘 آخر فيديو اشتغلت عليه» (most recently edited) + «📁 أقسامي» grid (`.fgrid/.fcard`, «＋ قسم جديد» `#fnew` → `folderDlg`).
+  Route `#f/<id>` → `viewFolder`: «＋ فيديو جديد في …», the Nursora card only in the `nursora` folder, videos grouped by `groupProjects` (base title from
+  `titleParts` «… (جزء k من n)», + Nursora chapter), parts in order («الجزء 2 من 7»), duplicate copies of the same part = «🕘 نسخة أقدم» (faded),
+  each row: scenes · state (`projState`) · edited time (`fmtWhen`) · ▶️ ✏️ ⋯. ⋯ (`bindMore`) = move to another folder / new folder / delete.
+  ✏️ in the folder header renames (+emoji); an empty folder can be deleted. Edit/play/new/#nur back buttons go to the folder. Test t74 (screens f_*.png).
