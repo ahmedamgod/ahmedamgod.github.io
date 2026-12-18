@@ -160,7 +160,7 @@ async function importQueue() {
       if (mdone.length) { MishwariApp.doneMoney(JSON.stringify(mdone)); await load(); }
       if (mn) { toast("🎙️ اتكتب " + mn + (mn === 1 ? " تسجيل" : " تسجيلات") + " في فلوسي"); moneyN = mn; }
     }
-    if (n) toast("🔒 اتسجل " + n + (n === 1 ? " خطوة" : " خطوات") + " من شاشة القفل");
+    if (n) toast("🔒 اتسجل " + n + (n === 1 ? " خطوة" : " خطوات") + " من شاشة القفل" + (moneyN ? " + 🎙️ " + moneyN + " فلوس بالصوت" : ""));
   } catch (e) {} finally { importQueue.on = false; }
   return n + moneyN;
 }
@@ -187,7 +187,9 @@ function camera(step) {
     $("#camLbl").textContent = step.ic + " " + step.lbl;
     const tick = () => $("#camTime").textContent = tm(Date.now());
     tick(); const iv = setInterval(tick, 1000);
-    const done = r => { clearInterval(iv); stopCam(); cam.hidden = true; resolve(r); };
+    let camNav = null;
+    let fin = false; // closing the back entry calls done(undefined) again → ignored
+    const done = r => { if (fin) return; fin = true; clearInterval(iv); stopCam(); cam.hidden = true; if (camNav && !camNav.done) navClose(camNav); resolve(r); };
     if (facing == null) facing = S.front ? "user" : "environment";
     const loc = S.loc ? getLoc() : Promise.resolve(null);
     const start = async () => {
@@ -198,9 +200,9 @@ function camera(step) {
     };
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
-      cam.hidden = false; await start();
+      cam.hidden = false; camNav = navOpen(() => done(undefined)); await start();
     } catch (e) {
-      cam.hidden = true; clearInterval(iv);
+      cam.hidden = true; clearInterval(iv); if (camNav && !camNav.done) navClose(camNav);
       return resolve(await filePhoto(step, loc)); // fallback: phone camera app
     }
     $("#camShot").onclick = async () => {
@@ -326,7 +328,8 @@ async function fillPhotos(el) {
     const u = await photoURL(im.dataset.ph); if (u) { im.src = u; im.onclick = () => view(u); } else im.remove();
   }
 }
-function view(u) { $("#viewerImg").src = u; $("#viewer").hidden = false; }
+let viewNav = null;
+function view(u) { $("#viewerImg").src = u; $("#viewer").hidden = false; viewNav = navOpen(() => { $("#viewer").hidden = true; }); }
 
 /* ---------- money / periods ---------- */
 function period(ref) {
@@ -505,8 +508,26 @@ function renderLog() {
 }
 
 /* ---------- shift sheet: details + edit ---------- */
-function sheet(html) { $("#sheet").innerHTML = html; $("#sheetBg").hidden = false; }
-function closeSheet() { $("#sheetBg").hidden = true; }
+/* ---------- رجوع: the phone's back button (and «→ رجوع» at the top) closes whatever is open, one step at a time ----------
+ * Every sheet / photo / camera / tab other than النهارده pushes a history entry; back pops it and closes that thing.
+ * Closing with a button calls navClose(entry) = close now + drop its history entry. Nothing open → back leaves the app. */
+const NAV = [];
+function navOpen(close) { const e = { close, done: false }; NAV.push(e); history.pushState({ mw: NAV.length }, ""); navUI(); return e; }
+function navClose(e) {
+  if (!e || e.done) return; e.done = true; e.close();
+  if (NAV[NAV.length - 1] === e) history.back(); // its entry is on top: remove it (popstate sees done → nothing more)
+  navUI();
+}
+window.addEventListener("popstate", () => { const e = NAV.pop(); if (e && !e.done) { e.done = true; e.close(); } navUI(); });
+function navUI() { const b = $("#backBtn"); if (b) b.hidden = !NAV.some(e => !e.done); }
+
+let sheetNav = null;
+function sheet(html) {
+  $("#sheet").innerHTML = '<button class="sx" aria-label="إغلاق">✕</button>' + html; $("#sheetBg").hidden = false;
+  $("#sheet .sx").onclick = closeSheet;
+  if (!sheetNav || sheetNav.done) sheetNav = navOpen(() => { $("#sheetBg").hidden = true; });
+}
+function closeSheet() { if (sheetNav && !sheetNav.done) navClose(sheetNav); else $("#sheetBg").hidden = true; }
 async function openShift(id) {
   const s = id ? shifts.find(x => x.id === id) : null;
   const sh = s || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: true, manual: true };
@@ -624,7 +645,10 @@ const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload 
 /* ---------- shell ---------- */
 let view_ = "home";
 function renderAll() { renderHome(); if (view_ === "log") renderLog(); if (view_ === "month") renderMonth(); if (view_ === "money") renderMoney(); }
+let tabNav = null;
 function go(v) {
+  if (v !== "home" && (!tabNav || tabNav.done)) tabNav = navOpen(() => go("home")); // back from any tab → النهارده
+  if (v === "home" && tabNav && !tabNav.done) { navClose(tabNav); return; }
   view_ = v;
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
   document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
@@ -651,7 +675,8 @@ async function init() {
   $("#mNext").onclick = () => { mRef = new Date(period(mRef).to.getTime() + 86400000); renderMonth(); };
   $("#csvBtn").onclick = csv;
   $("#sheetBg").onclick = e => { if (e.target.id === "sheetBg") closeSheet(); };
-  $("#viewer").onclick = () => $("#viewer").hidden = true;
+  $("#viewer").onclick = () => navClose(viewNav);
+  $("#backBtn").onclick = () => history.back();
   bindSet();
   // Android app: put the widget / one-step icons on the home screen (MainActivity.pinWidget / pinShortcut)
   if (window.MishwariApp && MishwariApp.takeQueue) $("#lockSet").hidden = false;
