@@ -1,6 +1,6 @@
 // Network-first for the app files, cache fallback offline (works with no internet on the road).
-const CACHE = "mishwari-v7";
-const SHELL = ["./", "index.html", "style.css?v=5", "app.js?v=7", "icon.svg", "icon-192.png", "manifest.webmanifest",
+const CACHE = "mishwari-v8";
+const SHELL = ["./", "index.html", "style.css?v=6", "app.js?v=7", "icon.svg", "icon-192.png", "manifest.webmanifest",
   "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "../shared/web/about.js"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("mishwari-v") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
