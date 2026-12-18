@@ -42,13 +42,17 @@ import io.github.ahmedamgod.shared.Gate;
  * Tap = 6 small circles pop out around it (🚐 🏗️ 🚪 🏠 + 💸 💰): tap a step = recorded now with a silent photo (StepService),
  * hold 💸/💰 = talk, lift = stop (VoiceService, auto=false). Drag = move it up/down or to the other side; long press = open the app.
  * Needs "Display over other apps" (Settings.canDrawOverlays). On/off + place in prefs "bubble"; started by the page
- * (MishwariApp.bubble), MainActivity.onResume and Boot. Android does not allow it on the lock screen (that's LockBar).
+ * (MishwariApp.bubble), MainActivity.onResume and Boot. Overlays can't show on the lock screen, so with prefs bubble.lock on,
+ * the screen turning on while locked opens LockFace (an activity allowed over the lock screen) with the same Face inside.
  */
 public class Bubble extends Service {
     static final int NID = 79;
     private static volatile Bubble running;
     private WindowManager wm;
     private Face face;
+    private android.content.BroadcastReceiver screen;
+
+    static boolean lockWanted(Context c) { return prefs(c).getBoolean("lock", false); }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("bubble", Context.MODE_PRIVATE); }
     static boolean wanted(Context c) { return prefs(c).getBoolean("on", false); }
@@ -79,10 +83,30 @@ public class Bubble extends Service {
     /** For the page: on | perm (wanted, waiting for the permission) | off. */
     static String state(Context c) { return !wanted(c) ? "off" : allowed(c) ? "on" : "perm"; }
 
+    /** Lock-screen copy (LockFace) on/off from the page. Turning it on also turns the bubble on. */
+    static String setLock(Context c, boolean on) {
+        prefs(c).edit().putBoolean("lock", on).apply();
+        return on ? set(c, true) : "off";
+    }
+
+    /** Xiaomi's "Other permissions" page (Show on Lock screen, pop-up windows); else the app's info page. */
+    static void xiaomiPerms(Context c) {
+        try {
+            c.startActivity(new Intent("miui.intent.action.APP_PERM_EDITOR").putExtra("extra_pkgname", c.getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Throwable e) {
+            try {
+                c.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + c.getPackageName()))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Throwable ignored) { }
+        }
+    }
+
     /** The step state changed (StepService / page / voice): redraw. */
     static void refresh() {
         Bubble b = running;
         if (b != null && b.face != null) b.face.post(b.face::reload);
+        LockFace.refresh();
     }
 
     @Override public IBinder onBind(Intent i) { return null; }
@@ -98,6 +122,12 @@ public class Bubble extends Service {
             try { wm.addView(face, face.lp); } catch (Throwable e) { face = null; stopSelf(); return START_NOT_STICKY; }
             face.place();
         } else face.reload();
+        if (screen == null) {
+            screen = new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context c, Intent i) { if (lockWanted(c)) LockFace.show(c); }
+            };
+            registerReceiver(screen, new android.content.IntentFilter(Intent.ACTION_SCREEN_ON));
+        }
         return START_STICKY;
     }
 
@@ -108,6 +138,7 @@ public class Bubble extends Service {
 
     @Override public void onDestroy() {
         running = null;
+        if (screen != null) { try { unregisterReceiver(screen); } catch (Throwable ignored) { } screen = null; }
         if (face != null) { face.stopVoice(); try { wm.removeView(face); } catch (Throwable ignored) { } face = null; }
         super.onDestroy();
     }
@@ -138,6 +169,8 @@ public class Bubble extends Service {
         static final String[] ICON = {"🚐", "🏗️", "🚪", "🏠", "💸", "💰"};
         static final float[] ANG = {-84, -50, -17, 17, 50, 84};
         final WindowManager.LayoutParams lp;
+        final boolean embedded;         // true = inside LockFace (no window of its own)
+        Runnable openApp;
         final float dp;
         final float fabR, r, R, pad;
         final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG), line = new Paint(Paint.ANTI_ALIAS_FLAG), txt = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -157,8 +190,13 @@ public class Bubble extends Service {
         final int slop;
         final OvershootInterpolator pop = new OvershootInterpolator(1.6f);
 
-        Face(Context c) {
+        Face(Context c) { this(c, false); }
+
+        Face(Context c, boolean embedded) {
             super(c);
+            this.embedded = embedded;
+            openApp = () -> getContext().startActivity(new Intent(getContext(), MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             dp = c.getResources().getDisplayMetrics().density;
             fabR = 19 * dp; r = 17 * dp; R = 72 * dp; pad = 8 * dp;
             slop = ViewConfiguration.get(c).getScaledTouchSlop();
@@ -192,6 +230,7 @@ public class Bubble extends Service {
         void place() {
             measureScreen();
             fy = Math.max(minY(), Math.min(maxY(), fy));
+            if (embedded) { invalidate(); return; }
             if (open) { lp.width = WindowManager.LayoutParams.MATCH_PARENT; lp.height = WindowManager.LayoutParams.MATCH_PARENT; lp.x = 0; lp.y = 0; }
             else {
                 int s = (int) (2 * (fabR + pad));
@@ -236,7 +275,7 @@ public class Bubble extends Service {
         float closedX() { return right ? W - 0.4f * fabR : 0.4f * fabR; }
 
         float fabX() {
-            if (!open) return getWidth() / 2f;
+            if (!open && !embedded) return getWidth() / 2f;
             int[] o = new int[2]; getLocationOnScreen(o);
             float opened = right ? W - 8 * dp - fabR : 8 * dp + fabR;
             float k = Math.min(1, t / 300f);
@@ -244,7 +283,7 @@ public class Bubble extends Service {
         }
 
         float fabY() {
-            if (!open) return getHeight() / 2f;
+            if (!open && !embedded) return getHeight() / 2f;
             int[] o = new int[2]; getLocationOnScreen(o);
             return fy - o[1];
         }
@@ -400,11 +439,13 @@ public class Bubble extends Service {
         final Runnable longPress = () -> {
             if (dragging || open) return;
             longDone = true; buzz(30);
-            getContext().startActivity(new Intent(getContext(), MainActivity.class)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            openApp.run();
         };
 
+        float startFy;
+
         boolean touchClosed(MotionEvent e) {
+            if (embedded) return touchClosedEmbedded(e);
             switch (e.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     downX = e.getRawX(); downY = e.getRawY(); startX = lp.x; startY = lp.y;
@@ -429,6 +470,36 @@ public class Bubble extends Service {
                         right = lp.x + lp.width / 2f > W / 2f;
                         fy = lp.y + lp.height / 2f;
                         place();
+                        prefs(getContext()).edit().putBoolean("right", right).putFloat("y", fy / H).apply();
+                    } else if (!longDone && e.getActionMasked() == MotionEvent.ACTION_UP) setOpen(true);
+                    return true;
+            }
+            return true;
+        }
+
+        /** In LockFace: only touches on the circle are ours (the rest = swipe up to unlock); drag = up/down + side. */
+        boolean touchClosedEmbedded(MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: {
+                    float dx = e.getX() - fabX(), dy = e.getY() - fabY(), hr = fabR * 1.7f;
+                    if (dx * dx + dy * dy > hr * hr) return false;
+                    downX = e.getRawX(); downY = e.getRawY(); startFy = fy;
+                    dragging = false; longDone = false;
+                    breathUntil = SystemClock.uptimeMillis() + 4000; invalidate();
+                    postDelayed(longPress, 650);
+                    return true;
+                }
+                case MotionEvent.ACTION_MOVE: {
+                    float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
+                    if (!dragging && dx * dx + dy * dy > slop * slop * 2) { dragging = true; removeCallbacks(longPress); }
+                    if (dragging) { fy = Math.max(minY(), Math.min(maxY(), startFy + dy)); right = e.getRawX() > W / 2f; invalidate(); }
+                    return true;
+                }
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    removeCallbacks(longPress);
+                    if (dragging) {
+                        dragging = false; invalidate();
                         prefs(getContext()).edit().putBoolean("right", right).putFloat("y", fy / H).apply();
                     } else if (!longDone && e.getActionMasked() == MotionEvent.ACTION_UP) setOpen(true);
                     return true;

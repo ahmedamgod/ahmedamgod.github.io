@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 
@@ -117,6 +117,12 @@
       </div>
       <div id="bubbleSet" hidden>
         <label class="sw"><span>🟠 العلامة الجانبية (دواير صغيرة فوق أي تطبيق)</span><input type="checkbox" id="sBubble"></label>
+        <div id="bubbleLockSet" hidden>
+          <label class="sw"><span>🔒 العلامة كمان على شاشة القفل</span><input type="checkbox" id="sBubbleLock"></label>
+          <small class="pinNote" id="bubbleLockNote" hidden>لو ماظهرتش على القفل، افتح Other permissions وفعّل الاتنين دول:
+            <b>Show on Lock screen</b><b>Display pop-up windows while running in the background</b>
+            <button class="btn sm" id="miPerms" type="button">افتح Other permissions</button></small>
+        </div>
       </div>
       <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
     </div>
@@ -184,7 +190,7 @@
 <div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

@@ -44,6 +44,18 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- the side bubble on the lock screen (Bubble opens it when the screen turns on while locked) -->
+        <activity
+            android:name=".LockFace"
+            android:exported="false"
+            android:theme="@style/LockTheme"
+            android:showWhenLocked="true"
+            android:launchMode="singleInstance"
+            android:taskAffinity="io.github.ahmedamgod.mishwari.lock"
+            android:excludeFromRecents="true"
+            android:noHistory="false"
+            android:screenOrientation="portrait" />
+
         <!-- one tap on the lock-screen bar / widget: records the step + silent photo, no screen (StepService.java) -->
         <service android:name=".StepService" android:exported="false" android:foregroundServiceType="camera|shortService" />
         <!-- money by voice: records the note (VoiceService), writes it with Gemini when online (VoiceJob) -->

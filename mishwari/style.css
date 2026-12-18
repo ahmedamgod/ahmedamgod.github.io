@@ -181,3 +181,4 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .viewer .vx{position:fixed;top:calc(14px + env(safe-area-inset-top));left:14px;float:none;background:#000a;color:#fff}
 .photos figcaption{top:0;bottom:auto;border-radius:12px 12px 0 0}
 .pins [data-bubble]{margin-bottom:8px;border-color:#ffb02066}
+#bubbleLockNote{display:block;color:var(--mut);font-size:12px;line-height:1.8;margin:-2px 0 8px}#bubbleLockNote[hidden]{display:none}#bubbleLockNote b{display:block;color:var(--tx);direction:ltr;text-align:right}#bubbleLockNote .btn{margin-top:6px}

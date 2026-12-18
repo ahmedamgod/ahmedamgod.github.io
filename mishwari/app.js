@@ -693,6 +693,12 @@ async function init() {
       let v = "off"; try { v = MishwariApp.bubbleState(); } catch (e) {}
       $("#sBubble").checked = v === "on";
       document.querySelectorAll("[data-bubble]").forEach(b => b.hidden = v === "on");
+      if (MishwariApp.bubbleLock) {
+        $("#bubbleLockSet").hidden = false;
+        const lk = MishwariApp.bubbleLockOn();
+        $("#sBubbleLock").checked = lk && v === "on";
+        $("#bubbleLockNote").hidden = !lk;
+      }
     };
     const ask = on => {
       const r = MishwariApp.bubble(on);
@@ -701,7 +707,16 @@ async function init() {
       bs();
     };
     $("#bubbleSet").hidden = false;
-    $("#sBubble").onchange = e => ask(e.target.checked);
+    $("#sBubble").onchange = e => { if (!e.target.checked && MishwariApp.bubbleLock) MishwariApp.bubbleLock(false); ask(e.target.checked); };
+    if (MishwariApp.bubbleLock) {
+      $("#sBubbleLock").onchange = e => {
+        const r = MishwariApp.bubbleLock(e.target.checked);
+        if (r === "perm") toast("دوّر على مشواري وفعّل «Allow display over other apps» وارجع");
+        else if (r === "on") toast("اقفل الشاشة وافتحها تاني 🔒 لو ماظهرتش افتح Other permissions تحت");
+        bs();
+      };
+      $("#miPerms").onclick = () => MishwariApp.xiaomiPerms();
+    }
     document.querySelectorAll("[data-bubble]").forEach(b => b.onclick = () => ask(true));
     window.mishwariBubble = bs; bs();
   }

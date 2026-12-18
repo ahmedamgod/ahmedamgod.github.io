@@ -84,6 +84,10 @@ public class MainActivity extends WebShell {
             /** The side bubble over other apps (Bubble.java): bubble(on) → on|off|perm, bubbleState() → on|off|perm. */
             @JavascriptInterface public String bubble(boolean on) { return Bubble.set(getApplicationContext(), on); }
             @JavascriptInterface public String bubbleState() { return Bubble.state(MainActivity.this); }
+            /** The same bubble on the lock screen (LockFace). */
+            @JavascriptInterface public String bubbleLock(boolean on) { return Bubble.setLock(getApplicationContext(), on); }
+            @JavascriptInterface public boolean bubbleLockOn() { return Bubble.lockWanted(MainActivity.this); }
+            @JavascriptInterface public void xiaomiPerms() { Bubble.xiaomiPerms(getApplicationContext()); }
             /** One step (ride|in|out|home) as its own home-screen icon. */
             @JavascriptInterface public boolean pinShortcut(String k) { return pin(k); }
         }, "MishwariApp");
