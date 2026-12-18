@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Right-to-left like the app: ركبت on the right. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal"
+    android:layoutDirection="rtl" android:padding="4dp" android:background="@drawable/w_bg">
+    <LinearLayout android:id="@+id/c_ride" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:layout_margin="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/w_off">
+        <TextView android:id="@+id/i_ride" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🚐" android:textSize="22sp" />
+        <TextView android:id="@+id/l_ride" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="ركبت"
+            android:textSize="12sp" android:textStyle="bold" android:textColor="#EEF2F8" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/c_in" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:layout_margin="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/w_off">
+        <TextView android:id="@+id/i_in" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🏗️" android:textSize="22sp" />
+        <TextView android:id="@+id/l_in" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="الموقع"
+            android:textSize="12sp" android:textStyle="bold" android:textColor="#EEF2F8" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/c_out" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:layout_margin="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/w_off">
+        <TextView android:id="@+id/i_out" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🚪" android:textSize="22sp" />
+        <TextView android:id="@+id/l_out" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="طلعت"
+            android:textSize="12sp" android:textStyle="bold" android:textColor="#EEF2F8" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/c_home" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+        android:layout_margin="3dp" android:orientation="vertical" android:gravity="center" android:background="@drawable/w_off">
+        <TextView android:id="@+id/i_home" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="🏠" android:textSize="22sp" />
+        <TextView android:id="@+id/l_home" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="البيت"
+            android:textSize="12sp" android:textStyle="bold" android:textColor="#EEF2F8" android:maxLines="1" />
+    </LinearLayout>
+</LinearLayout>

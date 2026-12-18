@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">مشواري</string>
+    <string name="widget_desc">٤ زراير: ركبت، دخلت الموقع، طلعت، وصلت البيت</string>
+    <string name="s_ride">ركبت</string><string name="s_ride_l">ركبت العربية</string>
+    <string name="s_in">الموقع</string><string name="s_in_l">دخلت الموقع</string>
+    <string name="s_out">طلعت</string><string name="s_out_l">طلعت من الموقع</string>
+    <string name="s_home">البيت</string><string name="s_home_l">وصلت البيت</string>
     <color name="bg">#0F1420</color>
     <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>

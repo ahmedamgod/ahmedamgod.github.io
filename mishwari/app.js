@@ -63,7 +63,9 @@ function calc(sh, now) {
   const total = first != null && last != null ? (sh.done ? last : (live || last)) - first : null;
   return { to, site, back, total };
 }
-const nextKey = sh => { for (const s of STEPS) if (!sh.ev[s.k]) return s.k; return null; };
+// the step after the last one recorded (a step he forgot stays empty, it doesn't block the next ones)
+const nextKey = sh => { let n = 0; STEPS.forEach((s, i) => { if (sh.ev[s.k]) n = i + 1; }); return n < STEPS.length ? STEPS[n].k : null; };
+const idx = k => STEPS.findIndex(s => s.k === k);
 
 /* ---------- state ---------- */
 let shifts = [], photoURLs = {}, active = null;
@@ -80,11 +82,14 @@ async function photoURL(id) {
 
 /* ---------- main action ---------- */
 let busy = false;
-async function press() {
+// want = a step from a home-screen button (?do=ride|in|out|home); none = the next step (the big button)
+async function press(want) {
   if (busy) return; busy = true;
   try {
     const sh = active || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: false };
-    const k = nextKey(sh), step = STEPS.find(s => s.k === k);
+    const k = STEPS.some(s => s.k === want) ? want : nextKey(sh), step = STEPS.find(s => s.k === k);
+    if (sh.ev[k]) { toast("«" + step.lbl + "» متسجلة خلاص الساعة " + tm(sh.ev[k].t)); return; }
+    if (idx(k) < idx(nextKey(sh))) { toast("سجلت خطوة بعد «" + step.lbl + "» خلاص — عدّلها من السجل"); return; }
     let photo = null;
     if (S.photo) {
       const r = await camera(step);
@@ -199,7 +204,16 @@ async function stampImg(src, w, h, step, t, loc, mirror) {
 }
 
 /* ---------- render: home ---------- */
+// Android app: tell the home-screen widget what's done and what's next (MainActivity's window.MishwariWidget)
+function syncWidget() {
+  if (!window.MishwariWidget) return;
+  const sh = active || shifts.find(s => s.date === ymd(new Date()));
+  const times = {}; if (sh) for (const s of STEPS) if (sh.ev[s.k]) times[s.k] = hhmm(sh.ev[s.k].t);
+  const st = JSON.stringify({ next: active ? nextKey(active) : "ride", day: sh ? sh.date : "", done: !active, times });
+  if (st !== syncWidget.last) { syncWidget.last = st; try { MishwariWidget.state(st); } catch (e) {} }
+}
 function renderHome() {
+  syncWidget();
   const now = Date.now(), sh = active, k = sh ? nextKey(sh) : "ride";
   const step = STEPS.find(s => s.k === k);
   const lastK = sh ? STEPS.map(s => s.k).filter(x => sh.ev[x]).pop() : null;
@@ -431,7 +445,7 @@ function tickClock() {
 }
 async function init() {
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => go(b.dataset.v));
-  $("#mainBtn").onclick = press; $("#undoBtn").onclick = undo; $("#closeBtn").onclick = closeDay;
+  $("#mainBtn").onclick = () => press(); $("#undoBtn").onclick = undo; $("#closeBtn").onclick = closeDay;
   $("#addManual").onclick = () => openShift(null);
   $("#mPrev").onclick = () => { mRef = new Date(period(mRef).from.getTime() - 86400000); renderMonth(); };
   $("#mNext").onclick = () => { mRef = new Date(period(mRef).to.getTime() + 86400000); renderMonth(); };
@@ -441,6 +455,9 @@ async function init() {
   bindSet();
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   await load(); renderAll(); tickClock(); setInterval(tickClock, 1000);
+  // a home-screen button (widget / shortcut) opened the app with ?do=<step>: record that step right away
+  const want = new URLSearchParams(location.search).get("do");
+  if (want) { history.replaceState(null, "", location.pathname); press(want); }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { load().then(renderAll); } });
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
