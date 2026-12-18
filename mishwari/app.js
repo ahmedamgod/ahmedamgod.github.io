@@ -1,0 +1,780 @@
+/* مشواري — يحسب وقت ركوب العربية، دخول الموقع، الخروج منه، والرجوع. كل ضغطة بتاخد صورة مختوم عليها الوقت.
+ * كل البيانات على الموبايل (IndexedDB): store "shifts" = الأيام، store "photos" = الصور (Blob).
+ * shift = {id, date:"YYYY-MM-DD" (يوم ركوب العربية), ev:{ride,in,out,home: {t:ms, photo:id|null}}, done:bool, manual:bool}
+ */
+"use strict";
+const $ = s => document.querySelector(s);
+const STEPS = [
+  { k: "ride", lbl: "ركبت العربية", short: "ركبت", ic: "🚐", state: "في الطريق للموقع", col: "#ffb020", cls: "" },
+  { k: "in",   lbl: "دخلت الموقع",  short: "الموقع", ic: "🏗️", state: "جوّه الموقع", col: "#22c55e", cls: "go2" },
+  { k: "out",  lbl: "طلعت من الموقع", short: "طلعت", ic: "🚪", state: "راجع من الموقع", col: "#ef4444", cls: "go3" },
+  { k: "home", lbl: "نزلت من العربية", short: "وصلت", ic: "🏠", state: "خلّصت اليوم 👏", col: "#3b82f6", cls: "go4" }
+];
+const DAYS = ["الأحد", "الاتنين", "التلات", "الأربع", "الخميس", "الجمعة", "السبت"];
+const MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+const DEF = { salary: 20000, days: 30, friMult: 1, cycle: 1, due: "", photo: true, front: false, loc: false, hours: 8, otMult: 1, gkey: "" };
+let S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("mishwari_set") || "{}"));
+const saveS = () => localStorage.setItem("mishwari_set", JSON.stringify(S));
+
+/* ---------- IndexedDB ---------- */
+let _db;
+function db() {
+  if (_db) return Promise.resolve(_db);
+  return new Promise((res, rej) => {
+    const r = indexedDB.open("mishwari", 2); // v2: + "money" (فلوسي)
+    r.onupgradeneeded = () => { for (const n of ["shifts", "photos", "money"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: "id" }); };
+    r.onsuccess = () => res(_db = r.result); r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn) {
+  return db().then(d => new Promise((res, rej) => {
+    const t = d.transaction(store, mode), s = t.objectStore(store); let out;
+    const q = fn(s); if (q) q.onsuccess = () => out = q.result;
+    t.oncomplete = () => res(out); t.onerror = () => rej(t.error);
+  }));
+}
+const dbAll = st => tx(st, "readonly", s => s.getAll());
+const dbGet = (st, id) => tx(st, "readonly", s => s.get(id));
+const dbPut = (st, v) => tx(st, "readwrite", s => s.put(v));
+const dbDel = (st, id) => tx(st, "readwrite", s => s.delete(id));
+
+/* ---------- helpers ---------- */
+const pad = n => String(n).padStart(2, "0");
+const ymd = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parseYmd = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+function tm(t) { const d = new Date(t); let h = d.getHours(); const ap = h < 12 ? "ص" : "م"; h = h % 12 || 12; return h + ":" + pad(d.getMinutes()) + " " + ap; }
+function hhmm(t) { const d = new Date(t); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+function clock(ms) { ms = Math.max(0, ms); const s = Math.floor(ms / 1000); return pad(Math.floor(s / 3600)) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60); }
+function dur(ms) { if (ms == null || ms < 0) return "—"; const m = Math.round(ms / 60000), h = Math.floor(m / 60); return h ? h + " س " + (m % 60) + " د" : m + " د"; }
+const hrs = ms => (ms / 3600000).toFixed(1);
+const money = n => Math.round(n).toLocaleString("en-US");
+const dayName = s => DAYS[parseYmd(s).getDay()];
+const isFri = s => parseYmd(s).getDay() === 5;
+const daily = () => S.salary / (S.days || 30);
+// الشغل = من ساعة ما تدخل الموقع لحد ما تطلع منه. أول S.hours ساعات عادي، أي زيادة = إضافي (ساعة الإضافي = سعر الساعة × S.otMult)
+const workMs = () => (S.hours || 8) * 3600000;
+const otOf = site => Math.max(0, (site || 0) - workMs());
+const hourRate = () => daily() / (S.hours || 8) * (S.otMult || 1);
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2200); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* durations of one shift (live if not finished) */
+function calc(sh, now) {
+  const e = sh.ev, g = k => e[k] && e[k].t, live = !sh.done ? now : null;
+  const seg = (a, b) => g(a) == null ? null : g(b) != null ? g(b) - g(a) : (live && nextKey(sh) === b ? live - g(a) : null);
+  const to = seg("ride", "in"), site = seg("in", "out"), back = seg("out", "home");
+  const first = g("ride") ?? g("in"), last = g("home") ?? g("out") ?? g("in") ?? (live || null);
+  const total = first != null && last != null ? (sh.done ? last : (live || last)) - first : null;
+  return { to, site, back, total };
+}
+// the step after the last one recorded (a step he forgot stays empty, it doesn't block the next ones)
+const nextKey = sh => { let n = 0; STEPS.forEach((s, i) => { if (sh.ev[s.k]) n = i + 1; }); return n < STEPS.length ? STEPS[n].k : null; };
+const idx = k => STEPS.findIndex(s => s.k === k);
+
+/* ---------- state ---------- */
+let shifts = [], photoURLs = {}, active = null, moneyList = [];
+/** A voice note that says «سلفة» = an advance: money you got that comes off the salary (even if said on 💸). */
+const isAdvance = m => /سلف/.test((m.text || "") + " " + (m.note || ""));
+async function load() {
+  const all = await dbAll("money");
+  for (const m of all) if (m.voice && !m.fixed && m.cat !== "advance" && isAdvance(m)) { m.kind = "in"; m.cat = "advance"; m.fixed = 1; await dbPut("money", m); }
+  moneyList = all.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+  shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
+  active = shifts.find(s => !s.done) || null;
+}
+const startT = s => String((s.ev.ride || s.ev.in || s.ev.out || s.ev.home || { t: 0 }).t).padStart(15, "0");
+async function photoURL(id) {
+  if (!id) return null; if (photoURLs[id]) return photoURLs[id];
+  const p = await dbGet("photos", id); if (!p) return null;
+  return photoURLs[id] = URL.createObjectURL(p.blob);
+}
+
+/* ---------- main action ---------- */
+let busy = false;
+// want = a step from a home-screen button (?do=ride|in|out|home); none = the next step (the big button)
+// the shift a step at time t goes to: the open one, unless it's «ركبت» on a new day (then the old one gets closed)
+function shiftFor(k, t) { return active && !(k === "ride" && active.date !== ymd(new Date(t))) ? active : null; }
+function stepError(k, t) {
+  const sh = shiftFor(k, t), step = STEPS.find(s => s.k === k); if (!sh) return null;
+  if (sh.ev[k]) return "«" + step.lbl + "» متسجلة خلاص الساعة " + tm(sh.ev[k].t);
+  if (idx(k) < idx(nextKey(sh))) return "سجلت خطوة بعد «" + step.lbl + "» خلاص — عدّلها من السجل";
+  return null;
+}
+/** Save step k at time t (+ photo {id, blob}). Used by the big button and by steps pressed on the lock screen. */
+async function record(k, t, photo) {
+  if (stepError(k, t)) return false;
+  let sh = shiftFor(k, t);
+  if (!sh) {
+    if (active) { active.done = true; await dbPut("shifts", active); }
+    sh = { id: "s" + t, date: ymd(new Date(t)), ev: {}, done: false };
+  }
+  if (photo) await dbPut("photos", { id: photo.id, blob: photo.blob, t, step: k, shift: sh.id });
+  sh.ev[k] = { t, photo: photo ? photo.id : null };
+  if (k === "home") sh.done = true;
+  await dbPut("shifts", sh);
+  await load();
+  return true;
+}
+// want = a step from a home-screen icon (?do=ride|in|out|home); none = the next step (the big button)
+async function press(want) {
+  if (busy) return; busy = true;
+  try {
+    const k = STEPS.some(s => s.k === want) ? want : (shiftFor("in", Date.now()) ? nextKey(active) : "ride"), step = STEPS.find(s => s.k === k);
+    const err = stepError(k, Date.now()); if (err) { toast(err); return; }
+    let photo = null;
+    if (S.photo) {
+      const r = await camera(step);
+      if (r === undefined) return; // cancelled
+      photo = r;
+    }
+    const t = photo ? photo.t : Date.now();
+    if (!(await record(k, t, photo))) return toast(stepError(k, t) || "ماتسجلش");
+    if (navigator.vibrate) navigator.vibrate(60);
+    toast(step.ic + " " + step.lbl + " — " + tm(t));
+    renderAll();
+  } finally { busy = false; }
+}
+/** Android app: steps pressed on the lock-screen bar / widget wait in the app (StepService) → bring them in. */
+async function importQueue() {
+  if (!window.MishwariApp || !MishwariApp.takeQueue || importQueue.on) return 0;
+  importQueue.on = true; let n = 0, moneyN = 0;
+  try {
+    const q = JSON.parse(MishwariApp.takeQueue() || "[]").sort((a, b) => a.t - b.t), done = [];
+    for (const e of q) {
+      let photo = null;
+      if (e.photo) { try { const d = MishwariApp.photoData(e.photo); if (d) photo = { id: "p" + e.t, blob: await (await fetch(d)).blob() }; } catch (x) {} }
+      if (await record(e.k, e.t, photo)) n++;
+      done.push(e.t);
+    }
+    if (done.length) MishwariApp.doneQueue(JSON.stringify(done));
+    // money written from voice notes (Voice.java) → «فلوسي»
+    if (MishwariApp.takeMoney) {
+      const mq = JSON.parse(MishwariApp.takeMoney() || "[]"), mdone = []; let mn = 0;
+      for (const e of mq) {
+        const id = "m" + e.t;
+        if (!moneyList.some(x => x.id === id)) {
+          let audio = null;
+          if (e.file) { try { const d = MishwariApp.voiceData(e.file); if (d) { audio = "a" + e.t; await dbPut("photos", { id: audio, blob: await (await fetch(d)).blob(), t: e.t, step: "voice" }); } } catch (x) {} }
+          let cat = (KINDS[e.kind] || KINDS.out).cats.some(c => c[0] === e.cat) ? e.cat : "other", kind = e.kind === "in" ? "in" : "out";
+          if (isAdvance({ text: e.text, note: e.reason })) { kind = "in"; cat = "advance"; }
+          await dbPut("money", { id, date: ymd(new Date(e.t)), kind, cat, fixed: 1, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 });
+          mn++;
+        }
+        mdone.push(e.t);
+      }
+      if (mdone.length) { MishwariApp.doneMoney(JSON.stringify(mdone)); await load(); }
+      if (mn) { toast("🎙️ اتكتب " + mn + (mn === 1 ? " تسجيل" : " تسجيلات") + " في فلوسي"); moneyN = mn; }
+    }
+    if (n) toast("🔒 اتسجل " + n + (n === 1 ? " خطوة" : " خطوات") + " من شاشة القفل" + (moneyN ? " + 🎙️ " + moneyN + " فلوس بالصوت" : ""));
+  } catch (e) {} finally { importQueue.on = false; }
+  return n + moneyN;
+}
+window.mishwariImport = () => importQueue().then(n => { if (n || view_ === "money") renderAll(); });
+async function undo() {
+  if (!active) return;
+  const ks = STEPS.map(s => s.k).filter(k => active.ev[k]); const k = ks.pop(); if (!k) return;
+  if (!confirm("تلغي «" + STEPS.find(s => s.k === k).lbl + "» الساعة " + tm(active.ev[k].t) + "؟")) return;
+  if (active.ev[k].photo) await dbDel("photos", active.ev[k].photo);
+  delete active.ev[k];
+  if (!ks.length) await dbDel("shifts", active.id); else await dbPut("shifts", active);
+  await load(); renderAll();
+}
+async function closeDay() {
+  if (!active || !confirm("تقفل اليوم ده من غير «نزلت من العربية»؟")) return;
+  active.done = true; await dbPut("shifts", active); await load(); renderAll();
+}
+
+/* ---------- camera + stamp ---------- */
+let stream = null, facing = null;
+function camera(step) {
+  return new Promise(async resolve => {
+    const cam = $("#cam"), v = $("#camV");
+    $("#camLbl").textContent = step.ic + " " + step.lbl;
+    const tick = () => $("#camTime").textContent = tm(Date.now());
+    tick(); const iv = setInterval(tick, 1000);
+    let camNav = null;
+    let fin = false; // closing the back entry calls done(undefined) again → ignored
+    const done = r => { if (fin) return; fin = true; clearInterval(iv); stopCam(); cam.hidden = true; if (camNav && !camNav.done) navClose(camNav); resolve(r); };
+    if (facing == null) facing = S.front ? "user" : "environment";
+    const loc = S.loc ? getLoc() : Promise.resolve(null);
+    const start = async () => {
+      stopCam();
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+      v.srcObject = stream; cam.classList.toggle("mirror", facing === "user");
+      await v.play().catch(() => {});
+    };
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw 0;
+      cam.hidden = false; camNav = navOpen(() => done(undefined)); await start();
+    } catch (e) {
+      cam.hidden = true; clearInterval(iv); if (camNav && !camNav.done) navClose(camNav);
+      return resolve(await filePhoto(step, loc)); // fallback: phone camera app
+    }
+    $("#camShot").onclick = async () => {
+      if (!v.videoWidth) return;
+      const t = Date.now(); document.body.insertAdjacentHTML("beforeend", '<div class="flash"></div>');
+      setTimeout(() => { const f = document.querySelector(".flash"); f && f.remove(); }, 400);
+      const blob = await stampImg(v, v.videoWidth, v.videoHeight, step, t, await withTimeout(loc, 1500), facing === "user");
+      done({ id: "p" + t, blob, t });
+    };
+    $("#camFlip").onclick = async () => { facing = facing === "user" ? "environment" : "user"; try { await start(); } catch (e) { toast("مفيش كاميرا تانية"); } };
+    $("#camSkip").onclick = () => done(null);
+    $("#camX").onclick = () => done(undefined);
+  });
+}
+function stopCam() { if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+function filePhoto(step, loc) {
+  return new Promise(resolve => {
+    const inp = $("#camFile"); inp.value = "";
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return resolve(null);
+      const t = Date.now(), img = new Image(); img.src = URL.createObjectURL(f);
+      await img.decode().catch(() => {});
+      resolve({ id: "p" + t, blob: await stampImg(img, img.naturalWidth, img.naturalHeight, step, t, await withTimeout(loc, 1500)), t });
+    };
+    inp.click();
+    // لو قفل الكاميرا من غير صورة، نسجل الوقت بدون صورة
+    window.addEventListener("focus", () => setTimeout(() => { if (!inp.files.length) resolve(null); }, 1200), { once: true });
+  });
+}
+const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r(null), ms))]);
+function getLoc() {
+  return new Promise(r => {
+    if (!navigator.geolocation) return r(null);
+    navigator.geolocation.getCurrentPosition(p => r(p.coords), () => r(null), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
+  });
+}
+async function stampImg(src, w, h, step, t, loc, mirror) {
+  const max = 1280, sc = Math.min(1, max / Math.max(w, h)), W = Math.round(w * sc), H = Math.round(h * sc);
+  const c = document.createElement("canvas"); c.width = W; c.height = H; const x = c.getContext("2d");
+  if (mirror) { x.translate(W, 0); x.scale(-1, 1); }
+  x.drawImage(src, 0, 0, W, H); x.setTransform(1, 0, 0, 1, 0, 0);
+  try { await document.fonts.load("900 40px Cairo", "١٢:٠٠ ركبت"); } catch (e) {}
+  const u = Math.min(W, H) / 100, d = new Date(t), band = u * 30;
+  const g = x.createLinearGradient(0, H - band * 1.3, 0, H); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(.35, "rgba(0,0,0,.65)"); g.addColorStop(1, "rgba(0,0,0,.85)");
+  x.fillStyle = g; x.fillRect(0, H - band * 1.3, W, band * 1.3);
+  x.fillStyle = step.col; x.fillRect(0, H - u * 1.2, W, u * 1.2);
+  x.direction = "rtl"; x.textAlign = "right"; x.textBaseline = "alphabetic";
+  const R = W - u * 4;
+  x.fillStyle = "#fff"; x.font = "900 " + (u * 11) + "px Cairo, sans-serif";
+  x.fillText(tm(t), R, H - u * 13);
+  x.font = "800 " + (u * 5) + "px Cairo, sans-serif"; x.fillStyle = step.col;
+  x.fillText(step.ic + " " + step.lbl, R, H - u * 25);
+  x.fillStyle = "#e5e7eb"; x.font = "700 " + (u * 4) + "px Cairo, sans-serif";
+  x.fillText(DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()] + " " + d.getFullYear() + "  •  " + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds()), R, H - u * 5.5);
+  x.textAlign = "left"; x.direction = "ltr"; x.font = "800 " + (u * 3.6) + "px Cairo, sans-serif"; x.fillStyle = "rgba(255,255,255,.75)";
+  x.fillText("مشواري", u * 4, H - u * 5.5);
+  if (loc) { x.font = "600 " + (u * 3) + "px Cairo, sans-serif"; x.fillText("📍 " + loc.latitude.toFixed(5) + ", " + loc.longitude.toFixed(5), u * 4, H - u * 11); }
+  return new Promise(r => c.toBlob(r, "image/jpeg", .82));
+}
+
+/* ---------- render: home ---------- */
+// Android app: tell the home-screen widget what's done and what's next (MainActivity's window.MishwariWidget)
+function syncWidget() {
+  if (!window.MishwariWidget) return;
+  const sh = active || shifts.find(s => s.date === ymd(new Date()));
+  const times = {}; if (sh) for (const s of STEPS) if (sh.ev[s.k]) times[s.k] = hhmm(sh.ev[s.k].t);
+  const st = JSON.stringify({ next: active ? nextKey(active) : "ride", day: sh ? sh.date : "", done: !active, times,
+    photo: S.photo, front: S.front, qphoto: S.qphoto !== false, lockbar: S.lockbar !== false, gkey: S.gkey || "", cash: cashNow() });
+  if (st !== syncWidget.last) { syncWidget.last = st; try { MishwariWidget.state(st); } catch (e) {} }
+}
+function renderHome() {
+  syncWidget();
+  const now = Date.now(), sh = active, k = sh ? nextKey(sh) : "ride";
+  const step = STEPS.find(s => s.k === k);
+  const lastK = sh ? STEPS.map(s => s.k).filter(x => sh.ev[x]).pop() : null;
+  const lastS = lastK && STEPS.find(s => s.k === lastK);
+  const hero = $("#hero");
+  hero.style.setProperty("--stc", lastS ? lastS.col : "#8c99b5");
+  $("#stateLbl").textContent = lastS ? lastS.state : "مستني تبدأ يومك";
+  $("#timer").textContent = lastS ? clock(now - sh.ev[lastK].t) : "00:00:00";
+  $("#sinceLbl").textContent = lastS ? "من " + tm(sh.ev[lastK].t) + (sh.ev.ride && lastK !== "ride" ? " • من ساعة ما ركبت: " + dur(now - sh.ev.ride.t) : "") : (S.due ? "المطلوب توصل الموقع " + tm(parseYmd(ymd(new Date())).getTime() + toMin(S.due) * 60000) : "دوس الزرار أول ما تركب العربية");
+  $("#stepsBar").innerHTML = STEPS.map(s => {
+    const e = sh && sh.ev[s.k], cls = e ? "done" : s.k === k ? "cur" : "";
+    return `<div class="st ${cls}"><i>${s.ic}</i>${s.short}<span class="t">${e ? hhmm(e.t) : ""}</span></div>`;
+  }).join("");
+  const b = $("#mainBtn"); b.className = "big " + step.cls; $("#mainIc").textContent = step.ic; $("#mainTx").textContent = step.lbl;
+  $("#undoBtn").hidden = !sh; $("#closeBtn").hidden = !(sh && sh.ev.out);
+
+  // today = active shift, else last shift that started today
+  const today = sh || shifts.find(s => s.date === ymd(new Date()));
+  const c = today ? calc(today, now) : {};
+  const otT = c.site != null ? otOf(c.site) : null;
+  $("#todayStats").innerHTML = [["🚐 رايح", c.to], ["🏗️ الشغل", c.site], ["⏱️ إضافي", otT], ["🏠 راجع", c.back]]
+    .map(([l, v]) => `<div class="stat${l.includes("إضافي") && v > 0 ? " ot" : ""}"><small>${l}</small><b>${l.includes("إضافي") && v === 0 ? "0" : dur(v)}</b></div>`).join("");
+  const tag = $("#todayTag");
+  if (today && isFri(today.date)) { tag.className = "tag fri"; tag.textContent = "جمعة — يوم إضافي ✨"; }
+  else { const lt = today && lateness(today); tag.className = "tag" + (lt ? lt.cls : ""); tag.textContent = lt ? lt.txt : DAYS[new Date().getDay()]; }
+  renderTimeline(today, $("#timeline"), now);
+  $("#homeMoney").innerHTML = moneyHTML(period(new Date()), true);
+}
+const toMin = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
+function lateness(sh) {
+  if (!S.due || !sh.ev.in) return null;
+  const d = new Date(sh.ev.in.t), diff = d.getHours() * 60 + d.getMinutes() - toMin(S.due);
+  if (diff > 0) return { cls: " bad", txt: "اتأخرت " + dur(diff * 60000) };
+  return { cls: " ok", txt: diff === 0 ? "وصلت في المعاد" : "وصلت بدري " + dur(-diff * 60000) };
+}
+async function renderTimeline(sh, el, now) {
+  if (!sh) { el.innerHTML = '<div class="empty">لسه مفيش حاجة النهارده.<br>أول ما تركب العربية دوس الزرار اللي فوق 👆</div>'; return; }
+  const c = calc(sh, now), durs = { ride: ["الطريق للموقع", c.to], in: ["في الموقع", c.site], out: ["الطريق للبيت", c.back] };
+  let h = "";
+  for (const s of STEPS) {
+    const e = sh.ev[s.k]; if (!e) continue;
+    h += `<div class="ev"><div class="eic">${s.ic}</div><div class="ebody"><b>${s.lbl}</b><small>${dayName(ymd(new Date(e.t)))} ${new Date(e.t).getDate()} ${MONTHS[new Date(e.t).getMonth()]}</small></div>
+      <div class="et">${tm(e.t)}</div>${e.photo ? `<img data-ph="${e.photo}" alt="">` : ""}</div>`;
+    if (durs[s.k] && durs[s.k][1] != null) h += `<div class="dur">⏳ ${durs[s.k][0]}: ${dur(durs[s.k][1])}${sh.ev[STEPS[STEPS.indexOf(s) + 1].k] ? "" : " (لسه شغال)"}</div>`;
+  }
+  el.innerHTML = h;
+  fillPhotos(el);
+}
+async function fillPhotos(el) {
+  for (const im of el.querySelectorAll("img[data-ph]")) {
+    const u = await photoURL(im.dataset.ph); if (u) { im.src = u; im.onclick = () => view(u); } else im.remove();
+  }
+}
+let viewNav = null;
+function view(u) { $("#viewerImg").src = u; $("#viewer").hidden = false; viewNav = navOpen(() => { $("#viewer").hidden = true; }); }
+
+/* ---------- money / periods ---------- */
+function period(ref) {
+  const c = Math.min(28, Math.max(1, S.cycle | 0 || 1));
+  let y = ref.getFullYear(), m = ref.getMonth(); if (ref.getDate() < c) m--;
+  const from = new Date(y, m, c), to = new Date(y, m + 1, c - 1);
+  return { from, to, a: ymd(from), b: ymd(to), title: c === 1 ? MONTHS[from.getMonth()] + " " + from.getFullYear() : `${c} ${MONTHS[from.getMonth()]} ← ${c - 1 || ""} ${MONTHS[to.getMonth()]}` };
+}
+function stats(p) {
+  const list = shifts.filter(s => s.date >= p.a && s.date <= p.b), now = Date.now();
+  let site = 0, travel = 0, away = 0, fri = 0, days = 0, arr = [], late = 0, ot = 0;
+  const per = {};
+  for (const s of list) {
+    const c = calc(s, now);
+    ot += otOf(c.site);
+    site += c.site || 0; travel += (c.to || 0) + (c.back || 0); away += c.total || 0;
+    if (!per[s.date]) { per[s.date] = 0; days++; if (isFri(s.date)) fri++; }
+    per[s.date] += c.site || 0;
+    if (s.ev.in) { const d = new Date(s.ev.in.t); arr.push(d.getHours() * 60 + d.getMinutes()); const lt = lateness(s); if (lt && lt.cls === " bad") late++; }
+  }
+  const avgIn = arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : null;
+  return { list, site, travel, away, fri, days, normal: days - fri, per, avgIn, late, ot };
+}
+function moneyHTML(p, short) {
+  const st = stats(p), w = workMoney(p, st);
+  return `<div class="mt">${short ? "المتوقع للشهر ده (" + esc(p.title) + ")" : "المرتب المتوقع"}</div>
+    <div class="mv">${money(w.full)} <small>جنيه</small></div>
+    <div class="ml"><span>المرتب الأساسي</span><span>${money(S.salary)}</span></div>
+    <div class="ml"><span>إضافي الجمعة (${st.fri} × ${money(daily() * (S.friMult || 1))})</span><span>+ ${money(w.extra)}</span></div>
+    <div class="ml"><span>⏱️ ساعات إضافي (${hrs(st.ot)} س × ${money(hourRate())})</span><span>+ ${money(w.otPay)}</span></div>
+    ${w.bonus ? `<div class="ml"><span>🎁 مكافآت وحوافز</span><span>+ ${money(w.bonus)}</span></div>` : ""}
+    ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
+    ${w.passed < w.total ? `<div class="ml"><span>المستحق لحد النهارده (${w.passed} يوم)</span><span>${money(w.expected)}</span></div>` : ""}
+    ${w.got ? `<div class="ml"><span>💼 استلمت من الشغل (مرتب + سلف)</span><span>− ${money(w.got)}</span></div>` : ""}
+    <div class="ml"><span><b>الباقي ليك عندهم</b></span><span><b>${money(w.left)}</b></span></div>
+    ${cashNow() != null ? `<div class="ml"><span>💵 معاك دلوقتي</span><span>${money(cashNow())}</span></div>` : ""}
+    ${short ? "" : `<div class="ml"><span>اليوم بـ</span><span>${daily().toFixed(2)} جنيه</span></div>`}`;
+}
+
+/* ---------- فلوسي: money in / out / deductions ----------
+ * store "money": {id, date:"YYYY-MM-DD", kind:"in"|"out"|"ded", cat, amount, note}
+ * in  = فلوس دخلت (salary / advance / bonus count as "from work"), out = مصروف, ded = خصم من المرتب (lowers what work owes you). */
+const KINDS = {
+  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
+  out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["transport", "🚕 مواصلات"], ["food", "🍔 أكل وشرب"], ["home", "🏠 البيت"], ["bills", "📱 فواتير وشحن"], ["family", "👨‍👩‍👧 العيلة"], ["other", "🧾 تانية"]] },
+  ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["other", "✂️ تاني"]] }
+};
+const WORK_CATS = ["salary", "advance", "bonus"];
+const catLbl = (k, c) => ((KINDS[k] || KINDS.out).cats.find(x => x[0] === c) || ["", c])[1];
+function workMoney(p, st) {
+  const list = moneyList.filter(m => m.date >= p.a && m.date <= p.b), sum = f => list.filter(f).reduce((a, m) => a + (+m.amount || 0), 0);
+  const extra = st.fri * daily() * (S.friMult || 1), bonus = sum(m => m.kind === "in" && m.cat === "bonus"), ded = sum(m => m.kind === "ded");
+  const otPay = st.ot / 3600000 * hourRate();
+  // the salary builds up day by day: days of this month that passed so far (today included) × the daily rate
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const upto = today < p.from ? null : today > p.to ? p.to : today;
+  const passed = upto ? Math.round((upto - p.from) / 86400000) + 1 : 0, total = Math.round((p.to - p.from) / 86400000) + 1;
+  const base = passed >= total ? S.salary : Math.min(S.salary, passed * daily());
+  const full = S.salary + extra + otPay + bonus - ded;
+  const expected = base + extra + otPay + bonus - ded, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
+  const adv = sum(m => m.kind === "in" && m.cat === "advance");
+  return { list, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+}
+/* Wallet: S.cash = what you had at S.cashAt; every money in / out after that moves it (deductions don't, they're on the salary). */
+const mTime = m => +String(m.id).slice(1) || parseYmd(m.date).getTime();
+function cashNow() {
+  if (S.cash == null || S.cash === "") return null;
+  return moneyList.reduce((a, m) => mTime(m) <= (S.cashAt || 0) ? a : m.kind === "in" ? a + (+m.amount || 0) : m.kind === "out" ? a - (+m.amount || 0) : a, +S.cash);
+}
+function setCash() {
+  const cw = cashNow();
+  sheet(`<h3>💵 معاك كام دلوقتي؟</h3>
+    <div class="form"><label>عدّ الفلوس اللي في جيبك / المحفظة<input type="number" id="cashAmt" inputmode="decimal" class="amt" value="${cw == null ? "" : Math.round(cw)}" placeholder="0"></label>
+    <small class="mut">من دلوقتي أي فلوس تدخل أو تخرج هتتحسب عليها لوحدها. لو حسيت إنها مش مظبوطة، عدّ تاني واكتب الرقم.</small></div>
+    <div class="btns"><button class="btn pri" id="cashOk">💾 حفظ</button></div><button class="btn wide" id="cashNo">إغلاق</button>`);
+  $("#cashNo").onclick = closeSheet;
+  $("#cashOk").onclick = () => {
+    const v = parseFloat($("#cashAmt").value);
+    if (!(v >= 0)) return toast("اكتب المبلغ");
+    S.cash = v; S.cashAt = Date.now(); saveS(); closeSheet(); renderAll(); toast("تمام ✅ هحسبهالك أول بأول");
+  };
+  setTimeout(() => $("#cashAmt").focus(), 250);
+}
+let fRef = new Date();
+function renderMoney() {
+  const p = period(fRef), st = stats(p), w = workMoney(p, st), bal = w.inAll - w.outAll;
+  $("#fTitle").textContent = p.title;
+  const cw = cashNow();
+  $("#fBal").innerHTML = `<div class="mt">💵 الفلوس اللي معاك دلوقتي</div>
+    ${cw == null ? `<button class="btn pri wide" id="cashSet">اكتب معاك كام دلوقتي، وأنا أحسبلك الباقي</button>`
+      : `<div class="mv" style="color:${cw < 0 ? "#f87171" : "var(--ok)"}">${cw < 0 ? "−" : ""}${money(Math.abs(cw))} <small>جنيه</small> <button class="link" id="cashSet">اظبطها</button></div>`}
+    <div class="ml"><span>➕ دخل الشهر ده</span><span>${money(w.inAll)}</span></div>
+    <div class="ml"><span>➖ صرفت الشهر ده</span><span>${money(w.outAll)}</span></div>`;
+  $("#cashSet").onclick = setCash;
+  const partial = w.passed < w.total;
+  $("#fWork").innerHTML = `<div class="ch"><b>حسابك مع الشغل</b><span class="tag">${partial ? `عدّى ${w.passed} يوم من ${w.total}` : `${st.days} يوم • ${st.fri} جمعة`}</span></div>
+    <div class="ml"><span>💼 مرتب ${partial ? `الأيام اللي عدّت (${w.passed} × ${money(daily())})` : "الشهر"}</span><span>${money(w.base)}</span></div>
+    ${w.extra ? `<div class="ml"><span>📅 إضافي الجمعة (${st.fri})</span><span>+ ${money(w.extra)}</span></div>` : ""}
+    <div class="ml"><span>⏱️ ساعات إضافي (${hrs(st.ot)} س)</span><span>+ ${money(w.otPay)}</span></div>
+    ${w.bonus ? `<div class="ml"><span>🎁 مكافآت</span><span>+ ${money(w.bonus)}</span></div>` : ""}
+    ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
+    <div class="ml"><span><b>المستحق ليك ${partial ? "لحد النهارده" : ""}</b></span><span><b>${money(w.expected)}</b></span></div>
+    ${w.adv ? `<div class="ml"><span>🤝 سلف (بتتخصم من المرتب)</span><span>− ${money(w.adv)}</span></div>` : ""}
+    ${w.got - w.adv ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv)}</span></div>` : ""}
+    <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>
+    ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}`;
+  // spending by category
+  const by = {}; w.list.filter(m => m.kind === "out").forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
+  const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
+  $("#fCats").innerHTML = cats.length ? cats.map(([c, v]) => `<div class="hb"><span>${catLbl("out", c)}</span><div><i style="width:${v / mx * 100}%"></i></div><b>${money(v)}</b></div>`).join("")
+    : '<div class="empty">لسه مفيش مصاريف الشهر ده</div>';
+  // entries
+  let h = "", cur = "";
+  for (const m of w.list) {
+    if (m.date !== cur) { cur = m.date; h += `<div class="mh">${dayName(m.date)} ${parseYmd(m.date).getDate()} ${MONTHS[parseYmd(m.date).getMonth()]}</div>`; }
+    const k = KINDS[m.kind] || KINDS.out;
+    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
+      <b style="color:${k.col}">${m.amount ? (m.kind === "in" ? "+" : "−") + money(m.amount) : "؟"}</b></button>`;
+  }
+  $("#fList").innerHTML = pendingHTML() + (h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>');
+  if ($("#vRetry")) $("#vRetry").onclick = () => { MishwariApp.moneyRetry(); toast("بيجرّب…"); setTimeout(renderMoney, 4000); };
+  $("#fList").querySelectorAll(".mrow").forEach(b => b.onclick = () => openMoney(null, b.dataset.id));
+}
+/* ---------- money by voice (Android app: VoiceService + Voice.java write it with Gemini) ---------- */
+// hold the button, talk («خرجت ١٥٠ فطار»), lift the finger → the app writes amount + reason by itself
+function bindVoice() {
+  if (!(window.MishwariApp && MishwariApp.voiceStart)) return;
+  $("#vRow").hidden = false;
+  const ov = $("#vRec");
+  document.querySelectorAll("[data-voice]").forEach(b => {
+    let on = false, t0 = 0, iv = null;
+    const start = e => {
+      e.preventDefault(); if (on) return;
+      if (!S.gkey) { toast("حط مفتاح Gemini الأول من ⚙️ الإعدادات — التسجيل هيستنى لحد ما تحطه"); }
+      const r = MishwariApp.voiceStart(b.dataset.voice);
+      if (r === "perm") { toast("اسمح بالمايك وبعدين اضغط تاني"); return; }
+      on = true; t0 = Date.now(); b.classList.add("rec");
+      $("#vRecT").textContent = b.dataset.voice === "in" ? "💰 قول دخلت كام ومنين" : "💸 قول خرجت كام وفي إيه";
+      ov.hidden = false; iv = setInterval(() => $("#vRecS").textContent = clock(Date.now() - t0).slice(3), 250);
+      if (navigator.vibrate) navigator.vibrate(40);
+    };
+    const stop = () => {
+      if (!on) return; on = false; b.classList.remove("rec"); ov.hidden = true; clearInterval(iv);
+      MishwariApp.voiceStop();
+      if (Date.now() - t0 < 700) toast("اضغط مطوّل وانت بتتكلم، وشيل صباعك لما تخلص");
+    };
+    b.addEventListener("pointerdown", start); b.addEventListener("pointerup", stop);
+    b.addEventListener("pointercancel", stop); b.addEventListener("pointerleave", stop);
+    b.addEventListener("contextmenu", e => e.preventDefault());
+  });
+}
+function pendingHTML() {
+  if (!(window.MishwariApp && MishwariApp.moneyPending)) return "";
+  let p = {}; try { p = JSON.parse(MishwariApp.moneyPending()); } catch (e) {}
+  if (!p.n) return "";
+  const why = { nokey: "محتاج مفتاح Gemini (⚙️ الإعدادات)", badkey: "مفتاح Gemini مش شغال، غيّره من ⚙️", net: "مستني النت — هيتكتب لوحده أول ما النت يرجع",
+    quota: "حصة جوجل المجانية خلصت شوية — هيجرّب تاني لوحده" }[p.why] || "بيكتب الكلام…";
+  return `<div class="card vpend">🎙️ <b>${p.n}</b> ${p.n === 1 ? "تسجيل" : "تسجيلات"} — ${why} <button class="link" id="vRetry">جرّب دلوقتي</button></div>`;
+}
+window.mishwariMic = () => toast("تمام 👍 اضغط مطوّل على الزرار واتكلم");
+
+function openMoney(kind, id) {
+  const old = id ? moneyList.find(m => m.id === id) : null;
+  const m = old ? Object.assign({}, old) : { id: "m" + Date.now(), date: ymd(new Date()), kind, cat: KINDS[kind].cats[0][0], amount: "", note: "" };
+  const draw = () => {
+    const k = KINDS[m.kind];
+    sheet(`<h3>${old ? "تعديل" : k.ic + " " + k.lbl}</h3>
+      <div class="seg">${Object.entries(KINDS).map(([kk, v]) => `<button data-k="${kk}" class="${kk === m.kind ? "on" : ""}">${v.ic} ${v.lbl}</button>`).join("")}</div>
+      <div class="form">
+        ${m.audio ? `<div class="vbox"><audio controls preload="none" data-au="${m.audio}"></audio>${m.text ? `<p>«${esc(m.text)}»</p>` : "<p>مفهمتش الكلام، اسمعه واكتب المبلغ</p>"}</div>` : ""}
+        <label>المبلغ (جنيه)<input type="number" id="fAmt" inputmode="decimal" value="${m.amount || ""}" placeholder="0" class="amt"></label>
+        <div class="chips">${k.cats.map(([c, l]) => `<button data-c="${c}" class="${c === m.cat ? "on" : ""}">${l}</button>`).join("")}</div>
+        <label>ملاحظة (اختياري)<input type="text" id="fNote" value="${esc(m.note || "")}" placeholder="مثلاً: سلفة من المشرف"></label>
+        <label>التاريخ<input type="date" id="fDate" value="${m.date}"></label>
+      </div>
+      <div class="btns"><button class="btn pri" id="fSave">💾 حفظ</button>${old ? '<button class="btn dan" id="fDel">🗑️ مسح</button>' : ""}</div>
+      <button class="btn wide" id="fClose">إغلاق</button>`);
+    const keep = () => { m.amount = $("#fAmt").value; m.note = $("#fNote").value; m.date = $("#fDate").value; };
+    $("#sheet").querySelectorAll(".seg button").forEach(b => b.onclick = () => { keep(); m.kind = b.dataset.k; m.cat = KINDS[m.kind].cats[0][0]; draw(); });
+    $("#sheet").querySelectorAll(".chips button").forEach(b => b.onclick = () => { keep(); m.cat = b.dataset.c; draw(); });
+    $("#fClose").onclick = closeSheet;
+    $("#fSave").onclick = async () => {
+      keep(); const a = parseFloat(m.amount);
+      if (!(a > 0)) return toast("اكتب المبلغ");
+      if (!m.date) return toast("اختار التاريخ");
+      m.amount = a; m.note = m.note.trim();
+      await dbPut("money", m); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
+    };
+    if (old) $("#fDel").onclick = async () => { if (!confirm("تمسح ده؟")) return; await dbDel("money", m.id); if (m.audio) await dbDel("photos", m.audio); closeSheet(); await load(); renderAll(); };
+    if (!old && !m.amount) setTimeout(() => $("#fAmt").focus(), 250);
+    const au = $("#sheet audio[data-au]"); if (au) dbGet("photos", au.dataset.au).then(x => { if (x) au.src = URL.createObjectURL(x.blob); });
+  };
+  draw();
+}
+
+/* ---------- render: log ---------- */
+function renderLog() {
+  const el = $("#logList");
+  if (!shifts.length) { el.innerHTML = '<div class="card empty">السجل فاضي. أيامك هتظهر هنا أول بأول.</div>'; return; }
+  let h = "", cur = "";
+  for (const s of shifts) {
+    const d = parseYmd(s.date), mk = MONTHS[d.getMonth()] + " " + d.getFullYear();
+    if (mk !== cur) { h += `<div class="mh">${mk}</div>`; cur = mk; }
+    const c = calc(s, Date.now()), e = s.ev, f = isFri(s.date);
+    const times = [e.ride, e.in, e.out, e.home].map(x => x ? hhmm(x.t) : "--:--").join(" → ");
+    h += `<button class="day${f ? " fri" : ""}" data-id="${s.id}"><div class="dd"><b>${d.getDate()}</b><small>${dayName(s.date)}</small></div>
+      <div class="di"><b>${f ? "✨ جمعة إضافي" : s.done ? "يوم شغل" : "⏳ شغال دلوقتي"}</b>${s.manual ? " • يدوي" : ""}<div class="dt">${times}</div>
+      رايح ${dur(c.to)} • راجع ${dur(c.back)}${otOf(c.site) > 0 ? ` • <span class="otc">⏱️ إضافي ${dur(otOf(c.site))}</span>` : ""}</div>
+      <div class="dh"><b>${c.site != null ? hrs(c.site) : "—"}</b><small>ساعة شغل</small></div></button>`;
+  }
+  el.innerHTML = h;
+  el.querySelectorAll(".day").forEach(b => b.onclick = () => openShift(b.dataset.id));
+}
+
+/* ---------- shift sheet: details + edit ---------- */
+/* ---------- رجوع: the phone's back button (and «→ رجوع» at the top) closes whatever is open, one step at a time ----------
+ * Every sheet / photo / camera / tab other than النهارده pushes a history entry; back pops it and closes that thing.
+ * Closing with a button calls navClose(entry) = close now + drop its history entry. Nothing open → back leaves the app. */
+const NAV = [];
+function navOpen(close) { const e = { close, done: false }; NAV.push(e); history.pushState({ mw: NAV.length }, ""); navUI(); return e; }
+function navClose(e) {
+  if (!e || e.done) return; e.done = true; e.close();
+  if (NAV[NAV.length - 1] === e) history.back(); // its entry is on top: remove it (popstate sees done → nothing more)
+  navUI();
+}
+window.addEventListener("popstate", () => { const e = NAV.pop(); if (e && !e.done) { e.done = true; e.close(); } navUI(); });
+function navUI() { const b = $("#backBtn"); if (b) b.hidden = !NAV.some(e => !e.done); }
+
+let sheetNav = null;
+function sheet(html) {
+  $("#sheet").innerHTML = '<button class="sx" aria-label="إغلاق">✕</button>' + html; $("#sheetBg").hidden = false;
+  $("#sheet .sx").onclick = closeSheet;
+  if (!sheetNav || sheetNav.done) sheetNav = navOpen(() => { $("#sheetBg").hidden = true; });
+}
+function closeSheet() { if (sheetNav && !sheetNav.done) navClose(sheetNav); else $("#sheetBg").hidden = true; }
+async function openShift(id) {
+  const s = id ? shifts.find(x => x.id === id) : null;
+  const sh = s || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: true, manual: true };
+  const c = calc(sh, Date.now());
+  const ph = STEPS.filter(x => sh.ev[x.k] && sh.ev[x.k].photo);
+  sheet(`<h3>${s ? dayName(sh.date) + " " + parseYmd(sh.date).getDate() + " " + MONTHS[parseYmd(sh.date).getMonth()] : "إضافة يوم يدوي"} ${s && isFri(sh.date) ? '<span class="tag fri">إضافي</span>' : ""}</h3>
+    ${s ? `<div class="row3"><div class="stat"><small>رايح</small><b>${dur(c.to)}</b></div><div class="stat"><small>الموقع</small><b>${dur(c.site)}</b></div><div class="stat"><small>راجع</small><b>${dur(c.back)}</b></div></div>
+    <div class="stat" style="margin-bottom:10px"><small>من ساعة ما ركبت لحد ما نزلت</small><b>${dur(c.total)}</b></div>` : ""}
+    ${ph.length ? `<div class="photos">${ph.map(x => `<figure><img data-ph="${sh.ev[x.k].photo}" alt=""><figcaption>${x.ic} ${x.lbl}</figcaption></figure>`).join("")}</div>` : ""}
+    <div class="form">
+      <label>التاريخ<input type="date" id="eDate" value="${sh.date}"></label>
+      ${STEPS.map(x => `<label>${x.ic} ${x.lbl}<input type="time" id="e_${x.k}" value="${sh.ev[x.k] ? hhmm(sh.ev[x.k].t) : ""}"></label>`).join("")}
+      <small style="color:var(--mut)">لو رجعت بعد نص الليل، الوقت هيتحسب على اليوم اللي بعده لوحده.</small>
+    </div>
+    <div class="btns"><button class="btn pri" id="eSave">💾 حفظ</button>${s ? '<button class="btn dan" id="eDel">🗑️ مسح اليوم</button>' : ""}</div>
+    <button class="btn wide" id="eClose">إغلاق</button>`);
+  fillPhotos($("#sheet"));
+  $("#eClose").onclick = closeSheet;
+  $("#eSave").onclick = async () => {
+    const date = $("#eDate").value; if (!date) return toast("اختار التاريخ");
+    const base = parseYmd(date).getTime(); let prev = null, any = false;
+    for (const x of STEPS) {
+      const v = $("#e_" + x.k).value;
+      if (!v) { if (sh.ev[x.k] && sh.ev[x.k].photo) await dbDel("photos", sh.ev[x.k].photo); delete sh.ev[x.k]; continue; }
+      let t = base + toMin(v) * 60000; if (prev != null && t < prev) t += 86400000; prev = t; any = true;
+      sh.ev[x.k] = { t, photo: sh.ev[x.k] ? sh.ev[x.k].photo : null };
+    }
+    if (!any) return toast("اكتب وقت واحد على الأقل");
+    sh.date = date; if (!s) sh.done = true;
+    if (sh.ev.home) sh.done = true;
+    await dbPut("shifts", sh); closeSheet(); await load(); renderAll(); toast("اتحفظ ✅");
+  };
+  if (s) $("#eDel").onclick = async () => {
+    if (!confirm("تمسح اليوم ده وصوره؟")) return;
+    for (const x of STEPS) if (sh.ev[x.k] && sh.ev[x.k].photo) await dbDel("photos", sh.ev[x.k].photo);
+    await dbDel("shifts", sh.id); closeSheet(); await load(); renderAll(); toast("اتمسح");
+  };
+}
+
+/* ---------- render: month ---------- */
+let mRef = new Date();
+function renderMonth() {
+  const p = period(mRef), st = stats(p);
+  $("#mTitle").textContent = p.title;
+  $("#mMoney").innerHTML = moneyHTML(p, false);
+  const avg = st.avgIn != null ? tm(parseYmd(p.a).getTime() + st.avgIn * 60000) : "—";
+  $("#mStats").innerHTML = [
+    ["أيام اشتغلتها", st.days], ["جمع إضافي", st.fri],
+    ["ساعات الشغل (في الموقع)", hrs(st.site)], ["ساعات في الطريق", hrs(st.travel)],
+    ["بتوصل الموقع في المتوسط", avg], ["⏱️ ساعات إضافي", hrs(st.ot)]
+  ].map(([l, v]) => `<div class="stat"><small>${l}</small><b>${v}</b></div>`).join("");
+  let h = "", mx = 1; const days = [];
+  for (let d = new Date(p.from); d <= p.to; d.setDate(d.getDate() + 1)) { const k = ymd(d); days.push(k); mx = Math.max(mx, st.per[k] || 0); }
+  for (const k of days) { const v = st.per[k] || 0; h += `<div class="${isFri(k) ? "f" : ""}${v ? "" : " z"}" style="height:${Math.max(2, v / mx * 100)}%" title="${k}: ${hrs(v)}"></div>`; }
+  $("#mBars").innerHTML = h;
+  $("#mBars").insertAdjacentHTML("afterend", document.querySelector(".legend") ? "" : '<div class="legend"><span><i style="background:var(--blue)"></i>يوم عادي</span><span><i style="background:var(--ac)"></i>جمعة إضافي</span></div>');
+}
+function csv() {
+  const p = period(mRef), st = stats(p);
+  const rows = [["التاريخ", "اليوم", "ركبت العربية", "دخلت الموقع", "طلعت من الموقع", "نزلت من العربية", "الطريق رايح (دقيقة)", "في الموقع (ساعة)", "الطريق راجع (دقيقة)", "الإجمالي (ساعة)", "ساعات إضافي", "جمعة"]];
+  for (const s of st.list.slice().reverse()) {
+    const c = calc(s, Date.now()), e = s.ev, f = x => x ? hhmm(x.t) : "";
+    rows.push([s.date, dayName(s.date), f(e.ride), f(e.in), f(e.out), f(e.home), c.to != null ? Math.round(c.to / 60000) : "", c.site != null ? hrs(c.site) : "", c.back != null ? Math.round(c.back / 60000) : "", c.total != null ? hrs(c.total) : "", c.site != null ? hrs(otOf(c.site)) : "", isFri(s.date) ? "جمعة" : ""]);
+  }
+  rows.push([]); rows.push(["أيام الشغل", st.days]); rows.push(["جمع إضافي", st.fri]);
+  const w = workMoney(p, st);
+  rows.push(["ساعات إضافي", hrs(st.ot)]); rows.push(["فلوس الإضافي", Math.round(w.otPay)]);
+  rows.push(["المرتب المستحق", Math.round(w.expected)]); rows.push(["استلمت من الشغل", Math.round(w.got)]); rows.push(["الباقي ليك", Math.round(w.left)]);
+  rows.push(["مصاريف الشهر", Math.round(w.outAll)]);
+  if (w.list.length) { rows.push([]); rows.push(["التاريخ", "النوع", "التصنيف", "المبلغ", "ملاحظة"]);
+    for (const m of w.list.slice().reverse()) rows.push([m.date, KINDS[m.kind].lbl, catLbl(m.kind, m.cat).replace(/^\S+\s/, ""), m.amount, m.note || ""]); }
+  download("\ufeff" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(",")).join("\n"), "mishwari-" + p.a + ".csv", "text/csv");
+}
+function download(data, name, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+}
+
+/* ---------- settings + backup ---------- */
+function renderSet() {
+  $("#sHours").value = S.hours || 8; $("#sOt").value = S.otMult || 1; $("#sKey").value = S.gkey || "";
+  $("#sSalary").value = S.salary; $("#sDays").value = S.days; $("#sFriMult").value = S.friMult; $("#sCycle").value = S.cycle; $("#sDue").value = S.due;
+  $("#sPhoto").checked = S.photo; $("#sFront").checked = S.front; $("#sLoc").checked = S.loc;
+  $("#sLock").checked = S.lockbar !== false; $("#sQPhoto").checked = S.qphoto !== false;
+  if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => $("#storageLbl").textContent = "المساحة المستخدمة: " + (e.usage / 1048576).toFixed(1) + " ميجا");
+}
+function bindSet() {
+  const num = (id, k) => $(id).onchange = e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v > 0) { S[k] = v; saveS(); renderAll(); } };
+  num("#sHours", "hours"); num("#sOt", "otMult");
+  $("#sKey").onchange = e => { S.gkey = e.target.value.trim(); saveS(); renderAll(); toast(S.gkey ? "اتحفظ المفتاح ✅" : "اتشال المفتاح"); };
+  num("#sSalary", "salary"); num("#sDays", "days"); num("#sFriMult", "friMult"); num("#sCycle", "cycle");
+  $("#sDue").onchange = e => { S.due = e.target.value; saveS(); renderAll(); };
+  for (const [id, k] of [["#sPhoto", "photo"], ["#sFront", "front"], ["#sLoc", "loc"], ["#sLock", "lockbar"], ["#sQPhoto", "qphoto"]]) $(id).onchange = e => { S[k] = e.target.checked; saveS(); if (k === "front") facing = null; if (k === "loc" && S.loc) getLoc(); renderHome(); };
+  $("#bkOut").onclick = async () => {
+    const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), money: await dbAll("money"), photos: [] };
+    if ($("#bkPhotos").checked) for (const p of await dbAll("photos")) data.photos.push({ id: p.id, t: p.t, step: p.step, shift: p.shift, data: await blobToData(p.blob) });
+    download(JSON.stringify(data), "mishwari-backup-" + ymd(new Date()) + ".json", "application/json");
+  };
+  $("#bkIn").onclick = () => $("#bkFile").click();
+  $("#bkFile").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const d = JSON.parse(await f.text()); if (d.app !== "mishwari") throw 0;
+      if (!confirm("هترجّع " + d.shifts.length + " يوم" + (d.photos.length ? " و " + d.photos.length + " صورة" : "") + ". الأيام اللي موجودة بنفس الرقم هتتبدل. تمام؟")) return;
+      for (const s of d.shifts) await dbPut("shifts", s);
+      for (const m of d.money || []) await dbPut("money", m);
+      for (const p of d.photos) await dbPut("photos", { id: p.id, t: p.t, step: p.step, shift: p.shift, blob: await (await fetch(p.data)).blob() });
+      if (d.settings) { S = Object.assign({}, DEF, d.settings); saveS(); }
+      await load(); renderAll(); renderSet(); toast("رجعت النسخة ✅");
+    } catch (err) { toast("الملف ده مش نسخة مشواري"); }
+  };
+}
+const blobToData = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
+
+/* ---------- shell ---------- */
+let view_ = "home";
+function renderAll() { renderHome(); if (view_ === "log") renderLog(); if (view_ === "month") renderMonth(); if (view_ === "money") renderMoney(); }
+let tabNav = null;
+function go(v) {
+  if (v !== "home" && (!tabNav || tabNav.done)) tabNav = navOpen(() => go("home")); // back from any tab → النهارده
+  if (v === "home" && tabNav && !tabNav.done) { navClose(tabNav); return; }
+  view_ = v;
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("on", x.id === "v-" + v));
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.v === v));
+  if (v === "log") renderLog(); if (v === "month") { mRef = new Date(); renderMonth(); } if (v === "set") renderSet(); if (v === "money") { fRef = new Date(); renderMoney(); }
+  scrollTo(0, 0);
+}
+function tickClock() {
+  const d = new Date(); $("#clock").textContent = tm(d);
+  $("#todayLbl").textContent = DAYS[d.getDay()] + " " + d.getDate() + " " + MONTHS[d.getMonth()];
+  if (view_ === "home" && active) {
+    const lastK = STEPS.map(s => s.k).filter(x => active.ev[x]).pop();
+    $("#timer").textContent = clock(Date.now() - active.ev[lastK].t);
+    if (d.getSeconds() === 0) renderHome();
+  }
+}
+async function init() {
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => go(b.dataset.v));
+  $("#mainBtn").onclick = () => press(); $("#undoBtn").onclick = undo; $("#closeBtn").onclick = closeDay;
+  $("#addManual").onclick = () => openShift(null);
+  $("#fPrev").onclick = () => { fRef = new Date(period(fRef).from.getTime() - 86400000); renderMoney(); };
+  $("#fNext").onclick = () => { fRef = new Date(period(fRef).to.getTime() + 86400000); renderMoney(); };
+  document.querySelectorAll("[data-add]").forEach(b => b.onclick = () => openMoney(b.dataset.add));
+  $("#mPrev").onclick = () => { mRef = new Date(period(mRef).from.getTime() - 86400000); renderMonth(); };
+  $("#mNext").onclick = () => { mRef = new Date(period(mRef).to.getTime() + 86400000); renderMonth(); };
+  $("#csvBtn").onclick = csv;
+  $("#sheetBg").onclick = e => { if (e.target.id === "sheetBg") closeSheet(); };
+  $("#viewer").onclick = () => navClose(viewNav);
+  $("#backBtn").onclick = () => history.back();
+  bindSet();
+  // Android app: put the widget / one-step icons on the home screen (MainActivity.pinWidget / pinShortcut)
+  if (window.MishwariApp && MishwariApp.takeQueue) $("#lockSet").hidden = false;
+  bindVoice();
+  if (window.MishwariApp && MishwariApp.pinWidget) {
+    $("#pinSet").hidden = false; $("#pinHome").hidden = !!localStorage.getItem("mishwari_pin_hide");
+    $("#pinHide").onclick = () => { localStorage.setItem("mishwari_pin_hide", "1"); $("#pinHome").hidden = true; toast("هتلاقيها في الإعدادات ⚙️"); };
+    document.querySelectorAll("[data-pinw]").forEach(b => b.onclick = () => toast(MishwariApp.pinWidget() ? "دوس «Add» عشان يتحط على الشاشة" : "ضيفه بإيدك: ضغطة طويلة على الشاشة ← Widgets ← مشواري"));
+    document.querySelectorAll("[data-pin]").forEach(b => b.onclick = () => toast(MishwariApp.pinShortcut(b.dataset.pin) ? "دوس «Add» عشان تتحط على الشاشة" : "اضغط ضغطة طويلة على أيقونة مشواري واسحب الخطوة للشاشة"));
+  }
+  // Android app 1.6+: the side bubble over other apps (Bubble.java). "perm" = waiting for "Display over other apps".
+  if (window.MishwariApp && MishwariApp.bubble) {
+    const bs = () => {
+      let v = "off"; try { v = MishwariApp.bubbleState(); } catch (e) {}
+      $("#sBubble").checked = v === "on";
+      document.querySelectorAll("[data-bubble]").forEach(b => b.hidden = v === "on");
+      if (MishwariApp.bubbleLock) {
+        $("#bubbleLockSet").hidden = false;
+        const lk = MishwariApp.bubbleLockOn();
+        $("#sBubbleLock").checked = lk && v === "on";
+        $("#bubbleLockNote").hidden = !lk;
+      }
+    };
+    const ask = on => {
+      const r = MishwariApp.bubble(on);
+      if (r === "perm") toast("دوّر على مشواري وفعّل «Allow display over other apps» وارجع");
+      else if (r === "on") toast("العلامة في جنب الشاشة 👉 دوس عليها، واسحبها لو عايز تغيّر مكانها");
+      bs();
+    };
+    $("#bubbleSet").hidden = false;
+    $("#sBubble").onchange = e => { if (!e.target.checked && MishwariApp.bubbleLock) MishwariApp.bubbleLock(false); ask(e.target.checked); };
+    if (MishwariApp.bubbleLock) {
+      $("#sBubbleLock").onchange = e => {
+        const r = MishwariApp.bubbleLock(e.target.checked);
+        if (r === "perm") toast("دوّر على مشواري وفعّل «Allow display over other apps» وارجع");
+        else if (r === "on") toast("اقفل الشاشة وافتحها تاني 🔒 لو ماظهرتش افتح Other permissions تحت");
+        bs();
+      };
+      $("#miPerms").onclick = () => MishwariApp.xiaomiPerms();
+    }
+    document.querySelectorAll("[data-bubble]").forEach(b => b.onclick = () => ask(true));
+    window.mishwariBubble = bs; bs();
+  }
+  // Android app: in-app update (MainActivity's window.MishwariApp → Updater.java)
+  if (window.MishwariApp) {
+    $("#updCard").hidden = false;
+    try { $("#updVer").textContent = "النسخة اللي عندك: " + MishwariApp.version(); } catch (e) {}
+    try { const l = MishwariApp.updateLog && MishwariApp.updateLog(); if (l) { $("#updLog").hidden = false; $("#updLog").textContent = "آخر محاولة: " + l; } } catch (e) {}
+    $("#updBtn").onclick = () => MishwariApp.checkUpdate();
+  }
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await load(); await importQueue(); renderAll(); tickClock(); setInterval(tickClock, 1000);
+  // a home-screen button (widget / shortcut) opened the app with ?do=<step>: record that step right away
+  const want = new URLSearchParams(location.search).get("do");
+  if (want) { history.replaceState(null, "", location.pathname); press(want); }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { load().then(importQueue).then(renderAll); } });
+  if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+init();

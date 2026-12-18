@@ -148,6 +148,15 @@
       "msg": "",
       "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/fahhemny-latest/Fahhemny.apk",
       "notice": ""
+    },
+    "mishwari": {
+      "name": "مشواري",
+      "min": 0,
+      "off": false,
+      "title": "",
+      "msg": "",
+      "url": "https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/mishwari-latest/Mishwari.apk",
+      "notice": ""
     }
   }
 }
