@@ -103,6 +103,10 @@
     <div class="card form">
       <label class="sw"><span>📸 صورة مع كل ضغطة</span><input type="checkbox" id="sPhoto"></label>
       <label class="sw"><span>🤳 الكاميرا الأمامية الأول</span><input type="checkbox" id="sFront"></label>
+      <div id="lockSet" hidden>
+        <label class="sw"><span>🔒 زراير على شاشة القفل</span><input type="checkbox" id="sLock"></label>
+        <label class="sw"><span>📸 صوّر من غير كاميرا لما أدوس من القفل / الويدجت</span><input type="checkbox" id="sQPhoto"></label>
+      </div>
       <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
     </div>
 <div class="card pins" id="pinSet" hidden>
@@ -161,7 +165,7 @@
 <div class="viewer" id="viewer" hidden><img id="viewerImg" alt=""></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

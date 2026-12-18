@@ -84,13 +84,35 @@ async function photoURL(id) {
 /* ---------- main action ---------- */
 let busy = false;
 // want = a step from a home-screen button (?do=ride|in|out|home); none = the next step (the big button)
+// the shift a step at time t goes to: the open one, unless it's «ركبت» on a new day (then the old one gets closed)
+function shiftFor(k, t) { return active && !(k === "ride" && active.date !== ymd(new Date(t))) ? active : null; }
+function stepError(k, t) {
+  const sh = shiftFor(k, t), step = STEPS.find(s => s.k === k); if (!sh) return null;
+  if (sh.ev[k]) return "«" + step.lbl + "» متسجلة خلاص الساعة " + tm(sh.ev[k].t);
+  if (idx(k) < idx(nextKey(sh))) return "سجلت خطوة بعد «" + step.lbl + "» خلاص — عدّلها من السجل";
+  return null;
+}
+/** Save step k at time t (+ photo {id, blob}). Used by the big button and by steps pressed on the lock screen. */
+async function record(k, t, photo) {
+  if (stepError(k, t)) return false;
+  let sh = shiftFor(k, t);
+  if (!sh) {
+    if (active) { active.done = true; await dbPut("shifts", active); }
+    sh = { id: "s" + t, date: ymd(new Date(t)), ev: {}, done: false };
+  }
+  if (photo) await dbPut("photos", { id: photo.id, blob: photo.blob, t, step: k, shift: sh.id });
+  sh.ev[k] = { t, photo: photo ? photo.id : null };
+  if (k === "home") sh.done = true;
+  await dbPut("shifts", sh);
+  await load();
+  return true;
+}
+// want = a step from a home-screen icon (?do=ride|in|out|home); none = the next step (the big button)
 async function press(want) {
   if (busy) return; busy = true;
   try {
-    const sh = active || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: false };
-    const k = STEPS.some(s => s.k === want) ? want : nextKey(sh), step = STEPS.find(s => s.k === k);
-    if (sh.ev[k]) { toast("«" + step.lbl + "» متسجلة خلاص الساعة " + tm(sh.ev[k].t)); return; }
-    if (idx(k) < idx(nextKey(sh))) { toast("سجلت خطوة بعد «" + step.lbl + "» خلاص — عدّلها من السجل"); return; }
+    const k = STEPS.some(s => s.k === want) ? want : (shiftFor("in", Date.now()) ? nextKey(active) : "ride"), step = STEPS.find(s => s.k === k);
+    const err = stepError(k, Date.now()); if (err) { toast(err); return; }
     let photo = null;
     if (S.photo) {
       const r = await camera(step);
@@ -98,16 +120,30 @@ async function press(want) {
       photo = r;
     }
     const t = photo ? photo.t : Date.now();
-    if (!active) sh.date = ymd(new Date(t));
-    if (photo) await dbPut("photos", { id: photo.id, blob: photo.blob, t, step: k, shift: sh.id });
-    sh.ev[k] = { t, photo: photo ? photo.id : null };
-    if (k === "home") sh.done = true;
-    await dbPut("shifts", sh);
+    if (!(await record(k, t, photo))) return toast(stepError(k, t) || "ماتسجلش");
     if (navigator.vibrate) navigator.vibrate(60);
     toast(step.ic + " " + step.lbl + " — " + tm(t));
-    await load(); renderAll();
+    renderAll();
   } finally { busy = false; }
 }
+/** Android app: steps pressed on the lock-screen bar / widget wait in the app (StepService) → bring them in. */
+async function importQueue() {
+  if (!window.MishwariApp || !MishwariApp.takeQueue || importQueue.on) return 0;
+  importQueue.on = true; let n = 0;
+  try {
+    const q = JSON.parse(MishwariApp.takeQueue() || "[]").sort((a, b) => a.t - b.t), done = [];
+    for (const e of q) {
+      let photo = null;
+      if (e.photo) { try { const d = MishwariApp.photoData(e.photo); if (d) photo = { id: "p" + e.t, blob: await (await fetch(d)).blob() }; } catch (x) {} }
+      if (await record(e.k, e.t, photo)) n++;
+      done.push(e.t);
+    }
+    if (done.length) MishwariApp.doneQueue(JSON.stringify(done));
+    if (n) toast("🔒 اتسجل " + n + (n === 1 ? " خطوة" : " خطوات") + " من شاشة القفل");
+  } catch (e) {} finally { importQueue.on = false; }
+  return n;
+}
+window.mishwariImport = () => importQueue().then(n => { if (n) renderAll(); });
 async function undo() {
   if (!active) return;
   const ks = STEPS.map(s => s.k).filter(k => active.ev[k]); const k = ks.pop(); if (!k) return;
@@ -210,7 +246,8 @@ function syncWidget() {
   if (!window.MishwariWidget) return;
   const sh = active || shifts.find(s => s.date === ymd(new Date()));
   const times = {}; if (sh) for (const s of STEPS) if (sh.ev[s.k]) times[s.k] = hhmm(sh.ev[s.k].t);
-  const st = JSON.stringify({ next: active ? nextKey(active) : "ride", day: sh ? sh.date : "", done: !active, times });
+  const st = JSON.stringify({ next: active ? nextKey(active) : "ride", day: sh ? sh.date : "", done: !active, times,
+    photo: S.photo, front: S.front, qphoto: S.qphoto !== false, lockbar: S.lockbar !== false });
   if (st !== syncWidget.last) { syncWidget.last = st; try { MishwariWidget.state(st); } catch (e) {} }
 }
 function renderHome() {
@@ -484,13 +521,14 @@ function download(data, name, type) {
 function renderSet() {
   $("#sSalary").value = S.salary; $("#sDays").value = S.days; $("#sFriMult").value = S.friMult; $("#sCycle").value = S.cycle; $("#sDue").value = S.due;
   $("#sPhoto").checked = S.photo; $("#sFront").checked = S.front; $("#sLoc").checked = S.loc;
+  $("#sLock").checked = S.lockbar !== false; $("#sQPhoto").checked = S.qphoto !== false;
   if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(e => $("#storageLbl").textContent = "المساحة المستخدمة: " + (e.usage / 1048576).toFixed(1) + " ميجا");
 }
 function bindSet() {
   const num = (id, k) => $(id).onchange = e => { const v = parseFloat(e.target.value); if (!isNaN(v) && v > 0) { S[k] = v; saveS(); renderAll(); } };
   num("#sSalary", "salary"); num("#sDays", "days"); num("#sFriMult", "friMult"); num("#sCycle", "cycle");
   $("#sDue").onchange = e => { S.due = e.target.value; saveS(); renderAll(); };
-  for (const [id, k] of [["#sPhoto", "photo"], ["#sFront", "front"], ["#sLoc", "loc"]]) $(id).onchange = e => { S[k] = e.target.checked; saveS(); if (k === "front") facing = null; if (k === "loc" && S.loc) getLoc(); };
+  for (const [id, k] of [["#sPhoto", "photo"], ["#sFront", "front"], ["#sLoc", "loc"], ["#sLock", "lockbar"], ["#sQPhoto", "qphoto"]]) $(id).onchange = e => { S[k] = e.target.checked; saveS(); if (k === "front") facing = null; if (k === "loc" && S.loc) getLoc(); renderHome(); };
   $("#bkOut").onclick = async () => {
     const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), money: await dbAll("money"), photos: [] };
     if ($("#bkPhotos").checked) for (const p of await dbAll("photos")) data.photos.push({ id: p.id, t: p.t, step: p.step, shift: p.shift, data: await blobToData(p.blob) });
@@ -545,6 +583,7 @@ async function init() {
   $("#viewer").onclick = () => $("#viewer").hidden = true;
   bindSet();
   // Android app: put the widget / one-step icons on the home screen (MainActivity.pinWidget / pinShortcut)
+  if (window.MishwariApp && MishwariApp.takeQueue) $("#lockSet").hidden = false;
   if (window.MishwariApp && MishwariApp.pinWidget) {
     $("#pinSet").hidden = false; $("#pinHome").hidden = !!localStorage.getItem("mishwari_pin_hide");
     $("#pinHide").onclick = () => { localStorage.setItem("mishwari_pin_hide", "1"); $("#pinHome").hidden = true; toast("هتلاقيها في الإعدادات ⚙️"); };
@@ -558,11 +597,11 @@ async function init() {
     $("#updBtn").onclick = () => MishwariApp.checkUpdate();
   }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
-  await load(); renderAll(); tickClock(); setInterval(tickClock, 1000);
+  await load(); await importQueue(); renderAll(); tickClock(); setInterval(tickClock, 1000);
   // a home-screen button (widget / shortcut) opened the app with ?do=<step>: record that step right away
   const want = new URLSearchParams(location.search).get("do");
   if (want) { history.replaceState(null, "", location.pathname); press(want); }
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { load().then(renderAll); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { load().then(importQueue).then(renderAll); } });
   if ("serviceWorker" in navigator && location.protocol !== "file:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 init();

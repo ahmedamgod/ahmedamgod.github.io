@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- lock-screen bar, expanded (LockBar.java) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:orientation="vertical" android:layoutDirection="rtl">
+    <TextView android:id="@+id/n_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="6dp"
+        android:textAppearance="@android:style/TextAppearance.Material.Notification.Title" android:textSize="13sp" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <LinearLayout android:id="@+id/b_ride" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/e_ride" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center"
+                    android:text="🚐" android:textSize="20sp" android:textStyle="bold" android:background="@drawable/n_off" />
+                <TextView android:id="@+id/t_ride" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" android:textSize="12sp" android:maxLines="1" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/b_in" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/e_in" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center"
+                    android:text="🏗️" android:textSize="20sp" android:textStyle="bold" android:background="@drawable/n_off" />
+                <TextView android:id="@+id/t_in" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" android:textSize="12sp" android:maxLines="1" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/b_out" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/e_out" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center"
+                    android:text="🚪" android:textSize="20sp" android:textStyle="bold" android:background="@drawable/n_off" />
+                <TextView android:id="@+id/t_out" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" android:textSize="12sp" android:maxLines="1" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/b_home" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
+                <TextView android:id="@+id/e_home" android:layout_width="44dp" android:layout_height="44dp" android:gravity="center"
+                    android:text="🏠" android:textSize="20sp" android:textStyle="bold" android:background="@drawable/n_off" />
+                <TextView android:id="@+id/t_home" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="1dp"
+                    android:textAppearance="@android:style/TextAppearance.Material.Notification.Info" android:textSize="12sp" android:maxLines="1" />
+            </LinearLayout>
+    </LinearLayout>
+</LinearLayout>
