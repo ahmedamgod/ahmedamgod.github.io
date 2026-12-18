@@ -275,7 +275,7 @@ function syncWidget() {
   const sh = active || shifts.find(s => s.date === ymd(new Date()));
   const times = {}; if (sh) for (const s of STEPS) if (sh.ev[s.k]) times[s.k] = hhmm(sh.ev[s.k].t);
   const st = JSON.stringify({ next: active ? nextKey(active) : "ride", day: sh ? sh.date : "", done: !active, times,
-    photo: S.photo, front: S.front, qphoto: S.qphoto !== false, lockbar: S.lockbar !== false, gkey: S.gkey || "" });
+    photo: S.photo, front: S.front, qphoto: S.qphoto !== false, lockbar: S.lockbar !== false, gkey: S.gkey || "", cash: cashNow() });
   if (st !== syncWidget.last) { syncWidget.last = st; try { MishwariWidget.state(st); } catch (e) {} }
 }
 function renderHome() {

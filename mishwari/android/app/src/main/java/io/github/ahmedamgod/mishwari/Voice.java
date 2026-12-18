@@ -103,6 +103,7 @@ final class Voice {
                     save(c, "money_p", rest);
                 }
                 did++;
+                Bubble.refresh(); // pocket money in the bubble moves right away
                 double amt = out.getDouble("amount");
                 String msg = ("in".equals(out.getString("kind")) ? "💰 دخلت " : "💸 خرجت ")
                         + (amt > 0 ? fmt(amt) + " جنيه" : "؟ (ماسمعتش المبلغ)") + (out.getString("reason").isEmpty() ? "" : " — " + out.getString("reason"));

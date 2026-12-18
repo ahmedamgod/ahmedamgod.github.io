@@ -181,7 +181,7 @@ public class Bubble extends Service {
         float fy;                       // fab centre y on screen
         float t;                        // open animation, ms (0 = closed, 720 = all out)
         ValueAnimator anim;
-        String next = "ride", title = "", sub = "";
+        String next = "ride", title = "", sub = "", cash = "";
         JSONObject times = new JSONObject();
         int pressed = -1;
         String hold;                    // "out"/"in" while the finger holds a money circle
@@ -249,6 +249,7 @@ public class Bubble extends Service {
             next = old ? "ride" : st.optString("next", "ride");
             times = old ? new JSONObject() : Steps.times(st);
             int last = -1; for (int i = 0; i < 4; i++) if (times.has(Steps.K[i])) last = i;
+            cash = cash(getContext(), st);
             if (last < 0) { title = "🚐 يوم جديد"; sub = "دوس الخطوة وهتتسجل على طول"; }
             else if (last == 3) { title = "🏠 خلّصت اليوم 👏"; sub = "وصلت " + times.optString("home"); }
             else {
@@ -257,6 +258,19 @@ public class Bubble extends Service {
                 sub = "من " + at + ago(at);
             }
             invalidate();
+        }
+
+        /** Money in the pocket: what the page last computed (state.cash) ± voice notes it hasn't imported yet. "" = not set. */
+        static String cash(Context c, JSONObject st) {
+            if (st.isNull("cash") || !st.has("cash")) return "";
+            double v = st.optDouble("cash", 0);
+            org.json.JSONArray q = Voice.list(c, "money_q");
+            for (int i = 0; i < q.length(); i++) {
+                JSONObject e = q.optJSONObject(i); if (e == null) continue;
+                boolean in = "in".equals(e.optString("kind")) || (e.optString("text") + e.optString("reason")).contains("سلف");
+                v += (in ? 1 : -1) * e.optDouble("amount", 0);
+            }
+            return "💵 في جيبك " + java.text.NumberFormat.getIntegerInstance(java.util.Locale.US).format(Math.round(v)) + " جنيه";
         }
 
         static String ago(String hhmm) {
@@ -372,7 +386,8 @@ public class Bubble extends Service {
         void drawStatus(Canvas c, float fx, float fyv) {
             txt.setTextSize(13 * dp); float w1 = txt.measureText(title);
             txt.setTextSize(11.5f * dp); float w2 = txt.measureText(sub);
-            float w = Math.max(w1, w2) + 24 * dp, h = 52 * dp;
+            txt.setTextSize(13 * dp); float w3 = cash.isEmpty() ? 0 : txt.measureText(cash);
+            float w = Math.max(Math.max(w1, w2), w3) + 24 * dp, h = (cash.isEmpty() ? 52 : 74) * dp;
             float top = fyv + R + r + 26 * dp;
             if (top + h > getHeight() - 24 * dp) top = fyv - R - r - 26 * dp - h;
             float l = right ? getWidth() - 12 * dp - w : 12 * dp;
@@ -380,6 +395,7 @@ public class Bubble extends Service {
             fill.setColor(0xC0121624); c.drawRoundRect(box, 14 * dp, 14 * dp, fill);
             txt.setColor(0xFF4ADE80); txt.setTextSize(13 * dp); c.drawText(title, box.centerX(), top + 21 * dp, txt);
             txt.setColor(0xFFFFFFFF); txt.setTextSize(11.5f * dp); c.drawText(sub, box.centerX(), top + 40 * dp, txt);
+            if (!cash.isEmpty()) { txt.setColor(0xFFFFB020); txt.setTextSize(13 * dp); c.drawText(cash, box.centerX(), top + 63 * dp, txt); }
         }
 
         void drawRec(Canvas c, float fx, float fyv) {

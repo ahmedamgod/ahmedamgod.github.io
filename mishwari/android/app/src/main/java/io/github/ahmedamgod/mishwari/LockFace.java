@@ -125,7 +125,7 @@ public class LockFace extends Activity {
         day.setText(new SimpleDateFormat("EEE", Locale.US).format(now).toUpperCase(Locale.US));
         if (face != null) {
             face.reload();
-            status.setText(face.title + "  •  " + face.sub);
+            status.setText(face.title + "  •  " + face.sub + (face.cash.isEmpty() ? "" : "\n" + face.cash));
         }
     }
 
