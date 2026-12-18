@@ -73,8 +73,12 @@ const idx = k => STEPS.findIndex(s => s.k === k);
 
 /* ---------- state ---------- */
 let shifts = [], photoURLs = {}, active = null, moneyList = [];
+/** A voice note that says «سلفة» = an advance: money you got that comes off the salary (even if said on 💸). */
+const isAdvance = m => /سلف/.test((m.text || "") + " " + (m.note || ""));
 async function load() {
-  moneyList = (await dbAll("money")).sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
+  const all = await dbAll("money");
+  for (const m of all) if (m.voice && !m.fixed && m.cat !== "advance" && isAdvance(m)) { m.kind = "in"; m.cat = "advance"; m.fixed = 1; await dbPut("money", m); }
+  moneyList = all.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
   active = shifts.find(s => !s.done) || null;
 }
@@ -151,8 +155,9 @@ async function importQueue() {
         if (!moneyList.some(x => x.id === id)) {
           let audio = null;
           if (e.file) { try { const d = MishwariApp.voiceData(e.file); if (d) { audio = "a" + e.t; await dbPut("photos", { id: audio, blob: await (await fetch(d)).blob(), t: e.t, step: "voice" }); } } catch (x) {} }
-          const cat = (KINDS[e.kind] || KINDS.out).cats.some(c => c[0] === e.cat) ? e.cat : "other";
-          await dbPut("money", { id, date: ymd(new Date(e.t)), kind: e.kind === "in" ? "in" : "out", cat, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 });
+          let cat = (KINDS[e.kind] || KINDS.out).cats.some(c => c[0] === e.cat) ? e.cat : "other", kind = e.kind === "in" ? "in" : "out";
+          if (isAdvance({ text: e.text, note: e.reason })) { kind = "in"; cat = "advance"; }
+          await dbPut("money", { id, date: ymd(new Date(e.t)), kind, cat, fixed: 1, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 });
           mn++;
         }
         mdone.push(e.t);
@@ -356,13 +361,16 @@ function stats(p) {
 function moneyHTML(p, short) {
   const st = stats(p), w = workMoney(p, st);
   return `<div class="mt">${short ? "المتوقع للشهر ده (" + esc(p.title) + ")" : "المرتب المتوقع"}</div>
-    <div class="mv">${money(w.expected)} <small>جنيه</small></div>
+    <div class="mv">${money(w.full)} <small>جنيه</small></div>
     <div class="ml"><span>المرتب الأساسي</span><span>${money(S.salary)}</span></div>
     <div class="ml"><span>إضافي الجمعة (${st.fri} × ${money(daily() * (S.friMult || 1))})</span><span>+ ${money(w.extra)}</span></div>
     <div class="ml"><span>⏱️ ساعات إضافي (${hrs(st.ot)} س × ${money(hourRate())})</span><span>+ ${money(w.otPay)}</span></div>
     ${w.bonus ? `<div class="ml"><span>🎁 مكافآت وحوافز</span><span>+ ${money(w.bonus)}</span></div>` : ""}
     ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
-    ${w.got ? `<div class="ml"><span>💼 استلمت من الشغل</span><span>${money(w.got)}</span></div><div class="ml"><span><b>الباقي ليك عندهم</b></span><span><b>${money(w.left)}</b></span></div>` : ""}
+    ${w.passed < w.total ? `<div class="ml"><span>المستحق لحد النهارده (${w.passed} يوم)</span><span>${money(w.expected)}</span></div>` : ""}
+    ${w.got ? `<div class="ml"><span>💼 استلمت من الشغل (مرتب + سلف)</span><span>− ${money(w.got)}</span></div>` : ""}
+    <div class="ml"><span><b>الباقي ليك عندهم</b></span><span><b>${money(w.left)}</b></span></div>
+    ${cashNow() != null ? `<div class="ml"><span>💵 معاك دلوقتي</span><span>${money(cashNow())}</span></div>` : ""}
     ${short ? "" : `<div class="ml"><span>اليوم بـ</span><span>${daily().toFixed(2)} جنيه</span></div>`}`;
 }
 
@@ -380,27 +388,59 @@ function workMoney(p, st) {
   const list = moneyList.filter(m => m.date >= p.a && m.date <= p.b), sum = f => list.filter(f).reduce((a, m) => a + (+m.amount || 0), 0);
   const extra = st.fri * daily() * (S.friMult || 1), bonus = sum(m => m.kind === "in" && m.cat === "bonus"), ded = sum(m => m.kind === "ded");
   const otPay = st.ot / 3600000 * hourRate();
-  const expected = S.salary + extra + otPay + bonus - ded, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
+  // the salary builds up day by day: days of this month that passed so far (today included) × the daily rate
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const upto = today < p.from ? null : today > p.to ? p.to : today;
+  const passed = upto ? Math.round((upto - p.from) / 86400000) + 1 : 0, total = Math.round((p.to - p.from) / 86400000) + 1;
+  const base = passed >= total ? S.salary : Math.min(S.salary, passed * daily());
+  const full = S.salary + extra + otPay + bonus - ded;
+  const expected = base + extra + otPay + bonus - ded, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
   const adv = sum(m => m.kind === "in" && m.cat === "advance");
-  return { list, extra, otPay, bonus, ded, expected, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+  return { list, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+}
+/* Wallet: S.cash = what you had at S.cashAt; every money in / out after that moves it (deductions don't, they're on the salary). */
+const mTime = m => +String(m.id).slice(1) || parseYmd(m.date).getTime();
+function cashNow() {
+  if (S.cash == null || S.cash === "") return null;
+  return moneyList.reduce((a, m) => mTime(m) <= (S.cashAt || 0) ? a : m.kind === "in" ? a + (+m.amount || 0) : m.kind === "out" ? a - (+m.amount || 0) : a, +S.cash);
+}
+function setCash() {
+  const cw = cashNow();
+  sheet(`<h3>💵 معاك كام دلوقتي؟</h3>
+    <div class="form"><label>عدّ الفلوس اللي في جيبك / المحفظة<input type="number" id="cashAmt" inputmode="decimal" class="amt" value="${cw == null ? "" : Math.round(cw)}" placeholder="0"></label>
+    <small class="mut">من دلوقتي أي فلوس تدخل أو تخرج هتتحسب عليها لوحدها. لو حسيت إنها مش مظبوطة، عدّ تاني واكتب الرقم.</small></div>
+    <div class="btns"><button class="btn pri" id="cashOk">💾 حفظ</button></div><button class="btn wide" id="cashNo">إغلاق</button>`);
+  $("#cashNo").onclick = closeSheet;
+  $("#cashOk").onclick = () => {
+    const v = parseFloat($("#cashAmt").value);
+    if (!(v >= 0)) return toast("اكتب المبلغ");
+    S.cash = v; S.cashAt = Date.now(); saveS(); closeSheet(); renderAll(); toast("تمام ✅ هحسبهالك أول بأول");
+  };
+  setTimeout(() => $("#cashAmt").focus(), 250);
 }
 let fRef = new Date();
 function renderMoney() {
   const p = period(fRef), st = stats(p), w = workMoney(p, st), bal = w.inAll - w.outAll;
   $("#fTitle").textContent = p.title;
-  $("#fBal").innerHTML = `<div class="mt">فاضل معاك من فلوس الشهر ده</div>
-    <div class="mv" style="color:${bal < 0 ? "#f87171" : "var(--ok)"}">${bal < 0 ? "−" : ""}${money(Math.abs(bal))} <small>جنيه</small></div>
-    <div class="ml"><span>➕ فلوس دخلت</span><span>${money(w.inAll)}</span></div>
-    <div class="ml"><span>➖ مصاريف</span><span>${money(w.outAll)}</span></div>`;
-  $("#fWork").innerHTML = `<div class="ch"><b>حسابك مع الشغل</b><span class="tag">${st.days} يوم • ${st.fri} جمعة</span></div>
-    <div class="ml"><span>المرتب + إضافي الجمعة</span><span>${money(S.salary + w.extra)}</span></div>
+  const cw = cashNow();
+  $("#fBal").innerHTML = `<div class="mt">💵 الفلوس اللي معاك دلوقتي</div>
+    ${cw == null ? `<button class="btn pri wide" id="cashSet">اكتب معاك كام دلوقتي، وأنا أحسبلك الباقي</button>`
+      : `<div class="mv" style="color:${cw < 0 ? "#f87171" : "var(--ok)"}">${cw < 0 ? "−" : ""}${money(Math.abs(cw))} <small>جنيه</small> <button class="link" id="cashSet">اظبطها</button></div>`}
+    <div class="ml"><span>➕ دخل الشهر ده</span><span>${money(w.inAll)}</span></div>
+    <div class="ml"><span>➖ صرفت الشهر ده</span><span>${money(w.outAll)}</span></div>`;
+  $("#cashSet").onclick = setCash;
+  const partial = w.passed < w.total;
+  $("#fWork").innerHTML = `<div class="ch"><b>حسابك مع الشغل</b><span class="tag">${partial ? `عدّى ${w.passed} يوم من ${w.total}` : `${st.days} يوم • ${st.fri} جمعة`}</span></div>
+    <div class="ml"><span>💼 مرتب ${partial ? `الأيام اللي عدّت (${w.passed} × ${money(daily())})` : "الشهر"}</span><span>${money(w.base)}</span></div>
+    ${w.extra ? `<div class="ml"><span>📅 إضافي الجمعة (${st.fri})</span><span>+ ${money(w.extra)}</span></div>` : ""}
     <div class="ml"><span>⏱️ ساعات إضافي (${hrs(st.ot)} س)</span><span>+ ${money(w.otPay)}</span></div>
     ${w.bonus ? `<div class="ml"><span>🎁 مكافآت</span><span>+ ${money(w.bonus)}</span></div>` : ""}
-    <div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>
-    <div class="ml"><span><b>المستحق ليك</b></span><span><b>${money(w.expected)}</b></span></div>
+    ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
+    <div class="ml"><span><b>المستحق ليك ${partial ? "لحد النهارده" : ""}</b></span><span><b>${money(w.expected)}</b></span></div>
     ${w.adv ? `<div class="ml"><span>🤝 سلف (بتتخصم من المرتب)</span><span>− ${money(w.adv)}</span></div>` : ""}
     ${w.got - w.adv ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv)}</span></div>` : ""}
-    <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>`;
+    <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>
+    ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}`;
   // spending by category
   const by = {}; w.list.filter(m => m.kind === "out").forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
