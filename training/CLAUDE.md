@@ -87,7 +87,9 @@ Read this first. It is everything the previous session knew about this app.
   (googleCheck keeps onUser away); if `users/{uid}` exists it just logs in. Else username/password fields hide, form submit calls `registerGoogle()`
   which writes the pending `users/{uid}` (+ `google` email) and `logins/{username}` (username made from the Gmail name, unique) as that Google user,
   then onUser → waiting screen. Cancel deletes the empty auth user. `googleLogin` now decides by "users doc exists", not by email domain.
-  Those accounts have no password: they always sign in with Google. Demo store has none of these methods (button hidden in demo).
+  v58: he wants a username + password too: the form keeps those fields (username prefilled from Gmail) and `registerGoogle` links an
+  EmailAuthProvider credential `<username>@hse.example.com` to the same uid; `logins/{username}.email` = that fake email. Unknown Google
+  account at login → `authNotice` (survives the login redraw) + toast. Demo store has none of these methods (button hidden in demo).
 
 ## Google inside the APK (v57, APK 1.2 versionCode 3)
 - `training/android/.../MainActivity.java` adds JS bridge `window.HSEGoogle.pick()` → Credential Manager (phone's accounts sheet,
