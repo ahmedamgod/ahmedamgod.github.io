@@ -447,13 +447,16 @@ function workMoney(p, st) {
 /** «الصافي»: the salary still coming this month minus what you owe until the month ends (اللي عليّا). */
 function netHTML(p, w, short) {
   if (!dues.length || p.to < new Date(new Date().setHours(0, 0, 0, 0))) return "";
-  const end = new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate(), 23, 59), u = duesUntil(end), sal = w.full - w.got, net = sal - u.pay + u.get;
+  const end = new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate(), 23, 59), u = duesUntil(end), net = w.full - w.got - u.pay + u.get;
+  // the list starts from the salary BEFORE what comes off it by itself (جمعية…), so every obligation shows as one line here
+  const offSal = w.auto.map(x => ({ d: x.d, amount: x.amount, sal: 1 })).concat(w.dedG ? [{ name: "👥 جمعية", amount: w.dedG, sal: 1 }] : []);
+  const sal = w.full - w.got + offSal.reduce((a, x) => a + x.amount, 0), items = offSal.concat(u.items);
   if (short) return `<div class="ml"><span>💚 الصافي آخر الشهر بعد التزاماتك</span><span style="color:${net < 0 ? "#f87171" : "var(--ok)"}">${net < 0 ? "−" : ""}${money(Math.abs(net))}</span></div>`;
-  return `<div class="net"><div class="ch"><b>💚 الصافي ليك بعد التزاماتك</b><span class="tag">لحد ${p.to.getDate()} ${MONTHS[p.to.getMonth()]}</span></div>
-    <div class="ml"><span>💼 المرتب اللي لسه هتقبضه</span><span>${money(sal)}</span></div>
-    ${u.items.map(x => `<div class="ml sub${x.got ? " in" : ""}"><span>${x.got ? "👥 قبض «" + esc(x.d.name) + "»" : DUE_T[x.d.type].ic + " " + esc(x.d.name) + (x.times > 1 ? ` (${x.times} شهور)` : "")}</span><span>${x.got ? "+ " : "− "}${money(Math.abs(x.amount))}</span></div>`).join("")
+  return `<div class="net"><div class="ch"><b>💚 مرتبك بعد ما تخلّص اللي عليك</b><span class="tag">لحد ${p.to.getDate()} ${MONTHS[p.to.getMonth()]}</span></div>
+    <div class="ml"><span>💼 المرتب اللي هتقبضه</span><span>${money(sal)}</span></div>
+    ${items.map(x => `<div class="ml sub${x.got ? " in" : ""}"><span>${x.name ? x.name : x.got ? "👥 قبض «" + esc(x.d.name) + "»" : DUE_T[x.d.type].ic + " " + esc(x.d.name) + (x.times > 1 ? ` (${x.times} شهور)` : "")}${x.sal ? " <em>من المرتب</em>" : ""}</span><span>${x.got ? "+ " : "− "}${money(Math.abs(x.amount))}</span></div>`).join("")
       || '<div class="ml sub"><span>مفيش التزامات لحد آخر الشهر 👌</span><span></span></div>'}
-    <div class="ml big2"><span>الصافي</span><span style="color:${net < 0 ? "#f87171" : "var(--ok)"}">${net < 0 ? "−" : ""}${money(Math.abs(net))}</span></div>
+    <div class="ml big2"><span>هيفضل معاك</span><span style="color:${net < 0 ? "#f87171" : "var(--ok)"}">${net < 0 ? "−" : ""}${money(Math.abs(net))}</span></div>
     ${net < 0 ? '<div class="ml mut"><span>⚠️ التزاماتك أكتر من المرتب الشهر ده</span><span></span></div>' : ""}</div>`;
 }
 /* Wallet: S.cash = what you had at S.cashAt; every money in / out after that moves it (deductions don't, they're on the salary). */
@@ -660,7 +663,7 @@ function dueNext(d) {
 const gTurn = d => d.type === "gam3eya" && +d.turn ? { ym: addM(d.start, +d.turn - 1), amount: (+d.amount || 0) * (+d.count || 0) } : null;
 const daysTo = dt => Math.round((dt - new Date(new Date().setHours(0, 0, 0, 0))) / 86400000);
 function whenTxt(dt) {
-  if (!dt) return { t: "من غير ميعاد", c: "" };
+  if (!dt) return { t: "من المرتب الجاي", c: "" };
   const n = daysTo(dt), on = dt.getDate() + " " + MONTHS[dt.getMonth()];
   if (n < 0) return { t: `متأخر ${-n} يوم (${on})`, c: "bad" };
   if (n === 0) return { t: "النهارده", c: "bad" };
@@ -680,7 +683,7 @@ function duesUntil(until) {
         const dt = onDay(addM(d.start, n + k), +d.day || 1); if (dt > until) break;
         const a = d.type === "debt" ? Math.min(+d.amount, left) : +d.amount || 0; amt += a; if (left != null) left -= a; k++;
       }
-    } else { const nx = dueNext(d); if (nx && nx.date && nx.date <= until) { amt = nx.amount; k = 1; } }
+    } else { const nx = dueNext(d); if (nx && (!nx.date || nx.date <= until)) { amt = nx.amount; k = 1; } } // no deadline = paid back from this salary
     if (amt) { items.push({ d, amount: amt, times: k }); pay += amt; }
     const g = gTurn(d); if (g && !d.got && onDay(g.ym, 1) <= until) { get += g.amount; items.push({ d, amount: -g.amount, got: 1 }); }
   }
@@ -754,9 +757,9 @@ function openDue(id) {
         ${t === "once" ? f("amount", "المبلغ (جنيه)", "number", 'inputmode="decimal" class="amt"') : ""}
         ${t === "debt" && d.how === "monthly" ? f("amount", "هترجّع كام كل شهر؟", "number", 'inputmode="decimal"') : ""}
         ${mon ? `<div class="two">${f("start", t === "gam3eya" ? "أول شهر في الجمعية" : "أول دفعة في شهر", "month")}${f("day", "يوم كام في الشهر؟", "number", 'inputmode="numeric" min="1" max="31"')}</div>` : ""}
-        ${t === "once" || (t === "debt" && d.how !== "monthly") ? f("date", t === "debt" ? "المفروض ترجّعها إمتى؟ (لو فيه ميعاد)" : "آخر ميعاد", "date") : ""}
+        ${t === "once" || (t === "debt" && d.how !== "monthly") ? f("date", t === "debt" ? "المفروض ترجّعها إمتى؟ (فاضي = من المرتب الجاي)" : "آخر ميعاد", "date") : ""}
         ${mon ? `<label class="sw"><span>✂️ بتتخصم من المرتب على طول (مش من جيبي)</span><input type="checkbox" id="d_sal" ${d.sal ? "checked" : ""}></label>` : ""}
-        ${t === "debt" && !old ? `<label class="sw"><span>💵 الفلوس دي دخلت جيبي (زوّدها على اللي معايا)</span><input type="checkbox" id="d_in" ${d.addIn !== false ? "checked" : ""}></label>` : ""}
+        ${t === "debt" && !old ? `<label class="sw"><span>💵 الفلوس لسه معايا (زوّدها على اللي في جيبي)</span><input type="checkbox" id="d_in" ${d.addIn ? "checked" : ""}></label>` : ""}
         ${f("note", "ملاحظة (اختياري)", "text")}
       </div>
       ${old ? dueHist(d) : ""}
@@ -777,7 +780,7 @@ function openDue(id) {
       // new monthly thing whose day already passed this month: was this month's one paid already?
       if (!old && mon && t !== "gam3eya" && !d.sal && d.start === ymOf(new Date()) && daysTo(onDay(d.start, d.day)) < 0
         && confirm(`يوم ${d.day} عدّى الشهر ده. دفعت بتاع ${ymTxt(d.start)} خلاص؟\n(OK = أيوا دفعته، Cancel = لسه عليّا)`)) d.start = addM(d.start, 1);
-      const addIn = !old && t === "debt" && d.addIn !== false; delete d.addIn; delete d.how;
+      const addIn = !old && t === "debt" && !!d.addIn; delete d.addIn; delete d.how;
       if (addIn) { const m = { id: "m" + Date.now(), date: ymd(new Date()), kind: "in", cat: "loan", amount: d.total, note: "سلفة من " + d.name, manual: 1, due: d.id }; await dbPut("money", m); }
       await dbPut("dues", d); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
     };
