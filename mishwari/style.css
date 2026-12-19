@@ -186,4 +186,16 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 #updCard .btn{margin-top:8px;text-align:center;display:block;text-decoration:none}#updCard small.mut{display:block;color:var(--mut);font-size:12px;margin-top:6px;line-height:1.7}#updLog{direction:rtl}
 .hb.co i{background:#60a5fa}.cot{font-style:normal;font-size:11px;background:#1e3a5f;color:#93c5fd;border-radius:8px;padding:1px 6px}
 #geoSet .btn{margin-top:8px}#geoSet small.mut{display:block;color:var(--mut);font-size:12.5px;line-height:1.7;margin-top:4px}#geoPermNote b{direction:ltr;unicode-bidi:isolate;color:var(--tx)}.steps .st{cursor:pointer}
-#geoSet .btn{margin-top:8px}#geoSet small.mut{display:block;color:var(--mut);font-size:12.5px;line-height:1.7;margin-top:4px}#geoPermNote b{direction:ltr;unicode-bidi:isolate;color:var(--tx)}.steps .st{cursor:pointer}
+.gPlace{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}.gPlace .btns{margin-top:2px}.gPlace .btns .btn{flex:1;font-size:13.5px}
+.mHint{display:block;color:var(--mut);font-size:12.5px;line-height:1.7;margin-bottom:8px}
+.gmWrap{position:relative;border-radius:16px;overflow:hidden;border:1px solid var(--line)}
+#gMap{height:52vh;min-height:280px;background:#1b2334}
+.gmTop{position:absolute;top:8px;right:8px;z-index:500;display:flex;gap:6px}
+.gmTop .chip{border:0;border-radius:20px;padding:7px 12px;font:inherit;font-size:13px;background:rgba(15,20,32,.85);color:#fff}
+.gmTop .chip.on{background:var(--ac);color:#111}
+.gmMe{position:absolute;bottom:14px;left:10px;z-index:500;width:46px;height:46px;border-radius:50%;border:0;background:#fff;font-size:22px;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.gmDot i{display:block;width:26px;height:26px;border-radius:50%;border:4px solid #fff;box-shadow:0 0 0 2px rgba(0,0,0,.35),0 3px 8px rgba(0,0,0,.5);box-sizing:border-box}
+.gmEdge i{display:block;width:22px;height:22px;margin:2px;border-radius:50%;background:#fff;border:3px solid #333;box-sizing:border-box;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.gmTip{background:rgba(15,20,32,.8);color:#ccc;border:0;box-shadow:none;font-size:11px}
+.gmR{display:block;margin:12px 0 4px;font-size:14px}.gmR b{color:var(--ac)}.gmR input{width:100%;margin-top:6px;accent-color:var(--ac)}
+.leaflet-container{font:inherit}

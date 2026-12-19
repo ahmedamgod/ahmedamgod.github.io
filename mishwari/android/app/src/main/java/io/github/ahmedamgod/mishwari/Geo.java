@@ -34,7 +34,7 @@ import java.util.List;
  *   leave site → 🚪 طلعت  (confirmed 15 min later, cancelled if you come back in)
  *   enter home after leaving the site → 🏠 وصلت
  * Time = when you actually crossed. No photo (phone is in the pocket). Steps.add → the page imports it like the lock bar.
- * Prefs "geo": on, home/site = {lat,lng}, pend = {k,t}. Needs location "Allow all the time".
+ * Prefs "geo": on, home/site = {lat,lng,r?} (r = radius drawn on the page's map, MishwariApp.geoSet), pend = {k,t}. Needs location "Allow all the time".
  */
 final class Geo {
     static final float R_HOME = 150, R_SITE = 300;
@@ -79,7 +79,7 @@ final class Geo {
             try {
                 JSONObject at = new JSONObject(p.getString(k, ""));
                 fs.add(new Geofence.Builder().setRequestId(k)
-                        .setCircularRegion(at.getDouble("lat"), at.getDouble("lng"), "home".equals(k) ? R_HOME : R_SITE)
+                        .setCircularRegion(at.getDouble("lat"), at.getDouble("lng"), radius(k, at))
                         .setExpirationDuration(Geofence.NEVER_EXPIRE)
                         .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER | Geofence.GEOFENCE_TRANSITION_EXIT)
                         .setNotificationResponsiveness(60_000)
@@ -89,6 +89,22 @@ final class Geo {
         if (fs.isEmpty()) return;
         GeofencingRequest req = new GeofencingRequest.Builder().setInitialTrigger(0).addGeofences(fs).build();
         try { gc.addGeofences(req, fenceIntent(c)); } catch (Throwable ignored) { }
+    }
+
+    /** The area's radius in meters: chosen on the page's map (r), else the default. */
+    static float radius(String k, JSONObject at) {
+        double r = at.optDouble("r", 0);
+        if (r >= 30 && r <= 3000) return (float) r;
+        return "home".equals(k) ? R_HOME : R_SITE;
+    }
+
+    /** Saved from the page's map: the point you put + the area you drew around it. */
+    static void setPlace(Context c, String kind, double lat, double lng, double r) {
+        try {
+            String at = new JSONObject().put("lat", lat).put("lng", lng).put("r", Math.max(30, Math.min(3000, r))).put("map", 1).toString();
+            prefs(c).edit().putString(kind, at).apply();
+        } catch (Exception ignored) { }
+        register(c);
     }
 
     interface Done { void run(String json); }
@@ -104,7 +120,9 @@ final class Geo {
                     .addOnSuccessListener(l -> {
                         if (l == null) { done.run("{\"err\":\"nofix\"}"); return; }
                         try {
-                            String at = new JSONObject().put("lat", l.getLatitude()).put("lng", l.getLongitude()).put("acc", l.getAccuracy()).toString();
+                            JSONObject o = new JSONObject().put("lat", l.getLatitude()).put("lng", l.getLongitude()).put("acc", l.getAccuracy());
+                            try { double r0 = new JSONObject(prefs(c).getString(kind, "")).optDouble("r", 0); if (r0 > 0) o.put("r", r0); } catch (Exception ignored) { }
+                            String at = o.toString();
                             prefs(c).edit().putString(kind, at).apply();
                             register(c);
                             done.run(new JSONObject().put("ok", kind).put("acc", Math.round(l.getAccuracy())).toString());

@@ -42,6 +42,10 @@ public class MainActivity extends WebShell {
             @JavascriptInterface public String geoState() { return Geo.state(MainActivity.this).toString(); }
             @JavascriptInterface public void geoOn(boolean on) { Geo.setOn(MainActivity.this, on); }
             @JavascriptInterface public void geoPerm() { runOnUiThread(() -> askGeo()); }
+            /** 2.3+: the page's map — point + radius (meters). */
+            @JavascriptInterface public void geoSet(String kind, double lat, double lng, double r) {
+                Geo.setPlace(MainActivity.this, "site".equals(kind) ? "site" : "home", lat, lng, r);
+            }
             @JavascriptInterface public void geoHere(String kind) {
                 Geo.here(MainActivity.this, "site".equals(kind) ? "site" : "home", json -> runOnUiThread(() -> {
                     if (web != null) web.evaluateJavascript("window.mishwariGeo&&window.mishwariGeo(" + org.json.JSONObject.quote(json) + ")", null);
