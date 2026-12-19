@@ -212,10 +212,18 @@ const G = {
   async generate1(models, body, onWait, key) {
     let last = null, slow = 0;
     for (const m of models) {
+      // body.fast (Ahmed: «بص كدا البطء» — المراجعة وقفت ٢٢ دقيقة على المشهد ١): الموديل الأحدث بيفكّر كتير قبل ما يرد
+      // → تفكير قليل (Gemini 3: thinkingLevel low، 2.5: ميزانية ٥١٢)؛ لو الموديل رفض الإعداد ده (400) نبعت من غيره
+      let b = body, thinkOk = !!body.fast;
+      const mk = () => { const x = Object.assign({}, body); delete x.fast; if (thinkOk) x.generationConfig = Object.assign({}, body.generationConfig, { thinkingConfig: /gemini-[3-9]/.test(m) ? { thinkingLevel: 'low' } : { thinkingBudget: /lite/.test(m) ? 0 : 512 } }); return x; };
+      b = mk();
       for (let attempt = 0; attempt < 3; attempt++) {
-        try { return { model: m, json: await this.req('models/' + m + ':generateContent', body, key) }; }
+        const t0 = Date.now(); this.cur = m; this.curAt = t0;
+        try { return { model: m, json: await this.req('models/' + m + ':generateContent', b, key) }; }
         catch (e) {
           last = e;
+          if (body.fast) logIt('error', 'جوجل ' + m + ': ' + (e.status === 'slow' ? 'اتأخر' : e.message || e.status) + ' بعد ' + Math.round((Date.now() - t0) / 1000) + ' ث');
+          if (e.status === 400 && thinkOk && /think/i.test(e.message || '')) { thinkOk = false; b = mk(); attempt--; continue; }
           if (e.status === 'badkey' || e.status === 'nokey' || e.status === 'net' || e.status === 'cancel') throw e;
           if (e.status === 'slow') { if (++slow >= 2) throw new GErr('جوجل بطيء جدًا دلوقتي ومش بيرد. جرّب كمان شوية', 'slow'); break; } // نجرّب موديل تاني مرة واحدة بس
           if (e.status === 429 && !e.perDay && e.retry > 0 && e.retry <= 70 && attempt < 2) {
@@ -1028,31 +1036,45 @@ function trim(f) {
 }
 
 /** صوت Gemini بيرجع كتلة واحدة لكذا مشهد: بنقسّمها عند فترات السكوت الأقرب للمكان المتوقّع (حسب عدد الحروف). */
+/** بيقسم صوت دفعة مشاهد اتسجّلت في طلب واحد على المشاهد عند السكتات.
+    (Ahmed: «الصوت بقا مش ماشي مع الكلام اللي بيقوله الممرض»): التقسيم القديم كان بيختار كل قطع لوحده → قطع غلط واحد بيزحلق
+    باقي المشاهد (حتة من كلام مشهد تتسمع في اللي بعده). دلوقتي برمجة ديناميكية بتختار كل القطع مع بعض: كل جزء طول الكلام فيه
+    (من غير السكتات) يناسب عدد حروفه، والقطع على السكتات الطويلة (اللي بين الفقرات). ولو جزء طلع مش مناسب → out.bad = true */
 function splitBySilence(f, lens) {
   const k = lens.length; if (k === 1) return [trim(f)];
   const fr = Math.round(RATE * 0.02); const nF = Math.floor(f.length / fr); const rms = new Float32Array(nF);
   for (let i = 0; i < nF; i++) { let s = 0; for (let j = i * fr; j < (i + 1) * fr; j++) s += f[j] * f[j]; rms[i] = Math.sqrt(s / fr); }
   const sorted = Array.from(rms).sort((a, b) => a - b); const p90 = sorted[Math.floor(sorted.length * 0.9)] || 0.1;
   const thr = Math.max(0.004, p90 * 0.08);
-  const runs = []; let st = -1;
+  const runs = []; let st = -1; const V = new Float32Array(nF + 1);
   for (let i = 0; i <= nF; i++) {
-    const quiet = i < nF && rms[i] < thr;
+    const quiet = i < nF && rms[i] < thr; if (i < nF) V[i + 1] = V[i] + (quiet ? 0 : 1);
     if (quiet && st < 0) st = i;
-    if (!quiet && st >= 0) { if (i - st >= 8) runs.push({ a: st, b: i, mid: (st + i) / 2, len: i - st }); st = -1; }
+    if (!quiet && st >= 0) { if (i - st >= 8 && st > 0) runs.push({ a: st, b: i, mid: Math.round((st + i) / 2), len: i - st }); st = -1; }
   }
-  const total = lens.reduce((a, b) => a + b, 0); const cuts = []; let cum = 0, prev = 0;
-  for (let j = 0; j < k - 1; j++) {
-    cum += lens[j]; const exp = nF * cum / total; let best = null, bs = Infinity;
-    runs.forEach(r => {
-      if (r.mid <= prev + 20) return;
-      const s = Math.abs(r.mid - exp) / (nF * 0.12) - Math.min(r.len, 60) / 60 * 0.9;
-      if (s < bs) { bs = s; best = r; }
-    });
-    const c = best && Math.abs(best.mid - exp) < nF * 0.25 ? Math.round(best.mid) : Math.round(Math.max(exp, prev + 20));
-    cuts.push(c); prev = c;
+  const total = lens.reduce((a, b) => a + b, 0) || 1, TV = V[nF] || 1;
+  const part = (from, to, j) => { const v = V[to] - V[from], e = TV * lens[j] / total; if (v < e * 0.3 || v > e * 3) return Infinity; const l = Math.log(v / e); return 2 * l * l; };
+  const bonus = r => Math.min(r.len, 50) / 50;
+  let cuts = null, ratios = null;
+  if (runs.length >= k - 1) { // D[j][r] = أقل تكلفة لو القطع رقم j على السكتة r
+    const R = runs.length, D = [], Pv = [];
+    for (let j = 0; j < k - 1; j++) {
+      D.push(new Float64Array(R).fill(Infinity)); Pv.push(new Int32Array(R).fill(-1));
+      for (let r = j; r < R; r++) {
+        if (j === 0) { D[0][r] = part(0, runs[r].mid, 0) - bonus(runs[r]); continue; }
+        for (let q = j - 1; q < r; q++) { if (D[j - 1][q] === Infinity) continue; const c = D[j - 1][q] + part(runs[q].mid, runs[r].mid, j); if (c < D[j][r]) { D[j][r] = c; Pv[j][r] = q; } }
+        D[j][r] -= bonus(runs[r]);
+      }
+    }
+    let best = Infinity, br = -1; for (let r = 0; r < R; r++) { const c = D[k - 2][r] + part(runs[r].mid, nF, k - 1); if (c < best) { best = c; br = r; } }
+    if (br >= 0) { cuts = []; const used = []; for (let j = k - 2, r = br; j >= 0; r = Pv[j][r], j--) { cuts.unshift(runs[r].mid); used.push(runs[r].len); }
+      // قطع على سكتة قصيرة وفيه سكتات أطول متسابة = الصوت مش على قد الكلام (جوجل نسي/زوّد كلام) → مش مضمون
+      const top = runs.map(x => x.len).sort((x, y) => y - x)[k - 2]; if (Math.min(...used) < 0.6 * top) cuts.weak = 1; }
   }
-  const out = []; let from = 0;
-  cuts.concat([nF]).forEach(c => { out.push(trim(f.subarray(from * fr, Math.min(f.length, c * fr)))); from = c; });
+  if (!cuts) { cuts = []; let cum = 0; for (let j = 0; j < k - 1; j++) { cum += lens[j]; let c = 0, tg = TV * cum / total; while (c < nF && V[c] < tg) c++; cuts.push(c); } }
+  const edges = [0].concat(cuts, [nF]); ratios = lens.map((l, j) => (V[edges[j + 1]] - V[edges[j]]) / (TV * l / total));
+  const out = []; for (let j = 0; j < k; j++) out.push(trim(f.subarray(edges[j] * fr, Math.min(f.length, edges[j + 1] * fr))));
+  out.bad = !!cuts.weak || ratios.some(x => !(x > 0.6 && x < 1.65)); out.ratios = ratios;
   return out;
 }
 
@@ -1148,7 +1170,7 @@ async function prepareAudio(P) {
     const grp = queue.shift(); gi++;
     const pr = doneN / total;
     busy.sub('بيسجّل الصوت… ' + doneN + ' من ' + total + ' مشهد' + (allI.length > need.length ? ' (' + (allI.length - need.length) + ' اتسجّلوا قبل كده ✅)' : ''), pr);
-    const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nKeep exactly the same voice, pitch, speed and energy from the first word to the last. Make a clear pause of about one second between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
+    const text = '### DIRECTOR\'S NOTES (do NOT read these aloud)\nLanguage: ' + L.tts + '.\nStyle: ' + (VSTYLES[style] || VSTYLES[''])[1] + '.\nKeep exactly the same voice, pitch, speed and energy from the first word to the last. Make a clear pause of about one and a half seconds between paragraphs. Speak ONLY the transcript below, exactly as written.\n\n#### TRANSCRIPT\n' +
       grp.map(i => P.scenes[i].narration).join('\n\n');
     const body = { contents: [{ parts: [{ text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: vname } } } } };
     const tk = grp.join(','), n = (tries.get(tk) || 0) + 1; tries.set(tk, n);
@@ -1170,8 +1192,13 @@ async function prepareAudio(P) {
     P.ttsModel = model;
     const rm = /rate=(\d+)/.exec(inl.mimeType || ''); const bytes = b64ToBytes(inl.data);
     const f = /wav|mpeg|mp3|ogg/.test(inl.mimeType || '') ? await decodeToRate(bytes) : pcm16ToFloat(bytes, rm ? +rm[1] : RATE);
-    const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.length));
+    const parts = splitBySilence(f, grp.map(i => P.scenes[i].narration.replace(/\s/g, '').length || 1));
     for (let j = 0; j < grp.length; j++) { segs[grp[j]] = parts[j]; await putVoice(P, audioKey(P.scenes[grp[j]], voice, P.lang, style), parts[j]); }
+    // التقسيم مش مضمون (جزء طوله مش على قد كلامه) → نسجّل الدفعة تاني نصّين (مرة واحدة)؛ اللي اتسجّل فوق متحفظ لحد ما ييجي الأدق
+    if (parts.bad && grp.length > 1 && !tries.has('s' + tk)) {
+      tries.set('s' + tk, 1); logIt('note', 'تقسيم صوت المشاهد ' + grp.map(i => i + 1).join(',') + ' مش مظبوط (' + parts.ratios.map(x => x.toFixed(2)).join('/') + ') → بيسجّلهم تاني أصغر');
+      const h = Math.ceil(grp.length / 2); queue.unshift(grp.slice(0, h), grp.slice(h)); continue;
+    }
     doneN += grp.length; save();
   }
   if (bad.length) { save(); throw new GErr('اتسجّل صوت كل المشاهد ✅ ما عدا ' + (bad.length === 1 ? 'المشهد ' : 'المشاهد ') + bad.map(i => i + 1).join('، ') + ': جوجل مش راضي يطلّع ' + (bad.length === 1 ? 'له' : 'لهم') + ' صوت. افتح ' + (bad.length === 1 ? 'المشهد ده' : 'كل واحد') + ' وعدّل الكلام شوية (شيل الرموز والعلامات أو قصّره) ودوس «اعمل الفيديو» تاني — هيسجّل ' + (bad.length === 1 ? 'ده بس' : 'دول بس') + '.', 'x'); }
@@ -4006,22 +4033,27 @@ async function aiFixAll(P, req, onStep) {
     const text = `You are reviewing scenes ${a + 1}–${ids[ids.length - 1] + 1} of ${N} of a nursing explainer video titled "${P.title}" (narration and on-screen text in ${L.name || P.lang}${P.lang === 'egy' ? ', Egyptian colloquial Arabic' : ''}).
 The user (a nursing teacher) says: «${q}»
 Scene numbers in the request refer to the whole video. Apply every point of the request that concerns these scenes, and also review them yourself.
-Return {scenes: [exactly ${ids.length} scenes, same order], note}. note = Egyptian Arabic, what you changed in these scenes (with scene numbers), or "" if nothing.
+Return {scenes: [exactly ${ids.length} scenes, same order], note}. ORDER: never move, swap or merge scenes, and never move sentences from one scene to another; keep the order of the sentences inside each narration (change only what needs fixing). Unless the request clearly asks for it, keep each narration as it is except for real mistakes and missing Arabic meanings. note = Egyptian Arabic, what you changed in these scenes (with scene numbers), or "" if nothing.
 ` + fixRules() + (toon ? toonFixRules() : '') + (live ? liveRule(P.liveWho) + '\n' : '') +
       (checks ? 'AUTOMATIC CHECK of these scenes (fix each one: put the missing words on the board as short items with their Arabic meaning, or make the narration match; fix wrong apostrophes):\n' + checks + '\n' : '') +
       'Outline of the whole video:\n' + outline + '\nScenes to review (JSON):\n' + JSON.stringify(ids.map(i => Object.assign({ n: i + 1 }, sceneForAI(P, P.scenes[i]))));
-    const body = { contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: item }, note: { type: 'STRING' } }, required: ['scenes', 'note'] }, temperature: 0.3 } };
+    const body = { fast: 1, contents: [{ role: 'user', parts: [{ text }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: { type: 'OBJECT', properties: { scenes: { type: 'ARRAY', items: item }, note: { type: 'STRING' } }, required: ['scenes', 'note'] }, temperature: 0.3 } };
     let arr = [], d = {};
+    // الموديل اللي رد كويس آخر مرة الأول، ولو جوجل بطّأ: الموديلات بتلف (اللي اتأخر بيروح في الآخر)
+    let mods = await G.textModels(); const sl = R.slow || []; mods = mods.filter(x => !sl.includes(x)).concat(sl.filter(x => mods.includes(x))); if (R.model && mods.includes(R.model)) mods = [R.model].concat(mods.filter(x => x !== R.model));
+    // سطر حي: بيستنى أنهي موديل وبقاله كام ثانية (علشان لو بطّأ نعرف السبب)
+    const tick = setInterval(() => { if (G.curAt && !busy.cancelled) busy.sub('بيراجع المشاهد ' + (a + 1) + (ids.length > 1 ? '–' + (ids[ids.length - 1] + 1) : '') + ' من ' + N + ' — مستني رد جوجل (' + String(G.cur || '').replace(/^gemini-/, '') + ') ' + Math.round((Date.now() - G.curAt) / 1000) + ' ث', a / N); }, 1000);
     let slowHere = false;
     for (let tr = 0; tr < 2 && arr.length !== ids.length; tr++) {
       let json;
-      G.lim = 120000;
-      try { ({ json } = await G.generate(await G.textModels(), body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'))); }
-      catch (e) { if (e && (e.status === 'slow' || e.status === 'net' || e.status === 503 || e.status === 500)) { slowHere = true; break; } throw e; }
-      finally { G.lim = 0; }
+      G.lim = 75000; let model;
+      try { ({ json, model } = await G.generate(mods, body, s2 => busy.sub('جوجل طالب نستنى شوية… ' + s2 + ' ث'))); R.model = model; }
+      catch (e) { if (e && (e.status === 'slow' || e.status === 'net' || e.status === 503 || e.status === 500)) { slowHere = true; if (G.cur) { mods = mods.filter(x => x !== G.cur).concat([G.cur]); R.slow = (R.slow || []).filter(x => x !== G.cur).concat([G.cur]); if (R.model === G.cur) delete R.model; } break; } clearInterval(tick); throw e; }
+      finally { G.lim = 0; G.curAt = 0; }
       try { d = JSON.parse((((json.candidates || [])[0] || {}).content || {}).parts.filter(x => !x.thought).map(x => x.text || '').join('')); } catch (e) { d = {}; }
       arr = Array.isArray(d.scenes) ? d.scenes : [];
     }
+    clearInterval(tick);
     if (slowHere || arr.length !== ids.length) {
       if (slowHere) slowN++;
       if (B > 1 && slowN < 6) { R.sz = Math.max(1, Math.floor(B / 2)); R.okRun = 0; save(); busy.sub('جوجل بطيء… بيكمّل بـ ' + R.sz + ' مشهد في المرة'); continue; }
@@ -4029,6 +4061,7 @@ Return {scenes: [exactly ${ids.length} scenes, same order], note}. note = Egypti
       R.sz = 1; R.okRun = 0; save();
       await waitBack(slowHere ? '🐢 جوجل بطيء دلوقتي…' : 'الرد جه ناقص…', a); continue;
     }
+    arr = keepOrder(P, ids, arr);
     ids.forEach((i, k) => { if (applyFix(P, i, arr[k]).length) R.changed++; });
     if (String(d.note || '').trim()) R.notes.push(String(d.note).trim());
     R.at = a + ids.length; a = R.at; slowN = 0; waitN = 0; badN = 0;
@@ -4088,6 +4121,21 @@ function applyFix(P, i, d) {
   const A = sceneForAI(P, sc), NM = { kind: 'نوع المشهد', heading: 'العنوان', emoji: 'الإيموجي', items: 'النقط', left: 'المقارنة', right: 'المقارنة', value: 'المثال/الرقم', answer: 'الإجابة', narration: 'الكلام', ar: 'الترجمة', shots: 'اللقطات', toon: 'الرسمة', pics: 'الرسومات اللي بتتغيّر مع الكلام', place: 'المكان', patient: 'المريض', cues: 'اللي بيحصل في الأوضة' };
   Object.keys(A).forEach(k => { if (JSON.stringify(A[k]) !== JSON.stringify(B[k]) && NM[k] && !ch.includes(NM[k])) ch.push(NM[k]); });
   return ch;
+}
+/** (Ahmed: «غيّرت جملة واحدة غيّرلي الترتيب»): لو الذكاء الاصطناعي رجّع المشاهد مبدّلة (كلام مشهد في مكان مشهد تاني)
+    بنرجّع كل واحد لمكانه حسب تشابه الكلام */
+function keepOrder(P, ids, arr) {
+  if (arr.length < 2 || arr.length > 6) return arr;
+  const W = t => new Set(String(t || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2));
+  const sim = (a, b) => { const A = W(a), B = W(b); if (!A.size || !B.size) return 0; let n = 0; A.forEach(w => B.has(w) && n++); return n / (A.size + B.size - n); };
+  const old = ids.map(i => P.scenes[i].narration + ' ' + P.scenes[i].heading), nw = arr.map(d => (d.narration || '') + ' ' + (d.heading || ''));
+  const M = old.map(o => nw.map(x => sim(o, x)));
+  let best = null, bs = -1; const perm = (left, cur, sc) => { if (!left.length) { if (sc > bs) { bs = sc; best = cur; } return; } left.forEach((x, j) => perm(left.filter((_, q) => q !== j), cur.concat([x]), sc + M[cur.length][x])); };
+  perm(arr.map((_, j) => j), [], 0);
+  const same = ids.reduce((a, _, k) => a + M[k][k], 0);
+  if (!best || bs < same + 0.3 || best.every((x, k) => x === k)) return arr;
+  logIt('note', 'المراجعة رجّعت مشاهد مبدّلة (' + ids.map(i => i + 1).join(',') + ') → اترجّعت لأماكنها');
+  return best.map(j => arr[j]);
 }
 /** رسالة بعد التصليح: اللي اتغيّر + كلام الذكاء الاصطناعي */
 function fixReport(title, changed, note) {

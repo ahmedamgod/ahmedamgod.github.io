@@ -475,3 +475,18 @@ APK on the phone were not tested in the sandbox.
   `titleParts` «… (جزء k من n)», + Nursora chapter), parts in order («الجزء 2 من 7»), duplicate copies of the same part = «🕘 نسخة أقدم» (faded),
   each row: scenes · state (`projState`) · edited time (`fmtWhen`) · ▶️ ✏️ ⋯. ⋯ (`bindMore`) = move to another folder / new folder / delete.
   ✏️ in the folder header renames (+emoji); an empty folder can be deleted. Edit/play/new/#nur back buttons go to the folder. Test t74 (screens f_*.png).
+
+## Voice ≠ nurse's bubble after fix-all + 22-min «بيراجع من المشهد 1» (Ahmed: «غيّرت جملة واحدة غيّرلي الترتيب والصوت مش ماشي مع كلام الممرض… وبص البطء»)
+- **Cause of voice/bubble mismatch:** changed scenes are recorded by Gemini TTS in one request per group (≤12 scenes / 2400 chars) and cut with
+  `splitBySilence`. The old cutter picked each cut on its own → one wrong cut shifted the rest (part of scene k's voice heard in scene k+1, while the
+  bubble shows scene k+1's text). Now: dynamic programming over all silence runs at once; cost = 2·ln(voiced frames / expected by letters)² per part
+  − bonus for long silences (min(len,50)/50); lengths = letters without spaces. Synthetic test (300 videos, ±20% speech rate, 1 s paragraph pauses):
+  0 wrong groups vs 56 with the old cutter (`scratchpad/split.js`). `out.bad` when a part's ratio is outside 0.6–1.65 or a cut lands on a short silence
+  while a longer one (top k−1) was skipped → `prepareAudio` keeps the parts but re-records that group as two halves (once per group, logged in LOG).
+  TTS prompt now asks for a 1.5 s pause between paragraphs.
+- **Order:** fix-all prompt has an ORDER rule (never move/swap/merge scenes or move sentences, keep narration except real mistakes / missing meanings);
+  `keepOrder(P, ids, arr)` puts back scenes the AI returned swapped (word-Jaccard of narration+heading, best permutation of the batch, needs +0.3).
+- **Slowness:** fix-all bodies carry `fast:1` → `G.generate1` adds per model `thinkingConfig` (Gemini 3+: `thinkingLevel:'low'`, 2.5: budget 512,
+  lite: 0; a 400 mentioning "think" → resend without it) and logs every failure with model + seconds. Timeout per request 75 s. Model that answered
+  last goes first (`fixRun.model`); a slow model goes to the end for the rest of the run (`fixRun.slow`). Live busy line:
+  «بيراجع المشاهد a–b من N — مستني رد جوجل (model) X ث». Tests t75 (order/thinking/rotation), t76 (group cut + re-record).
