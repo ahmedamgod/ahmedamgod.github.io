@@ -21,8 +21,8 @@ let _db;
 function db() {
   if (_db) return Promise.resolve(_db);
   return new Promise((res, rej) => {
-    const r = indexedDB.open("mishwari", 2); // v2: + "money" (فلوسي)
-    r.onupgradeneeded = () => { for (const n of ["shifts", "photos", "money"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: "id" }); };
+    const r = indexedDB.open("mishwari", 3); // v2: + "money" (فلوسي), v3: + "dues" (اللي عليّا)
+    r.onupgradeneeded = () => { for (const n of ["shifts", "photos", "money", "dues"]) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n, { keyPath: "id" }); };
     r.onsuccess = () => res(_db = r.result); r.onerror = () => rej(r.error);
   });
 }
@@ -114,6 +114,7 @@ async function load() {
   moneyList = all.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
   active = shifts.find(s => !s.done) || null;
+  dues = (await dbAll("dues")).sort((a, b) => a.id.localeCompare(b.id));
 }
 const startT = s => String((s.ev.ride || s.ev.in || s.ev.out || s.ev.home || { t: 0 }).t).padStart(15, "0");
 async function photoURL(id) {
@@ -341,6 +342,7 @@ function renderHome() {
   else { const lt = today && lateness(today); tag.className = "tag" + (lt ? lt.cls : ""); tag.textContent = lt ? lt.txt : DAYS[new Date().getDay()]; }
   renderTimeline(today, $("#timeline"), now);
   $("#homeMoney").innerHTML = moneyHTML(period(new Date()), true);
+  duesHome();
 }
 const toMin = s => { const [h, m] = s.split(":").map(Number); return h * 60 + m; };
 function lateness(sh) {
@@ -412,9 +414,9 @@ function moneyHTML(p, short) {
  * store "money": {id, date:"YYYY-MM-DD", kind:"in"|"out"|"ded", cat, amount, note}
  * in  = فلوس دخلت (salary / advance / bonus count as "from work"), out = مصروف, ded = خصم من المرتب (lowers what work owes you). */
 const KINDS = {
-  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["refund", "🏢 الشركة رجّعتلي"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
+  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["refund", "🏢 الشركة رجّعتلي"], ["bonus", "🎁 مكافأة/حافز"], ["loan", "🤲 استلفت من حد"], ["gam3eya", "👥 قبضت جمعية"], ["other", "💰 دخل تاني"]] },
   out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["food", "🍔 أكل"], ["drinks", "☕ مشروبات"], ["snacks", "🍿 تسالي"], ["transport", "🚕 مواصلات"], ["smoke", "🚬 سجاير"],
-    ["bills", "📱 شحن وفواتير"], ["work", "🧰 حاجات للشغل"], ["health", "💊 علاج ودوا"], ["clothes", "👕 لبس"], ["home", "🏠 البيت"], ["family", "👨‍👩‍👧 العيلة"], ["other", "🧾 تانية"]] },
+    ["bills", "📱 شحن وفواتير"], ["work", "🧰 حاجات للشغل"], ["health", "💊 علاج ودوا"], ["clothes", "👕 لبس"], ["home", "🏠 البيت"], ["family", "👨‍👩‍👧 العيلة"], ["dues", "📋 سداد (سلفة/جمعية/قسط)"], ["other", "🧾 تانية"]] },
   ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["other", "✂️ تاني"]] }
 };
 const WORK_CATS = ["salary", "advance", "bonus", "refund"];
@@ -497,6 +499,7 @@ function renderMoney() {
   $("#fList").innerHTML = pendingHTML() + (h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>');
   if ($("#vRetry")) $("#vRetry").onclick = () => { MishwariApp.moneyRetry(); toast("بيجرّب…"); setTimeout(renderMoney, 4000); };
   $("#fList").querySelectorAll(".mrow").forEach(b => b.onclick = () => openMoney(null, b.dataset.id));
+  renderDues();
 }
 /* ---------- money by voice (Android app: VoiceService + Voice.java write it with Gemini) ---------- */
 // hold the button, talk («خرجت ١٥٠ فطار»), lift the finger → the app writes amount + reason by itself
@@ -569,6 +572,198 @@ function openMoney(kind, id) {
     const au = $("#sheet audio[data-au]"); if (au) dbGet("photos", au.dataset.au).then(x => { if (x) au.src = URL.createObjectURL(x.blob); });
   };
   draw();
+}
+
+/* ---------- اللي عليّا: debts, جمعية, installments, monthly bills, one-off payments ----------
+ * store "dues": {id, type, name, amount, total, count, start:"YYYY-MM", day, turn, date, paid:[{date, amount, mid}], got:{date, amount, mid}|null, note}
+ *   debt    = استلفت من حد: total, then either one deadline (date) or monthly (amount + day from start)
+ *   gam3eya = جمعية: amount a month × count months from start, my turn = month number (I collect amount × count)
+ *   inst    = قسط: amount a month × count months from start, on day
+ *   monthly = كل شهر (إيجار، نت…): amount on day, no end
+ *   once    = مرة واحدة: amount by date
+ * Schedules go by the number of payments made: payment n is due in month start+n. «دفعت» also writes an "out" money entry
+ * (cat "dues", so the wallet goes down), «قبضت الجمعية» an "in" entry (cat "gam3eya"). */
+const DUE_T = {
+  debt: { ic: "🤝", lbl: "سلفة من حد", who: "استلفت من مين؟", ph: "مثلاً: محمد أخويا" },
+  gam3eya: { ic: "👥", lbl: "جمعية", who: "اسم الجمعية", ph: "مثلاً: جمعية الشغل" },
+  inst: { ic: "📆", lbl: "قسط", who: "قسط إيه؟", ph: "مثلاً: التلاجة / الموبايل" },
+  monthly: { ic: "🔁", lbl: "كل شهر", who: "إيه هو؟", ph: "مثلاً: الإيجار / النت / مصروف البيت" },
+  once: { ic: "📌", lbl: "مرة واحدة", who: "إيه هو؟", ph: "مثلاً: مصاريف مدرسة" }
+};
+let dues = [];
+const ymOf = d => d.getFullYear() + "-" + pad(d.getMonth() + 1);
+const addM = (ym, k) => { const [y, m] = ym.split("-").map(Number); return ymOf(new Date(y, m - 1 + k, 1)); };
+const ymTxt = ym => { const [y, m] = ym.split("-").map(Number); return MONTHS[m - 1] + (y !== new Date().getFullYear() ? " " + y : ""); };
+const onDay = (ym, day) => { const [y, m] = ym.split("-").map(Number); return new Date(y, m - 1, Math.min(day || 1, new Date(y, m, 0).getDate())); };
+const paidSum = d => (d.paid || []).reduce((a, p) => a + (+p.amount || 0), 0);
+const paidN = d => (d.paid || []).length;
+const monthlyType = d => d.type === "gam3eya" || d.type === "inst" || d.type === "monthly" || (d.type === "debt" && +d.amount > 0);
+/** What's left to pay in total (null = no end, like rent). */
+function dueLeft(d) {
+  if (d.type === "debt") return Math.max(0, (+d.total || 0) - paidSum(d));
+  if (d.type === "inst" || d.type === "gam3eya") return Math.max(0, (+d.count || 0) - paidN(d)) * (+d.amount || 0);
+  if (d.type === "once") return paidN(d) ? 0 : +d.amount || 0;
+  return null;
+}
+/** The next payment: {date (Date or null = no deadline), amount} or null when it's all paid. */
+function dueNext(d) {
+  const left = dueLeft(d);
+  if (left === 0) return null;
+  if (monthlyType(d)) {
+    const amt = d.type === "debt" ? Math.min(+d.amount, left) : +d.amount || 0;
+    return { date: onDay(addM(d.start, paidN(d)), +d.day || 1), amount: amt };
+  }
+  return { date: d.date ? parseYmd(d.date) : null, amount: left };
+}
+const gTurn = d => d.type === "gam3eya" && +d.turn ? { ym: addM(d.start, +d.turn - 1), amount: (+d.amount || 0) * (+d.count || 0) } : null;
+const daysTo = dt => Math.round((dt - new Date(new Date().setHours(0, 0, 0, 0))) / 86400000);
+function whenTxt(dt) {
+  if (!dt) return { t: "من غير ميعاد", c: "" };
+  const n = daysTo(dt), on = dt.getDate() + " " + MONTHS[dt.getMonth()];
+  if (n < 0) return { t: `متأخر ${-n} يوم (${on})`, c: "bad" };
+  if (n === 0) return { t: "النهارده", c: "bad" };
+  if (n === 1) return { t: "بكرة", c: "soon" };
+  if (n === 2) return { t: `بعد يومين (${on})`, c: "soon" };
+  if (n <= 7) return { t: `بعد ${n} أيام (${on})`, c: "soon" };
+  return { t: on, c: "" };
+}
+/** Totals: due this month (overdue included), everything still owed, the next few payments. */
+function duesSum() {
+  const now = new Date(), endM = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59);
+  let month = 0, all = 0, monthlyAll = 0; const up = [];
+  for (const d of dues) {
+    const l = dueLeft(d); if (l) all += l; if (d.type === "monthly") monthlyAll += +d.amount || 0;
+    const nx = dueNext(d); if (!nx) continue;
+    up.push({ d, nx });
+    if (nx.date && nx.date <= endM) month += nx.amount;
+  }
+  up.sort((a, b) => (a.nx.date ? a.nx.date.getTime() : 9e15) - (b.nx.date ? b.nx.date.getTime() : 9e15));
+  const turns = dues.map(d => ({ d, g: gTurn(d) })).filter(x => x.g && !x.d.got);
+  return { month, all, monthlyAll, up, turns };
+}
+function renderDues() {
+  const el = $("#fDues"); if (!el) return;
+  const s = duesSum(), cw = cashNow();
+  const row = ({ d, nx }) => { const w = whenTxt(nx.date), T = DUE_T[d.type];
+    return `<div class="drow ${w.c}"><button class="dn" data-due="${d.id}"><b>${T.ic} ${esc(d.name)}</b><small>${w.t}${d.type === "debt" ? " • فاضل " + money(dueLeft(d)) : d.count ? ` • ${paidN(d) + 1} من ${d.count}` : ""}</small></button>
+      <span class="da">${money(nx.amount)}</span><button class="btn dpay" data-pay="${d.id}">✅ دفعت</button></div>`; };
+  const soon = s.up.filter(x => x.nx.date && daysTo(x.nx.date) <= 31);
+  const later = s.up.filter(x => !soon.includes(x));
+  el.innerHTML = `<div class="ch"><b>📋 اللي عليّا</b><button class="link" id="dueAdd">➕ ضيف</button></div>
+    ${dues.length ? `<div class="dsum"><div><small>عليك الشهر ده</small><b style="color:${s.month ? "#f87171" : "var(--ok)"}">${money(s.month)}</b></div>
+      <div><small>إجمالي اللي عليك</small><b>${money(s.all)}</b></div></div>
+      ${cw != null && s.month ? `<div class="ml"><span>💵 لو دفعت اللي عليك الشهر ده هيفضل معاك</span><span style="color:${cw - s.month < 0 ? "#f87171" : "var(--ok)"}">${money(cw - s.month)}</span></div>` : ""}
+      ${s.monthlyAll ? `<div class="ml mut"><span>🔁 مصاريف ثابتة كل شهر</span><span>${money(s.monthlyAll)}</span></div>` : ""}
+      ${s.turns.map(({ d, g }) => `<div class="dturn">👥 قبض «${esc(d.name)}» في ${ymTxt(g.ym)}: <b>${money(g.amount)}</b>${g.ym <= ymOf(new Date()) ? ` <button class="btn pri dgot" data-got="${d.id}">💰 قبضتها</button>` : ""}</div>`).join("")}
+      ${soon.length ? `<div class="dh">الجاي</div>` + soon.map(row).join("") : ""}
+      ${later.length ? `<div class="dh">بعدين</div>` + later.map(row).join("") : ""}
+      ${dues.filter(d => !dueNext(d)).map(d => `<button class="dn ddone" data-due="${d.id}">✔️ ${DUE_T[d.type].ic} ${esc(d.name)} — خلصت</button>`).join("")}`
+    : `<div class="empty">سجّل أي حاجة عليك: سلفة من حد، جمعية، قسط، إيجار… وأنا أفكّرك بميعادها وأحسبلك فاضل كام.</div>`}`;
+  $("#dueAdd").onclick = () => openDue();
+  el.querySelectorAll("[data-due]").forEach(b => b.onclick = () => openDue(b.dataset.due));
+  el.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => payDue(b.dataset.pay));
+  el.querySelectorAll("[data-got]").forEach(b => b.onclick = () => gotGam3eya(b.dataset.got));
+}
+/** Home: one line when something is due within 3 days or late. */
+function duesHome() {
+  const el = $("#homeDues"); if (!el) return;
+  const s = duesSum(), near = s.up.filter(x => x.nx.date && daysTo(x.nx.date) <= 3);
+  el.hidden = !near.length;
+  el.innerHTML = near.map(({ d, nx }) => { const w = whenTxt(nx.date);
+    return `<button class="hdue ${w.c}" data-pay="${d.id}">${DUE_T[d.type].ic} <b>${esc(d.name)}</b> ${money(nx.amount)} <span>${w.t}</span></button>`; }).join("");
+  el.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => payDue(b.dataset.pay));
+}
+function openDue(id) {
+  const old = id ? dues.find(d => d.id === id) : null;
+  const d = old ? JSON.parse(JSON.stringify(old)) : { id: "d" + Date.now(), type: "debt", name: "", amount: "", total: "", count: "", start: ymOf(new Date()), day: new Date().getDate(), turn: "", date: "", paid: [], got: null, note: "", how: "once" };
+  if (old && d.type === "debt") d.how = +d.amount > 0 ? "monthly" : "once";
+  const v = k => { const e = $("#d_" + k); return e ? e.value : d[k]; };
+  const keep = () => { for (const k of ["name", "amount", "total", "count", "start", "day", "turn", "date", "note"]) d[k] = v(k); const c = $("#d_in"); if (c) d.addIn = c.checked; };
+  const draw = () => {
+    const T = DUE_T[d.type], t = d.type, mon = t === "gam3eya" || t === "inst" || t === "monthly" || (t === "debt" && d.how === "monthly");
+    const f = (k, lbl, type, extra) => `<label>${lbl}<input type="${type}" id="d_${k}" value="${esc(d[k] == null ? "" : d[k])}" ${extra || ""}></label>`;
+    sheet(`<h3>${old ? "تعديل" : "➕ حاجة عليّا"}</h3>
+      ${old ? "" : `<div class="chips">${Object.entries(DUE_T).map(([k, x]) => `<button data-t="${k}" class="${k === t ? "on" : ""}">${x.ic} ${x.lbl}</button>`).join("")}</div>`}
+      <div class="form">
+        ${f("name", T.who, "text", `placeholder="${T.ph}"`)}
+        ${t === "debt" ? f("total", "المبلغ كله (جنيه)", "number", 'inputmode="decimal" class="amt"') +
+          `<div class="seg"><button data-how="once" class="${d.how !== "monthly" ? "on" : ""}">هرجّعها مرة واحدة</button><button data-how="monthly" class="${d.how === "monthly" ? "on" : ""}">على أقساط كل شهر</button></div>` : ""}
+        ${t === "gam3eya" ? f("amount", "بتدفع كام كل شهر؟", "number", 'inputmode="decimal" class="amt"') + f("count", "كام شهر (عدد الأسهم)؟", "number", 'inputmode="numeric"') + f("turn", "دورك تقبض في الشهر رقم كام؟", "number", 'inputmode="numeric"') : ""}
+        ${t === "inst" ? f("amount", "القسط كام كل شهر؟", "number", 'inputmode="decimal" class="amt"') + f("count", "كام قسط فاضل؟", "number", 'inputmode="numeric"') : ""}
+        ${t === "monthly" ? f("amount", "كام كل شهر؟", "number", 'inputmode="decimal" class="amt"') : ""}
+        ${t === "once" ? f("amount", "المبلغ (جنيه)", "number", 'inputmode="decimal" class="amt"') : ""}
+        ${t === "debt" && d.how === "monthly" ? f("amount", "هترجّع كام كل شهر؟", "number", 'inputmode="decimal"') : ""}
+        ${mon ? `<div class="two">${f("start", t === "gam3eya" ? "أول شهر في الجمعية" : "أول دفعة في شهر", "month")}${f("day", "يوم كام في الشهر؟", "number", 'inputmode="numeric" min="1" max="31"')}</div>` : ""}
+        ${t === "once" || (t === "debt" && d.how !== "monthly") ? f("date", t === "debt" ? "المفروض ترجّعها إمتى؟ (لو فيه ميعاد)" : "آخر ميعاد", "date") : ""}
+        ${t === "debt" && !old ? `<label class="sw"><span>💵 الفلوس دي دخلت جيبي (زوّدها على اللي معايا)</span><input type="checkbox" id="d_in" ${d.addIn !== false ? "checked" : ""}></label>` : ""}
+        ${f("note", "ملاحظة (اختياري)", "text")}
+      </div>
+      ${old ? dueHist(d) : ""}
+      <div class="btns"><button class="btn pri" id="dSave">💾 حفظ</button>${old ? '<button class="btn dan" id="dDel">🗑️ مسح</button>' : ""}</div>
+      <button class="btn wide" id="dClose">إغلاق</button>`);
+    $("#sheet").querySelectorAll("[data-t]").forEach(b => b.onclick = () => { keep(); d.type = b.dataset.t; draw(); });
+    $("#sheet").querySelectorAll("[data-how]").forEach(b => b.onclick = () => { keep(); d.how = b.dataset.how; draw(); });
+    $("#dClose").onclick = closeSheet;
+    $("#dSave").onclick = async () => {
+      keep(); d.name = String(d.name).trim();
+      if (!d.name) return toast("اكتب " + (t === "debt" ? "استلفت من مين" : "اسمها"));
+      for (const k of ["amount", "total", "count", "day", "turn"]) d[k] = d[k] === "" || d[k] == null ? "" : +d[k];
+      if (t === "debt") { if (!(d.total > 0)) return toast("اكتب المبلغ"); if (d.how !== "monthly") d.amount = ""; else if (!(d.amount > 0)) return toast("اكتب هترجّع كام كل شهر"); }
+      else if (!(d.amount > 0)) return toast("اكتب المبلغ");
+      if ((t === "gam3eya" || t === "inst") && !(d.count > 0)) return toast("اكتب عدد الشهور");
+      if (mon && !d.start) return toast("اختار أول شهر");
+      if (t === "gam3eya" && d.turn && (d.turn < 1 || d.turn > d.count)) return toast("دورك لازم يبقى بين 1 و " + d.count);
+      // new monthly thing whose day already passed this month: was this month's one paid already?
+      if (!old && mon && t !== "gam3eya" && d.start === ymOf(new Date()) && daysTo(onDay(d.start, d.day)) < 0
+        && confirm(`يوم ${d.day} عدّى الشهر ده. دفعت بتاع ${ymTxt(d.start)} خلاص؟\n(OK = أيوا دفعته، Cancel = لسه عليّا)`)) d.start = addM(d.start, 1);
+      const addIn = !old && t === "debt" && d.addIn !== false; delete d.addIn; delete d.how;
+      if (addIn) { const m = { id: "m" + Date.now(), date: ymd(new Date()), kind: "in", cat: "loan", amount: d.total, note: "سلفة من " + d.name, manual: 1, due: d.id }; await dbPut("money", m); }
+      await dbPut("dues", d); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
+    };
+    if (old) $("#dDel").onclick = async () => { if (!confirm("تمسح «" + d.name + "»؟ (المدفوعات اللي اتسجلت في مصاريفك هتفضل)")) return; await dbDel("dues", d.id); closeSheet(); await load(); renderAll(); };
+    $("#sheet").querySelectorAll("[data-unpay]").forEach(b => b.onclick = async () => {
+      if (!confirm("تلغي الدفعة دي؟")) return;
+      const p = d.paid[+b.dataset.unpay]; old.paid.splice(+b.dataset.unpay, 1); d.paid = old.paid.slice();
+      if (p && p.mid) await dbDel("money", p.mid);
+      await dbPut("dues", old); await load(); renderAll(); draw();
+    });
+  };
+  draw();
+}
+function dueHist(d) {
+  const l = dueLeft(d), g = gTurn(d);
+  return `<div class="card dhist"><div class="ch"><b>اللي دفعته</b><span class="tag">دفعت ${money(paidSum(d))}${l != null ? " • فاضل " + money(l) : ""}</span></div>
+    ${l != null && (+d.total || d.count) ? `<div class="dbar"><i style="width:${Math.min(100, paidSum(d) / (paidSum(d) + l || 1) * 100)}%"></i></div>` : ""}
+    ${g ? `<div class="ml"><span>👥 قبضك في ${ymTxt(g.ym)}</span><span>${d.got ? "✅ قبضت " + money(d.got.amount) : money(g.amount)}</span></div>` : ""}
+    ${(d.paid || []).map((p, i) => `<div class="ml"><span>${parseYmd(p.date).getDate()} ${MONTHS[parseYmd(p.date).getMonth()]}</span><span>${money(p.amount)} <button class="link" data-unpay="${i}">إلغاء</button></span></div>`).reverse().join("") || '<div class="empty">لسه مدفعتش حاجة</div>'}</div>`;
+}
+function payDue(id) {
+  const d = dues.find(x => x.id === id); if (!d) return;
+  const nx = dueNext(d) || { amount: "" };
+  sheet(`<h3>✅ دفعت ${DUE_T[d.type].ic} ${esc(d.name)}</h3>
+    <div class="form"><label>دفعت كام؟<input type="number" id="pAmt" inputmode="decimal" class="amt" value="${nx.amount || ""}"></label>
+      <label>إمتى؟<input type="date" id="pDate" value="${ymd(new Date())}"></label>
+      <label class="sw"><span>💵 خرجت من الفلوس اللي معايا (سجّلها في مصاريفي)</span><input type="checkbox" id="pOut" checked></label></div>
+    <div class="btns"><button class="btn pri" id="pOk">💾 تمام</button></div><button class="btn wide" id="pNo">إلغاء</button>`);
+  $("#pNo").onclick = closeSheet;
+  setTimeout(() => $("#pAmt").focus(), 250);
+  $("#pOk").onclick = async () => {
+    const a = parseFloat($("#pAmt").value), date = $("#pDate").value;
+    if (!(a > 0)) return toast("اكتب المبلغ"); if (!date) return toast("اختار التاريخ");
+    const p = { date, amount: a };
+    if ($("#pOut").checked) { p.mid = "m" + Date.now(); await dbPut("money", { id: p.mid, date, kind: "out", cat: "dues", amount: a, note: DUE_T[d.type].lbl + ": " + d.name, manual: 1, due: d.id }); }
+    d.paid = (d.paid || []).concat([p]); await dbPut("dues", d);
+    closeSheet(); await load(); renderAll();
+    const l = dueLeft(d); toast(l === 0 ? "🎉 خلّصت «" + d.name + "» خالص" : l != null ? "اتسجل ✅ فاضل " + money(l) : "اتسجل ✅");
+  };
+}
+async function gotGam3eya(id) {
+  const d = dues.find(x => x.id === id), g = d && gTurn(d); if (!g) return;
+  if (!confirm(`قبضت الجمعية ${money(g.amount)} جنيه؟ هتتزوّد على الفلوس اللي معاك.`)) return;
+  const mid = "m" + Date.now();
+  await dbPut("money", { id: mid, date: ymd(new Date()), kind: "in", cat: "gam3eya", amount: g.amount, note: "قبضت جمعية: " + d.name, manual: 1, due: d.id });
+  d.got = { date: ymd(new Date()), amount: g.amount, mid }; await dbPut("dues", d);
+  await load(); renderAll(); toast("💰 مبروك ✅");
 }
 
 /* ---------- render: log ---------- */
@@ -795,7 +990,7 @@ function bindSet() {
   $("#sDue").onchange = e => { S.due = e.target.value; saveS(); renderAll(); };
   for (const [id, k] of [["#sPhoto", "photo"], ["#sFront", "front"], ["#sLoc", "loc"], ["#sLock", "lockbar"], ["#sQPhoto", "qphoto"]]) $(id).onchange = e => { S[k] = e.target.checked; saveS(); if (k === "front") facing = null; if (k === "loc" && S.loc) getLoc(); renderHome(); };
   $("#bkOut").onclick = async () => {
-    const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), money: await dbAll("money"), photos: [] };
+    const data = { app: "mishwari", v: 1, at: Date.now(), settings: S, shifts: await dbAll("shifts"), money: await dbAll("money"), dues: await dbAll("dues"), photos: [] };
     if ($("#bkPhotos").checked) for (const p of await dbAll("photos")) data.photos.push({ id: p.id, t: p.t, step: p.step, shift: p.shift, data: await blobToData(p.blob) });
     download(JSON.stringify(data), "mishwari-backup-" + ymd(new Date()) + ".json", "application/json");
   };
@@ -807,6 +1002,7 @@ function bindSet() {
       if (!confirm("هترجّع " + d.shifts.length + " يوم" + (d.photos.length ? " و " + d.photos.length + " صورة" : "") + ". الأيام اللي موجودة بنفس الرقم هتتبدل. تمام؟")) return;
       for (const s of d.shifts) await dbPut("shifts", s);
       for (const m of d.money || []) await dbPut("money", m);
+      for (const x of d.dues || []) await dbPut("dues", x);
       for (const p of d.photos) await dbPut("photos", { id: p.id, t: p.t, step: p.step, shift: p.shift, blob: await (await fetch(p.data)).blob() });
       if (d.settings) { S = Object.assign({}, DEF, d.settings); saveS(); }
       await load(); renderAll(); renderSet(); toast("رجعت النسخة ✅");
