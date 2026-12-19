@@ -406,6 +406,7 @@ function moneyHTML(p, short) {
     ${w.passed < w.total ? `<div class="ml"><span>المستحق لحد النهارده (${w.passed} يوم)</span><span>${money(w.expected)}</span></div>` : ""}
     ${w.got ? `<div class="ml"><span>💼 استلمت من الشغل (مرتب + سلف)</span><span>− ${money(w.got)}</span></div>` : ""}
     <div class="ml"><span><b>الباقي ليك عندهم</b></span><span><b>${money(w.left)}</b></span></div>
+    ${netHTML(p, w, true)}
     ${cashNow() != null ? `<div class="ml"><span>💵 معاك دلوقتي</span><span>${money(cashNow())}</span></div>` : ""}
     ${short ? "" : `<div class="ml"><span>اليوم بـ</span><span>${daily().toFixed(2)} جنيه</span></div>`}`;
 }
@@ -436,6 +437,18 @@ function workMoney(p, st) {
   const expected = base + extra + otPay + bonus - ded + co, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
   const adv = sum(m => m.kind === "in" && m.cat === "advance");
   return { list, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+}
+/** «الصافي»: the salary still coming this month minus what you owe until the month ends (اللي عليّا). */
+function netHTML(p, w, short) {
+  if (!dues.length || p.to < new Date(new Date().setHours(0, 0, 0, 0))) return "";
+  const end = new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate(), 23, 59), u = duesUntil(end), sal = w.full - w.got, net = sal - u.pay + u.get;
+  if (short) return `<div class="ml"><span>💚 الصافي آخر الشهر بعد التزاماتك</span><span style="color:${net < 0 ? "#f87171" : "var(--ok)"}">${net < 0 ? "−" : ""}${money(Math.abs(net))}</span></div>`;
+  return `<div class="net"><div class="ch"><b>💚 الصافي ليك بعد التزاماتك</b><span class="tag">لحد ${p.to.getDate()} ${MONTHS[p.to.getMonth()]}</span></div>
+    <div class="ml"><span>💼 المرتب اللي لسه هتقبضه</span><span>${money(sal)}</span></div>
+    ${u.items.map(x => `<div class="ml sub${x.got ? " in" : ""}"><span>${x.got ? "👥 قبض «" + esc(x.d.name) + "»" : DUE_T[x.d.type].ic + " " + esc(x.d.name) + (x.times > 1 ? ` (${x.times} شهور)` : "")}</span><span>${x.got ? "+ " : "− "}${money(Math.abs(x.amount))}</span></div>`).join("")
+      || '<div class="ml sub"><span>مفيش التزامات لحد آخر الشهر 👌</span><span></span></div>'}
+    <div class="ml big2"><span>الصافي</span><span style="color:${net < 0 ? "#f87171" : "var(--ok)"}">${net < 0 ? "−" : ""}${money(Math.abs(net))}</span></div>
+    ${net < 0 ? '<div class="ml mut"><span>⚠️ التزاماتك أكتر من المرتب الشهر ده</span><span></span></div>' : ""}</div>`;
 }
 /* Wallet: S.cash = what you had at S.cashAt; every money in / out after that moves it (deductions don't, they're on the salary). */
 const mTime = m => +String(m.id).slice(1) || parseYmd(m.date).getTime();
@@ -481,7 +494,8 @@ function renderMoney() {
     ${w.refund ? `<div class="ml"><span>🏢 الشركة رجّعتلك</span><span>− ${money(w.refund)}</span></div>` : ""}
     ${w.got - w.adv - w.refund ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv - w.refund)}</span></div>` : ""}
     <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>
-    ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}`;
+    ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}
+    ${netHTML(p, w)}`;
   // spending by category
   const by = {}; w.list.filter(m => m.kind === "out" && !m.co).forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
@@ -626,6 +640,22 @@ function whenTxt(dt) {
   if (n === 2) return { t: `بعد يومين (${on})`, c: "soon" };
   if (n <= 7) return { t: `بعد ${n} أيام (${on})`, c: "soon" };
   return { t: on, c: "" };
+}
+/** Every unpaid payment due on or before `until` (a late monthly one counts once per month missed) + جمعية collections in that time. */
+function duesUntil(until) {
+  const items = []; let pay = 0, get = 0;
+  for (const d of dues) {
+    let left = dueLeft(d), n = paidN(d), amt = 0, k = 0;
+    if (monthlyType(d)) {
+      while (k < 60 && (left == null || left > 0)) {
+        const dt = onDay(addM(d.start, n + k), +d.day || 1); if (dt > until) break;
+        const a = d.type === "debt" ? Math.min(+d.amount, left) : +d.amount || 0; amt += a; if (left != null) left -= a; k++;
+      }
+    } else { const nx = dueNext(d); if (nx && nx.date && nx.date <= until) { amt = nx.amount; k = 1; } }
+    if (amt) { items.push({ d, amount: amt, times: k }); pay += amt; }
+    const g = gTurn(d); if (g && !d.got && onDay(g.ym, 1) <= until) { get += g.amount; items.push({ d, amount: -g.amount, got: 1 }); }
+  }
+  return { items, pay, get };
 }
 /** Totals: due this month (overdue included), everything still owed, the next few payments. */
 function duesSum() {
