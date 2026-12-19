@@ -101,8 +101,11 @@ function guessCat(t) {
 /** Paid for the company (they give it back): «الشركة» in what you said / wrote. */
 const forCompany = m => /شرك/.test(norm((m.text || "") + " " + (m.note || "")));
 /** Voice notes: sort them better (advance, company, finer kind). Not after you edited it yourself. */
+const isGam3eya = m => /جمعي/.test(norm((m.text || "") + " " + (m.note || "")));
 function autoSort(m) {
   if (isAdvance(m)) { m.kind = "in"; m.cat = "advance"; return m; }
+  // جمعية paid = taken off the salary (not your pocket); جمعية got = money in
+  if (isGam3eya(m)) { if (m.kind === "in") m.cat = "gam3eya"; else { m.kind = "ded"; m.cat = "gam3eya"; m.co = 0; } return m; }
   const t = (m.text || "") + " " + (m.note || "");
   if (m.kind === "in") { if (forCompany(m)) m.cat = "refund"; return m; }
   if (m.kind === "out") { m.co = forCompany(m) ? 1 : 0; const g = guessCat(t); if (g) m.cat = g; }
@@ -111,6 +114,8 @@ function autoSort(m) {
 async function load() {
   const all = await dbAll("money");
   for (const m of all) if (m.voice && !m.manual && (m.cv || 0) < 2) { autoSort(m); m.cv = 2; await dbPut("money", m); }
+  // he said: a جمعية comes off the salary, not out of the pocket → any «جمعية» spending (voice or typed) becomes a salary deduction, once
+  for (const m of all) if ((m.cv || 0) < 3) { if (m.kind === "out" && !m.due && isGam3eya(m)) { m.kind = "ded"; m.cat = "gam3eya"; m.co = 0; } m.cv = 3; await dbPut("money", m); }
   moneyList = all.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
   active = shifts.find(s => !s.done) || null;
@@ -190,7 +195,7 @@ async function importQueue() {
           let audio = null;
           if (e.file) { try { const d = MishwariApp.voiceData(e.file); if (d) { audio = "a" + e.t; await dbPut("photos", { id: audio, blob: await (await fetch(d)).blob(), t: e.t, step: "voice" }); } } catch (x) {} }
           let cat = (KINDS[e.kind] || KINDS.out).cats.some(c => c[0] === e.cat) ? e.cat : "other", kind = e.kind === "in" ? "in" : "out";
-          await dbPut("money", autoSort({ id, date: ymd(new Date(e.t)), kind, cat, cv: 2, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 }));
+          await dbPut("money", autoSort({ id, date: ymd(new Date(e.t)), kind, cat, cv: 3, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 }));
           mn++;
         }
         mdone.push(e.t);
@@ -418,13 +423,14 @@ const KINDS = {
   in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["refund", "🏢 الشركة رجّعتلي"], ["bonus", "🎁 مكافأة/حافز"], ["loan", "🤲 استلفت من حد"], ["gam3eya", "👥 قبضت جمعية"], ["other", "💰 دخل تاني"]] },
   out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["food", "🍔 أكل"], ["drinks", "☕ مشروبات"], ["snacks", "🍿 تسالي"], ["transport", "🚕 مواصلات"], ["smoke", "🚬 سجاير"],
     ["bills", "📱 شحن وفواتير"], ["work", "🧰 حاجات للشغل"], ["health", "💊 علاج ودوا"], ["clothes", "👕 لبس"], ["home", "🏠 البيت"], ["family", "👨‍👩‍👧 العيلة"], ["dues", "📋 سداد (سلفة/جمعية/قسط)"], ["other", "🧾 تانية"]] },
-  ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["other", "✂️ تاني"]] }
+  ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["gam3eya", "👥 جمعية"], ["other", "✂️ تاني"]] }
 };
 const WORK_CATS = ["salary", "advance", "bonus", "refund"];
 const catLbl = (k, c) => ((KINDS[k] || KINDS.out).cats.find(x => x[0] === c) || ["", c])[1];
 function workMoney(p, st) {
   const list = moneyList.filter(m => m.date >= p.a && m.date <= p.b), sum = f => list.filter(f).reduce((a, m) => a + (+m.amount || 0), 0);
-  const extra = st.fri * daily() * (S.friMult || 1), bonus = sum(m => m.kind === "in" && m.cat === "bonus"), ded = sum(m => m.kind === "ded");
+  const auto = salDed(p, list), autoDed = auto.reduce((a, x) => a + x.amount, 0), dedG = sum(m => m.kind === "ded" && m.cat === "gam3eya"), dedM = sum(m => m.kind === "ded") - dedG;
+  const extra = st.fri * daily() * (S.friMult || 1), bonus = sum(m => m.kind === "in" && m.cat === "bonus"), ded = dedM + dedG + autoDed;
   const otPay = st.ot / 3600000 * hourRate();
   // the salary builds up day by day: days of this month that passed so far (today included) × the daily rate
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -436,7 +442,7 @@ function workMoney(p, st) {
   const full = S.salary + extra + otPay + bonus - ded + co;
   const expected = base + extra + otPay + bonus - ded + co, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
   const adv = sum(m => m.kind === "in" && m.cat === "advance");
-  return { list, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+  return { list, auto, dedM, dedG, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
 }
 /** «الصافي»: the salary still coming this month minus what you owe until the month ends (اللي عليّا). */
 function netHTML(p, w, short) {
@@ -487,7 +493,9 @@ function renderMoney() {
     ${w.extra ? `<div class="ml"><span>📅 إضافي الجمعة (${st.fri})</span><span>+ ${money(w.extra)}</span></div>` : ""}
     <div class="ml"><span>⏱️ ساعات إضافي (${hrs(st.ot)} س)</span><span>+ ${money(w.otPay)}</span></div>
     ${w.bonus ? `<div class="ml"><span>🎁 مكافآت</span><span>+ ${money(w.bonus)}</span></div>` : ""}
-    ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
+    ${w.dedM ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.dedM)}</span></div>` : ""}
+    ${w.dedG ? `<div class="ml"><span>👥 جمعية (اتخصمت من المرتب)</span><span>− ${money(w.dedG)}</span></div>` : ""}
+    ${w.auto.map(x => `<div class="ml"><span>${DUE_T[x.d.type].ic} ${esc(x.d.name)} (بتتخصم من المرتب)</span><span>− ${money(x.amount)}</span></div>`).join("")}
     ${w.co ? `<div class="ml"><span>🏢 دفعتها للشركة (هترجعلك)</span><span>+ ${money(w.co)}</span></div>` : ""}
     <div class="ml"><span><b>المستحق ليك ${partial ? "لحد النهارده" : ""}</b></span><span><b>${money(w.expected)}</b></span></div>
     ${w.adv ? `<div class="ml"><span>🤝 سلف (بتتخصم من المرتب)</span><span>− ${money(w.adv)}</span></div>` : ""}
@@ -609,9 +617,29 @@ const ymOf = d => d.getFullYear() + "-" + pad(d.getMonth() + 1);
 const addM = (ym, k) => { const [y, m] = ym.split("-").map(Number); return ymOf(new Date(y, m - 1 + k, 1)); };
 const ymTxt = ym => { const [y, m] = ym.split("-").map(Number); return MONTHS[m - 1] + (y !== new Date().getFullYear() ? " " + y : ""); };
 const onDay = (ym, day) => { const [y, m] = ym.split("-").map(Number); return new Date(y, m - 1, Math.min(day || 1, new Date(y, m, 0).getDate())); };
-const paidSum = d => (d.paid || []).reduce((a, p) => a + (+p.amount || 0), 0);
-const paidN = d => (d.paid || []).length;
 const monthlyType = d => d.type === "gam3eya" || d.type === "inst" || d.type === "monthly" || (d.type === "debt" && +d.amount > 0);
+/** sal = taken off the salary every month by itself (a جمعية at work…): never from the pocket, no «دفعت» needed. */
+const salOn = d => !!d.sal && monthlyType(d);
+/** Month k of a monthly thing: its date and amount, or null after the last one. */
+function schedK(d, k) {
+  if (d.count && k >= +d.count) return null;
+  let a = +d.amount || 0;
+  if (d.type === "debt") { const left = (+d.total || 0) - k * a; if (left <= 0) return null; a = Math.min(a, left); }
+  return k > 600 ? null : { date: onDay(addM(d.start, k), +d.day || 1), amount: a };
+}
+function salCount(d) { const t = new Date(); let k = 0, x; while ((x = schedK(d, k)) && x.date <= t) k++; return k; }
+const paidSum = d => salOn(d) ? Array.from({ length: salCount(d) }, (_, k) => schedK(d, k).amount).reduce((a, b) => a + b, 0) : (d.paid || []).reduce((a, p) => a + (+p.amount || 0), 0);
+const paidN = d => salOn(d) ? salCount(d) : (d.paid || []).length;
+/** What comes off the salary by itself in period p (a جمعية already written as a deduction that month isn't taken twice). */
+function salDed(p, list) {
+  const out = [];
+  for (const d of dues) if (salOn(d)) {
+    let a = 0, x; for (let k = 0; (x = schedK(d, k)) && x.date <= p.to; k++) if (x.date >= p.from) a += x.amount;
+    if (d.type === "gam3eya") a = Math.max(0, a - list.filter(m => m.kind === "ded" && m.cat === "gam3eya").reduce((s, m) => s + (+m.amount || 0), 0));
+    if (a) out.push({ d, amount: a });
+  }
+  return out;
+}
 /** What's left to pay in total (null = no end, like rent). */
 function dueLeft(d) {
   if (d.type === "debt") return Math.max(0, (+d.total || 0) - paidSum(d));
@@ -646,7 +674,8 @@ function duesUntil(until) {
   const items = []; let pay = 0, get = 0;
   for (const d of dues) {
     let left = dueLeft(d), n = paidN(d), amt = 0, k = 0;
-    if (monthlyType(d)) {
+    if (salOn(d)) { /* already off the salary (salDed) */ }
+    else if (monthlyType(d)) {
       while (k < 60 && (left == null || left > 0)) {
         const dt = onDay(addM(d.start, n + k), +d.day || 1); if (dt > until) break;
         const a = d.type === "debt" ? Math.min(+d.amount, left) : +d.amount || 0; amt += a; if (left != null) left -= a; k++;
@@ -665,6 +694,7 @@ function duesSum() {
     const l = dueLeft(d); if (l) all += l; if (d.type === "monthly") monthlyAll += +d.amount || 0;
     const nx = dueNext(d); if (!nx) continue;
     up.push({ d, nx });
+    if (salOn(d)) continue; // comes off the salary, not the pocket
     if (nx.date && nx.date <= endM) month += nx.amount;
   }
   up.sort((a, b) => (a.nx.date ? a.nx.date.getTime() : 9e15) - (b.nx.date ? b.nx.date.getTime() : 9e15));
@@ -676,11 +706,11 @@ function renderDues() {
   const s = duesSum(), cw = cashNow();
   const row = ({ d, nx }) => { const w = whenTxt(nx.date), T = DUE_T[d.type];
     return `<div class="drow ${w.c}"><button class="dn" data-due="${d.id}"><b>${T.ic} ${esc(d.name)}</b><small>${w.t}${d.type === "debt" ? " • فاضل " + money(dueLeft(d)) : d.count ? ` • ${paidN(d) + 1} من ${d.count}` : ""}</small></button>
-      <span class="da">${money(nx.amount)}</span><button class="btn dpay" data-pay="${d.id}">✅ دفعت</button></div>`; };
+      <span class="da">${money(nx.amount)}</span>${salOn(d) ? '<span class="dsal">✂️ من<br>المرتب</span>' : `<button class="btn dpay" data-pay="${d.id}">✅ دفعت</button>`}</div>`; };
   const soon = s.up.filter(x => x.nx.date && daysTo(x.nx.date) <= 31);
   const later = s.up.filter(x => !soon.includes(x));
   el.innerHTML = `<div class="ch"><b>📋 اللي عليّا</b><button class="link" id="dueAdd">➕ ضيف</button></div>
-    ${dues.length ? `<div class="dsum"><div><small>عليك الشهر ده</small><b style="color:${s.month ? "#f87171" : "var(--ok)"}">${money(s.month)}</b></div>
+    ${dues.length ? `<div class="dsum"><div><small>عليك من جيبك الشهر ده</small><b style="color:${s.month ? "#f87171" : "var(--ok)"}">${money(s.month)}</b></div>
       <div><small>إجمالي اللي عليك</small><b>${money(s.all)}</b></div></div>
       ${cw != null && s.month ? `<div class="ml"><span>💵 لو دفعت اللي عليك الشهر ده هيفضل معاك</span><span style="color:${cw - s.month < 0 ? "#f87171" : "var(--ok)"}">${money(cw - s.month)}</span></div>` : ""}
       ${s.monthlyAll ? `<div class="ml mut"><span>🔁 مصاريف ثابتة كل شهر</span><span>${money(s.monthlyAll)}</span></div>` : ""}
@@ -697,7 +727,7 @@ function renderDues() {
 /** Home: one line when something is due within 3 days or late. */
 function duesHome() {
   const el = $("#homeDues"); if (!el) return;
-  const s = duesSum(), near = s.up.filter(x => x.nx.date && daysTo(x.nx.date) <= 3);
+  const s = duesSum(), near = s.up.filter(x => !salOn(x.d) && x.nx.date && daysTo(x.nx.date) <= 3);
   el.hidden = !near.length;
   el.innerHTML = near.map(({ d, nx }) => { const w = whenTxt(nx.date);
     return `<button class="hdue ${w.c}" data-pay="${d.id}">${DUE_T[d.type].ic} <b>${esc(d.name)}</b> ${money(nx.amount)} <span>${w.t}</span></button>`; }).join("");
@@ -705,10 +735,10 @@ function duesHome() {
 }
 function openDue(id) {
   const old = id ? dues.find(d => d.id === id) : null;
-  const d = old ? JSON.parse(JSON.stringify(old)) : { id: "d" + Date.now(), type: "debt", name: "", amount: "", total: "", count: "", start: ymOf(new Date()), day: new Date().getDate(), turn: "", date: "", paid: [], got: null, note: "", how: "once" };
+  const d = old ? JSON.parse(JSON.stringify(old)) : { id: "d" + Date.now(), type: "debt", name: "", amount: "", total: "", count: "", start: ymOf(new Date()), day: new Date().getDate(), turn: "", date: "", paid: [], got: null, note: "", how: "once", sal: 0 };
   if (old && d.type === "debt") d.how = +d.amount > 0 ? "monthly" : "once";
   const v = k => { const e = $("#d_" + k); return e ? e.value : d[k]; };
-  const keep = () => { for (const k of ["name", "amount", "total", "count", "start", "day", "turn", "date", "note"]) d[k] = v(k); const c = $("#d_in"); if (c) d.addIn = c.checked; };
+  const keep = () => { for (const k of ["name", "amount", "total", "count", "start", "day", "turn", "date", "note"]) d[k] = v(k); const c = $("#d_in"); if (c) d.addIn = c.checked; const sl = $("#d_sal"); if (sl) d.sal = sl.checked ? 1 : 0; };
   const draw = () => {
     const T = DUE_T[d.type], t = d.type, mon = t === "gam3eya" || t === "inst" || t === "monthly" || (t === "debt" && d.how === "monthly");
     const f = (k, lbl, type, extra) => `<label>${lbl}<input type="${type}" id="d_${k}" value="${esc(d[k] == null ? "" : d[k])}" ${extra || ""}></label>`;
@@ -725,13 +755,14 @@ function openDue(id) {
         ${t === "debt" && d.how === "monthly" ? f("amount", "هترجّع كام كل شهر؟", "number", 'inputmode="decimal"') : ""}
         ${mon ? `<div class="two">${f("start", t === "gam3eya" ? "أول شهر في الجمعية" : "أول دفعة في شهر", "month")}${f("day", "يوم كام في الشهر؟", "number", 'inputmode="numeric" min="1" max="31"')}</div>` : ""}
         ${t === "once" || (t === "debt" && d.how !== "monthly") ? f("date", t === "debt" ? "المفروض ترجّعها إمتى؟ (لو فيه ميعاد)" : "آخر ميعاد", "date") : ""}
+        ${mon ? `<label class="sw"><span>✂️ بتتخصم من المرتب على طول (مش من جيبي)</span><input type="checkbox" id="d_sal" ${d.sal ? "checked" : ""}></label>` : ""}
         ${t === "debt" && !old ? `<label class="sw"><span>💵 الفلوس دي دخلت جيبي (زوّدها على اللي معايا)</span><input type="checkbox" id="d_in" ${d.addIn !== false ? "checked" : ""}></label>` : ""}
         ${f("note", "ملاحظة (اختياري)", "text")}
       </div>
       ${old ? dueHist(d) : ""}
       <div class="btns"><button class="btn pri" id="dSave">💾 حفظ</button>${old ? '<button class="btn dan" id="dDel">🗑️ مسح</button>' : ""}</div>
       <button class="btn wide" id="dClose">إغلاق</button>`);
-    $("#sheet").querySelectorAll("[data-t]").forEach(b => b.onclick = () => { keep(); d.type = b.dataset.t; draw(); });
+    $("#sheet").querySelectorAll("[data-t]").forEach(b => b.onclick = () => { keep(); d.type = b.dataset.t; if (!old) d.sal = d.type === "gam3eya" ? 1 : 0; draw(); });
     $("#sheet").querySelectorAll("[data-how]").forEach(b => b.onclick = () => { keep(); d.how = b.dataset.how; draw(); });
     $("#dClose").onclick = closeSheet;
     $("#dSave").onclick = async () => {
@@ -744,7 +775,7 @@ function openDue(id) {
       if (mon && !d.start) return toast("اختار أول شهر");
       if (t === "gam3eya" && d.turn && (d.turn < 1 || d.turn > d.count)) return toast("دورك لازم يبقى بين 1 و " + d.count);
       // new monthly thing whose day already passed this month: was this month's one paid already?
-      if (!old && mon && t !== "gam3eya" && d.start === ymOf(new Date()) && daysTo(onDay(d.start, d.day)) < 0
+      if (!old && mon && t !== "gam3eya" && !d.sal && d.start === ymOf(new Date()) && daysTo(onDay(d.start, d.day)) < 0
         && confirm(`يوم ${d.day} عدّى الشهر ده. دفعت بتاع ${ymTxt(d.start)} خلاص؟\n(OK = أيوا دفعته، Cancel = لسه عليّا)`)) d.start = addM(d.start, 1);
       const addIn = !old && t === "debt" && d.addIn !== false; delete d.addIn; delete d.how;
       if (addIn) { const m = { id: "m" + Date.now(), date: ymd(new Date()), kind: "in", cat: "loan", amount: d.total, note: "سلفة من " + d.name, manual: 1, due: d.id }; await dbPut("money", m); }
@@ -765,7 +796,8 @@ function dueHist(d) {
   return `<div class="card dhist"><div class="ch"><b>اللي دفعته</b><span class="tag">دفعت ${money(paidSum(d))}${l != null ? " • فاضل " + money(l) : ""}</span></div>
     ${l != null && (+d.total || d.count) ? `<div class="dbar"><i style="width:${Math.min(100, paidSum(d) / (paidSum(d) + l || 1) * 100)}%"></i></div>` : ""}
     ${g ? `<div class="ml"><span>👥 قبضك في ${ymTxt(g.ym)}</span><span>${d.got ? "✅ قبضت " + money(d.got.amount) : money(g.amount)}</span></div>` : ""}
-    ${(d.paid || []).map((p, i) => `<div class="ml"><span>${parseYmd(p.date).getDate()} ${MONTHS[parseYmd(p.date).getMonth()]}</span><span>${money(p.amount)} <button class="link" data-unpay="${i}">إلغاء</button></span></div>`).reverse().join("") || '<div class="empty">لسه مدفعتش حاجة</div>'}</div>`;
+    ${salOn(d) ? `<div class="ml"><span>✂️ بتتخصم من المرتب لوحدها كل شهر</span><span>${paidN(d)}${d.count ? " من " + d.count : ""} شهر</span></div>` : ""}
+    ${salOn(d) ? "" : (d.paid || []).map((p, i) => `<div class="ml"><span>${parseYmd(p.date).getDate()} ${MONTHS[parseYmd(p.date).getMonth()]}</span><span>${money(p.amount)} <button class="link" data-unpay="${i}">إلغاء</button></span></div>`).reverse().join("") || '<div class="empty">لسه مدفعتش حاجة</div>'}</div>`;
 }
 function payDue(id) {
   const d = dues.find(x => x.id === id); if (!d) return;
