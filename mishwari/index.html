@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=10">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
 
@@ -28,6 +28,7 @@
       <div class="steps" id="stepsBar"></div>
       <button class="big" id="mainBtn"><span class="ic" id="mainIc">🚐</span><span id="mainTx">ركبت العربية</span></button>
       <div class="minor">
+        <button class="link" id="editBtn" hidden>✏️ عدّل الأوقات</button>
         <button class="link" id="undoBtn" hidden>↩︎ إلغاء آخر خطوة</button>
         <button class="link" id="closeBtn" hidden>🔒 اقفل اليوم كدا</button>
       </div>
@@ -126,6 +127,19 @@
       </div>
       <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
     </div>
+<div class="card form" id="geoSet" hidden>
+      <b>📍 تسجيل تلقائي بالـ GPS</b>
+      <small class="mut">لما تخرج من البيت الصبح يسجّل «ركبت»، أول ما توصل الموقع «دخلت»، لما تمشي من الموقع «طلعت»، ولما توصل البيت «وصلت». الوقت بيتسجل ساعة ما عدّيت فعلاً، وتقدر تعدّله بعدين. الزراير اليدوي شغالة عادي.</small>
+      <label class="sw"><span>شغّل التسجيل التلقائي</span><input type="checkbox" id="sGeo"></label>
+      <div id="geoBody">
+        <small class="mut" id="geoPermNote" hidden></small>
+        <button class="btn wide" id="geoPermBtn" hidden>📍 اسمح بالمكان «Allow all the time»</button>
+        <button class="btn wide" data-here="home">🏠 أنا في البيت دلوقتي، احفظه</button>
+        <small class="mut" id="geoHome"></small>
+        <button class="btn wide" data-here="site">🏗️ أنا في الموقع دلوقتي، احفظه</button>
+        <small class="mut" id="geoSite"></small>
+      </div>
+    </div>
 <div class="card pins" id="pinSet" hidden>
       <div class="ch"><b>📌 زراير مشواري على الشاشة</b></div>
       <button class="btn wide" data-bubble hidden>🟠 شغّل العلامة الجانبية (دواير فوق أي تطبيق)</button>
@@ -193,7 +207,7 @@
 <div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=13"></script>
+<script src="app.js?v=15"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

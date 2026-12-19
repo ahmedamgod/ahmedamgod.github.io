@@ -17,6 +17,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- GPS auto steps (Geo.java): geofences need location "Allow all the time" -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <!-- Android 11+: lets the app find the phone text-to-speech engine (speechSynthesis) -->
@@ -73,6 +75,9 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- GPS auto steps: geofence crossings + the "didn't come back" alarm (Geo.java) -->
+        <receiver android:name=".GeoReceiver" android:exported="false" />
 
         <!-- result of the in-app update (Updater.java) -->
         <receiver android:name=".UpdateDone" android:exported="false" />

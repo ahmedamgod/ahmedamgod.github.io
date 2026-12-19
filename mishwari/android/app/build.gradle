@@ -37,3 +37,8 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+// GPS auto steps (Geo.java): the phone's battery-friendly geofences around home and the site.
+dependencies {
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
+}
