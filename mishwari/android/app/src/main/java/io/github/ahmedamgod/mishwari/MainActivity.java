@@ -38,6 +38,15 @@ public class MainActivity extends WebShell {
         }, "MishwariWidget");
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public String version() { return Updater.myName(MainActivity.this); }
+            /** GPS auto steps (Geo.java). geoState → {on, perm: ok|fine|bg, home, site}; geoHere(kind) answers window.mishwariGeo(json). */
+            @JavascriptInterface public String geoState() { return Geo.state(MainActivity.this).toString(); }
+            @JavascriptInterface public void geoOn(boolean on) { Geo.setOn(MainActivity.this, on); }
+            @JavascriptInterface public void geoPerm() { runOnUiThread(() -> askGeo()); }
+            @JavascriptInterface public void geoHere(String kind) {
+                Geo.here(MainActivity.this, "site".equals(kind) ? "site" : "home", json -> runOnUiThread(() -> {
+                    if (web != null) web.evaluateJavascript("window.mishwariGeo&&window.mishwariGeo(" + org.json.JSONObject.quote(json) + ")", null);
+                }));
+            }
             @JavascriptInterface public String updateLog() { return getSharedPreferences("upd", 0).getString("log", ""); }
             @JavascriptInterface public void checkUpdate() { runOnUiThread(() -> Updater.check(MainActivity.this, true)); }
             /** Asks the launcher to put the 4-button widget on the home screen. false = launcher can't (add it by hand). */
@@ -102,6 +111,11 @@ public class MainActivity extends WebShell {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r);
         if (code == 61) LockBar.refresh(this);
+        if ((code == 63 || code == 64) && web != null) {
+            Geo.register(this);
+            if (code == 63 && "bg".equals(Geo.perm(this))) { askGeo(); return; }
+            web.evaluateJavascript("window.mishwariGeo&&window.mishwariGeo('{\"perm\":1}')", null);
+        }
         if (code == 62 && web != null) web.evaluateJavascript("window.mishwariMic&&window.mishwariMic()", null);
     }
 
@@ -118,8 +132,16 @@ public class MainActivity extends WebShell {
         Voice.kick(this);
         LockBar.refresh(this);
         Bubble.sync(this); // back from "Display over other apps": show it
+        Geo.register(this);
         // steps pressed on the lock screen while the app was open in the background: let the page pick them up
         if (web != null) web.evaluateJavascript("window.mishwariImport&&window.mishwariImport();window.mishwariBubble&&window.mishwariBubble()", null);
+    }
+
+    /** Location for the GPS steps: first "while using", then (Android 11+: a settings screen) "Allow all the time". */
+    void askGeo() {
+        String p = Geo.perm(this);
+        if ("fine".equals(p)) requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 63);
+        else if ("bg".equals(p)) requestPermissions(new String[]{Manifest.permission.ACCESS_BACKGROUND_LOCATION}, 64);
     }
 
     /** Left the app: a quietly downloaded update installs now (Updater, Android 12+). */

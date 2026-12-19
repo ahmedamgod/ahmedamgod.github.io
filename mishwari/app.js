@@ -326,7 +326,9 @@ function renderHome() {
     return `<div class="st ${cls}"><i>${s.ic}</i>${s.short}<span class="t">${e ? hhmm(e.t) : ""}</span></div>`;
   }).join("");
   const b = $("#mainBtn"); b.className = "big " + step.cls; $("#mainIc").textContent = step.ic; $("#mainTx").textContent = step.lbl;
-  $("#undoBtn").hidden = !sh; $("#closeBtn").hidden = !(sh && sh.ev.out);
+  $("#undoBtn").hidden = !sh; $("#editBtn").hidden = !(sh || shifts.find(s => s.date === ymd(new Date())));
+  $("#stepsBar").querySelectorAll(".st").forEach(x => x.onclick = editToday);
+  $("#closeBtn").hidden = !(sh && sh.ev.out);
 
   // today = active shift, else last shift that started today
   const today = sh || shifts.find(s => s.date === ymd(new Date()));
@@ -609,6 +611,11 @@ function sheet(html) {
   if (!sheetNav || sheetNav.done) sheetNav = navOpen(() => { $("#sheetBg").hidden = true; });
 }
 function closeSheet() { if (sheetNav && !sheetNav.done) navClose(sheetNav); else $("#sheetBg").hidden = true; }
+/** Forgot to press, or pressed late: fix today's times by hand. */
+function editToday() {
+  const sh = active || shifts.find(s => s.date === ymd(new Date()));
+  if (sh) openShift(sh.id); else toast("لسه مفيش حاجة متسجلة النهارده");
+}
 async function openShift(id) {
   const s = id ? shifts.find(x => x.id === id) : null;
   const sh = s || { id: "s" + Date.now(), date: ymd(new Date()), ev: {}, done: true, manual: true };
@@ -747,7 +754,7 @@ function tickClock() {
 }
 async function init() {
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => go(b.dataset.v));
-  $("#mainBtn").onclick = () => press(); $("#undoBtn").onclick = undo; $("#closeBtn").onclick = closeDay;
+  $("#mainBtn").onclick = () => press(); $("#undoBtn").onclick = undo; $("#editBtn").onclick = editToday; $("#closeBtn").onclick = closeDay;
   $("#addManual").onclick = () => openShift(null);
   $("#fPrev").onclick = () => { fRef = new Date(period(fRef).from.getTime() - 86400000); renderMoney(); };
   $("#fNext").onclick = () => { fRef = new Date(period(fRef).to.getTime() + 86400000); renderMoney(); };
@@ -800,6 +807,31 @@ async function init() {
     }
     document.querySelectorAll("[data-bubble]").forEach(b => b.onclick = () => ask(true));
     window.mishwariBubble = bs; bs();
+  }
+  // Android app 2.2+: GPS auto steps (Geo.java)
+  if (window.MishwariApp && MishwariApp.geoState) {
+    const gs = () => { try { return JSON.parse(MishwariApp.geoState()); } catch (e) { return {}; } };
+    const place = (j, lbl) => { try { const p = JSON.parse(j); return `✅ ${lbl} متسجل (دقة ${Math.round(p.acc || 0)} متر)`; } catch (e) { return `لسه ما حفظتش ${lbl}`; } };
+    const draw = () => {
+      const g = gs();
+      $("#geoSet").hidden = false; $("#sGeo").checked = !!g.on; $("#geoBody").hidden = !g.on;
+      const need = g.perm !== "ok";
+      $("#geoPermBtn").hidden = !need; $("#geoPermNote").hidden = !need;
+      $("#geoPermNote").innerHTML = g.perm === "bg" ? "محتاج المكان يكون شغال طول الوقت: دوس الزرار واختار <b>Allow all the time</b>" : "محتاج إذن المكان الأول";
+      $("#geoHome").textContent = place(g.home, "البيت"); $("#geoSite").textContent = place(g.site, "الموقع");
+    };
+    window.mishwariGeo = j => {
+      let r = {}; try { r = JSON.parse(j); } catch (e) {}
+      if (r.ok) toast(r.ok === "home" ? "🏠 اتحفظ البيت ✅" : "🏗️ اتحفظ الموقع ✅");
+      else if (r.err === "perm") { toast("اسمح بالمكان الأول"); MishwariApp.geoPerm(); }
+      else if (r.err) toast("مش لاقي GPS، اطلع في مكان مفتوح وجرّب تاني");
+      draw();
+    };
+    $("#sGeo").onchange = e => { MishwariApp.geoOn(e.target.checked); if (e.target.checked && gs().perm !== "ok") MishwariApp.geoPerm(); draw(); };
+    $("#geoPermBtn").onclick = () => MishwariApp.geoPerm();
+    document.querySelectorAll("[data-here]").forEach(b => b.onclick = () => { toast("بجيب مكانك…"); MishwariApp.geoHere(b.dataset.here); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
+    draw();
   }
   // Android app: in-app update (MainActivity's window.MishwariApp → Updater.java)
   if (window.MishwariApp) {
