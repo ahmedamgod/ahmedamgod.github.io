@@ -75,9 +75,42 @@ const idx = k => STEPS.findIndex(s => s.k === k);
 let shifts = [], photoURLs = {}, active = null, moneyList = [];
 /** A voice note that says «سلفة» = an advance: money you got that comes off the salary (even if said on 💸). */
 const isAdvance = m => /سلف/.test((m.text || "") + " " + (m.note || ""));
+/* Words → a finer spending kind (Gemini only knows the big ones). First match wins, so تسالي/مشروبات come before أكل. */
+const CAT_WORDS = [
+  ["smoke", "سجاير سجائر سيجاره سيجارة سجاره دخان معسل شيشه ولاعه"],
+  ["snacks", "لب سوداني شيبسي شبسي بسكوت بسكويت شوكولاته شكولاته شوكولا تسالي حلويات حلاوه حلويات ايسكريم جيلاتي كيك كيكه فشار ترمس سناكس مقرمشات بونبون لبان"],
+  ["drinks", "شاي قهوه نسكافيه كابتشينو بيبسي كولا كوكاكولا سفن سبرايت مياه ميه عصير عصاير مشروب مشروبات ريدبول كانز حاجه_ساقعه"],
+  ["food", "اكل فطار فطور غدا غدي عشا عشاء فول طعميه كشري حواوشي فراخ لحمه سندوتش سندوتشات ساندوتش بيتزا كبده شاورما عيش جبنه بيض مطعم وجبه وجبات برجر كفته مكرونه رز"],
+  ["transport", "مواصلات تاكسي اوبر كريم بنزين سولار ميكروباص توكتوك مترو اتوبيس اجره عربيه موقف تذكره قطر قطار"],
+  ["bills", "شحن كارت رصيد باقه فاتوره كهربا كهرباء نت انترنت"],
+  ["health", "دوا دواء ادويه صيدليه دكتور كشف مستشفي تحاليل علاج"],
+  ["clothes", "هدوم لبس قميص بنطلون جزمه كوتشي شراب تيشيرت جاكت"],
+  ["work", "تصوير ورق طباعه ادوات عده معدات خوذه جوانتي قلم اقلام"],
+  ["family", "ماما بابا امي ابويا اخويا اختي مراتي العيال الاولاد عيالي العيله"],
+  ["home", "البيت ايجار غاز منظفات خضار خضره فاكهه طلبات"]
+].map(([c, w]) => [c, new Set(w.split(" ").map(x => x.replace(/_/g, " ")))]);
+const norm = t => String(t || "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").replace(/[ًٌٍَُِّْـ]/g, "");
+function guessCat(t) {
+  const ws = norm(t).split(/[^\u0600-\u06FFa-z0-9]+/i).filter(Boolean), all = norm(t);
+  for (const [c, set] of CAT_WORDS) for (const w of ws) {
+    for (const v of [w, w.replace(/^و/, ""), w.replace(/^(وال|بال|لل|ال|فال)/, ""), w.replace(/^و?(ال)?/, "")]) if (v && set.has(v)) return c;
+  }
+  if (/حاجه ساقعه/.test(all)) return "drinks";
+  return null;
+}
+/** Paid for the company (they give it back): «الشركة» in what you said / wrote. */
+const forCompany = m => /شرك/.test(norm((m.text || "") + " " + (m.note || "")));
+/** Voice notes: sort them better (advance, company, finer kind). Not after you edited it yourself. */
+function autoSort(m) {
+  if (isAdvance(m)) { m.kind = "in"; m.cat = "advance"; return m; }
+  const t = (m.text || "") + " " + (m.note || "");
+  if (m.kind === "in") { if (forCompany(m)) m.cat = "refund"; return m; }
+  if (m.kind === "out") { m.co = forCompany(m) ? 1 : 0; const g = guessCat(t); if (g) m.cat = g; }
+  return m;
+}
 async function load() {
   const all = await dbAll("money");
-  for (const m of all) if (m.voice && !m.fixed && m.cat !== "advance" && isAdvance(m)) { m.kind = "in"; m.cat = "advance"; m.fixed = 1; await dbPut("money", m); }
+  for (const m of all) if (m.voice && !m.manual && (m.cv || 0) < 2) { autoSort(m); m.cv = 2; await dbPut("money", m); }
   moneyList = all.sort((a, b) => (b.date + b.id).localeCompare(a.date + a.id));
   shifts = (await dbAll("shifts")).sort((a, b) => (b.date + startT(b)).localeCompare(a.date + startT(a)));
   active = shifts.find(s => !s.done) || null;
@@ -156,8 +189,7 @@ async function importQueue() {
           let audio = null;
           if (e.file) { try { const d = MishwariApp.voiceData(e.file); if (d) { audio = "a" + e.t; await dbPut("photos", { id: audio, blob: await (await fetch(d)).blob(), t: e.t, step: "voice" }); } } catch (x) {} }
           let cat = (KINDS[e.kind] || KINDS.out).cats.some(c => c[0] === e.cat) ? e.cat : "other", kind = e.kind === "in" ? "in" : "out";
-          if (isAdvance({ text: e.text, note: e.reason })) { kind = "in"; cat = "advance"; }
-          await dbPut("money", { id, date: ymd(new Date(e.t)), kind, cat, fixed: 1, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 });
+          await dbPut("money", autoSort({ id, date: ymd(new Date(e.t)), kind, cat, cv: 2, amount: +e.amount || 0, note: e.reason || "", text: e.text || "", audio, voice: 1 }));
           mn++;
         }
         mdone.push(e.t);
@@ -378,11 +410,12 @@ function moneyHTML(p, short) {
  * store "money": {id, date:"YYYY-MM-DD", kind:"in"|"out"|"ded", cat, amount, note}
  * in  = فلوس دخلت (salary / advance / bonus count as "from work"), out = مصروف, ded = خصم من المرتب (lowers what work owes you). */
 const KINDS = {
-  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
-  out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["transport", "🚕 مواصلات"], ["food", "🍔 أكل وشرب"], ["home", "🏠 البيت"], ["bills", "📱 فواتير وشحن"], ["family", "👨‍👩‍👧 العيلة"], ["other", "🧾 تانية"]] },
+  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["refund", "🏢 الشركة رجّعتلي"], ["bonus", "🎁 مكافأة/حافز"], ["other", "💰 دخل تاني"]] },
+  out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["food", "🍔 أكل"], ["drinks", "☕ مشروبات"], ["snacks", "🍿 تسالي"], ["transport", "🚕 مواصلات"], ["smoke", "🚬 سجاير"],
+    ["bills", "📱 شحن وفواتير"], ["work", "🧰 حاجات للشغل"], ["health", "💊 علاج ودوا"], ["clothes", "👕 لبس"], ["home", "🏠 البيت"], ["family", "👨‍👩‍👧 العيلة"], ["other", "🧾 تانية"]] },
   ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["other", "✂️ تاني"]] }
 };
-const WORK_CATS = ["salary", "advance", "bonus"];
+const WORK_CATS = ["salary", "advance", "bonus", "refund"];
 const catLbl = (k, c) => ((KINDS[k] || KINDS.out).cats.find(x => x[0] === c) || ["", c])[1];
 function workMoney(p, st) {
   const list = moneyList.filter(m => m.date >= p.a && m.date <= p.b), sum = f => list.filter(f).reduce((a, m) => a + (+m.amount || 0), 0);
@@ -393,10 +426,12 @@ function workMoney(p, st) {
   const upto = today < p.from ? null : today > p.to ? p.to : today;
   const passed = upto ? Math.round((upto - p.from) / 86400000) + 1 : 0, total = Math.round((p.to - p.from) / 86400000) + 1;
   const base = passed >= total ? S.salary : Math.min(S.salary, passed * daily());
-  const full = S.salary + extra + otPay + bonus - ded;
-  const expected = base + extra + otPay + bonus - ded, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
+  // bought for the company (they owe it back) / what they gave back
+  const co = sum(m => m.kind === "out" && m.co), refund = sum(m => m.kind === "in" && m.cat === "refund");
+  const full = S.salary + extra + otPay + bonus - ded + co;
+  const expected = base + extra + otPay + bonus - ded + co, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
   const adv = sum(m => m.kind === "in" && m.cat === "advance");
-  return { list, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+  return { list, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
 }
 /* Wallet: S.cash = what you had at S.cashAt; every money in / out after that moves it (deductions don't, they're on the salary). */
 const mTime = m => +String(m.id).slice(1) || parseYmd(m.date).getTime();
@@ -436,22 +471,25 @@ function renderMoney() {
     <div class="ml"><span>⏱️ ساعات إضافي (${hrs(st.ot)} س)</span><span>+ ${money(w.otPay)}</span></div>
     ${w.bonus ? `<div class="ml"><span>🎁 مكافآت</span><span>+ ${money(w.bonus)}</span></div>` : ""}
     ${w.ded ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.ded)}</span></div>` : ""}
+    ${w.co ? `<div class="ml"><span>🏢 دفعتها للشركة (هترجعلك)</span><span>+ ${money(w.co)}</span></div>` : ""}
     <div class="ml"><span><b>المستحق ليك ${partial ? "لحد النهارده" : ""}</b></span><span><b>${money(w.expected)}</b></span></div>
     ${w.adv ? `<div class="ml"><span>🤝 سلف (بتتخصم من المرتب)</span><span>− ${money(w.adv)}</span></div>` : ""}
-    ${w.got - w.adv ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv)}</span></div>` : ""}
+    ${w.refund ? `<div class="ml"><span>🏢 الشركة رجّعتلك</span><span>− ${money(w.refund)}</span></div>` : ""}
+    ${w.got - w.adv - w.refund ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv - w.refund)}</span></div>` : ""}
     <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>
     ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}`;
   // spending by category
-  const by = {}; w.list.filter(m => m.kind === "out").forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
+  const by = {}; w.list.filter(m => m.kind === "out" && !m.co).forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
   $("#fCats").innerHTML = cats.length ? cats.map(([c, v]) => `<div class="hb"><span>${catLbl("out", c)}</span><div><i style="width:${v / mx * 100}%"></i></div><b>${money(v)}</b></div>`).join("")
     : '<div class="empty">لسه مفيش مصاريف الشهر ده</div>';
+  if (w.co) $("#fCats").innerHTML += `<div class="hb co"><span>🏢 للشركة (هترجع)</span><div><i style="width:${Math.min(100, w.co / mx * 100)}%"></i></div><b>${money(w.co)}</b></div>`;
   // entries
   let h = "", cur = "";
   for (const m of w.list) {
     if (m.date !== cur) { cur = m.date; h += `<div class="mh">${dayName(m.date)} ${parseYmd(m.date).getDate()} ${MONTHS[parseYmd(m.date).getMonth()]}</div>`; }
     const k = KINDS[m.kind] || KINDS.out;
-    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
+    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.co ? '<em class="cot">🏢 للشركة</em> ' : ""}${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
       <b style="color:${k.col}">${m.amount ? (m.kind === "in" ? "+" : "−") + money(m.amount) : "؟"}</b></button>`;
   }
   $("#fList").innerHTML = pendingHTML() + (h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>');
@@ -507,12 +545,13 @@ function openMoney(kind, id) {
         ${m.audio ? `<div class="vbox"><audio controls preload="none" data-au="${m.audio}"></audio>${m.text ? `<p>«${esc(m.text)}»</p>` : "<p>مفهمتش الكلام، اسمعه واكتب المبلغ</p>"}</div>` : ""}
         <label>المبلغ (جنيه)<input type="number" id="fAmt" inputmode="decimal" value="${m.amount || ""}" placeholder="0" class="amt"></label>
         <div class="chips">${k.cats.map(([c, l]) => `<button data-c="${c}" class="${c === m.cat ? "on" : ""}">${l}</button>`).join("")}</div>
+        ${m.kind === "out" ? `<label class="sw"><span>🏢 دفعتها للشركة (المفروض ترجعهالي)</span><input type="checkbox" id="fCo" ${m.co ? "checked" : ""}></label>` : ""}
         <label>ملاحظة (اختياري)<input type="text" id="fNote" value="${esc(m.note || "")}" placeholder="مثلاً: سلفة من المشرف"></label>
         <label>التاريخ<input type="date" id="fDate" value="${m.date}"></label>
       </div>
       <div class="btns"><button class="btn pri" id="fSave">💾 حفظ</button>${old ? '<button class="btn dan" id="fDel">🗑️ مسح</button>' : ""}</div>
       <button class="btn wide" id="fClose">إغلاق</button>`);
-    const keep = () => { m.amount = $("#fAmt").value; m.note = $("#fNote").value; m.date = $("#fDate").value; };
+    const keep = () => { m.amount = $("#fAmt").value; m.note = $("#fNote").value; m.date = $("#fDate").value; if ($("#fCo")) m.co = $("#fCo").checked ? 1 : 0; };
     $("#sheet").querySelectorAll(".seg button").forEach(b => b.onclick = () => { keep(); m.kind = b.dataset.k; m.cat = KINDS[m.kind].cats[0][0]; draw(); });
     $("#sheet").querySelectorAll(".chips button").forEach(b => b.onclick = () => { keep(); m.cat = b.dataset.c; draw(); });
     $("#fClose").onclick = closeSheet;
@@ -520,7 +559,7 @@ function openMoney(kind, id) {
       keep(); const a = parseFloat(m.amount);
       if (!(a > 0)) return toast("اكتب المبلغ");
       if (!m.date) return toast("اختار التاريخ");
-      m.amount = a; m.note = m.note.trim();
+      m.amount = a; m.note = m.note.trim(); if (m.kind !== "out") m.co = 0; m.manual = 1;
       await dbPut("money", m); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
     };
     if (old) $("#fDel").onclick = async () => { if (!confirm("تمسح ده؟")) return; await dbDel("money", m.id); if (m.audio) await dbDel("photos", m.audio); closeSheet(); await load(); renderAll(); };
