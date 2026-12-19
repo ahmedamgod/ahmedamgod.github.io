@@ -1,5 +1,5 @@
 // Network-first for the app files, cache fallback offline (works with no internet on the road).
-const CACHE = "mishwari-v18";
+const CACHE = "mishwari-v19";
 const SHELL = ["./", "index.html", "style.css", "app.js", "icon.svg", "icon-192.png", "manifest.webmanifest",
   "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "../shared/web/about.js"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));

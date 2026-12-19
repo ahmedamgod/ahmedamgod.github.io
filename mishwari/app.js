@@ -607,16 +607,26 @@ function navUI() { const b = $("#backBtn"); if (b) b.hidden = !NAV.some(e => !e.
 // ---------- GPS map: put the point, draw the area (Leaflet in lib/leaflet, OSM / satellite tiles) ----------
 const GEO_R = { home: 150, site: 300 };
 let leafletP = null;
+/** Leaflet: our own copy first, then two CDNs (if one is blocked / not cached on the phone). */
 function leaflet() {
-  if (window.L) return Promise.resolve();
-  return leafletP = leafletP || new Promise((ok, bad) => {
-    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "lib/leaflet/leaflet.css"; document.head.appendChild(css);
-    const js = document.createElement("script"); js.src = "lib/leaflet/leaflet.js"; js.onload = ok; js.onerror = () => { leafletP = null; bad(); }; document.head.appendChild(js);
+  if (window.L && L.map) return Promise.resolve();
+  const SRC = [["lib/leaflet/leaflet.js?v=194", "lib/leaflet/leaflet.css?v=194"],
+    ["https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"],
+    ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.js", "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"]];
+  const one = ([js, css]) => new Promise((ok, bad) => {
+    const l = document.createElement("link"); l.rel = "stylesheet"; l.href = css; document.head.appendChild(l);
+    const s = document.createElement("script"); s.src = js;
+    const t = setTimeout(() => bad("timeout"), 15000);
+    s.onload = () => { clearTimeout(t); window.L && L.map ? ok() : bad("empty"); };
+    s.onerror = () => { clearTimeout(t); s.remove(); l.remove(); bad("err"); };
+    document.head.appendChild(s);
   });
+  return leafletP = leafletP || SRC.reduce((p, x) => p.catch(() => one(x)), Promise.reject()).catch(e => { leafletP = null; throw e; });
 }
 async function geoMap(kind, at, other, after) {
   const home = kind === "home", nm = home ? "البيت" : "الموقع";
-  try { await leaflet(); } catch (e) { return toast("محتاج نت عشان الخريطة"); }
+  toast("بفتح الخريطة…");
+  try { await leaflet(); } catch (e) { return toast(navigator.onLine ? "الخريطة مش راضية تحمّل، اقفل التطبيق وافتحه وجرّب تاني" : "محتاج نت عشان الخريطة"); }
   sheet(`<h3>${home ? "🏠" : "🏗️"} حدّد ${nm} على الخريطة</h3>
     <small class="mut mHint">دوس على الخريطة أو اسحب النقطة لمكان ${nm}، وكبّر أو صغّر الدايرة من الشريط أو اسحب النقطة البيضا اللي على طرفها. لما تدخل أو تخرج من الدايرة دي بيتسجل.</small>
     <div class="gmWrap"><div id="gMap"></div>
