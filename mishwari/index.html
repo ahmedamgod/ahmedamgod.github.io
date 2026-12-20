@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="stylesheet" href="style.css?v=19">
+<link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
 
@@ -137,10 +137,16 @@
         <small class="mut" id="geoPermNote" hidden></small>
         <button class="btn wide" id="geoPermBtn" hidden>📍 اسمح بالمكان «Allow all the time»</button>
         <small class="mut geoNow" id="geoNow" hidden></small>
+        <div id="geoNew" hidden>
+          <button class="btn pri wide" id="plOpen">🗺️ افتح خريطة أماكني</button>
+          <div id="plSum"></div>
+        </div>
+        <div id="geoOld">
         <div class="gPlace"><b>🏠 البيت</b><small class="mut" id="geoHome"></small>
           <div class="btns"><button class="btn pri" data-map="home">🗺️ حدّده على الخريطة</button><button class="btn" data-here="home">📍 أنا هنا دلوقتي</button></div></div>
         <div class="gPlace"><b>🏗️ الموقع</b><small class="mut" id="geoSite"></small>
           <div class="btns"><button class="btn pri" data-map="site">🗺️ حدّده على الخريطة</button><button class="btn" data-here="site">📍 أنا هنا دلوقتي</button></div></div>
+        </div>
       </div>
     </div>
 <div class="card pins" id="pinSet" hidden>
@@ -210,7 +216,7 @@
 <div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 <script src="../shared/web/about.js"></script>
 <script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
 </body>

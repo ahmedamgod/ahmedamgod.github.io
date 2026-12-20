@@ -46,6 +46,8 @@ public class MainActivity extends WebShell {
             @JavascriptInterface public void geoSet(String kind, double lat, double lng, double r) {
                 Geo.setPlace(MainActivity.this, "site".equals(kind) ? "site" : "home", lat, lng, r);
             }
+            /** 2.5+: «أماكني» — the whole places list from the page's map. */
+            @JavascriptInterface public void geoPlaces(String json) { Geo.setPlaces(MainActivity.this, json); }
             @JavascriptInterface public void geoHere(String kind) {
                 Geo.here(MainActivity.this, "site".equals(kind) ? "site" : "home", json -> runOnUiThread(() -> {
                     if (web != null) web.evaluateJavascript("window.mishwariGeo&&window.mishwariGeo(" + org.json.JSONObject.quote(json) + ")", null);

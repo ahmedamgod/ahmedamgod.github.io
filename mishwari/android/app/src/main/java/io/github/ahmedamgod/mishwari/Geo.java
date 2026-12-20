@@ -21,6 +21,7 @@ import com.google.android.gms.location.LocationServices;
 import com.google.android.gms.location.Priority;
 import com.google.android.gms.tasks.CancellationTokenSource;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -28,14 +29,14 @@ import java.util.Calendar;
 import java.util.List;
 
 /**
- * GPS auto steps: two geofences (Google Play location, battery friendly), "home" and "site", saved by the page
- * («أنا في البيت/الموقع دلوقتي» → here(kind)). GeoReceiver gets the crossings:
- *   leave home (3 AM – 1 PM, nothing today yet) → 🚐 ركبت  (confirmed 10 min later, cancelled if you come back = went downstairs)
- *   enter site → 🏗️ دخلت الموقع now
- *   leave site → 🚪 طلعت  (confirmed 15 min later, cancelled if you come back in)
- *   enter home after leaving the site → 🏠 وصلت
- * Time = when you actually crossed. No photo (phone is in the pocket). Steps.add → the page imports it like the lock bar.
- * Prefs "geo": on, home/site = {lat,lng,r?} (r = radius drawn on the page's map, MishwariApp.geoSet), pend = {k,t}. Needs location "Allow all the time".
+ * GPS auto steps. «أماكني»: any number of places the page puts on one map (MishwariApp.geoPlaces), each
+ * {id, name, ic, lat, lng, r (m), enter: step|"", exit: step|""} = what arriving / leaving there records.
+ * Old setups (home / site only) become two places: home {enter home, exit ride}, site {enter in, exit out}.
+ * Leaving records after a wait (ride 10 min, out 15, else 5) and is cancelled if you come back in; arriving records now
+ * (and first records a step still waiting from another place). Leaving → ride only 3 AM – 1 PM.
+ * Seen by GeoWatch (own location updates) and geofences, both through at() = only changes count.
+ * Time = when you actually crossed. No photo. Steps.add → the page imports it like the lock bar.
+ * Prefs "geo": on, places, st_<id> (1 in / 0 out), pend {k,t,due,pid}, last {lat,lng,acc,t}. Needs location "Allow all the time".
  */
 final class Geo {
     static final float R_HOME = 150, R_SITE = 300;
@@ -43,13 +44,78 @@ final class Geo {
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("geo", Context.MODE_PRIVATE); }
 
+    /** All places (migrates the old home / site once). */
+    static synchronized JSONArray places(Context c) {
+        SharedPreferences p = prefs(c);
+        String s = p.getString("places", null);
+        if (s != null) { try { return new JSONArray(s); } catch (Exception e) { return new JSONArray(); } }
+        JSONArray a = new JSONArray();
+        for (String k : new String[]{"home", "site"}) {
+            try {
+                JSONObject at = new JSONObject(p.getString(k, ""));
+                a.put(def(k).put("lat", at.getDouble("lat")).put("lng", at.getDouble("lng")).put("r", radius(k, at)));
+            } catch (Exception ignored) { }
+        }
+        p.edit().putString("places", a.toString()).apply();
+        return a;
+    }
+
+    static JSONObject def(String k) throws Exception {
+        boolean home = "home".equals(k);
+        return new JSONObject().put("id", k).put("name", home ? "البيت" : "الموقع").put("ic", home ? "🏠" : "🏗️")
+                .put("enter", home ? "home" : "in").put("exit", home ? "ride" : "out");
+    }
+
+    static JSONObject place(Context c, String id) {
+        JSONArray a = places(c);
+        for (int i = 0; i < a.length(); i++) { JSONObject o = a.optJSONObject(i); if (o != null && id.equals(o.optString("id"))) return o; }
+        return null;
+    }
+
+    /** From the page's map: the whole list. Places that moved or are new start fresh (their in/out state is re-learnt). */
+    static synchronized void setPlaces(Context c, String json) {
+        try {
+            JSONArray a = new JSONArray(json), old = places(c);
+            SharedPreferences.Editor e = prefs(c).edit().putString("places", a.toString());
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject n = a.getJSONObject(i), o = null;
+                for (int j = 0; j < old.length(); j++) if (n.optString("id").equals(old.getJSONObject(j).optString("id"))) o = old.getJSONObject(j);
+                if (o == null || o.optDouble("lat") != n.optDouble("lat") || o.optDouble("lng") != n.optDouble("lng") || o.optDouble("r") != n.optDouble("r"))
+                    e.remove("st_" + n.optString("id"));
+            }
+            e.apply();
+        } catch (Exception ignored) { }
+        register(c);
+    }
+
+    /** Old bridge (2.3 page): home / site point + radius. */
+    static synchronized void setPlace(Context c, String kind, double lat, double lng, double r) {
+        try {
+            JSONArray a = places(c); JSONObject o = place(c, kind);
+            if (o == null) { o = def(kind); a.put(o); }
+            else for (int i = 0; i < a.length(); i++) if (kind.equals(a.getJSONObject(i).optString("id"))) o = a.getJSONObject(i);
+            o.put("lat", lat).put("lng", lng).put("r", Math.max(30, Math.min(3000, r)));
+            prefs(c).edit().putString("places", a.toString()).remove("st_" + kind).apply();
+        } catch (Exception ignored) { }
+        register(c);
+    }
+
     static JSONObject state(Context c) {
         SharedPreferences p = prefs(c);
         try {
+            JSONArray a = places(c);
+            JSONObject st = new JSONObject();
+            String home = "", site = "";
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i); String id = o.optString("id");
+                st.put(id, p.getInt("st_" + id, -1));
+                if ("home".equals(id)) home = o.toString();
+                if ("site".equals(id)) site = o.toString();
+            }
             return new JSONObject().put("on", p.getBoolean("on", false)).put("perm", perm(c))
-                    .put("home", p.getString("home", "")).put("site", p.getString("site", ""))
-                    .put("last", p.getString("last", "")).put("inHome", p.getInt("st_home", -1)).put("inSite", p.getInt("st_site", -1))
-                    .put("watch", wantWatch(c));
+                    .put("places", a.toString()).put("st", st).put("home", home).put("site", site)
+                    .put("inHome", st.optInt("home", -1)).put("inSite", st.optInt("site", -1))
+                    .put("last", p.getString("last", "")).put("watch", wantWatch(c)).put("v", 2);
         } catch (Exception e) { return new JSONObject(); }
     }
 
@@ -68,22 +134,22 @@ final class Geo {
         return PendingIntent.getBroadcast(c, 70, i, fl);
     }
 
-    /** (Re)arm the two fences: app open, boot, update, settings change. Geofences are wiped by a reboot. */
+    /** (Re)arm the fences + GeoWatch: app open, boot, update, settings change. Geofences are wiped by a reboot. */
     @SuppressLint("MissingPermission")
     static void register(Context c0) {
         Context c = c0.getApplicationContext();
+        watch(c);
         GeofencingClient gc;
         try { gc = LocationServices.getGeofencingClient(c); } catch (Throwable t) { return; }
-        SharedPreferences p = prefs(c);
         try { gc.removeGeofences(fenceIntent(c)); } catch (Throwable ignored) { }
-        watch(c);
-        if (!p.getBoolean("on", false) || !"ok".equals(perm(c))) return;
+        if (!prefs(c).getBoolean("on", false) || !"ok".equals(perm(c))) return;
         List<Geofence> fs = new ArrayList<>();
-        for (String k : new String[]{"home", "site"}) {
+        JSONArray a = places(c);
+        for (int i = 0; i < a.length() && fs.size() < 90; i++) {
             try {
-                JSONObject at = new JSONObject(p.getString(k, ""));
-                fs.add(new Geofence.Builder().setRequestId(k)
-                        .setCircularRegion(at.getDouble("lat"), at.getDouble("lng"), radius(k, at))
+                JSONObject at = a.getJSONObject(i);
+                fs.add(new Geofence.Builder().setRequestId(at.getString("id"))
+                        .setCircularRegion(at.getDouble("lat"), at.getDouble("lng"), radius(at.getString("id"), at))
                         .setExpirationDuration(Geofence.NEVER_EXPIRE)
                         .setTransitionTypes(Geofence.GEOFENCE_TRANSITION_ENTER | Geofence.GEOFENCE_TRANSITION_EXIT)
                         .setNotificationResponsiveness(60_000)
@@ -95,26 +161,16 @@ final class Geo {
         try { gc.addGeofences(req, fenceIntent(c)); } catch (Throwable ignored) { }
     }
 
-    /** The area's radius in meters: chosen on the page's map (r), else the default. */
+    /** The place's radius in meters (r), else the old default. */
     static float radius(String k, JSONObject at) {
         double r = at.optDouble("r", 0);
         if (r >= 30 && r <= 3000) return (float) r;
-        return "home".equals(k) ? R_HOME : R_SITE;
+        return "site".equals(k) ? R_SITE : R_HOME;
     }
 
-    /** Saved from the page's map: the point you put + the area you drew around it. */
-    static void setPlace(Context c, String kind, double lat, double lng, double r) {
-        try {
-            String at = new JSONObject().put("lat", lat).put("lng", lng).put("r", Math.max(30, Math.min(3000, r))).put("map", 1).toString();
-            prefs(c).edit().putString(kind, at).remove("st_" + kind).apply();
-        } catch (Exception ignored) { }
-        register(c);
-    }
-
-    /** GeoWatch should run: on, "all the time" location, at least one place saved. */
+    /** GeoWatch should run: on, "all the time" location, at least one place. */
     static boolean wantWatch(Context c) {
-        SharedPreferences p = prefs(c);
-        return p.getBoolean("on", false) && "ok".equals(perm(c)) && (!p.getString("home", "").isEmpty() || !p.getString("site", "").isEmpty());
+        return prefs(c).getBoolean("on", false) && "ok".equals(perm(c)) && places(c).length() > 0;
     }
 
     static void watch(Context c) {
@@ -123,7 +179,7 @@ final class Geo {
         else try { c.stopService(i); } catch (Throwable ignored) { }
     }
 
-    /** A fix from GeoWatch: inside a place = closer than its radius, outside = farther than radius + margin (GPS jumps). */
+    /** A fix from GeoWatch: inside = closer than the radius, outside = farther than radius + margin (GPS jumps). */
     static void fix(Context c, Location l) {
         if (l == null) return;
         SharedPreferences p = prefs(c);
@@ -134,31 +190,32 @@ final class Geo {
         JSONObject pd = pending(c);
         if (pd != null && pd.optLong("due") > 0 && System.currentTimeMillis() >= pd.optLong("due")) confirm(c);
         if (acc > 120) return; // too rough to decide
-        for (String k : new String[]{"home", "site"}) {
+        JSONArray a = places(c);
+        for (int i = 0; i < a.length(); i++) {
             try {
-                JSONObject at = new JSONObject(p.getString(k, ""));
+                JSONObject at = a.getJSONObject(i); String id = at.getString("id");
                 float[] d = new float[1];
                 Location.distanceBetween(at.getDouble("lat"), at.getDouble("lng"), l.getLatitude(), l.getLongitude(), d);
-                float r = radius(k, at);
-                if (d[0] < r) at(c, k, true, t);
-                else if (d[0] > r + Math.max(30, acc)) at(c, k, false, t);
+                float r = radius(id, at);
+                if (d[0] < r) at(c, id, true, t);
+                else if (d[0] > r + Math.max(30, acc)) at(c, id, false, t);
             } catch (Exception ignored) { }
         }
     }
 
     /** Inside / outside a place, from GeoWatch or a geofence. Acts only when it changes (the first answer just sets it). */
-    static synchronized void at(Context c, String fence, boolean inside, long t) {
+    static synchronized void at(Context c, String id, boolean inside, long t) {
         SharedPreferences p = prefs(c);
-        int was = p.getInt("st_" + fence, -1), now = inside ? 1 : 0;
+        int was = p.getInt("st_" + id, -1), now = inside ? 1 : 0;
         if (was == now) return;
-        p.edit().putInt("st_" + fence, now).apply();
+        p.edit().putInt("st_" + id, now).apply();
         if (was == -1) return;
-        crossed(c, fence, inside, t);
+        crossed(c, id, inside, t);
     }
 
     interface Done { void run(String json); }
 
-    /** Save where you are now as home / site (the page's «أنا هنا دلوقتي» buttons). */
+    /** Save where you are now as home / site (old «أنا هنا دلوقتي» buttons). */
     @SuppressLint("MissingPermission")
     static void here(Context c0, String kind, Done done) {
         Context c = c0.getApplicationContext();
@@ -169,11 +226,8 @@ final class Geo {
                     .addOnSuccessListener(l -> {
                         if (l == null) { done.run("{\"err\":\"nofix\"}"); return; }
                         try {
-                            JSONObject o = new JSONObject().put("lat", l.getLatitude()).put("lng", l.getLongitude()).put("acc", l.getAccuracy());
-                            try { double r0 = new JSONObject(prefs(c).getString(kind, "")).optDouble("r", 0); if (r0 > 0) o.put("r", r0); } catch (Exception ignored) { }
-                            String at = o.toString();
-                            prefs(c).edit().putString(kind, at).remove("st_" + kind).apply();
-                            register(c);
+                            JSONObject o = place(c, kind);
+                            setPlace(c, kind, l.getLatitude(), l.getLongitude(), o != null ? radius(kind, o) : "site".equals(kind) ? R_SITE : R_HOME);
                             done.run(new JSONObject().put("ok", kind).put("acc", Math.round(l.getAccuracy())).toString());
                         } catch (Exception e) { done.run("{\"err\":\"x\"}"); }
                     })
@@ -190,26 +244,39 @@ final class Geo {
         return st.optBoolean("done") ? "done" : st.optString("next", "ride");
     }
 
-    static void crossed(Context c, String fence, boolean enter, long t) {
+    /** May an automatic k be recorded now? The next step, a later one once the day started, or «in» when ride was missed. */
+    static boolean fits(Context c, String k) {
         String nx = next(c);
+        int i = Steps.idx(k), n = Steps.idx(nx);
+        if (i < 0) return false;
+        if ("done".equals(nx)) return "ride".equals(k);
+        if (k.equals(nx)) return true;
+        if ("ride".equals(nx)) return "in".equals(k);
+        return i > n;
+    }
+
+    static int waitFor(String k) { return "ride".equals(k) ? 10 : "out".equals(k) ? 15 : 5; }
+
+    static void crossed(Context c, String id, boolean enter, long t) {
+        JSONObject pl = place(c, id);
+        if (pl == null) return;
         JSONObject pend = pending(c);
-        String pk = pend == null ? "" : pend.optString("k");
-        if ("home".equals(fence) && !enter) {
+        if (enter) {
+            if (pend != null && id.equals(pend.optString("pid"))) { clearPending(c); return; } // came back: you didn't really leave
+            if (pend != null) record(c, pend.optString("k"), pend.optLong("t"));          // left there, now here: that one counts
+            String k = pl.optString("enter");
+            if (!k.isEmpty() && fits(c, k)) record(c, k, t);
+        } else {
+            String k = pl.optString("exit");
+            if (k.isEmpty() || !fits(c, k)) return;
             int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
-            if ("ride".equals(nx) && h >= 3 && h < 13) setPending(c, "ride", t, 10);
-        } else if ("home".equals(fence)) {
-            if ("ride".equals(pk)) clearPending(c);                // came back in a few minutes: not leaving yet
-            else if ("home".equals(nx)) record(c, "home", t);
-            else if ("out".equals(pk)) { record(c, "out", pend.optLong("t")); record(c, "home", t); }
-        } else if (enter) {
-            if ("out".equals(pk)) clearPending(c);                 // stepped out of the site for a bit
-            else if ("ride".equals(pk)) { record(c, "ride", pend.optLong("t")); record(c, "in", t); }
-            else if ("in".equals(nx) || "ride".equals(nx)) record(c, "in", t);
-        } else if ("out".equals(nx)) setPending(c, "out", t, 15);
+            if ("ride".equals(k) && (h < 3 || h >= 13)) return;
+            setPending(c, k, t, waitFor(k), id);
+        }
     }
 
     static void record(Context c, String k, long t) {
-        if (Steps.check(c, k) != null) return;
+        if (k == null || k.isEmpty() || Steps.check(c, k) != null) { clearPending(c); return; }
         Steps.add(c, k, t, null);
         clearPending(c);
         MainActivity.ping();
@@ -221,8 +288,8 @@ final class Geo {
         try { String s = prefs(c).getString("pend", ""); return s.isEmpty() ? null : new JSONObject(s); } catch (Exception e) { return null; }
     }
 
-    static void setPending(Context c, String k, long t, int minutes) {
-        try { prefs(c).edit().putString("pend", new JSONObject().put("k", k).put("t", t).put("due", System.currentTimeMillis() + minutes * 60_000L).toString()).apply(); } catch (Exception ignored) { }
+    static void setPending(Context c, String k, long t, int minutes, String pid) {
+        try { prefs(c).edit().putString("pend", new JSONObject().put("k", k).put("t", t).put("pid", pid).put("due", System.currentTimeMillis() + minutes * 60_000L).toString()).apply(); } catch (Exception ignored) { }
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutes * 60_000L, confirmIntent(c));
     }

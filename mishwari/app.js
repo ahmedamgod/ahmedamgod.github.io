@@ -971,6 +971,131 @@ async function geoMap(kind, at, other, after) {
   };
 }
 
+/* ---------- «أماكني»: every place on one map (APK 2.5+, MishwariApp.geoPlaces) ----------
+ * place = {id, name, ic, lat, lng, r, enter: step|"", exit: step|""}: arriving / leaving there records that step by itself. */
+const PL_IC = ["🏠", "🏗️", "🚐", "🅿️", "🏢", "⛽", "🏪", "🕌", "☕", "📍"];
+const PL_ACT = [["", "ولا حاجة"], ["ride", "🚐 ركبت"], ["in", "🏗️ دخلت الموقع"], ["out", "🚪 طلعت"], ["home", "🏠 وصلت"]];
+const actCol = p => ({ ride: "#ffb020", in: "#22c55e", out: "#ef4444", home: "#3b82f6" }[p.enter || p.exit] || "#a78bfa");
+const actTxt = p => [p.enter && "لما توصل: " + PL_ACT.find(a => a[0] === p.enter)[1], p.exit && "لما تمشي: " + PL_ACT.find(a => a[0] === p.exit)[1]].filter(Boolean).join(" • ") || "مش بيسجّل حاجة";
+/** Live blue dot + accuracy + heading on a Leaflet map (like Google Maps). Returns () => latest position or null. */
+function liveMe(map, alive, onFirst) {
+  let my = null, acc = null, dot = null, head = null, wid = null;
+  const draw = () => {
+    if (!my) return;
+    if (!dot) {
+      acc = L.circle(my, { radius: my.acc, color: "#4285f4", weight: 1, fillColor: "#4285f4", fillOpacity: .12, interactive: false }).addTo(map);
+      dot = L.marker(my, { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: "gmMeI", html: '<div class="me"><i class="cone" style="display:none"></i><b></b></div>', iconSize: [80, 80], iconAnchor: [40, 40] }) }).addTo(map);
+    } else { dot.setLatLng(my); acc.setLatLng(my).setRadius(my.acc); }
+    const cone = dot.getElement() && dot.getElement().querySelector(".cone");
+    if (cone) { cone.style.display = head == null ? "none" : ""; if (head != null) cone.style.transform = `rotate(${head}deg)`; }
+  };
+  if (navigator.geolocation) wid = navigator.geolocation.watchPosition(pos => {
+    if (!alive()) { navigator.geolocation.clearWatch(wid); return; }
+    const c = pos.coords, first = !my; my = L.latLng(c.latitude, c.longitude); my.acc = Math.min(c.accuracy || 30, 500);
+    if (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > .7) head = c.heading;
+    draw(); if (first && onFirst) onFirst(my);
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  const compass = e => {
+    if (!alive()) { removeEventListener("deviceorientationabsolute", compass); return; }
+    let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : 360 - (e.alpha || 0);
+    h = (h + (screen.orientation ? screen.orientation.angle || 0 : 0)) % 360;
+    head = head == null ? h : head + ((((h - head) % 360) + 540) % 360 - 180) * .3;
+    draw();
+  };
+  addEventListener("deviceorientationabsolute", compass);
+  return () => my;
+}
+async function placesMap(list, after) {
+  toast("بفتح الخريطة…");
+  try { await loadLeaflet(); } catch (e) { return toast(navigator.onLine ? "الخريطة مش راضية تحمّل، اقفل التطبيق وافتحه وجرّب تاني" : "محتاج نت عشان الخريطة"); }
+  let places = JSON.parse(JSON.stringify(list || [])), sel = null;
+  sheet(`<h3>🗺️ أماكني</h3>
+    <small class="mut mHint">دوس على الخريطة في أي مكان عشان تضيف نقطة، وحدّد هي إيه ولما توصلها أو تمشي منها يتسجل إيه. دوس على أي دايرة عشان تعدّلها.</small>
+    <div class="gmWrap"><div id="gMap"></div>
+      <div class="gmTop"><button class="chip on" data-ly="map">🗺️ خريطة</button><button class="chip" data-ly="sat">🛰️ قمر صناعي</button></div>
+      <button class="gmMe" id="gMe" title="مكاني">🎯</button></div>
+    <button class="btn wide" id="gHere">📌 ضيف نقطة على مكاني دلوقتي</button>
+    <div id="plEd"></div>
+    <div id="plList"></div>
+    <div class="btns"><button class="btn pri" id="gSave">💾 احفظ الأماكن</button><button class="btn" id="gNo">إلغاء</button></div>`);
+  $("#gNo").onclick = closeSheet;
+  const alive = () => !!document.getElementById("gMap");
+  const first = places[0];
+  const map = L.map("gMap", { zoomControl: false }).setView(first ? [first.lat, first.lng] : [30.05, 31.24], first ? 15 : 6);
+  const lay = {
+    map: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }),
+    sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "© Esri" })
+  };
+  let cur = lay.map.addTo(map);
+  document.querySelectorAll("[data-ly]").forEach(b => b.onclick = () => {
+    map.removeLayer(cur); cur = lay[b.dataset.ly].addTo(map);
+    document.querySelectorAll("[data-ly]").forEach(x => x.classList.toggle("on", x === b));
+  });
+  if (places.length > 1) map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lng])).pad(.3));
+  const me = liveMe(map, alive, my => { if (!places.length) map.setView(my, 16); });
+  const layers = {};
+  const edgeAt = p => L.latLng(p.lat, p.lng + p.r / 111320 / Math.cos(p.lat * Math.PI / 180));
+  const draw = p => {
+    const old = layers[p.id]; if (old) old.forEach(x => map.removeLayer(x));
+    const on = sel === p, col = actCol(p);
+    const ring = L.circle([p.lat, p.lng], { radius: p.r, color: col, weight: on ? 3 : 2, fillColor: col, fillOpacity: on ? .22 : .12 }).addTo(map);
+    ring.on("click", e => { L.DomEvent.stopPropagation(e); pick(p); });
+    const lbl = L.marker([p.lat, p.lng], { draggable: on, icon: L.divIcon({ className: "plLbl" + (on ? " on" : ""), html: `<i style="border-color:${col}">${p.ic}</i><span>${esc(p.name)}</span>`, iconSize: [40, 40], iconAnchor: [20, 20] }) }).addTo(map);
+    lbl.on("click", () => pick(p));
+    const L2 = [ring, lbl];
+    if (on) {
+      const edge = L.marker(edgeAt(p), { draggable: true, icon: L.divIcon({ className: "gmEdge", html: "<i></i>", iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map);
+      lbl.on("drag", e => { p.lat = e.latlng.lat; p.lng = e.latlng.lng; ring.setLatLng(e.latlng); edge.setLatLng(edgeAt(p)); });
+      edge.on("drag", e => { p.r = Math.max(50, Math.min(1000, Math.round(map.distance([p.lat, p.lng], e.latlng) / 10) * 10)); ring.setRadius(p.r); const s = $("#plR"); if (s) { s.value = p.r; $("#plRv").textContent = p.r + " متر"; } });
+      edge.on("dragend", () => edge.setLatLng(edgeAt(p)));
+      L2.push(edge);
+    }
+    layers[p.id] = L2;
+  };
+  const redraw = () => places.forEach(draw);
+  const chips = (k, p) => PL_ACT.map(([v, t]) => `<button data-${k}="${v}" class="${(p[k] || "") === v ? "on" : ""}">${t}</button>`).join("");
+  const editor = () => {
+    const p = sel, el = $("#plEd");
+    if (!p) { el.innerHTML = ""; return; }
+    el.innerHTML = `<div class="card plCard"><div class="ch"><b>${p.ic} ${esc(p.name)}</b><button class="link" id="plDone">تمام ✓</button></div>
+      <div class="form"><label>اسم المكان<input type="text" id="plName" value="${esc(p.name)}" placeholder="مثلاً: البيت / موقف العربية / الموقع"></label></div>
+      <div class="chips plIc">${PL_IC.map(i => `<button data-ic="${i}" class="${i === p.ic ? "on" : ""}">${i}</button>`).join("")}</div>
+      <label class="gmR">المساحة حواليه: <b id="plRv">${p.r} متر</b><input type="range" id="plR" min="50" max="1000" step="10" value="${p.r}"></label>
+      <div class="plQ">📥 لما أوصل هنا يتسجّل:</div><div class="chips">${chips("enter", p)}</div>
+      <div class="plQ">📤 لما أمشي من هنا يتسجّل:</div><div class="chips">${chips("exit", p)}</div>
+      <button class="btn dan wide" id="plDel">🗑️ امسح المكان ده</button></div>`;
+    $("#plName").oninput = e => { p.name = e.target.value; draw(p); list_(); };
+    el.querySelectorAll("[data-ic]").forEach(b => b.onclick = () => { p.ic = b.dataset.ic; editor(); draw(p); list_(); });
+    el.querySelectorAll("[data-enter]").forEach(b => b.onclick = () => { p.enter = b.dataset.enter; editor(); draw(p); list_(); });
+    el.querySelectorAll("[data-exit]").forEach(b => b.onclick = () => { p.exit = b.dataset.exit; editor(); draw(p); list_(); });
+    $("#plR").oninput = e => { p.r = +e.target.value; $("#plRv").textContent = p.r + " متر"; draw(p); };
+    $("#plDone").onclick = () => pick(null);
+    $("#plDel").onclick = () => { if (!confirm("تمسح «" + p.name + "»؟")) return; (layers[p.id] || []).forEach(x => map.removeLayer(x)); places = places.filter(x => x !== p); sel = null; editor(); list_(); };
+  };
+  const list_ = () => {
+    $("#plList").innerHTML = places.length ? `<div class="dh">الأماكن (${places.length})</div>` + places.map((p, i) => `<button class="plRow${p === sel ? " on" : ""}" data-pi="${i}"><b>${p.ic} ${esc(p.name)}</b><small>${actTxt(p)} • ${p.r} متر</small></button>`).join("")
+      : '<div class="empty">لسه مفيش أماكن — دوس على الخريطة في مكان البيت</div>';
+    $("#plList").querySelectorAll("[data-pi]").forEach(b => b.onclick = () => { const p = places[+b.dataset.pi]; pick(p); map.setView([p.lat, p.lng], Math.max(map.getZoom(), 16)); $("#gMap").scrollIntoView({ behavior: "smooth", block: "center" }); });
+  };
+  const pick = p => { const was = sel; sel = p; if (was) draw(was); if (p) draw(p); editor(); list_(); };
+  const add = ll => {
+    const n = places.length, guess = !places.some(x => x.enter === "home") ? ["البيت", "🏠", "home", "ride"] : !places.some(x => x.enter === "in") ? ["الموقع", "🏗️", "in", "out"] : ["مكان " + (n + 1), "📍", "", ""];
+    const p = { id: "p" + Date.now().toString(36), name: guess[0], ic: guess[1], lat: ll.lat, lng: ll.lng, r: guess[2] === "in" ? 300 : 150, enter: guess[2], exit: guess[3] };
+    places.push(p); pick(p);
+    toast("اتضاف «" + p.name + "» — غيّر اسمه ونوعه من تحت");
+  };
+  map.on("click", e => { if (sel) return pick(null); add(e.latlng); });
+  $("#gMe").onclick = () => { const m = me(); m ? map.setView(m, Math.max(map.getZoom(), 17)) : toast("لسه بدوّر على مكانك… اطلع في مكان مفتوح"); };
+  $("#gHere").onclick = () => { const m = me(); if (!m) return toast("لسه بدوّر على مكانك…"); map.setView(m, 17); add(m); };
+  redraw(); list_();
+  setTimeout(() => map.invalidateSize(), 300);
+  $("#gSave").onclick = () => {
+    const clean = places.map(p => ({ id: p.id, name: (p.name || "").trim() || "مكان", ic: p.ic, lat: +p.lat, lng: +p.lng, r: +p.r, enter: p.enter || "", exit: p.exit || "" }));
+    MishwariApp.geoPlaces(JSON.stringify(clean));
+    closeSheet(); toast("اتحفظت " + clean.length + " أماكن ✅"); after && after();
+  };
+}
+
 let sheetNav = null;
 function sheet(html) {
   $("#sheet").innerHTML = '<button class="sx" aria-label="إغلاق">✕</button>' + html; $("#sheetBg").hidden = false;
@@ -1188,10 +1313,15 @@ async function init() {
       $("#geoPermBtn").hidden = !need; $("#geoPermNote").hidden = !need;
       $("#geoPermNote").innerHTML = g.perm === "bg" ? "محتاج المكان يكون شغال طول الوقت: دوس الزرار واختار <b>Allow all the time</b>" : "محتاج إذن المكان الأول";
       $("#geoHome").textContent = place(g.home, "home"); $("#geoSite").textContent = place(g.site, "site");
+      const v2 = !!MishwariApp.geoPlaces; let pls = []; try { pls = JSON.parse(g.places || "[]"); } catch (e) {}
+      $("#geoOld").hidden = v2; $("#geoNew").hidden = !v2;
+      if (v2) $("#plSum").innerHTML = pls.length ? pls.map(p => `<div class="plRow"><b>${p.ic} ${esc(p.name)} ${g.st && g.st[p.id] === 1 ? '<em class="here">إنت هنا</em>' : ""}</b><small>${actTxt(p)} • ${p.r} متر</small></div>`).join("") : '<div class="empty">لسه مفيش أماكن</div>';
       const nowEl = $("#geoNow"); let last = null; try { last = JSON.parse(g.last || "null"); } catch (e) {}
       nowEl.hidden = !g.on || !("watch" in g);
       if (!nowEl.hidden) {
-        const where = g.inHome === 1 ? "🏠 في البيت" : g.inSite === 1 ? "🏗️ في الموقع" : (g.inHome === 0 || g.inSite === 0) ? "🛣️ برّه البيت والموقع" : "لسه بيحدد";
+        let where = g.inHome === 1 ? "🏠 في البيت" : g.inSite === 1 ? "🏗️ في الموقع" : (g.inHome === 0 || g.inSite === 0) ? "🛣️ برّه البيت والموقع" : "لسه بيحدد";
+        if (g.v === 2) { const ps = JSON.parse(g.places || "[]"), inn = ps.filter(p => g.st[p.id] === 1), known = ps.some(p => g.st[p.id] >= 0);
+          where = inn.length ? inn.map(p => p.ic + " في " + esc(p.name)).join(" و") : known ? "🛣️ برّه كل أماكنك" : "لسه بيحدد"; }
         const ago = last ? Math.round((Date.now() - last.t) / 60000) : null;
         nowEl.innerHTML = !g.watch ? "⚠️ المتابعة واقفة: اسمح بالمكان «Allow all the time» واحفظ البيت أو الموقع"
           : `📡 دلوقتي: <b>${where}</b>${ago != null ? ` • آخر مكان من ${ago < 1 ? "أقل من دقيقة" : ago + " دقيقة"} (دقة ${last.acc} متر)` : ""}`;
@@ -1207,6 +1337,7 @@ async function init() {
     $("#sGeo").onchange = e => { MishwariApp.geoOn(e.target.checked); if (e.target.checked && gs().perm !== "ok") MishwariApp.geoPerm(); draw(); };
     $("#geoPermBtn").onclick = () => MishwariApp.geoPerm();
     document.querySelectorAll("[data-here]").forEach(b => b.onclick = () => { toast("بجيب مكانك…"); MishwariApp.geoHere(b.dataset.here); });
+    $("#plOpen").onclick = () => { const g = gs(); let ps = []; try { ps = JSON.parse(g.places || "[]"); } catch (e) {} placesMap(ps, draw); };
     document.querySelectorAll("[data-map]").forEach(b => b.onclick = () => { const g = gs(); geoMap(b.dataset.map, pt(g[b.dataset.map]), pt(g[b.dataset.map === "home" ? "site" : "home"]), draw); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
     draw();

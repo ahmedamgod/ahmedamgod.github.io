@@ -228,3 +228,11 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .gmMeI .cone::before{content:"";position:absolute;left:12px;top:0;width:56px;height:40px;background:radial-gradient(ellipse at 50% 100%,rgba(66,133,244,.75),rgba(66,133,244,0) 72%);clip-path:polygon(50% 100%,0 0,100% 0)}
 #geoSet small.geoNow{background:var(--card2);border-radius:12px;padding:8px 10px;margin-top:10px;color:var(--tx)}#geoSet small.geoNow b{color:var(--ok)}
 #gHere{margin-top:8px}.gmMeI .cone::before{left:6px;width:68px;height:44px;background:radial-gradient(ellipse at 50% 100%,rgba(66,133,244,.85),rgba(66,133,244,0) 75%)}
+.plLbl{display:flex;flex-direction:column;align-items:center}.plLbl i{font-style:normal;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#141b2b;border:3px solid;font-size:17px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.plLbl span{white-space:nowrap;font-size:11.5px;font-weight:800;color:#fff;background:rgba(15,20,32,.85);border-radius:8px;padding:1px 6px;margin-top:2px}
+.plLbl.on i{transform:scale(1.2)}
+.plCard{margin-top:10px;background:var(--card2)}.plQ{font-size:13.5px;font-weight:700;margin:8px 0 6px}.plIc button{font-size:18px;padding:5px 9px}
+.plRow{display:block;width:100%;text-align:right;background:var(--card2);border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-top:6px;color:var(--tx)}
+.plRow.on{border-color:var(--ac)}.plRow b{display:block;font-size:14px}.plRow small{color:var(--mut);font-size:12px}
+.plRow em.here{font-style:normal;font-size:11px;background:rgba(34,197,94,.18);color:var(--ok);border-radius:8px;padding:1px 6px}
+#plSum{margin-top:4px}#plList{margin-top:6px}
