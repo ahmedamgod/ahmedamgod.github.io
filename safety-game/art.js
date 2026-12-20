@@ -232,14 +232,17 @@ const OV = {
     <rect x="61" y="55" width="17" height="27" rx="7" fill="#ef4444"/><rect x="122" y="55" width="17" height="27" rx="7" fill="#ef4444"/>`,
   helmet: `<path d="M70 60 A30 30 0 0 1 130 60 Z" fill="#ffc21a"/><rect x="62" y="55" width="76" height="9" rx="4.5" fill="#f5b400"/>
     <rect x="95" y="31" width="10" height="26" rx="4" fill="#ffd54a"/><path d="M78 50 Q84 38 96 34" stroke="#fff" stroke-width="3" fill="none" opacity=".5" stroke-linecap="round"/>`,
+  faceshield: `<rect x="66" y="44" width="68" height="9" rx="4" fill="#1e293b"/><path d="M67 52 H133 L129 104 Q100 113 71 104 Z" fill="#bae6fd" fill-opacity=".42" stroke="#0369a1" stroke-width="2.5"/>
+    <path d="M79 60 L84 97" stroke="#fff" stroke-width="3" opacity=".75" stroke-linecap="round"/>`,
   shield: `<rect x="68" y="34" width="64" height="72" rx="16" fill="#334155"/><rect x="76" y="40" width="48" height="6" rx="3" fill="#475569"/>
     <rect x="78" y="58" width="44" height="15" rx="3" fill="#14532d" stroke="#0f172a" stroke-width="2"/><rect x="82" y="61" width="18" height="3" fill="#4ade80" opacity=".6"/>`,
 };
-const PPE_ORDER = ['coverall', 'vest', 'harness', 'boots', 'gloves', 'respirator', 'goggles', 'earmuffs', 'helmet', 'shield'];
+const PPE_ORDER = ['coverall', 'vest', 'harness', 'boots', 'gloves', 'respirator', 'goggles', 'earmuffs', 'faceshield', 'helmet', 'shield'];
 const PPE_ITEMS = [
   { id: 'helmet', name: 'خوذة', box: '58 26 84 42' },
   { id: 'goggles', name: 'نضارة واقية', box: '70 50 60 34' },
   { id: 'shield', name: 'ماسك لحام', box: '62 30 76 80' },
+  { id: 'faceshield', name: 'واقي وش شفاف', box: '62 40 76 76' },
   { id: 'earmuffs', name: 'واقي سمع', box: '56 22 88 64' },
   { id: 'respirator', name: 'كمامة تنفس', box: '70 64 60 40' },
   { id: 'gloves', name: 'جوانتي', box: '38 168 36 40' },

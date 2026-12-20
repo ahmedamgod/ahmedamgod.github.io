@@ -116,7 +116,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:22px;opacity
 @keyframes jump{50%{transform:translateY(-16px)}}
 .ov{opacity:0;transform:translateY(-10px);transition:opacity .25s,transform .25s}
 .ov.show{opacity:1;transform:none}
-.items{display:grid;grid-template-columns:repeat(5,1fr);gap:7px}
+.items{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
 .item{background:rgba(255,255,255,.08);border:2px solid var(--line);border-radius:14px;padding:6px 2px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;transition:transform .1s,background .15s}
 .item svg{width:40px;height:34px}
 .item span{font-size:10.5px;font-weight:700;line-height:1.2;text-align:center}

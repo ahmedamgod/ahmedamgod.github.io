@@ -1,13 +1,24 @@
 {
-  "versionCode": 25,
-  "versionName": "8.3.1",
+  "versionCode": 26,
+  "versionName": "8.4",
   "native": 4,
   "date": "2026-12-20",
   "notes": [
     "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-    "العامل اللي بيتمشّى في موقع الإنشاءات بقى ماشي تحت في المكان الفاضي، بدل ما كان شكله داخل في بقعة الزيت ويلخبطك"
+    "🎯 راجعنا كل الاختيارات في اللعبة عشان تبقى دقيقة فنيًا",
+    "🛡️ قطعة جديدة: «واقي وش شفاف» (Face shield) للصاروخ والتكسير والكيماويات، وماسك اللحام بقى للحام بس",
+    "😷 تكسير الخرسانة: الكمامة بقت إجباري (تراب السيليكا)",
+    "🪢 حزام الأمان يتربط فوق مستوى الكتف، وتصحيح IP65 وكُم الهوا"
   ],
   "history": [
+    {
+      "versionCode": 25,
+      "versionName": "8.3.1",
+      "date": "2026-12-20",
+      "notes": [
+        "العامل اللي بيتمشّى في موقع الإنشاءات بقى ماشي تحت في المكان الفاضي، بدل ما كان شكله داخل في بقعة الزيت ويلخبطك"
+      ]
+    },
     {
       "versionCode": 24,
       "versionName": "8.3",
