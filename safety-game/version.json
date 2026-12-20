@@ -1,13 +1,23 @@
 {
-  "versionCode": 24,
-  "versionName": "8.3",
-  "native": 6,
-  "date": "2026-12-12",
+  "versionCode": 23,
+  "versionName": "8.2",
+  "native": 4,
+  "date": "2026-12-20",
   "notes": [
     "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-    "👨‍💻 جديد: «عن المطوّر» — مين عمل التطبيق ورقم تليفونه، وزراير واتساب واتصال، و«اقترح ميزة» و«بلّغ عن مشكلة»."
+    "🔍 صياد المخاطر: التصحيح بقى بيظهر فوق الصورة نفسها بعد كل ضغطة (✔ صح / ✖ غلط والسبب)، وبتظهر علامة مكان ما دوست.",
+    "✔ لو دوست على حاجة آمنة بتتعلّم بعلامة صح خضرا وبيقولك ليه آمنة، في المرحلتين (الموقع والمخزن).",
+    "🚶 المخزن كمان فيه عامل ماشي والناس بتتحرك زي الموقع."
   ],
   "history": [
+    {
+      "versionCode": 24,
+      "versionName": "8.3",
+      "date": "2026-12-12",
+      "notes": [
+        "👨‍💻 جديد: «عن المطوّر» — مين عمل التطبيق ورقم تليفونه، وزراير واتساب واتصال، و«اقترح ميزة» و«بلّغ عن مشكلة»."
+      ]
+    },
     {
       "versionCode": 23,
       "versionName": "8.2",

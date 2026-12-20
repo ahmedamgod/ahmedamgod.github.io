@@ -173,7 +173,8 @@ SCENES.wh = {
   <path d="M190 430 H262 V490 H190Z" fill="#facc15"/><rect x="252" y="436" width="20" height="54" rx="4" fill="#ca8a04"/><rect x="196" y="440" width="24" height="16" rx="2" fill="#fde68a"/>
   <circle cx="208" cy="496" r="15" fill="#111827"/><circle cx="208" cy="496" r="6" fill="#9ca3af"/><circle cx="252" cy="497" r="13" fill="#111827"/><circle cx="252" cy="497" r="5" fill="#9ca3af"/>
   ${W(152, 488, { s: .82, pose: 'up', shirt: '#9333ea' })}
-  <!-- decoy worker -->
+  <!-- decoy workers -->
+  ${walker(30, 150, 408, { s: .72, vest: true, shirt: '#15803d' }, 10, 'عامل ماشي في الممر لابس سترة عاكسة')}
   ${W(96, 470, { vest: true })}
   <!-- wet floor -->
   <ellipse cx="75" cy="546" rx="50" ry="14" fill="#93c5fd" opacity=".85"/><ellipse cx="62" cy="542" rx="20" ry="4" fill="#fff" opacity=".6"/><ellipse cx="100" cy="550" rx="9" ry="2.5" fill="#fff" opacity=".5"/>

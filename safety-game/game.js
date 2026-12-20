@@ -386,8 +386,8 @@ function hunt(l, api) {
     <div class="scene"><svg viewBox="0 0 400 600" id="sv">${sc.draw()}
       <g id="marks"></g>
       <g id="hits">${SAFE.map(f => `<circle class="safe" data-t="${f.t}" cx="${f.x}" cy="${f.y}" r="${f.r}" fill="rgba(0,0,0,0)"/>`).join('')}
-        ${H.map(h => zs(h).map(([x, y, r]) => `<circle class="hit" data-id="${h.id}" cx="${x}" cy="${y}" r="${r}" fill="rgba(0,0,0,0)"/>`).join('')).join('')}</g></svg></div>
-    <div class="h-fb" id="hfb"></div>
+        ${H.map(h => zs(h).map(([x, y, r]) => `<circle class="hit" data-id="${h.id}" cx="${x}" cy="${y}" r="${r}" fill="rgba(0,0,0,0)"/>`).join('')).join('')}</g></svg>
+      <div class="h-fb" id="hfb"></div></div>
     <div class="row gap"><button class="btn ghost sm" id="hint">💡 تلميح (${hints})</button><span class="mut sm">التلميح بياخد 10 ثواني</span></div>`;
   hud();
   const sv = $('#sv'), marks = $('#marks');
@@ -414,8 +414,12 @@ function hunt(l, api) {
       const sf = e.target.closest('.safe');
       fb(sf ? `✖ لأ، ده <b>آمن</b> ✔ ${sf.dataset.t}` : '✖ مفيش خطر في المكان ده. بص على اللي حواليه كويس', 'bad');
       const p = pt(e); hearts--; sfx.bad(); buzz([40, 30, 40]); hud();
+      if (sf) { const sp = p;
+        marks.insertAdjacentHTML('beforeend', `<g class="safe-m"><circle cx="${sp.x}" cy="${sp.y}" r="22" fill="rgba(34,197,94,.18)" stroke="#22c55e" stroke-width="3" stroke-dasharray="6 4"/><circle cx="${sp.x + 16}" cy="${sp.y - 16}" r="10" fill="#22c55e"/><path d="M${sp.x + 11} ${sp.y - 16} l3.5 3.5 l6 -7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></g>`);
+        const sm = marks.lastElementChild; setTimeout(() => sm.remove(), 2400); }
+      else {
       marks.insertAdjacentHTML('beforeend', `<g class="miss"><circle cx="${p.x}" cy="${p.y}" r="16" fill="rgba(239,68,68,.25)" stroke="#ef4444" stroke-width="3"/><path d="M${p.x - 6} ${p.y - 6} l12 12 M${p.x + 6} ${p.y - 6} l-12 12" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/></g>`);
-      const m = marks.lastElementChild; setTimeout(() => m.remove(), 900);
+      const m = marks.lastElementChild; setTimeout(() => m.remove(), 900); }
       $('.scene').classList.add('shake'); setTimeout(() => $('.scene') && $('.scene').classList.remove('shake'), 400);
       if (hearts <= 0) { paused = true; sheet({ ok: false, title: 'خلصت القلوب!', text: 'ركّز في الصورة أكتر المرة الجاية. هنراجع المخاطر اللي فاتتك في النتيجة.', btn: 'النتيجة' }, end); }
     }
@@ -859,7 +863,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=25').then(m => m.startWorld({
+  import('./world.js?v=26').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -870,7 +874,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=25').then(m => m.startSolar({
+  import('./solar.js?v=26').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
