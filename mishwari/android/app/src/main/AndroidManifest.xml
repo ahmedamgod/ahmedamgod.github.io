@@ -19,6 +19,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- GPS auto steps (Geo.java): geofences need location "Allow all the time" -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <!-- Android 11+: lets the app find the phone text-to-speech engine (speechSynthesis) -->
@@ -68,6 +69,7 @@
         <service android:name=".Bubble" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating shortcut bubble the user turned on: records work steps and voice notes over other apps" />
         </service>
+        <service android:name=".GeoWatch" android:exported="false" android:foregroundServiceType="location" />
         <service android:name=".VoiceJob" android:exported="false" android:permission="android.permission.BIND_JOB_SERVICE" />
         <receiver android:name=".Boot" android:exported="false">
             <intent-filter>

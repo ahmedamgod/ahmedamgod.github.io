@@ -22,6 +22,6 @@ public class GeoReceiver extends BroadcastReceiver {
         long t = l != null && l.getTime() > 0 && Math.abs(System.currentTimeMillis() - l.getTime()) < 3 * 3600_000L ? l.getTime() : System.currentTimeMillis();
         List<Geofence> fs = ev.getTriggeringGeofences();
         if (fs == null) return;
-        for (Geofence f : fs) Geo.crossed(c, f.getRequestId(), tr == Geofence.GEOFENCE_TRANSITION_ENTER, t);
+        for (Geofence f : fs) Geo.at(c, f.getRequestId(), tr == Geofence.GEOFENCE_TRANSITION_ENTER, t); // same state as GeoWatch: never twice
     }
 }

@@ -868,7 +868,7 @@ function navUI() { const b = $("#backBtn"); if (b) b.hidden = !NAV.some(e => !e.
 const GEO_R = { home: 150, site: 300 };
 let leafletP = null;
 /** Leaflet: our own copy first, then two CDNs (if one is blocked / not cached on the phone). */
-function leaflet() {
+function loadLeaflet() { // not "leaflet": Leaflet itself sets window.leaflet
   if (window.L && L.map) return Promise.resolve();
   const SRC = [["lib/leaflet/leaflet.js?v=194", "lib/leaflet/leaflet.css?v=194"],
     ["https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js", "https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"],
@@ -886,12 +886,13 @@ function leaflet() {
 async function geoMap(kind, at, other, after) {
   const home = kind === "home", nm = home ? "البيت" : "الموقع";
   toast("بفتح الخريطة…");
-  try { await leaflet(); } catch (e) { return toast(navigator.onLine ? "الخريطة مش راضية تحمّل، اقفل التطبيق وافتحه وجرّب تاني" : "محتاج نت عشان الخريطة"); }
+  try { await loadLeaflet(); } catch (e) { return toast(navigator.onLine ? "الخريطة مش راضية تحمّل، اقفل التطبيق وافتحه وجرّب تاني" : "محتاج نت عشان الخريطة"); }
   sheet(`<h3>${home ? "🏠" : "🏗️"} حدّد ${nm} على الخريطة</h3>
     <small class="mut mHint">دوس على الخريطة أو اسحب النقطة لمكان ${nm}، وكبّر أو صغّر الدايرة من الشريط أو اسحب النقطة البيضا اللي على طرفها. لما تدخل أو تخرج من الدايرة دي بيتسجل.</small>
     <div class="gmWrap"><div id="gMap"></div>
       <div class="gmTop"><button class="chip on" data-ly="map">🗺️ خريطة</button><button class="chip" data-ly="sat">🛰️ قمر صناعي</button></div>
-      <button class="gmMe" id="gMe" title="مكاني">📍</button></div>
+      <button class="gmMe" id="gMe" title="مكاني">🎯</button></div>
+    <button class="btn wide" id="gHere">📌 حط النقطة على مكاني دلوقتي</button>
     <label class="gmR">المساحة حواليه: <b id="gRv"></b><input type="range" id="gR" min="50" max="1000" step="10"></label>
     <div class="btns"><button class="btn pri" id="gSave">💾 احفظ ${nm}</button><button class="btn" id="gNo">إلغاء</button></div>`);
   $("#gNo").onclick = closeSheet;
@@ -929,16 +930,37 @@ async function geoMap(kind, at, other, after) {
   $("#gR").oninput = e => { r = +e.target.value; showR(); if (ring) { ring.setRadius(r); edge.setLatLng(edgeAt(dot.getLatLng())); } };
   $("#gR").onchange = () => fit();
   showR();
-  const me = (quiet) => {
-    if (!navigator.geolocation) return quiet || toast("مش لاقي GPS");
-    quiet || toast("بجيب مكانك…");
-    navigator.geolocation.getCurrentPosition(p => {
-      const c = L.latLng(p.coords.latitude, p.coords.longitude);
-      if (!dot || !quiet) { put(c); fit(true); } else map.setView(c, 17);
-    }, () => quiet || toast("مش لاقي مكانك، حرّك الخريطة بإيدك"), { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+  // you, live (like Google Maps): blue dot + how sure the GPS is + the way you face / walk
+  let my = null, myAcc = null, myDot = null, head = null, first = !at && !other, wid = null;
+  const coneHTML = () => `<div class="me"><i class="cone" style="${head == null ? "display:none" : `transform:rotate(${head}deg)`}"></i><b></b></div>`;
+  const drawMe = () => {
+    if (!my) return;
+    if (!myDot) {
+      myAcc = L.circle(my, { radius: my.acc, color: "#4285f4", weight: 1, fillColor: "#4285f4", fillOpacity: .12, interactive: false }).addTo(map);
+      myDot = L.marker(my, { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: "gmMeI", html: coneHTML(), iconSize: [80, 80], iconAnchor: [40, 40] }) }).addTo(map);
+    } else { myDot.setLatLng(my); myAcc.setLatLng(my).setRadius(my.acc); }
+    const cone = myDot.getElement() && myDot.getElement().querySelector(".cone");
+    if (cone) { cone.style.display = head == null ? "none" : ""; if (head != null) cone.style.transform = `rotate(${head}deg)`; }
   };
-  $("#gMe").onclick = () => me(false);
-  if (!at && !other) me(true);
+  const alive = () => !!document.getElementById("gMap");
+  if (navigator.geolocation) wid = navigator.geolocation.watchPosition(pos => {
+    if (!alive()) { navigator.geolocation.clearWatch(wid); return; }
+    const c = pos.coords; my = L.latLng(c.latitude, c.longitude); my.acc = Math.min(c.accuracy || 30, 500);
+    if (c.heading != null && !isNaN(c.heading) && (c.speed || 0) > .7) head = c.heading; // walking / driving: the real direction
+    drawMe();
+    if (first) { first = false; map.setView(my, 17); }
+  }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  const compass = e => {
+    if (!alive()) { removeEventListener("deviceorientationabsolute", compass); removeEventListener("deviceorientation", compass); return; }
+    let h = e.webkitCompassHeading != null ? e.webkitCompassHeading : e.absolute || e.type === "deviceorientationabsolute" ? 360 - (e.alpha || 0) : null;
+    if (h == null) return;
+    h = (h + (screen.orientation ? screen.orientation.angle || 0 : 0)) % 360;
+    head = head == null ? h : head + ((((h - head) % 360) + 540) % 360 - 180) * .3; // smooth
+    drawMe();
+  };
+  addEventListener("deviceorientationabsolute", compass); addEventListener("deviceorientation", compass);
+  $("#gMe").onclick = () => my ? map.setView(my, Math.max(map.getZoom(), 17)) : toast("لسه بدوّر على مكانك… اطلع في مكان مفتوح");
+  $("#gHere").onclick = () => { if (!my) return toast("لسه بدوّر على مكانك…"); put(my); fit(true); toast(`اتحطت على مكانك (دقة ${Math.round(my.acc)} متر)`); };
   setTimeout(() => { map.invalidateSize(); fit(!!at); }, 300);
   $("#gSave").onclick = () => {
     if (!dot) return toast(`دوس على الخريطة في مكان ${nm} الأول`);
@@ -1166,6 +1188,14 @@ async function init() {
       $("#geoPermBtn").hidden = !need; $("#geoPermNote").hidden = !need;
       $("#geoPermNote").innerHTML = g.perm === "bg" ? "محتاج المكان يكون شغال طول الوقت: دوس الزرار واختار <b>Allow all the time</b>" : "محتاج إذن المكان الأول";
       $("#geoHome").textContent = place(g.home, "home"); $("#geoSite").textContent = place(g.site, "site");
+      const nowEl = $("#geoNow"); let last = null; try { last = JSON.parse(g.last || "null"); } catch (e) {}
+      nowEl.hidden = !g.on || !("watch" in g);
+      if (!nowEl.hidden) {
+        const where = g.inHome === 1 ? "🏠 في البيت" : g.inSite === 1 ? "🏗️ في الموقع" : (g.inHome === 0 || g.inSite === 0) ? "🛣️ برّه البيت والموقع" : "لسه بيحدد";
+        const ago = last ? Math.round((Date.now() - last.t) / 60000) : null;
+        nowEl.innerHTML = !g.watch ? "⚠️ المتابعة واقفة: اسمح بالمكان «Allow all the time» واحفظ البيت أو الموقع"
+          : `📡 دلوقتي: <b>${where}</b>${ago != null ? ` • آخر مكان من ${ago < 1 ? "أقل من دقيقة" : ago + " دقيقة"} (دقة ${last.acc} متر)` : ""}`;
+      }
     };
     window.mishwariGeo = j => {
       let r = {}; try { r = JSON.parse(j); } catch (e) {}

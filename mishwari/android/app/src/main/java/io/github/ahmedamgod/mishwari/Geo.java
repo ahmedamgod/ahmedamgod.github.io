@@ -11,6 +11,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.location.Location;
 import android.os.Build;
 
 import com.google.android.gms.location.Geofence;
@@ -46,7 +47,9 @@ final class Geo {
         SharedPreferences p = prefs(c);
         try {
             return new JSONObject().put("on", p.getBoolean("on", false)).put("perm", perm(c))
-                    .put("home", p.getString("home", "")).put("site", p.getString("site", ""));
+                    .put("home", p.getString("home", "")).put("site", p.getString("site", ""))
+                    .put("last", p.getString("last", "")).put("inHome", p.getInt("st_home", -1)).put("inSite", p.getInt("st_site", -1))
+                    .put("watch", wantWatch(c));
         } catch (Exception e) { return new JSONObject(); }
     }
 
@@ -73,6 +76,7 @@ final class Geo {
         try { gc = LocationServices.getGeofencingClient(c); } catch (Throwable t) { return; }
         SharedPreferences p = prefs(c);
         try { gc.removeGeofences(fenceIntent(c)); } catch (Throwable ignored) { }
+        watch(c);
         if (!p.getBoolean("on", false) || !"ok".equals(perm(c))) return;
         List<Geofence> fs = new ArrayList<>();
         for (String k : new String[]{"home", "site"}) {
@@ -102,9 +106,54 @@ final class Geo {
     static void setPlace(Context c, String kind, double lat, double lng, double r) {
         try {
             String at = new JSONObject().put("lat", lat).put("lng", lng).put("r", Math.max(30, Math.min(3000, r))).put("map", 1).toString();
-            prefs(c).edit().putString(kind, at).apply();
+            prefs(c).edit().putString(kind, at).remove("st_" + kind).apply();
         } catch (Exception ignored) { }
         register(c);
+    }
+
+    /** GeoWatch should run: on, "all the time" location, at least one place saved. */
+    static boolean wantWatch(Context c) {
+        SharedPreferences p = prefs(c);
+        return p.getBoolean("on", false) && "ok".equals(perm(c)) && (!p.getString("home", "").isEmpty() || !p.getString("site", "").isEmpty());
+    }
+
+    static void watch(Context c) {
+        Intent i = new Intent(c, GeoWatch.class);
+        if (wantWatch(c)) { try { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i); } catch (Throwable ignored) { } }
+        else try { c.stopService(i); } catch (Throwable ignored) { }
+    }
+
+    /** A fix from GeoWatch: inside a place = closer than its radius, outside = farther than radius + margin (GPS jumps). */
+    static void fix(Context c, Location l) {
+        if (l == null) return;
+        SharedPreferences p = prefs(c);
+        float acc = l.hasAccuracy() ? l.getAccuracy() : 50;
+        long t = l.getTime() > 0 && Math.abs(System.currentTimeMillis() - l.getTime()) < 600_000L ? l.getTime() : System.currentTimeMillis();
+        try { p.edit().putString("last", new JSONObject().put("lat", l.getLatitude()).put("lng", l.getLongitude()).put("acc", Math.round(acc)).put("t", t).toString()).apply(); } catch (Exception ignored) { }
+        // the alarm can be late on Xiaomi: a fix after the wait confirms it too
+        JSONObject pd = pending(c);
+        if (pd != null && pd.optLong("due") > 0 && System.currentTimeMillis() >= pd.optLong("due")) confirm(c);
+        if (acc > 120) return; // too rough to decide
+        for (String k : new String[]{"home", "site"}) {
+            try {
+                JSONObject at = new JSONObject(p.getString(k, ""));
+                float[] d = new float[1];
+                Location.distanceBetween(at.getDouble("lat"), at.getDouble("lng"), l.getLatitude(), l.getLongitude(), d);
+                float r = radius(k, at);
+                if (d[0] < r) at(c, k, true, t);
+                else if (d[0] > r + Math.max(30, acc)) at(c, k, false, t);
+            } catch (Exception ignored) { }
+        }
+    }
+
+    /** Inside / outside a place, from GeoWatch or a geofence. Acts only when it changes (the first answer just sets it). */
+    static synchronized void at(Context c, String fence, boolean inside, long t) {
+        SharedPreferences p = prefs(c);
+        int was = p.getInt("st_" + fence, -1), now = inside ? 1 : 0;
+        if (was == now) return;
+        p.edit().putInt("st_" + fence, now).apply();
+        if (was == -1) return;
+        crossed(c, fence, inside, t);
     }
 
     interface Done { void run(String json); }
@@ -123,7 +172,7 @@ final class Geo {
                             JSONObject o = new JSONObject().put("lat", l.getLatitude()).put("lng", l.getLongitude()).put("acc", l.getAccuracy());
                             try { double r0 = new JSONObject(prefs(c).getString(kind, "")).optDouble("r", 0); if (r0 > 0) o.put("r", r0); } catch (Exception ignored) { }
                             String at = o.toString();
-                            prefs(c).edit().putString(kind, at).apply();
+                            prefs(c).edit().putString(kind, at).remove("st_" + kind).apply();
                             register(c);
                             done.run(new JSONObject().put("ok", kind).put("acc", Math.round(l.getAccuracy())).toString());
                         } catch (Exception e) { done.run("{\"err\":\"x\"}"); }
@@ -173,7 +222,7 @@ final class Geo {
     }
 
     static void setPending(Context c, String k, long t, int minutes) {
-        try { prefs(c).edit().putString("pend", new JSONObject().put("k", k).put("t", t).toString()).apply(); } catch (Exception ignored) { }
+        try { prefs(c).edit().putString("pend", new JSONObject().put("k", k).put("t", t).put("due", System.currentTimeMillis() + minutes * 60_000L).toString()).apply(); } catch (Exception ignored) { }
         AlarmManager am = c.getSystemService(AlarmManager.class);
         am.set(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + minutes * 60_000L, confirmIntent(c));
     }

@@ -38,7 +38,7 @@ public class MainActivity extends WebShell {
         }, "MishwariWidget");
         web.addJavascriptInterface(new Object() {
             @JavascriptInterface public String version() { return Updater.myName(MainActivity.this); }
-            /** GPS auto steps (Geo.java). geoState → {on, perm: ok|fine|bg, home, site}; geoHere(kind) answers window.mishwariGeo(json). */
+            /** GPS auto steps (Geo.java). geoState → {on, perm: ok|fine|bg, home, site, last, inHome, inSite, watch}; geoHere(kind) answers window.mishwariGeo(json). */
             @JavascriptInterface public String geoState() { return Geo.state(MainActivity.this).toString(); }
             @JavascriptInterface public void geoOn(boolean on) { Geo.setOn(MainActivity.this, on); }
             @JavascriptInterface public void geoPerm() { runOnUiThread(() -> askGeo()); }
