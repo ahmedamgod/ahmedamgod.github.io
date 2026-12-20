@@ -93,11 +93,11 @@ footer{text-align:center;color:var(--mut);font-size:12px;margin-top:22px;opacity
 .instr{margin:4px 0 10px;line-height:1.7;color:#dbe4ff}
 .scene{position:relative;border-radius:20px;overflow:hidden;border:3px solid rgba(255,255,255,.18);box-shadow:0 14px 30px rgba(0,0,0,.4);background:#000}
 .scene svg{display:block;width:100%;height:auto;touch-action:manipulation}
-.hit{cursor:pointer}
-.mark{animation:pop .35s cubic-bezier(.2,1.6,.4,1);transform-box:fill-box;transform-origin:center}
+.hz,.sf{cursor:pointer}#marks{pointer-events:none}
+.mark:not(use){animation:pop .35s cubic-bezier(.2,1.6,.4,1);transform-box:fill-box;transform-origin:center}
 .miss{animation:fadeOut .9s forwards}
 @keyframes fadeOut{0%{opacity:1}70%{opacity:1}100%{opacity:0}}
-.hintc{animation:spin 2.6s linear;transform-box:fill-box;transform-origin:center}
+.hintc{animation:hintB .65s ease-in-out 4 alternate}@keyframes hintB{from{opacity:1}to{opacity:.25}}.mark.lost{animation:hintB .8s ease-in-out infinite alternate}
 @keyframes spin{to{transform:rotate(180deg)}}
 .spark{animation:blink .35s steps(2) infinite}
 @keyframes blink{50%{opacity:.1}}
@@ -350,7 +350,7 @@ body{-webkit-touch-callout:none}
 @keyframes wob{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
 @keyframes stepB{from{transform:translateY(0)}to{transform:translateY(-2.5px)}}
 .h-fb{position:absolute;top:8px;left:8px;right:8px;margin:0;padding:8px 12px;border-radius:14px;text-align:center;font-weight:800;font-size:15px;line-height:1.6;opacity:0;transform:translateY(-8px);transition:.25s;pointer-events:none;box-shadow:0 6px 16px rgba(0,0,0,.35)}
-.h-fb.on{opacity:1;transform:none}.h-fb.ok{background:rgba(21,128,61,.94);color:#fff}.h-fb.bad{background:rgba(185,28,28,.94);color:#fff}
+.h-fb.low{top:auto;bottom:8px}.h-fb.on{opacity:1;transform:none}.h-fb.ok{background:rgba(21,128,61,.94);color:#fff}.h-fb.bad{background:rgba(185,28,28,.94);color:#fff}
 @media (prefers-reduced-motion:reduce){.scene .idle,.scene .walk{animation:none}}
 
 /* home: scroll-down hint for new players */

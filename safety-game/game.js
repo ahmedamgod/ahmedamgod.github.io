@@ -27,16 +27,16 @@ const LEVELS = [
 const PPE_TASKS = [
   { name: 'تركيب شدّة على سقالة ارتفاع 8 متر', icon: '🏗️', req: ['helmet', 'harness', 'boots'], ok: ['vest', 'gloves', 'goggles', 'earmuffs'],
     why: 'الشغل على ارتفاع: خوذة، حزام أمان كامل متربط في نقطة ثابتة أعلى من مستوى الوسط، وسيفتي شوز. الجوانتي والسديري زيادة خير.' },
-  { name: 'لحام كهربا في ورشة الحدادة', icon: '🔥', req: ['shield', 'gloves', 'boots'], ok: ['helmet', 'respirator', 'earmuffs', 'goggles'],
+  { name: 'لحام كهربا في ورشة الحدادة', icon: '🔥', req: ['shield', 'gloves', 'boots'], ok: ['helmet', 'respirator', 'earmuffs', 'goggles'], bad: ['vest', 'coverall'],
     why: 'اللحام محتاج ماسك لحام يحمي عينك من الأشعة، وجوانتي جلد، وسيفتي شوز. السديري الصناعي والبدلة البلاستيك ممكن يسيحوا أو يولّعوا من الشرر!' },
   { name: 'تكسير خرسانة بالهيلتي (جاك همر)', icon: '🔨', req: ['helmet', 'earmuffs', 'goggles', 'gloves', 'boots'], ok: ['vest', 'respirator', 'shield'],
     why: 'التكسير فيه دوشة عالية (واقي سمع)، شظايا (نضارة)، اهتزاز (جوانتي)، وحاجات بتقع (خوذة وسيفتي شوز). الكمامة كويسة عشان التراب.' },
   { name: 'نقل وتفريغ مواد كيماوية', icon: '🧪', req: ['coverall', 'respirator', 'goggles', 'gloves', 'boots'], ok: ['helmet', 'shield'],
     why: 'الكيماويات: بدلة كيماويات، كمامة بفلتر مناسب، نضارة محكمة، جوانتي مقاوم للكيماويات، وبوت. وارجع دايمًا لصحيفة البيانات SDS.' },
-  { name: 'قطع حديد بالصاروخ (جرايندر)', icon: '⚙️', req: ['goggles', 'earmuffs', 'gloves', 'boots'], ok: ['shield', 'helmet', 'vest', 'respirator'],
+  { name: 'قطع حديد بالصاروخ (جرايندر)', icon: '⚙️', req: ['goggles', 'earmuffs', 'gloves', 'boots'], ok: ['shield', 'helmet', 'vest', 'respirator'], bad: ['coverall'],
     why: 'الجرايندر بيطيّر شرر وشظايا وصوته عالي: نضارة، واقي سمع، جوانتي، وسيفتي شوز. ولو لابس وش واقي (Face shield) برضه النضارة تحته إجبارية: الوش الواقي مفتوح من تحت ومن الجناب، ولما ترفعه الشظية تدخل عينك علطول. هو حماية زيادة للوش، مش بديل للنضارة.' },
-  { name: 'مرور في الموقع وسط معدات تقيلة', icon: '🚧', req: ['helmet', 'vest', 'boots'], ok: ['goggles', 'gloves', 'earmuffs'],
-    why: 'الحد الأدنى في أي موقع: خوذة، سديري عاكس عشان السواقين يشوفوك، وسيفتي شوز.' },
+  { name: 'مرور في الموقع وسط معدات تقيلة', icon: '🚧', req: ['helmet', 'vest', 'boots'], ok: ['goggles', 'gloves', 'earmuffs', 'respirator'],
+    why: 'الحد الأدنى في أي موقع: خوذة، سديري عاكس عشان السواقين يشوفوك، وسيفتي شوز. ولو المعدات بتطيّر تراب كتير، كمامة التراب اختيار كويس جدًا.' },
 ];
 
 const FIRES = [
@@ -377,60 +377,78 @@ function finish(i, score, learn = [], x = null) {
 
 // ---------- mode: hazard hunt ----------
 function hunt(l, api) {
-  const sc = SCENES[l.scene], H = sc.hazards, n = H.length, SAFE = sc.safe || [];
-  const zs = h => h.z || [[h.x, h.y, h.r]];
+  // hazards and safe objects are the drawings themselves (.hz / .sf groups in art.js): a tap anywhere on the shape counts,
+  // with a small tolerance ring around it; found = colored outline (SVG filter) around the real shape
+  const sc = SCENES[l.scene], H = sc.hazards, n = H.length;
   const found = new Set(); let hearts = 5, time = 120, paused = false, hints = 2, over = false;
   const hud = () => api.hud(`<span class="pill">❤️ ${hearts}</span><span class="pill ${time <= 15 ? 'warn' : ''}">⏱ ${time}</span><span class="pill">🔍 ${found.size}/${n}</span>`);
+  const olf = (id, c) => `<filter id="${id}" x="-25%" y="-25%" width="150%" height="150%"><feMorphology in="SourceAlpha" operator="dilate" radius="5.5" result="a"/><feFlood flood-color="#fff"/><feComposite in2="a" operator="in" result="aw"/><feMorphology in="SourceAlpha" operator="dilate" radius="3.4" result="b"/><feFlood flood-color="${c}"/><feComposite in2="b" operator="in" result="bc"/><feMerge result="m"><feMergeNode in="aw"/><feMergeNode in="bc"/></feMerge><feComposite in="m" in2="SourceAlpha" operator="out"/></filter>`;
   api.area.innerHTML = `
     <p class="instr">دوّر على <b>${n} مخاطر</b> في الصورة ودوس عليها. خلّي بالك: الضغطة الغلط بتاخد منك قلب ❤️</p>
-    <div class="scene"><svg viewBox="0 0 400 600" id="sv">${sc.draw()}
-      <g id="marks"></g>
-      <g id="hits">${SAFE.map(f => `<circle class="safe" data-t="${f.t}" cx="${f.x}" cy="${f.y}" r="${f.r}" fill="rgba(0,0,0,0)"/>`).join('')}
-        ${H.map(h => zs(h).map(([x, y, r]) => `<circle class="hit" data-id="${h.id}" cx="${x}" cy="${y}" r="${r}" fill="rgba(0,0,0,0)"/>`).join('')).join('')}</g></svg>
+    <div class="scene"><svg viewBox="0 0 400 600" id="sv"><defs>${olf('ol-ok', '#16a34a')}${olf('ol-bad', '#ef4444')}${olf('ol-hint', '#facc15')}</defs>${sc.draw()}
+      <g id="marks"></g></svg>
       <div class="h-fb" id="hfb"></div></div>
     <div class="row gap"><button class="btn ghost sm" id="hint">💡 تلميح (${hints})</button><span class="mut sm">التلميح بياخد 10 ثواني</span></div>`;
   hud();
   const sv = $('#sv'), marks = $('#marks');
   const pt = e => { const p = sv.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(sv.getScreenCTM().inverse()); };
-  let fbT; const fb = (h, k) => { const f = $('#hfb'); if (!f) return; f.innerHTML = h; f.className = 'h-fb on ' + k; clearTimeout(fbT); fbT = setTimeout(() => f.classList.remove('on'), 2600); };
+  let fbT, fbLow = false; const fb = (h, k) => { const f = $('#hfb'); if (!f) return; f.innerHTML = h; f.className = 'h-fb on ' + k + (fbLow ? ' low' : ''); clearTimeout(fbT); fbT = setTimeout(() => f.classList.remove('on'), 2600); };
+  const grp = id => sv.querySelector(`#hz-${id}`);
+  // outline = a <use> copy of the shape on top of everything, drawn through an outline-only filter
+  const outline = (el, f, cls = 'mark') => {
+    if (!el.id) el.id = 'sf' + Math.random().toString(36).slice(2, 8);
+    marks.insertAdjacentHTML('beforeend', `<use class="${cls}" href="#${el.id}" filter="url(#${f})"/>`);
+    return marks.lastElementChild;
+  };
+  const box = el => { const r = el.getBoundingClientRect(), m = sv.getScreenCTM().inverse(), q = sv.createSVGPoint();
+    q.x = r.right; q.y = r.top; const a = q.matrixTransform(m); q.x = r.left; q.y = r.bottom; const c = q.matrixTransform(m);
+    return { x1: Math.min(a.x, c.x), x2: Math.max(a.x, c.x), y1: Math.min(a.y, c.y) }; };
+  const check = (el, col) => { const b = box(el), x = Math.min(386, Math.max(14, b.x2)), y = Math.max(14, b.y1);
+    marks.insertAdjacentHTML('beforeend', `<g class="mark"><circle cx="${x}" cy="${y}" r="12" fill="${col}" stroke="#fff" stroke-width="2"/><path d="M${x - 5.5} ${y} l4 4 l7.5 -8.5" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/></g>`);
+    return marks.lastElementChild; };
+  // what is under the finger: the shape itself first, then a small ring around the tap (fingers are fat)
+  const at = (x, y, sel) => { const el = document.elementFromPoint(x, y); return el && sv.contains(el) ? el.closest(sel) : null; };
+  const ring = (x, y, sel, rad) => { for (const r of rad) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, g = at(x + Math.cos(a) * r, y + Math.sin(a) * r, sel); if (g) return g; } return null; };
+  const pick = e => { const x = e.clientX, y = e.clientY;
+    let g = at(x, y, '.hz') || ring(x, y, '.hz', [8]); if (g) return g;
+    g = at(x, y, '.sf'); if (g) return g;
+    return ring(x, y, '.hz', [14, 20]) || ring(x, y, '.sf', [10]); };
   const end = () => {
     if (over) return; over = true;
     const miss = H.filter(h => !found.has(h.id));
-    if (miss.length) { marks.insertAdjacentHTML('beforeend', miss.map(h => `<g class="mark">${zs(h).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(239,68,68,.22)" stroke="#ef4444" stroke-width="3" stroke-dasharray="7 5"/>`).join('')}</g>`).join(''));
+    if (miss.length) { miss.forEach(h => { const g = grp(h.id); if (g) { outline(g, 'ol-bad', 'mark lost'); g.classList.add('lostg'); } });
       fb(`👀 دي المخاطر اللي فاتتك (${miss.length})`, 'bad'); }
     const score = (found.size / n) * .85 + (hearts / 5) * .15 * (found.size / n);
     later(() => api.end(score, H.map(h => ({ ok: found.has(h.id), t: h.t, tip: h.tip }))), miss.length ? 2600 : 400);
   };
   sv.addEventListener('click', e => {
     if (paused || over) return;
-    const hit = e.target.closest('.hit');
-    if (hit && !found.has(hit.dataset.id)) {
-      const h = H.find(x => x.id === hit.dataset.id); found.add(h.id);
-      marks.insertAdjacentHTML('beforeend', `<g class="mark">${zs(h).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(34,197,94,.2)" stroke="#22c55e" stroke-width="3"/>`).join('')}
-        <circle cx="${h.x + h.r * .7}" cy="${h.y - h.r * .7}" r="13" fill="#22c55e" stroke="#fff" stroke-width="2"/><path d="M${h.x + h.r * .7 - 6} ${h.y - h.r * .7} l4.5 4.5 l8 -9" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round"/></g>`);
+    fbLow = pt(e).y < 300; // message on the other half, away from the finger and the shape
+    const g = pick(e);
+    if (g && g.classList.contains('hz')) {
+      if (found.has(g.dataset.id)) { fb('👌 لقيت ده قبل كده، دوّر على غيره', 'ok'); return; }
+      const h = H.find(x => x.id === g.dataset.id); found.add(h.id);
+      outline(g, 'ol-ok'); check(g, '#16a34a');
       sfx.ok(); buzz(20); hud(); paused = true; fb(`✔ صح! ${h.t}`, 'ok');
       sheet({ ok: true, title: h.t, text: h.tip, btn: found.size === n ? 'النتيجة 🎉' : 'كمّل التدوير' }, () => { paused = false; if (found.size === n) end(); });
-    } else if (!hit) {
-      const sf = e.target.closest('.safe');
-      fb(sf ? `✖ لأ، ده <b>آمن</b> ✔ ${sf.dataset.t}` : '✖ مفيش خطر في المكان ده. بص على اللي حواليه كويس', 'bad');
-      const p = pt(e); hearts--; sfx.bad(); buzz([40, 30, 40]); hud();
-      if (sf) { const sp = p;
-        marks.insertAdjacentHTML('beforeend', `<g class="safe-m"><circle cx="${sp.x}" cy="${sp.y}" r="22" fill="rgba(34,197,94,.18)" stroke="#22c55e" stroke-width="3" stroke-dasharray="6 4"/><circle cx="${sp.x + 16}" cy="${sp.y - 16}" r="10" fill="#22c55e"/><path d="M${sp.x + 11} ${sp.y - 16} l3.5 3.5 l6 -7" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></g>`);
-        const sm = marks.lastElementChild; setTimeout(() => sm.remove(), 2400); }
-      else {
+      return;
+    }
+    fb(g ? `✖ لأ، ده <b>آمن</b> ✔ ${g.dataset.t}` : '✖ مفيش خطر في المكان ده. بص على اللي حواليه كويس', 'bad');
+    const p = pt(e); hearts--; sfx.bad(); buzz([40, 30, 40]); hud();
+    if (g) { const o = outline(g, 'ol-ok', 'safe-m'), c = check(g, '#16a34a'); c.classList.add('safe-m'); setTimeout(() => { o.remove(); c.remove(); }, 2400); }
+    else {
       marks.insertAdjacentHTML('beforeend', `<g class="miss"><circle cx="${p.x}" cy="${p.y}" r="16" fill="rgba(239,68,68,.25)" stroke="#ef4444" stroke-width="3"/><path d="M${p.x - 6} ${p.y - 6} l12 12 M${p.x + 6} ${p.y - 6} l-12 12" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/></g>`);
       const m = marks.lastElementChild; setTimeout(() => m.remove(), 900); }
-      $('.scene').classList.add('shake'); setTimeout(() => $('.scene') && $('.scene').classList.remove('shake'), 400);
-      if (hearts <= 0) { paused = true; sheet({ ok: false, title: 'خلصت القلوب!', text: 'ركّز في الصورة أكتر المرة الجاية. هنراجع المخاطر اللي فاتتك في النتيجة.', btn: 'النتيجة' }, end); }
-    }
+    $('.scene').classList.add('shake'); setTimeout(() => $('.scene') && $('.scene').classList.remove('shake'), 400);
+    if (hearts <= 0) { paused = true; sheet({ ok: false, title: 'خلصت القلوب!', text: 'ركّز في الصورة أكتر المرة الجاية. هنراجع المخاطر اللي فاتتك في النتيجة.', btn: 'النتيجة' }, end); }
   });
   $('#hint').onclick = () => {
     if (!hints || paused || over) return;
     const h = H.find(x => !found.has(x.id)); if (!h) return;
     hints--; time = Math.max(1, time - 10); hud(); sfx.click();
     $('#hint').textContent = `💡 تلميح (${hints})`;
-    marks.insertAdjacentHTML('beforeend', `<circle class="hintc" cx="${h.x}" cy="${h.y}" r="${h.r + 6}" fill="none" stroke="#fde047" stroke-width="5" stroke-dasharray="10 8"/>`);
-    const m = marks.lastElementChild; setTimeout(() => m.remove(), 2600);
+    const g = grp(h.id); if (!g) return;
+    const m = outline(g, 'ol-hint', 'hintc'); setTimeout(() => m.remove(), 2600);
   };
   every(() => {
     if (paused || over) return;
@@ -457,13 +475,14 @@ function ppe(l, api) {
     });
     $('#chk').onclick = () => {
       if (!sel.size) { toast('اختار المهمات الأول 👆'); return; }
-      const miss = t.req.filter(x => !sel.has(x)), wrong = [...sel].filter(x => !t.req.includes(x) && !t.ok.includes(x));
+      // wrong = PPE that is actually dangerous for this job (bad); anything else extra is only noted, no penalty
+      const miss = t.req.filter(x => !sel.has(x)), wrong = [...sel].filter(x => (t.bad || []).includes(x)), extra = [...sel].filter(x => !t.req.includes(x) && !t.ok.includes(x) && !(t.bad || []).includes(x));
       const good = !miss.length && !wrong.length, half = !good && miss.length <= 1 && !wrong.length;
       pts += good ? 1 : half ? .5 : 0;
       learn.push({ ok: good, t: t.name, tip: t.why });
       good ? sfx.ok() : sfx.bad();
       if (good) $('.dude').classList.add('ready');
-      const txt = (miss.length ? `<span class="tag no">ناقص: ${nm(miss)}</span>` : '') + (wrong.length ? `<span class="tag warn">مش مناسب هنا: ${nm(wrong)}</span>` : '') + `<br>${t.why}`;
+      const txt = (miss.length ? `<span class="tag no">ناقص: ${nm(miss)}</span>` : '') + (wrong.length ? `<span class="tag no">خطر هنا: ${nm(wrong)}</span>` : '') + (extra.length ? `<span class="tag warn">زيادة مش لازمة (مش غلط): ${nm(extra)}</span>` : '') + `<br>${t.why}`;
       sheet({ ok: good ? true : half ? undefined : false, title: good ? 'العامل جاهز وفي أمان! 👷✔' : half ? 'قربت جدًا!' : 'العامل مش محمي كفاية', text: txt, btn: r < tasks.length - 1 ? 'المهمة الجاية' : 'النتيجة' },
         () => { r++; r < tasks.length ? round() : api.end(pts / tasks.length, learn); });
     };
@@ -863,7 +882,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=26').then(m => m.startWorld({
+  import('./world.js?v=27').then(m => m.startWorld({
     tone, sfx, buzz,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -874,7 +893,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=26').then(m => m.startSolar({
+  import('./solar.js?v=27').then(m => m.startSolar({
     tone, sfx, buzz, day,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
