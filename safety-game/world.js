@@ -2,7 +2,7 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeLOD } from './chars.js?v=31';
+import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=32';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -126,10 +126,7 @@ export async function startWorld(o) {
 
   // ---------------- people ----------------
   function person(o = {}) { const g = animePerson(THREE, Object.assign({ skin: 0xd9a07a, vest: 0xff7a00 }, o)); scene.add(g); return g; }
-  function walkAnim(p, dt, spd) {
-    const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6);
-    u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; u.arms[1].rotation.z = 0;
-  }
+  const walkAnim = animeWalk;
   const poses = {
     hammer: (p, t) => { const u = p.userData; u.arms[1].rotation.x = -1.7 + Math.sin(t * 7 + u.ph) * .7; u.arms[0].rotation.x = -.6; },
     shovel: (p, t) => { const u = p.userData, s = Math.sin(t * 2.4 + u.ph); u.arms[0].rotation.x = u.arms[1].rotation.x = -.9 + s * .5; p.rotation.x = 0; },
@@ -148,16 +145,23 @@ export async function startWorld(o) {
   function worker(opts, x, y, z, ry, pose) { const p = person(opts); p.position.set(x, y, z); p.rotation.y = ry; npcs.push({ p, pose, kind: 'pose' }); return p; }
 
   // ---------------- building under construction ----------------
-  const conc = 0xb9bec7, slabC = 0x9ca3af;
+  const texM = (fn, rx, ry, w = 256, h = 256) => { const t = cv(w, h, fn); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return new THREE.MeshLambertMaterial({ map: t }); };
+  const concFn = (x, w, h) => { x.fillStyle = '#c3c7cd'; x.fillRect(0, 0, w, h); for (let k = 0; k < 2200; k++) { const v = Math.random() * 60 | 0; x.fillStyle = `rgba(${v},${v},${v},${Math.random() * .12})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    for (let y = 0; y < h; y += 64) { x.fillStyle = 'rgba(60,60,60,.25)'; x.fillRect(0, y, w, 2); } for (let k = 0; k < 14; k++) { x.fillStyle = 'rgba(70,70,70,.35)'; x.beginPath(); x.arc(Math.random() * w, Math.random() * h, 1.6, 0, 7); x.fill(); }
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(110,90,60,.12)'); x.fillStyle = g; x.fillRect(0, 0, w, h); };
+  const brickFn = (x, w, h) => { x.fillStyle = '#9a8e84'; x.fillRect(0, 0, w, h); const bh = h / 8, bw = w / 4;
+    for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) { const ox = (r % 2) * bw / 2, v = 150 + Math.random() * 40 | 0; x.fillStyle = `rgb(${v + 20},${v * .5 | 0},${v * .33 | 0})`; x.fillRect(c * bw + ox + 2, r * bh + 2, bw - 4, bh - 4); x.fillStyle = 'rgba(0,0,0,.08)'; x.fillRect(c * bw + ox + 2, r * bh + bh - 6, bw - 4, 4); } };
+  const CONC = texM(concFn, 1, 5), SLAB = texM(concFn, 6, 6), BRICK = texM(brickFn, 12, 3), BRICK1 = texM(brickFn, 1, 1);
+  const conc = CONC, slabC = SLAB;
   const BX = [-34, -27.3, -20.6, -14], BZ = [-36, -26, -16];
   for (const x of BX) for (const z of BZ) { box(.55, 10.8, .55, conc, x, 5.4, z); solid(x - .45, z - .45, x + .45, z + .45); for (const dx of [-.15, .15]) box(.05, 1.1, .05, 0x7c4a2d, x + dx, 11.3, z); }
-  occ.push(box(.3, 2.6, 19.5, 0xb85c3e, -34.1, 1.3, -26), box(19.5, 2.6, .3, 0xb85c3e, -24, 1.3, -36.1));
+  occ.push(box(.3, 2.6, 19.5, BRICK, -34.1, 1.3, -26), box(19.5, 2.6, .3, BRICK, -24, 1.3, -36.1));
   for (const y of [3.5, 7]) occ.push(box(20.6, .3, 20.6, slabC, -24, y, -26, scene, false));
   solid(-34.5, -36.5, -13.6, -35.7); solid(-34.5, -36.5, -33.7, -15.6);
   const rail = (x1, z1, x2, z2, y) => { const len = Math.hypot(x2 - x1, z2 - z1); for (const h of [.55, 1.05]) { const r = box(len, .07, .07, 0xfacc15, (x1 + x2) / 2, y + h, (z1 + z2) / 2); r.rotation.y = -Math.atan2(z2 - z1, x2 - x1); } };
   rail(-34.2, -15.8, -13.8, -15.8, 3.65); rail(-34.2, -36.2, -34.2, -15.8, 3.65); rail(-34.2, -36.2, -13.8, -36.2, 3.65); // NOT on the east edge (hazard)
   rail(-34.2, -15.8, -13.8, -15.8, 7.15); rail(-34.2, -36.2, -34.2, -15.8, 7.15); rail(-13.8, -36.2, -13.8, -15.8, 7.15); rail(-34.2, -36.2, -13.8, -36.2, 7.15);
-  for (let i = 0; i < 5; i++) box(1.2, .4, .6, 0xb85c3e, -31 + i * 1.3, 7.35, -33.5);
+  for (let i = 0; i < 5; i++) box(1.2, .4, .6, BRICK1, -31 + i * 1.3, 7.35, -33.5);
   worker({ shirt: 0x7c3aed, vest: 0xff7a00 }, -14.35, 3.65, -24, Math.PI / 2, 'hammer'); // edge hazard (no harness)
   worker({ shirt: 0x0e7490 }, -30, 7.15, -32.6, Math.PI, 'hammer');
   worker({ shirt: 0x475569 }, -24, 0, -27, 0, 'hammer'); worker({ shirt: 0x9a3412 }, -30, 0, -21, -Math.PI / 2, 'shovel');
@@ -508,9 +512,9 @@ export async function startWorld(o) {
         const sp = (mag > .85 ? 5.2 : 2.6 + mag * 2) * dt;
         player.position.x += vx * sp; player.position.z += vz * sp;
         const ty = Math.atan2(vx, vz); player.rotation.y += Math.atan2(Math.sin(ty - player.rotation.y), Math.cos(ty - player.rotation.y)) * Math.min(1, dt * 12);
-        walkAnim(model, dt, mag > .85 ? 3 : 1.6);
+        walkAnim(model, dt, sp / dt);
         if (Math.sin(model.userData.ph) * Math.sin(model.userData.ph - dt * 9) < 0) tone(120 + Math.random() * 40, .03, 'triangle', .02);
-      } else { model.userData.legs.forEach(l => l.rotation.x *= .8); model.userData.arms.forEach(a => a.rotation.x *= .8); }
+      } else animeStill(model, dt);
       collide(player.position);
       if (!gateOpen && !gateAsked && player.position.z < 41 && Math.abs(player.position.x) < 7) gatePanel();
       if (gateAsked && !gateOpen && player.position.z > 43) gateAsked = false;

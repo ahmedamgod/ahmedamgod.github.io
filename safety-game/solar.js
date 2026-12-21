@@ -4,7 +4,7 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD } from './chars.js?v=31';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=32';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -153,7 +153,7 @@ export async function startSolar(o) {
   function person(o = {}) { const g = animePerson(THREE, Object.assign({ skin: 0xb57a52, vest: 0xd4f000, addEar }, o)); scene.add(g); return g; }
   function addEar(head) { for (const s of [-1, 1]) { const e = cyl(.075, .075, .07, 0xdc2626, s * .18, 0, 0, head, 10); e.rotation.z = Math.PI / 2; } const b = box(.4, .04, .05, 0xdc2626, 0, .17, 0, head, false); return b; }
   function addHelmet(p, helmet = 0xffc21a) { animeHelmet(THREE, p, helmet); }
-  function walkAnim(p, dt, spd) { const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6); u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; if (u.knees) { u.knees[0].rotation.x = Math.max(0, a) * .9; u.knees[1].rotation.x = Math.max(0, -a) * .9; } if (!u.carry) { u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; } }
+  const walkAnim = animeWalk;
   const poses = {
     idle: (p, t) => { p.userData.arms[0].rotation.x = Math.sin(t * 1.3 + p.userData.ph) * .06; },
     talk: (p, t) => { const u = p.userData; u.arms[1].rotation.x = -.8 + Math.sin(t * 3 + u.ph) * .4; u.arms[1].rotation.z = .2; },
@@ -182,7 +182,7 @@ export async function startSolar(o) {
   function goTo(p, pts, sp = 1.8, cb) { const n = npcOf(p); if (n) n.walking = true; trips.push({ p, pts: pts.slice(), sp, cb, n }); }
   function updTrips(dt) {
     for (let i = trips.length - 1; i >= 0; i--) { const t = trips[i], p = t.p.position, [tx, tz] = t.pts[0], dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      if (d < .15) { t.pts.shift(); if (!t.pts.length) { trips.splice(i, 1); if (t.n) t.n.walking = false; t.p.userData.legs.forEach(l => l.rotation.x = 0); if (t.p.userData.knees) t.p.userData.knees.forEach(k => k.rotation.x = 0); t.cb && t.cb(); } continue; }
+      if (d < .15) { t.pts.shift(); if (!t.pts.length) { trips.splice(i, 1); if (t.n) t.n.walking = false; animeRest(t.p); t.p.userData.legs.forEach(l => l.rotation.x = 0); if (t.p.userData.knees) t.p.userData.knees.forEach(k => k.rotation.x = 0); t.cb && t.cb(); } continue; }
       const s = Math.min(d, t.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); t.p.rotation.y += Math.atan2(Math.sin(ty - t.p.rotation.y), Math.cos(ty - t.p.rotation.y)) * Math.min(1, dt * 8); walkAnim(t.p, dt, t.sp); }
   }
 
@@ -243,15 +243,61 @@ export async function startSolar(o) {
     const up = new THREE.Group(); up.position.set(0, 1.8, -1.6); g.add(up); box(2.2, 1, 2.6, 0xf8fafc, 0, .3, 0, up); cab(up, .7, 1.2, .9, .8, 1, .9, 0xdc2626);
     const boom = new THREE.Group(); boom.position.set(0, .9, 0); boom.rotation.x = -.85; up.add(boom); box(.6, .6, 15, 0xfacc15, 0, 0, 7.5, boom);
     g.userData.up = up; g.userData.boom = boom; return g; }
-  function pickup(color = 0xf1f5f9) { const g = new THREE.Group(); scene.add(g);
-    box(1.9, .5, 5.2, color, 0, .85, 0, g); box(1.85, .25, 1.55, color, 0, 1.2, 1.85, g);
-    box(1.8, .85, 2.2, color, 0, 1.52, .45, g); box(1.7, .6, .05, 0x1e293b, 0, 1.6, 1.56, g, false); box(1.7, .5, .05, 0x1e293b, 0, 1.6, -.66, g, false);
-    for (const x of [-.91, .91]) { box(.04, .5, .9, 0x1e293b, x, 1.6, .9, g, false); box(.04, .5, .9, 0x1e293b, x, 1.6, -.05, g, false); box(.06, .18, .25, color, x * 1.12, 1.6, 1.4, g, false); }
-    box(1.9, .45, .08, color, 0, 1.3, -2.56, g); for (const x of [-.92, .92]) box(.08, .45, 1.9, color, x, 1.3, -1.6, g);
-    box(1.94, .3, .25, 0x6b7280, 0, .7, 2.62, g); box(1.94, .25, .2, 0x6b7280, 0, .7, -2.62, g); box(1.2, .25, .05, 0x111827, 0, 1.05, 2.62, g, false);
-    for (const z of [1.65, -1.6]) { wheel(.46, .36, -.96, .46, z, g); wheel(.46, .36, .96, .46, z, g); for (const x of [-.97, .97]) box(.1, .12, 1.1, 0x111827, x, 1.08, z, g, false); }
-    const hl = []; for (const x of [-.65, .65]) hl.push(box(.36, .16, .05, 0xfef9c3, x, 1.07, 2.62, g, false));
-    for (const x of [-.78, .78]) box(.2, .32, .05, 0xb91c1c, x, 1.15, -2.62, g, false);
+  // double-cab pickup: extruded side profiles (real silhouette, wheel arches), tinted glass, chrome, alloy rims
+  const PK = {};
+  const pkMat = (k, f) => PK[k] || (PK[k] = f());
+  const prof = (pts, depth, bevel = .05) => { const sh = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 6 }); g.translate(0, 0, -depth / 2); g.rotateY(-Math.PI / 2); return g; };
+  const arch = (pts, zc, r, y0) => { for (let a = 0; a <= 12; a++) { const t = Math.PI - a / 12 * Math.PI; pts.push([zc + Math.cos(t) * r, y0 + Math.sin(t) * r]); } };
+  const PKG = {};
+  function pkGeo() { if (PKG.body) return PKG;
+    const WF = 1.65, WR = -1.6, R = .56, Y0 = .5;
+    // bottom edge from rear of cab forward over the front arch
+    const lp = [[-1.02, 1.22], [-1.02, .52], [WF - R - .02, .52]]; arch(lp, WF, R, Y0); lp.push([2.5, .52], [2.62, .56], [2.66, .8], [2.6, 1.02], [2.42, 1.15], [1.32, 1.22]);
+    PKG.body = prof(lp, 1.78, .06);
+    const bp = [[-2.64, .58], [-2.64, 1.32], [-1.02, 1.32], [-1.02, .52]]; const tmp = []; arch(tmp, WR, R, Y0); tmp.reverse(); bp.push(...tmp, [-2.6, .52]);
+    PKG.bedSide = prof(bp, .07, .025);
+    PKG.cab = prof([[1.3, 1.2], [.72, 1.84], [.55, 1.9], [-.84, 1.93], [-.98, 1.86], [-1.0, 1.2]], 1.7, .06);
+    PKG.win1 = prof([[1.18, 1.3], [.7, 1.8], [.08, 1.83], [.08, 1.3]], 1.86, 0);
+    PKG.win2 = prof([[-.04, 1.3], [-.04, 1.84], [-.8, 1.86], [-.9, 1.32]], 1.86, 0);
+    PKG.flare = (() => { const g = new THREE.TorusGeometry(R + .04, .07, 5, 14, Math.PI); g.scale(1, 1, 1.4); return g; })();
+    PKG.tire = new THREE.CylinderGeometry(.46, .46, .32, 22); PKG.tire.rotateZ(Math.PI / 2);
+    PKG.rim = new THREE.CylinderGeometry(.27, .27, .34, 16); PKG.rim.rotateZ(Math.PI / 2);
+    PKG.spoke = new THREE.BoxGeometry(.35, .05, .46); PKG.hub = new THREE.CylinderGeometry(.07, .07, .36, 8); PKG.hub.rotateZ(Math.PI / 2);
+    return PKG; }
+  function pkWheel(g, x, z, rim, s) { const w = new THREE.Group(); w.position.set(x, .46, z); g.add(w);
+    w.add(new THREE.Mesh(PKG.tire, pkMat('tire', () => new THREE.MeshLambertMaterial({ color: 0x161616 }))));
+    const rm = new THREE.Mesh(PKG.rim, rim); w.add(rm); const hb = new THREE.Mesh(PKG.hub, pkMat('dark', () => new THREE.MeshLambertMaterial({ color: 0x2b2f36 }))); w.add(hb);
+    for (let k = 0; k < 3; k++) { const sp = new THREE.Mesh(PKG.spoke, pkMat('dark', () => null)); sp.rotation.x = k * Math.PI / 3; sp.scale.x = .5; sp.position.x = s * .06; w.add(sp); }
+    w.children.forEach(m => m.castShadow = true); return w; }
+  function pickup(color = 0xf1f5f9) { const g = new THREE.Group(); scene.add(g); const G = pkGeo();
+    const paint = pkMat('p' + color, () => new THREE.MeshPhongMaterial({ color, shininess: 90, specular: 0x5b6470 }));
+    const glass = pkMat('glass', () => new THREE.MeshPhongMaterial({ color: 0x101a26, shininess: 140, specular: 0xbfd8f0 }));
+    const chrome = pkMat('chrome', () => new THREE.MeshPhongMaterial({ color: 0xd9dde3, shininess: 160, specular: 0xffffff }));
+    const black = pkMat('blk', () => new THREE.MeshLambertMaterial({ color: 0x1a1d22 }));
+    const add = (geo, m, x = 0, y = 0, z = 0, sh = true) => { const me = new THREE.Mesh(geo, m); me.position.set(x, y, z); me.castShadow = sh; me.receiveShadow = sh; g.add(me); return me; };
+    add(G.body, paint); add(G.cab, paint);
+    add(G.win1, glass, 0, 0, 0, false); add(G.win2, glass, 0, 0, 0, false);
+    const ws = add(new THREE.BoxGeometry(1.56, .86, .03), glass, 0, 1.57, 1.075, false); ws.rotation.x = -.83;
+    add(new THREE.BoxGeometry(1.4, .42, .03), glass, 0, 1.6, -1.09, false);
+    for (const x of [-.89, .89]) add(G.bedSide, paint, x, 0, 0);
+    box(1.72, .06, 1.6, 0x26292e, 0, .97, -1.83, g, false); box(1.72, .4, .06, 0x26292e, 0, 1.14, -1.06, g, false);
+    box(1.84, .7, .07, color, 0, .98, -2.63, g).material = paint; box(.5, .05, .04, 0x111827, 0, 1.2, -2.67, g, false);
+    // front: grille, chrome bar, headlights, bumper, fog lights, plate
+    box(1.1, .3, .05, 0x111317, 0, .98, 2.66, g, false); box(1.14, .05, .05, 0xd9dde3, 0, 1.05, 2.68, g, false).material = chrome; box(1.14, .05, .05, 0xd9dde3, 0, .9, 2.68, g, false).material = chrome;
+    const hl = []; for (const x of [-.7, .7]) { box(.4, .16, .06, 0x2b2f36, x, 1.04, 2.6, g, false); hl.push(box(.3, .1, .05, 0xfef9c3, x, 1.05, 2.64, g, false)); }
+    box(1.9, .24, .28, 0x2b2f36, 0, .66, 2.6, g); for (const x of [-.72, .72]) box(.14, .07, .04, 0xfef3c7, x, .66, 2.75, g, false); box(.5, .14, .02, 0xf8fafc, 0, .67, 2.75, g, false);
+    // rear: bumper + step, tall tail lights, plate
+    box(1.9, .2, .26, 0x9ca3af, 0, .58, -2.66, g).material = chrome; for (const x of [-.86, .86]) { box(.1, .42, .06, 0xb91c1c, x, 1.08, -2.66, g, false); box(.1, .12, .06, 0xf1f5f9, x, .86, -2.66, g, false); }
+    box(.5, .14, .02, 0xf8fafc, 0, .86, -2.69, g, false);
+    // sides: fender flares, door gaps, handles, mirrors, side steps, mud flaps
+    for (const sx of [-1, 1]) { for (const z of [1.65, -1.6]) { const f = add(G.flare, black, sx * .9, .5, z, false); f.rotation.y = Math.PI / 2; }
+      for (const z of [1.26, .06, -.98]) box(.02, .86, .02, 0x111827, sx * .905, 1.48, z, g, false).material = black;
+      for (const z of [.86, -.3]) box(.03, .04, .18, 0xd9dde3, sx * .92, 1.3, z, g, false).material = chrome;
+      box(.16, .14, .1, 0x111827, sx * 1.02, 1.62, 1.18, g, false).material = paint; box(.05, .13, .2, 0x111827, sx * .94, 1.56, 1.2, g, false).material = black;
+      box(.16, .05, 2.2, 0x2b2f36, sx * .98, .52, .05, g, false).material = black; box(.04, .22, .04, 0x2b2f36, sx * .98, .5, -1.08, g, false).material = black; }
+    cyl(.012, .012, .6, 0x111827, .7, 2.2, .3, g, 4);
+    for (const z of [1.65, -1.6]) for (const sx of [-1, 1]) pkWheel(g, sx * .92, z, chrome, sx);
     g.userData.hl = hl; return g; }
   function tanker(col, label) { const g = new THREE.Group(); scene.add(g);
     box(2.3, .5, 7, 0x374151, 0, .9, 0, g); box(2.3, 1.7, 1.8, 0xf8fafc, 0, 2, 2.6, g); box(2.1, .8, .05, GLASS, 0, 2.4, 3.52, g, false); const t = cyl(1.1, 1.1, 4.6, col, 0, 2.3, -.9, g, 18); t.rotation.x = Math.PI / 2;
@@ -313,15 +359,35 @@ export async function startSolar(o) {
   // ---------------- enterable rooms (GTA-style interiors) ----------------
   const rooms = []; let inRoom = null;
   const plate = (lines, bg, fg, w, h, x, y, z, ry, parent) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: signT(lines, bg, fg, 512, Math.max(64, Math.round(512 * h / w))) })); m.position.set(x, y, z); m.rotation.y = ry; parent.add(m); return m; };
+  // portacabin wall look: panel seams, dust at the bottom, light streaks (one canvas, repeated per wall length)
+  const PANEL = cv(256, 256, (x, w, h) => { x.fillStyle = '#fff'; x.fillRect(0, 0, w, h);
+    for (let k = 0; k < 900; k++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .035})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    for (const sx of [0, 128]) { x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(sx, 0, 3, h); x.fillStyle = 'rgba(255,255,255,.7)'; x.fillRect(sx + 3, 0, 2, h);
+      x.fillStyle = 'rgba(0,0,0,.06)'; x.fillRect(sx + 60, 0, 2, h); }
+    const gr = x.createLinearGradient(0, h * .7, 0, h); gr.addColorStop(0, 'rgba(150,110,60,0)'); gr.addColorStop(1, 'rgba(150,110,60,.38)'); x.fillStyle = gr; x.fillRect(0, h * .7, w, h * .3);
+    for (let k = 0; k < 7; k++) { const sx = Math.random() * w, ln = 20 + Math.random() * 60; const g2 = x.createLinearGradient(0, 8, 0, 8 + ln); g2.addColorStop(0, 'rgba(90,80,70,.12)'); g2.addColorStop(1, 'rgba(90,80,70,0)'); x.fillStyle = g2; x.fillRect(sx, 8, 3, ln); }
+    x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(0, 0, w, 4); });
+  PANEL.wrapS = PANEL.wrapT = THREE.RepeatWrapping;
+  const WMC = {};
+  const wallMat = (col, len) => { const r = Math.max(1, Math.round(len / 2.4 * 2) / 2), k = col + '_' + r; if (WMC[k]) return WMC[k]; const t = PANEL.clone(); t.repeat.set(r, 1); t.needsUpdate = true; return (WMC[k] = new THREE.MeshLambertMaterial({ color: col, map: t })); };
+  const WIN_GLASS = new THREE.MeshPhongMaterial({ color: 0x1b3a5c, shininess: 120, specular: 0xcfe6ff });
+  const ALU = new THREE.MeshPhongMaterial({ color: 0xcbd5e1, shininess: 60, specular: 0x777777 });
+  const STEEL = new THREE.MeshLambertMaterial({ color: 0x374151 });
   function cabin(cx, cz, o) {
     const { w: W = 10, d: D = 5, h: H = 2.8, face: f = -1, col = 0xf1f5f9, roof = 0x2563eb, door: dx = 0, floor = 0xd6d3d1, wins = [] } = o;
     const g = new THREE.Group(); g.position.set(cx, 0, cz); scene.add(g); const walls = new THREE.Group(); g.add(walls);
     box(W, .12, D, floor, 0, .06, 0, g, false); box(W + .3, .3, D + .3, 0x64748b, 0, -.1, 0, g, false);
-    box(W, H, .14, col, 0, H / 2, -f * D / 2, walls); for (const sd of [-1, 1]) box(.14, H, D, col, sd * W / 2, H / 2, 0, walls);
+    box(W, H, .14, wallMat(col, W), 0, H / 2, -f * D / 2, walls); for (const sd of [-1, 1]) box(.14, H, D, wallMat(col, D), sd * W / 2, H / 2, 0, walls);
     const fz = f * D / 2, L = dx - .6 + W / 2, Rr = W / 2 - dx - .6;
-    if (L > .01) box(L, H, .14, col, -W / 2 + L / 2, H / 2, fz, walls); if (Rr > .01) box(Rr, H, .14, col, W / 2 - Rr / 2, H / 2, fz, walls); box(1.2, H - 2.2, .14, col, dx, 2.2 + (H - 2.2) / 2, fz, walls);
-    for (const wx of wins) for (const sd of [f, -f]) { if (sd === f && Math.abs(wx - dx) < 1.4) continue; box(1.1, .8, .05, 0x1e3a5f, wx, 1.65, sd * (D / 2 + .08), walls, false); box(1.25, .07, .12, 0xe2e8f0, wx, 1.22, sd * (D / 2 + .1), walls, false); }
+    if (L > .01) box(L, H, .14, wallMat(col, L), -W / 2 + L / 2, H / 2, fz, walls); if (Rr > .01) box(Rr, H, .14, wallMat(col, Rr), W / 2 - Rr / 2, H / 2, fz, walls); box(1.2, H - 2.2, .14, col, dx, 2.2 + (H - 2.2) / 2, fz, walls);
+    // steel frame: corner posts, bottom rail (skirting), door frame
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(.2, H + .05, .2, STEEL, sx * (W / 2 + .02), (H + .05) / 2, sz * (D / 2 + .02), walls, false);
+    for (const sz of [-1, 1]) box(W + .1, .22, .18, STEEL, 0, .11, sz * (D / 2 + .02), walls, false); for (const sx of [-1, 1]) box(.18, .22, D + .1, STEEL, sx * (W / 2 + .02), .11, 0, walls, false);
+    for (const sx of [-1, 1]) box(.1, 2.25, .2, ALU, dx + sx * .63, 1.12, fz, walls, false); box(1.36, .1, .2, ALU, dx, 2.25, fz, walls, false);
+    for (const wx of wins) for (const sd of [f, -f]) { if (sd === f && Math.abs(wx - dx) < 1.4) continue; const wz = sd * (D / 2 + .08); box(1.24, .94, .06, ALU, wx, 1.65, wz, walls, false); box(1.1, .8, .07, WIN_GLASS, wx, 1.65, wz + sd * .005, walls, false); box(.04, .8, .09, ALU, wx, 1.65, wz, walls, false); box(1.34, .06, .16, ALU, wx, 1.17, sd * (D / 2 + .1), walls, false); }
     const rf = box(W + .4, .2, D + .4, roof, 0, H + .1, 0, g); rf.castShadow = false;
+    { const fa = new THREE.Group(); rf.add(fa); fa.position.y = -H - .1; box(W + .5, .12, .08, 0xe5e7eb, 0, H + .24, D / 2 + .22, fa, false); box(W + .5, .12, .08, 0xe5e7eb, 0, H + .24, -D / 2 - .22, fa, false);
+      const gu = cyl(.06, .06, W + .5, 0x9ca3af, 0, H - .02, -f * (D / 2 + .28), fa, 8); gu.rotation.z = Math.PI / 2; cyl(.04, .04, H, 0x9ca3af, W / 2 + .2, H / 2, -f * (D / 2 + .28), fa, 6); }
     const door = new THREE.Group(); door.position.set(dx - .55, 0, fz); walls.add(door); box(1.1, 2.15, .06, o.doorCol || 0x8b5a2b, .55, 1.08, f * .03, door); box(.08, .08, .16, 0xfacc15, .98, 1.05, f * .06, door, false);
     box(1.6, .22, .9, 0x9ca3af, dx, .11, f * (D / 2 + .45), g); box(.9, .55, .45, 0xf8fafc, W / 2 + .3, 1.9, 0, g); box(.6, .4, .1, 0x475569, W / 2 + .36, 1.9, 0, g, false);
     box(.25, .12, .25, 0xfef9c3, dx, 2.35, f * (D / 2 + .12), g, false);
@@ -1219,7 +1285,7 @@ export async function startSolar(o) {
     // world life
     for (const n of npcs) {
       if (n.kind === 'down' || n.walking) continue;
-      if (n.kind === 'pose') { if (n.p.userData.knees && !SEATED[n.pose]) n.p.userData.knees.forEach(k => k.rotation.x = 0); poses[n.pose](n.p, T); continue; }
+      if (n.kind === 'pose') { animeRest(n.p); if (n.p.userData.knees && !SEATED[n.pose]) n.p.userData.knees.forEach(k => k.rotation.x = 0); poses[n.pose](n.p, T); continue; }
       const [tx, tz] = n.path[n.i], p = n.g.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       if (d < .2) { if (n.i + n.dir >= n.path.length || n.i + n.dir < 0) n.dir *= -1; n.i += n.dir; }
       else { const s = Math.min(d, n.speed * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); n.g.rotation.y += Math.atan2(Math.sin(ty - n.g.rotation.y), Math.cos(ty - n.g.rotation.y)) * Math.min(1, dt * 8); n.ps.forEach(pp => walkAnim(pp, dt, n.speed)); }
@@ -1305,8 +1371,8 @@ export async function startSolar(o) {
         const px0 = player.position.x, pz0 = player.position.z;
         let iyy = iy; if (keys.KeyW || keys.ArrowUp) iyy = -1; if (keys.KeyS || keys.ArrowDown) iyy = 1; const m2 = Math.min(1, Math.hypot(ix, iyy));
         if (m2 > .08) { const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw); let vx = fx * -iyy + rx * ix, vz = fz * -iyy + rz * ix; const l = Math.hypot(vx, vz) || 1; vx /= l; vz /= l; const sp = (m2 > .85 ? 5.5 : 2.6 + m2 * 2) * dt;
-          player.position.x += vx * sp; player.position.z += vz * sp; const ty = Math.atan2(vx, vz); player.rotation.y += Math.atan2(Math.sin(ty - player.rotation.y), Math.cos(ty - player.rotation.y)) * Math.min(1, dt * 12); walkAnim(model, dt, m2 > .85 ? 3 : 1.6); }
-        else { model.userData.legs.forEach(l => l.rotation.x *= .8); model.userData.arms.forEach(a => a.rotation.x *= .8); }
+          player.position.x += vx * sp; player.position.z += vz * sp; const ty = Math.atan2(vx, vz); player.rotation.y += Math.atan2(Math.sin(ty - player.rotation.y), Math.cos(ty - player.rotation.y)) * Math.min(1, dt * 12); walkAnim(model, dt, sp / dt); }
+        else animeStill(model, dt);
         const hit = pushOut(player.position, .4); roomCollide(px0, pz0);
         if (hit && hit.g && (movers.some(n => n.g === hit.g && !n.held) || hit.g === pk)) hurt(35, '💥 المعدة خبطتك!', 'ماتمشيش جنب معدة شغالة ولا في النقط العميا. اتأكد إن السواق شايفك والفلاج مان مديك إشارة.');
         if (car.position.distanceTo(player.position) < 2.6) { const dx = player.position.x - car.position.x, dz = player.position.z - car.position.z, d = Math.hypot(dx, dz) || 1; player.position.x = car.position.x + dx / d * 2.6; player.position.z = car.position.z + dz / d * 2.6; }

@@ -51,7 +51,8 @@ function faceMat(THREE, k, skin, eyeC, hairC, mask) {
 
 export function animePerson(THREE, o = {}) {
   const { shirt = 0x3b6ea8, pants = 0x2b3546, skin = 0xc68a62, helmet = 0xffc21a, vest = 0xd4f000, mask = false, ear = false, gloves = false, harness = false, shield = false, addEar } = o;
-  const k = kit(THREE), g = new THREE.Group(), legs = [], knees = [], arms = [], ols = [];
+  const k = kit(THREE), g = new THREE.Group(), rig = new THREE.Group(), up = new THREE.Group(), legs = [], knees = [], arms = [], elbows = [], ols = [];
+  g.add(rig); rig.add(up);
   const hi = (Math.random() * HAIR.length) | 0, hairC = o.hairC ?? HAIR[hi], eyeC = o.eyeC ?? EYES[hi];
   const add = (geom, c, x, y, z, parent, line = .022, shadow = true, m) => {
     const me = new THREE.Mesh(geom, m || k.toon(c)); me.position.set(x, y, z); me.castShadow = shadow; parent.add(me);
@@ -67,7 +68,7 @@ export function animePerson(THREE, o = {}) {
 
   // legs (hip + knee joints), boots
   for (const s of [-1, 1]) {
-    const p = new THREE.Group(); p.position.set(s * .11, .92, 0); g.add(p);
+    const p = new THREE.Group(); p.position.set(s * .11, .92, 0); rig.add(p);
     add(cap(.085, .3), pants, 0, -.22, 0, p);
     const kn = new THREE.Group(); kn.position.set(0, -.44, 0); p.add(kn);
     add(cap(.078, .28), pants, 0, -.2, 0, kn);
@@ -75,24 +76,26 @@ export function animePerson(THREE, o = {}) {
     legs.push(p); knees.push(kn);
   }
   // torso: tapered (wider shoulders), belt
-  add(cyl(.25, .2, .62, 10), shirt, 0, 1.24, 0, g).scale.z = .62;
-  add(cyl(.205, .205, .07, 10), 0x1f2937, 0, .95, 0, g, 0).scale.z = .66;
+  add(cyl(.25, .2, .62, 10), shirt, 0, 1.24, 0, up).scale.z = .62;
+  add(cyl(.205, .205, .07, 10), 0x1f2937, 0, .95, 0, rig, 0).scale.z = .66;
   if (vest) {
-    const v = add(cyl(.262, .225, .44, 10), vest, 0, 1.28, 0, g, 0); v.scale.z = .66;
-    for (const y of [1.19, 1.34]) { const st = add(cyl(.266 - (y - 1.06) * .06, .266 - (y - 1.06) * .06, .045, 10), 0xeef2f7, 0, y, 0, g, 0, false, k.flat(0xeef2f7)); st.scale.z = .67; }
+    const v = add(cyl(.262, .225, .44, 10), vest, 0, 1.28, 0, up, 0); v.scale.z = .66;
+    for (const y of [1.19, 1.34]) { const st = add(cyl(.266 - (y - 1.06) * .06, .266 - (y - 1.06) * .06, .045, 10), 0xeef2f7, 0, y, 0, g, 0, false, k.flat(0xeef2f7)); st.scale.z = .67; st.parent.remove(st); up.add(st); }
   }
-  if (harness) { for (const s of [-1, 1]) add(bx(.06, .6, .02), 0xdc2626, s * .11, 1.26, .16, g, 0); add(bx(.44, .06, .34), 0xdc2626, 0, 1.02, 0, g, 0); }
+  if (harness) { for (const s of [-1, 1]) add(bx(.06, .6, .02), 0xdc2626, s * .11, 1.26, .16, up, 0); add(bx(.44, .06, .34), 0xdc2626, 0, 1.02, 0, rig, 0); }
   // arms (shoulder pivots), hands
   for (const s of [-1, 1]) {
-    const p = new THREE.Group(); p.position.set(s * .3, 1.5, 0); g.add(p);
-    add(cap(.068, .4), shirt, 0, -.25, 0, p);
-    add(sph(.07, 10, 8), gloves ? 0xf59e0b : skin, 0, -.58, 0, p, .015);
-    arms.push(p);
+    const p = new THREE.Group(); p.position.set(s * .3, 1.5, 0); up.add(p);
+    add(cap(.068, .18), shirt, 0, -.13, 0, p);
+    const el = new THREE.Group(); el.position.set(0, -.29, 0); p.add(el);
+    add(cap(.06, .16), shirt, 0, -.12, 0, el);
+    add(sph(.07, 10, 8), gloves ? 0xf59e0b : skin, 0, -.29, 0, el, .015);
+    arms.push(p); elbows.push(el);
   }
-  add(cyl(.06, .07, .14, 8), skin, 0, 1.6, 0, g, 0);
+  add(cyl(.06, .07, .14, 8), skin, 0, 1.6, 0, up, 0);
 
   // head (anime proportions)
-  const head = new THREE.Group(); head.position.set(0, 1.79, 0); head.scale.setScalar(1.25); g.add(head);
+  const head = new THREE.Group(); head.position.set(0, 1.79, 0); head.scale.setScalar(1.25); up.add(head);
   const face = add(sph(.17, 20, 14), skin, 0, 0, 0, head, .012, true, faceMat(THREE, k, skin, eyeC, hairC, mask)); face.scale.set(1, 1.04, .96);
   add(k.geo('chin', () => { const q = new THREE.ConeGeometry(.1, .09, 10); q.computeBoundingSphere(); return q; }), skin, 0, -.13, .045, head, 0).rotation.x = Math.PI;
   for (const s of [-1, 1]) { const e = add(sph(.03, 8, 6), skin, s * .168, -.01, 0, head, 0); e.scale.set(.5, 1, .8); }
@@ -115,7 +118,8 @@ export function animePerson(THREE, o = {}) {
   if (shield) add(bx(.3, .3, .08), 0x1f2937, 0, 0, .19, head, .01);
   if (ear && addEar) addEar(head);
   g.traverse(m => { if (m.isMesh && m.material !== k.LINE) m.receiveShadow = false; });
-  g.userData = { legs, knees, arms, head, hair, ph: Math.random() * 6 }; g.userData.ol = ols; g.userData.olOn = true; ALL.push(g);
+  for (const c of up.children) c.position.y -= .95; up.position.y = .95;
+  g.userData = { legs, knees, arms, elbows, head, hair, rig, up, ph: Math.random() * 6 }; g.userData.ol = ols; g.userData.olOn = true; ALL.push(g);
   return g;
 }
 // helmet added later to a person (solar addHelmet)
@@ -131,4 +135,36 @@ export function animeLOD(cam, dt, d = 22) {
   for (let i = ALL.length - 1; i >= 0; i--) { const g = ALL[i]; if (!g.parent) { if (!g.userData.keep) ALL.splice(i, 1); continue; }
     g.getWorldPosition(V.v || (V.v = cam.position.clone())); const on = V.v.distanceTo(cam.position) < d;
     if (on !== g.userData.olOn) { g.userData.olOn = on; for (const o of g.userData.ol) o.visible = on; } }
+}
+
+// natural walk / run cycle (speed in m/s = how fast the person really moves, so feet don't slide)
+export function animeWalk(p, dt, spd) {
+  const u = p.userData; if (!u.rig) return;
+  const run = Math.min(1, Math.max(0, (spd - 3.3) / 1.6)), w = Math.min(1, spd / 1.2);
+  u.ph += Math.PI * (1.5 + spd * .3) * dt; u.mv = 1;
+  const A = Math.min(.95, .3 + .13 * spd) * w, ph = u.ph;
+  for (let i = 0; i < 2; i++) {
+    const f = ph + i * Math.PI, sf = Math.sin(f), cf = Math.cos(f);
+    u.legs[i].rotation.x = sf * A;
+    if (u.knees) u.knees[i].rotation.x = (.06 + Math.max(0, -cf) * (.6 + run * .7) + run * Math.max(0, sf) * .7) * w;
+    if (!u.carry) { const ar = -sf * A * (.85 - run * .15); u.arms[i].rotation.x = ar; u.arms[i].rotation.z = (i ? 1 : -1) * (.05 + run * .1);
+      if (u.elbows) u.elbows[i].rotation.x = -(.18 + run * 1.15 + Math.max(0, -ar) * .55) * w; }
+  }
+  const s = Math.sin(ph);
+  u.rig.position.y = -(.022 + run * .03) * Math.abs(s) * w;
+  u.rig.rotation.x = (.035 + run * .2) * w; u.rig.rotation.z = Math.cos(ph) * .03 * w;
+  u.up.rotation.y = s * (.11 + run * .06) * w; u.head.rotation.y = -u.up.rotation.y * .8;
+}
+// ease back to standing (call while not moving), and snap to standing
+export function animeStill(p, dt) {
+  const u = p.userData; if (!u.rig) return; const k = Math.max(0, 1 - dt * 10);
+  u.legs.forEach(l => l.rotation.x *= k); if (u.knees) u.knees.forEach(l => l.rotation.x *= k);
+  if (!u.carry) { u.arms.forEach(a => { a.rotation.x *= k; a.rotation.z *= k; }); u.elbows.forEach(e => e.rotation.x *= k); }
+  u.rig.position.y *= k; u.rig.rotation.x *= k; u.rig.rotation.z *= k; u.up.rotation.y *= k; u.head.rotation.y *= k;
+  if (k < .05) u.mv = 0;
+}
+export function animeRest(p) {
+  const u = p.userData; if (!u.rig || !u.mv) return; u.mv = 0;
+  u.rig.position.y = 0; u.rig.rotation.set(0, 0, 0); u.up.rotation.y = 0; u.head.rotation.y = 0;
+  u.elbows.forEach(e => e.rotation.x = 0); if (!u.carry) u.arms.forEach(a => a.rotation.z = 0);
 }
