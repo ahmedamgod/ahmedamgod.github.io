@@ -437,12 +437,21 @@ function workMoney(p, st) {
   const upto = today < p.from ? null : today > p.to ? p.to : today;
   const passed = upto ? Math.round((upto - p.from) / 86400000) + 1 : 0, total = Math.round((p.to - p.from) / 86400000) + 1;
   const base = passed >= total ? S.salary : Math.min(S.salary, passed * daily());
-  // bought for the company (they owe it back) / what they gave back
-  const co = sum(m => m.kind === "out" && m.co), refund = sum(m => m.kind === "in" && m.cat === "refund");
+  // bought for the company: what they STILL owe (all months, minus what they gave back) — counted on the current month only
+  const cs = coState(), current = p.to >= today, co = current ? cs.left : 0, refund = sum(m => m.kind === "in" && m.cat === "refund");
   const full = S.salary + extra + otPay + bonus - ded + co;
-  const expected = base + extra + otPay + bonus - ded + co, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat));
+  const expected = base + extra + otPay + bonus - ded + co, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat) && m.cat !== "refund");
   const adv = sum(m => m.kind === "in" && m.cat === "advance");
   return { list, auto, dedM, dedG, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+}
+/** Company money: everything you paid for the company vs what it gave back (oldest paid back first).
+ * left = still owed to you, back = ids of the payments already returned. */
+function coState() {
+  const cos = moneyList.filter(m => m.kind === "out" && m.co).sort((a, b) => mTime(a) - mTime(b));
+  let pool = moneyList.filter(m => m.kind === "in" && m.cat === "refund").reduce((a, m) => a + (+m.amount || 0), 0);
+  const back = new Set(); let left = 0;
+  for (const m of cos) { const a = +m.amount || 0; if (pool >= a - .5) { pool -= a; back.add(m.id); } else { left += a - pool; pool = 0; } }
+  return { left, back, extra: pool };
 }
 /** «الصافي»: the salary still coming this month minus what you owe until the month ends (اللي عليّا). */
 function netHTML(p, w, short) {
@@ -499,11 +508,10 @@ function renderMoney() {
     ${w.dedM ? `<div class="ml"><span>✂️ خصومات</span><span>− ${money(w.dedM)}</span></div>` : ""}
     ${w.dedG ? `<div class="ml"><span>👥 جمعية (اتخصمت من المرتب)</span><span>− ${money(w.dedG)}</span></div>` : ""}
     ${w.auto.map(x => `<div class="ml"><span>${DUE_T[x.d.type].ic} ${esc(x.d.name)} (بتتخصم من المرتب)</span><span>− ${money(x.amount)}</span></div>`).join("")}
-    ${w.co ? `<div class="ml"><span>🏢 دفعتها للشركة (هترجعلك)</span><span>+ ${money(w.co)}</span></div>` : ""}
+    ${w.co ? `<div class="ml"><span>🏢 الشركة لسه مرجعتلكش</span><span>+ ${money(w.co)}</span></div>` : ""}
     <div class="ml"><span><b>المستحق ليك ${partial ? "لحد النهارده" : ""}</b></span><span><b>${money(w.expected)}</b></span></div>
     ${w.adv ? `<div class="ml"><span>🤝 سلف (بتتخصم من المرتب)</span><span>− ${money(w.adv)}</span></div>` : ""}
-    ${w.refund ? `<div class="ml"><span>🏢 الشركة رجّعتلك</span><span>− ${money(w.refund)}</span></div>` : ""}
-    ${w.got - w.adv - w.refund ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv - w.refund)}</span></div>` : ""}
+    ${w.got - w.adv ? `<div class="ml"><span>💼 قبضت من المرتب</span><span>− ${money(w.got - w.adv)}</span></div>` : ""}
     <div class="ml big2"><span>${w.left >= 0 ? "الباقي ليك عندهم" : "استلمت زيادة"}</span><span style="color:${w.left >= 0 ? "var(--ac)" : "#f87171"}">${money(Math.abs(w.left))}</span></div>
     ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}
     ${netHTML(p, w)}`;
@@ -512,13 +520,16 @@ function renderMoney() {
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
   $("#fCats").innerHTML = cats.length ? cats.map(([c, v]) => `<div class="hb"><span>${catLbl("out", c)}</span><div><i style="width:${v / mx * 100}%"></i></div><b>${money(v)}</b></div>`).join("")
     : '<div class="empty">لسه مفيش مصاريف الشهر ده</div>';
-  if (w.co) $("#fCats").innerHTML += `<div class="hb co"><span>🏢 للشركة (هترجع)</span><div><i style="width:${Math.min(100, w.co / mx * 100)}%"></i></div><b>${money(w.co)}</b></div>`;
+  { const cs = coState(), paid = w.list.filter(m => m.kind === "out" && m.co).reduce((a, m) => a + (+m.amount || 0), 0);
+    if (cs.left) $("#fCats").innerHTML += `<div class="hb co"><span>🏢 الشركة لسه هترجّع</span><div><i style="width:${Math.min(100, cs.left / mx * 100)}%"></i></div><b>${money(cs.left)}</b></div>`;
+    else if (paid) $("#fCats").innerHTML += `<div class="hb co ok"><span>🏢 للشركة: رجعت ✅</span><div><i style="width:100%"></i></div><b>${money(paid)}</b></div>`; }
   // entries
+  const coBack = coState().back;
   let h = "", cur = "";
   for (const m of w.list) {
     if (m.date !== cur) { cur = m.date; h += `<div class="mh">${dayName(m.date)} ${parseYmd(m.date).getDate()} ${MONTHS[parseYmd(m.date).getMonth()]}</div>`; }
     const k = KINDS[m.kind] || KINDS.out;
-    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.co ? '<em class="cot">🏢 للشركة</em> ' : ""}${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
+    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.co ? (coBack.has(m.id) ? '<em class="cot ok">🏢 رجعت ✅</em> ' : '<em class="cot">🏢 للشركة</em> ') : ""}${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
       <b style="color:${k.col}">${m.amount ? (m.kind === "in" ? "+" : "−") + money(m.amount) : "؟"}</b></button>`;
   }
   $("#fList").innerHTML = pendingHTML() + (h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>');
@@ -704,6 +715,27 @@ function duesSum() {
   const turns = dues.map(d => ({ d, g: gTurn(d) })).filter(x => x.g && !x.d.got);
   return { month, all, monthlyAll, up, turns };
 }
+/** «سلفة من أحمد» = money borrowed from a PERSON (not the work advance): smart guess → offer to track it in «اللي عليّا». */
+const WORK_WORDS = /^(الشغل|الشركه|المرتب|الموقع|المدير|الحسابات|الخزنه|الاداره|المقاول|الشغلانه)$/;
+function loanFrom(m) {
+  const t = String((m.note || "") + " " + (m.text || "")).trim(), n = norm(t);
+  if (!/سلف|استلفت|اتسلفت|دين/.test(n)) return null;
+  const mm = t.match(/من\s+([^\d،,.]+)/); if (!mm) return null;
+  const words = mm[1].trim().split(/\s+/).slice(0, 3);
+  if (WORK_WORDS.test(norm(words[0]))) return null;
+  return words.join(" ");
+}
+const loanHints = () => moneyList.filter(m => !m.due && !m.noLoan && m.amount > 0 && m.cat !== "advance" && loanFrom(m)).slice(0, 3);
+async function takeLoan(id, yes) {
+  const m = moneyList.find(x => x.id === id); if (!m) return;
+  if (!yes) { m.noLoan = 1; await dbPut("money", m); await load(); return renderAll(); }
+  const d = { id: "d" + Date.now(), type: "debt", name: loanFrom(m), total: +m.amount, amount: "", date: "", paid: [], got: null, note: m.note || m.text || "", sal: 0 };
+  await dbPut("dues", d);
+  // the money itself: borrowed = it came in (not a salary deduction any more); the debt now lives in «اللي عليّا»
+  if (m.kind === "ded") await dbDel("money", m.id);
+  else { m.kind = "in"; m.cat = "loan"; m.due = d.id; m.manual = 1; await dbPut("money", m); }
+  await load(); renderAll(); toast("🤝 اتحطت في «اللي عليّا»: " + d.name + " " + money(d.total));
+}
 function renderDues() {
   const el = $("#fDues"); if (!el) return;
   const s = duesSum(), cw = cashNow();
@@ -722,6 +754,11 @@ function renderDues() {
       ${later.length ? `<div class="dh">بعدين</div>` + later.map(row).join("") : ""}
       ${dues.filter(d => !dueNext(d)).map(d => `<button class="dn ddone" data-due="${d.id}">✔️ ${DUE_T[d.type].ic} ${esc(d.name)} — خلصت</button>`).join("")}`
     : `<div class="empty">سجّل أي حاجة عليك: سلفة من حد، جمعية، قسط، إيجار… وأنا أفكّرك بميعادها وأحسبلك فاضل كام.</div>`}`;
+  const hints = loanHints();
+  if (hints.length) el.insertAdjacentHTML("afterbegin", hints.map(m => `<div class="hint">💡 «${esc(m.note || m.text)}» ${money(m.amount)} — دي سلفة من <b>${esc(loanFrom(m))}</b>؟ أحطها في «اللي عليّا» وأفكّرك ترجّعها؟
+    <div class="btns"><button class="btn pri" data-lyes="${m.id}">أيوا حطها</button><button class="btn" data-lno="${m.id}">لأ</button></div></div>`).join(""));
+  el.querySelectorAll("[data-lyes]").forEach(b => b.onclick = () => takeLoan(b.dataset.lyes, true));
+  el.querySelectorAll("[data-lno]").forEach(b => b.onclick = () => takeLoan(b.dataset.lno, false));
   $("#dueAdd").onclick = () => openDue();
   el.querySelectorAll("[data-due]").forEach(b => b.onclick = () => openDue(b.dataset.due));
   el.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => payDue(b.dataset.pay));
@@ -836,15 +873,23 @@ function renderLog() {
   const el = $("#logList");
   if (!shifts.length) { el.innerHTML = '<div class="card empty">السجل فاضي. أيامك هتظهر هنا أول بأول.</div>'; return; }
   let h = "", cur = "";
+  // month totals: site hours, door-to-door hours, overtime, days
+  const now = Date.now(), tot = {};
+  for (const s of shifts) {
+    const d = parseYmd(s.date), mk = MONTHS[d.getMonth()] + " " + d.getFullYear(), c = calc(s, now), t = tot[mk] = tot[mk] || { site: 0, all: 0, ot: 0, n: 0 };
+    t.site += c.site || 0; t.all += c.total || 0; t.ot += otOf(c.site); t.n++;
+  }
   for (const s of shifts) {
     const d = parseYmd(s.date), mk = MONTHS[d.getMonth()] + " " + d.getFullYear();
-    if (mk !== cur) { h += `<div class="mh">${mk}</div>`; cur = mk; }
-    const c = calc(s, Date.now()), e = s.ev, f = isFri(s.date);
+    if (mk !== cur) { const t = tot[mk];
+      h += `<div class="mh">${mk}</div><div class="card logSum"><div><small>ساعات الشغل</small><b>${hrs(t.site)}</b></div><div><small>من الباب للباب</small><b>${hrs(t.all)}</b></div>
+        <div><small>إضافي</small><b class="otc">${hrs(t.ot)}</b></div><div><small>أيام</small><b>${t.n}</b></div></div>`; cur = mk; }
+    const c = calc(s, now), e = s.ev, f = isFri(s.date);
     const times = [e.ride, e.in, e.out, e.home].map(x => x ? hhmm(x.t) : "--:--").join(" → ");
     h += `<button class="day${f ? " fri" : ""}" data-id="${s.id}"><div class="dd"><b>${d.getDate()}</b><small>${dayName(s.date)}</small></div>
       <div class="di"><b>${f ? "✨ جمعة إضافي" : s.done ? "يوم شغل" : "⏳ شغال دلوقتي"}</b>${s.manual ? " • يدوي" : ""}<div class="dt">${times}</div>
       رايح ${dur(c.to)} • راجع ${dur(c.back)}${otOf(c.site) > 0 ? ` • <span class="otc">⏱️ إضافي ${dur(otOf(c.site))}</span>` : ""}</div>
-      <div class="dh"><b>${c.site != null ? hrs(c.site) : "—"}</b><small>ساعة شغل</small></div></button>`;
+      <div class="dh"><b>${c.site != null ? hrs(c.site) : "—"}</b><small>ساعة شغل</small>${c.total != null ? `<em>الكل ${hrs(c.total)} س</em>` : ""}</div></button>`;
   }
   el.innerHTML = h;
   el.querySelectorAll(".day").forEach(b => b.onclick = () => openShift(b.dataset.id));
@@ -1324,7 +1369,8 @@ async function init() {
           where = inn.length ? inn.map(p => p.ic + " في " + esc(p.name)).join(" و") : known ? "🛣️ برّه كل أماكنك" : "لسه بيحدد"; }
         const ago = last ? Math.round((Date.now() - last.t) / 60000) : null;
         nowEl.innerHTML = !g.watch ? "⚠️ المتابعة واقفة: اسمح بالمكان «Allow all the time» واحفظ البيت أو الموقع"
-          : `📡 دلوقتي: <b>${where}</b>${ago != null ? ` • آخر مكان من ${ago < 1 ? "أقل من دقيقة" : ago + " دقيقة"} (دقة ${last.acc} متر)` : ""}`;
+          : `📡 دلوقتي: <b>${where}</b>${ago != null ? ` • آخر مكان من ${ago < 1 ? "أقل من دقيقة" : ago + " دقيقة"} (دقة ${last.acc} متر)` : ""}` + (() => { try { const pd = JSON.parse(g.pend || "null"); const st = pd && STEPS.find(x => x.k === pd.k);
+            return st ? `<br>⏳ هسجّل «${st.ic} ${st.lbl}» الساعة ${hhmm(pd.t)} لو مارجعتش (فاضل ${Math.max(0, Math.ceil((pd.due - Date.now()) / 60000))} دقيقة)` : ""; } catch (e) { return ""; } })();
       }
     };
     window.mishwariGeo = j => {

@@ -115,7 +115,7 @@ final class Geo {
             return new JSONObject().put("on", p.getBoolean("on", false)).put("perm", perm(c))
                     .put("places", a.toString()).put("st", st).put("home", home).put("site", site)
                     .put("inHome", st.optInt("home", -1)).put("inSite", st.optInt("site", -1))
-                    .put("last", p.getString("last", "")).put("watch", wantWatch(c)).put("v", 2);
+                    .put("last", p.getString("last", "")).put("watch", wantWatch(c)).put("v", 2).put("pend", p.getString("pend", ""));
         } catch (Exception e) { return new JSONObject(); }
     }
 
@@ -255,7 +255,7 @@ final class Geo {
         return i > n;
     }
 
-    static int waitFor(String k) { return "ride".equals(k) ? 10 : "out".equals(k) ? 15 : 5; }
+    static int waitFor(String k) { return "ride".equals(k) ? 5 : "out".equals(k) ? 15 : 5; }
 
     static void crossed(Context c, String id, boolean enter, long t) {
         JSONObject pl = place(c, id);
@@ -272,6 +272,11 @@ final class Geo {
             int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
             if ("ride".equals(k) && (h < 3 || h >= 13)) return;
             setPending(c, k, t, waitFor(k), id);
+            int i = Steps.idx(k);
+            // say it now, so you know it saw you leave (the step itself comes after the wait)
+            notify(c, "📍 خرجت من " + pl.optString("ic") + " " + pl.optString("name") + " " + Steps.hhmm(t),
+                    "هسجّل «" + Steps.IC[i] + " " + Steps.LBL[i] + "» الساعة " + Steps.hhmm(t) + " لو مارجعتش خلال " + waitFor(k) + " دقايق");
+            Bubble.refresh();
         }
     }
 
