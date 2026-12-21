@@ -1,0 +1,28 @@
+Safety Hero — sound recordings
+All from Freesound.org, license CC0 1.0 (public domain, no attribution required; credited anyway). Trimmed, mono, loudness-matched for the game.
+
+eng_idle.mp3	#610772	Therancher01	F350-5.4 V8 startup and idle.m4a	https://freesound.org/s/610772/
+eng_start.mp3	#610772	Therancher01	F350-5.4 V8 startup and idle.m4a	https://freesound.org/s/610772/
+eng_drive.mp3	#748027	Dmitry_mansurev64	Sedan engine loop	https://freesound.org/s/748027/
+tires.mp3	#685231	felix.blume	Car driving on a gravel dirt road, close recording of front wheel from outside	https://freesound.org/s/685231/
+door_open.mp3	#556689	NachtmahrTV	Car Door open and close.wav	https://freesound.org/s/556689/
+door_close.mp3	#556689	NachtmahrTV	Car Door open and close.wav	https://freesound.org/s/556689/
+horn.mp3	#450821	kyles	truck pickup horn honk aggressive annoyed various1.wav	https://freesound.org/s/450821/
+horn_truck.mp3	#652998	MisticalSounds2.o	Truck Horn Double Short Length.wav	https://freesound.org/s/652998/
+wind.mp3	#142335	felix.blume	Wind is blowing and howling in the salt desert of Atacama (Chili)	https://freesound.org/s/142335/
+storm.mp3	#146914	felix.blume	Strong wind blowing and howling in the middle of the desert of Atacama, in the "moon valley" (Chile)	https://freesound.org/s/146914/
+site_amb.mp3	#193351	sengjinn	INDUSTRY CONSTRUCTION SITE 01.wav	https://freesound.org/s/193351/
+pile.mp3	#131245	Mark_Ian	PileDriver.wav	https://freesound.org/s/131245/
+compactor.mp3	#449121	SampleDiaries	Operating a Plate Compactor.wav	https://freesound.org/s/449121/
+vibro.mp3	#698751	Petrosilia	vibratory plate compactor machine	https://freesound.org/s/698751/
+excavator.mp3	#606939	eZZin	Excavator wet6.wav	https://freesound.org/s/606939/
+loader.mp3	#404968	straget	Volvo wheel loader.wav	https://freesound.org/s/404968/
+crane.mp3	#637499	kyles	dump truck or big machine crane hoist large object industrial diesel rev.flac	https://freesound.org/s/637499/
+backup.mp3	#459993	florianreichelt	Drive in Reverse Beep Alert	https://freesound.org/s/459993/
+generator.mp3	#516759	jameswrowles	Small Diesel Generator	https://freesound.org/s/516759/
+grinder.mp3	#501172	shelbyshark	Angle Grinder On Metal (2).wav	https://freesound.org/s/501172/
+weld.mp3	#438496	craigsmith	G32-12-Arc Welding.wav	https://freesound.org/s/438496/
+siren.mp3	#802759	matilde_camara	Ambulance siren	https://freesound.org/s/802759/
+bell.mp3	#678345	msx2plus	fire alarm bell	https://freesound.org/s/678345/
+hammer.mp3	#566045	Pagey1969	metal hammer on metal.wav	https://freesound.org/s/566045/
+steps.mp3	#352870	PotatokingXII	Footsteps Dirt Gravel	https://freesound.org/s/352870/

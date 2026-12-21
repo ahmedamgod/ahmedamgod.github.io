@@ -4,7 +4,8 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=32';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=33';
+import { makeSound } from './audio.js?v=33';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -521,6 +522,12 @@ export async function startSolar(o) {
   const r1 = roller(); mover(r1, 'x', -70, -150, 62, 1.6, 3, mkFlag(-70, 69)); sticker(r1, 0, 2.8, -.22);
   const wt = tanker(0x3b82f6, 'مياه رش'); const wtN = mover(wt, 'z', 140, 30, -40, 3, 3.4, null); sticker(wt, .6, 1.75, 3.54);
   const spray = []; for (let i = 0; i < 10; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(.25, 6, 4), new THREE.MeshBasicMaterial({ color: 0xdbeafe, transparent: true, opacity: .4 })); scene.add(nc(s)); spray.push({ s, t: i / 10 }); }
+  // plate compactor (rammer) with its operator walking behind it: compacts the trench fill next to the roller
+  const ram = new THREE.Group(); scene.add(ram); ram.position.set(-100, 0, 50);
+  { box(.62, .07, .9, 0x374151, 0, .05, 0, ram); box(.5, .32, .46, 0xf59e0b, 0, .3, .05, ram); box(.36, .22, .3, 0x111827, 0, .56, .02, ram); cyl(.13, .13, .3, 0x1f2937, .19, .5, .05, ram, 10).rotation.z = Math.PI / 2;
+    const hd = new THREE.Group(); hd.position.set(0, .45, -.3); hd.rotation.x = -.95; ram.add(hd); for (const x of [-.2, .2]) box(.04, .04, 1.05, 0x111827, x, 0, -.52, hd, false); box(.46, .05, .05, 0x111827, 0, 0, -1.04, hd, false); }
+  const ramOp = person({ shirt: 0x1e3a8a, vest: 0xff7a00, ear: true, gloves: true }); const ramN = { x: -100, dir: -1, solid: addSolid(-100, 50, 1.4, ram) };
+  ramOp.userData.arms.forEach(a => { a.rotation.x = -.9; });
   // jerrycan refuelling (violation) — big clear jerrycans, hose and diesel puddle
   const gf = grader(); gf.position.set(-150, 0, 40); gf.rotation.y = Math.PI / 2; addSolid(-150, 40, 3.6); sticker(gf, 0, 2.75, -.06);
   const tankPos = new THREE.Vector3(-151.9, 1.35, 38.75);
@@ -636,11 +643,11 @@ export async function startSolar(o) {
       const p = v.g.position; let want = zoneAt(p.z).lim / 3.6 * .9;
       const dx = car.position.x - p.x, dz = car.position.z - p.z, fx = Math.sin(v.g.rotation.y), fz = Math.cos(v.g.rotation.y), ahead = dx * fx + dz * fz, lat = Math.abs(dx * fz - dz * fx);
       const pp = player.position, pdx = pp.x - p.x, pdz = pp.z - p.z, pa = pdx * fx + pdz * fz, pl = Math.abs(pdx * fz - pdz * fx);
-      if (!inCar && player.visible && pa > -v.half && pa < 16 && pl < 2.2) { want = 0; if (v.hornCD <= 0 && !paused && pa < 12) { v.hornCD = 4; tone(330, .3, 'square', .05); } }
+      if (!inCar && player.visible && pa > -v.half && pa < 16 && pl < 2.2) { want = 0; if (v.hornCD <= 0 && !paused && pa < 12) { v.hornCD = 4; SND.play(v.half > 3 ? 'horn_truck' : 'horn', v.g, { vol: .8, ref: 6 }); } }
       for (const u of traffic) { if (u === v) continue; const ux = u.g.position.x - p.x, uz = u.g.position.z - p.z, ua = ux * fx + uz * fz; if (ua > 0 && ua < v.half + u.half + 4 && Math.abs(ux * fz - uz * fx) < 2) want = 0; }
       if (inCar && Math.abs(ahead) < v.half + 2.3 && lat < 2.2 && !paused) { const kmh = Math.abs(speed) * 3.6 + v.sp * 3.6; if (kmh > 3) { hurt(Math.min(80, kmh * .7), '🚗💥 اتخبطت في عربية جاية قصادك!', 'خليك في حارتك اليمين، هدّي في الشبورة (40)، وسيب مسافة أمان 3 ثواني.'); } speed *= -.25; const sd = (dx * fz - dz * fx) > 0 ? 1 : -1; car.position.x += fz * sd * .6; car.position.z -= fx * sd * .6; }
       if (!inCar && player.visible && Math.abs(pa) < v.half + .3 && pl < 1.35 && v.sp > 1.5 && !paused) { hurtCD = 0; hurt(100, '🚚💥 عربية خبطتك وإنت ماشي على الطريق!', 'ماتمشيش على الأسفلت. امشي على الجنب بعيد عن الطريق، وبُص قبل ما تعدّي.'); }
-      if (ahead > 0 && ahead < 18 && lat < 2.8) { want = 0; if (v.hornCD <= 0 && inCar && !paused) { v.hornCD = 5; tone(330, .3, 'square', .05); setTimeout(() => tone(330, .3, 'square', .05), 380); say('📯 عربية جاية قصادك بتزمّر! خليك في حارتك اليمين.', 2600); } }
+      if (ahead > 0 && ahead < 18 && lat < 2.8) { want = 0; if (v.hornCD <= 0 && inCar && !paused) { v.hornCD = 5; SND.play(v.half > 3 ? 'horn_truck' : 'horn', v.g, { vol: .8, ref: 6 }); say('📯 عربية جاية قصادك بتزمّر! خليك في حارتك اليمين.', 2600); } }
       v.hornCD -= dt; v.sp += (want - v.sp) * Math.min(1, dt * 1.2);
       if (v.i >= lane.length) { // reached the camp: wait, then come back out of the site gate when nobody is looking
         if (!v.parked) { const sx = 10.3 + v.k * 4.6, sz = 1500; if (Math.hypot(p.x - sx, p.z - (sz - 7)) > .6 && !v.bay) { driveTo(v.g, sx, sz - 7, 3, dt); } else { v.bay = true; const dz2 = sz - p.z; v.g.rotation.y += Math.atan2(Math.sin(Math.PI - v.g.rotation.y), Math.cos(Math.PI - v.g.rotation.y)) * Math.min(1, dt * 3); if (dz2 > .2) p.z += Math.min(dz2, 1.5 * dt); else { v.parked = true; v.sp = 0; } } }
@@ -1153,11 +1160,11 @@ export async function startSolar(o) {
   function mTrip(g, pts, sp, solid, done) { mtrips.push({ g, pts: pts.map(q => [...q]), sp, solid, done }); }
   function updMTrips(dt) { for (let i = mtrips.length - 1; i >= 0; i--) { const t = mtrips[i], q = t.pts[0], g = t.g;
     if (!q) { mtrips.splice(i, 1); if (t.done) t.done(); continue; }
-    if (q[0] === 'r') { const [, x, z, ry] = q, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz); g.rotation.y += Math.atan2(Math.sin(ry - g.rotation.y), Math.cos(ry - g.rotation.y)) * Math.min(1, dt * 2.5); if (d < .25) { g.position.x = x; g.position.z = z; g.rotation.y = ry; t.pts.shift(); } else { const st = Math.min(d, 1.6 * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; if (Math.random() < dt * 2.2 && Math.hypot(refPos().x - g.position.x, refPos().z - g.position.z) < 40) tone(1250, .12, 'square', .025); } }
+    if (q[0] === 'r') { revT = .3; bPos.x = g.position.x; bPos.z = g.position.z; const [, x, z, ry] = q, dx = x - g.position.x, dz = z - g.position.z, d = Math.hypot(dx, dz); g.rotation.y += Math.atan2(Math.sin(ry - g.rotation.y), Math.cos(ry - g.rotation.y)) * Math.min(1, dt * 2.5); if (d < .25) { g.position.x = x; g.position.z = z; g.rotation.y = ry; t.pts.shift(); } else { const st = Math.min(d, 1.6 * dt); g.position.x += dx / d * st; g.position.z += dz / d * st; if (Math.random() < dt * 2.2 && Math.hypot(refPos().x - g.position.x, refPos().z - g.position.z) < 40) tone(1250, .12, 'square', .025); } }
     else if (driveTo(g, q[0], q[1], t.sp, dt)) t.pts.shift();
     if (t.solid) { t.solid.x = g.position.x; t.solid.z = g.position.z; } } }
   function driveTo(g, tx, tz, sp, dt) { const dx = tx - g.position.x, dz = tz - g.position.z, d = Math.hypot(dx, dz); if (d < .5) return true; const s = Math.min(d, sp * dt); g.position.x += dx / d * s; g.position.z += dz / d * s; const ty = Math.atan2(dx, dz); g.rotation.y += Math.atan2(Math.sin(ty - g.rotation.y), Math.cos(ty - g.rotation.y)) * Math.min(1, dt * 4); return false; }
-  const siren = dt => { if (Math.random() < dt * 3) tone(Math.sin(T * 5) > 0 ? 960 : 720, .22, 'sine', .05); };
+  const siren = () => { sirenT = .3; };
   function updAccident(dt) {
     const a = acc; a.t += dt; const vp = a.h.p.position;
     for (const c of a.crowd) { const p = c.c.position, dx = c.tx - p.x, dz = c.tz - p.z, d = Math.hypot(dx, dz); if (d > .2) { const s = Math.min(d, 2.8 * dt); p.x += dx / d * s; p.z += dz / d * s; c.c.rotation.y = Math.atan2(dx, dz); walkAnim(c.c, dt, 2.8); } else { faceTo(c.c, vp.x, vp.z); c.c.userData.legs.forEach(l => l.rotation.x = 0); poses.scared(c.c); } }
@@ -1198,10 +1205,10 @@ export async function startSolar(o) {
   function toggleLights() { lights = !lights; beam.visible = lights; car.userData.hl.forEach(h => h.material = lights ? basic(0xffffee) : mat(0xfef9c3)); S('click'); hud(); }
   function carToggle() {
     if (paused) return;
-    if (inCar) { if (Math.abs(speed) > 1.2) { say('🛑 وقّف العربية الأول عشان تنزل.'); return; } inCar = false; gas = brk = false; player.visible = true; const side = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); player.position.copy(car.position).addScaledVector(side, 2.2); player.rotation.y = heading; yaw = heading + Math.PI; S('click'); }
+    if (inCar) { if (Math.abs(speed) > 1.2) { say('🛑 وقّف العربية الأول عشان تنزل.'); return; } inCar = false; gas = brk = false; player.visible = true; SND.play('door_open', car, { vol: .8 }); const side = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading)); player.position.copy(car.position).addScaledVector(side, 2.2); player.rotation.y = heading; yaw = heading + Math.PI; S('click'); }
     else { const d = Math.hypot(player.position.x - car.position.x, player.position.z - car.position.z);
       if (d > 5) { if (!call && d < 30) { say('🚗 قرّب من العربية عشان تركب.'); return; } callFlow(); return; }
-      call = null; inCar = true; heading = car.rotation.y; player.visible = false; drv.visible = false; S('click'); }
+      call = null; inCar = true; heading = car.rotation.y; player.visible = false; drv.visible = false; S('click'); SND.play('door_close', car, { vol: .8 }); }
     hud();
   }
   // ---- phone call: tell the driver which block you're in, he brings the car on the site roads at 20 km/h ----
@@ -1293,8 +1300,9 @@ export async function startSolar(o) {
     }
     movers.forEach(n => moveMover(n, dt));
     { const [tx, tz] = pkN.path[pkN.i], p = pk.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
-      if (pkN.hold > 0) pkN.hold -= dt; else if (nearFoot(pk, 9) && (player.position.x - p.x) * dx + (player.position.z - p.z) * dz > 0) { if (Math.random() < dt * .7) tone(440, .25, 'square', .04); } else if (d < .4) pkN.i = (pkN.i + 1) % pkN.path.length; else { const s = Math.min(d, pkN.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); pk.rotation.y += Math.atan2(Math.sin(ty - pk.rotation.y), Math.cos(ty - pk.rotation.y)) * Math.min(1, dt * 3); }
+      if (pkN.hold > 0) pkN.hold -= dt; else if (nearFoot(pk, 9) && (player.position.x - p.x) * dx + (player.position.z - p.z) * dz > 0) { if (Math.random() < dt * .35) SND.play('horn', pk, { vol: .5, ref: 6, dur: .5 }); } else if (d < .4) pkN.i = (pkN.i + 1) % pkN.path.length; else { const s = Math.min(d, pkN.sp * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); pk.rotation.y += Math.atan2(Math.sin(ty - pk.rotation.y), Math.cos(ty - pk.rotation.y)) * Math.min(1, dt * 3); }
       pkN.solid.x = p.x; pkN.solid.z = p.z; }
+    updRam(dt);
     if (permit) { rig.userData.ham.position.y = 4.2 + Math.abs(Math.sin(T * 2.2)) * 3.2; if (!exStop) ex.userData.up.rotation.y = Math.sin(T * .4) * .9; if (craneMode === 'hang') cr.userData.up.rotation.y = Math.sin(T * .15) * .25; }
     tipV.set(0, 0, 15); cr.userData.boom.localToWorld(tipV);
     { const hangY = tipV.y - 7 + (permit ? Math.sin(T * .3) * .4 : -2);
@@ -1318,7 +1326,7 @@ export async function startSolar(o) {
     if (st1Close) { const d = st1.doors[2]; st1Glow.visible = false; d.rotation.y += (0 - d.rotation.y) * Math.min(1, dt * 2.5); if (Math.abs(d.rotation.y) < .02) { d.rotation.y = 0; st1Close = 0; st1Paper.visible = true; box(.16, .2, .1, 0xdc2626, 1.2, -.25, .08, d, false); S('click'); } }
     if (heightFix >= 0) { heightFix += dt; const k1 = clamp(heightFix, 0, 1), k2 = clamp(heightFix - 1, 0, 2.2) / 2.2; onTop.position.set(215 - 2.6 * k1, 2.6 * (1 - k2), 225 + .8 * k1 + 1.8 * k2); onTop.rotation.y = k2 > 0 ? Math.PI : Math.PI / 2 + Math.PI / 2 * (1 - k1); if (heightFix > 3.2) { heightFix = -1; npcOf(onTop).pose = 'idle'; } }
     if (permit && steelT < 0 && Math.hypot(refPos().x + 125, refPos().z + 21.5) < 45) { steelT = 0; steel.visible = true; }
-    if (steelT >= 0 && steelT < 9) { steelT += dt; const y = 2.4 - 4.9 * steelT * steelT; if (y > .06) steel.position.y = y; else if (steelT < 5) { steel.position.y = .06; steel.rotation.y = .5; steelT = 9; tone(1800, .15, 'square', .06); setTimeout(() => tone(1400, .2, 'square', .05), 120); buzz(60); steelItem.hidden = false; say('🔊 <b>خبطة!</b> حديدة وقعت من على الهيكل في بلوك 3 جنب العمال… روح افحص.', 5000); } }
+    if (steelT >= 0 && steelT < 9) { steelT += dt; const y = 2.4 - 4.9 * steelT * steelT; if (y > .06) steel.position.y = y; else if (steelT < 5) { steel.position.y = .06; steel.rotation.y = .5; steelT = 9; SND.play('hammer', steel, { vol: 1, ref: 8, max: 120 }); SND.play('hammer', steel, { vol: .7, ref: 8, max: 120, rate: .8 }); buzz(60); steelItem.hidden = false; say('🔊 <b>خبطة!</b> حديدة وقعت من على الهيكل في بلوك 3 جنب العمال… روح افحص.', 5000); } }
     updTrips(dt); stopCD -= dt; updDoors(dt);
     if (!paused) updTraffic(dt);
     if (sparks.length && permit) for (const e of sparks) { e.t = (e.t + dt * 1.6) % 1; e.s.position.set(-107.2 + Math.cos(e.a) * e.t * 1.6, .85 + e.t * .5 - e.t * e.t * 1.2, -44 + Math.sin(e.a) * e.t * 1.6); }
@@ -1388,7 +1396,7 @@ export async function startSolar(o) {
       if (misDelay > 0) { misDelay -= dt; if (misDelay <= 0) startMission(); }
       const m = misDelay > 0 ? null : curMis();
       if (m && m.id === 'patrol' && found >= m.goal) completeMission(1, `✅ <b>جولة التفتيش خلصت</b> (${found} مخالفات). كمّل اصطاد الباقي وانت ماشي.`);
-      if (drill && m && m.timed) { drill.left -= dt; if (m.id === 'drill' && Math.random() < dt * 1.6) tone(Math.sin(T * 3) > 0 ? 1100 : 800, .3, 'sawtooth', .03); if (m.id === 'storm' && Math.random() < dt * 2) tone(90 + Math.random() * 60, .5, 'sawtooth', .02);
+      if (drill && m && m.timed) { drill.left -= dt; if (m.id === 'drill') bellT = .3;
         if (drill.left <= 0) { drill = null; if (m.id === 'storm') stormAsk(0); else completeMission(0, '⏱️ الوقت خلص قبل ما توصل نقطة التجمع. في الطوارئ كل ثانية بتفرق.'); } }
       if (over) return;
       const slow = !inCar || Math.abs(speed) * 3.6 < 6;
@@ -1423,14 +1431,54 @@ export async function startSolar(o) {
     sun.position.set(camT.x + 40, 70, camT.z + 25); sun.target.position.copy(camT);
     if ((cullT += dt) > .4) { cullT = 0; const cx = camT.x, cz = camT.z; for (const o of cullList) { const p = o.position, inR = Math.abs(p.x - cx) < 330 && Math.abs(p.z - cz) < 330; if (!inR && o.visible) { o.visible = false; o.userData.culled = true; } else if (inR && o.userData.culled) { o.visible = true; o.userData.culled = false; } } }
     if ((mapT += dt) > .1) { mapT = 0; drawMap(refPos().x, refPos().z); }
+    updSnd(dt);
     animeLOD(camera, dt);
     renderer.render(scene, camera);
   }
+  // ---- real recorded sounds (audio.js, snd/*.mp3) ----
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=33' });
+  SND.load(['eng_start', 'door_open', 'door_close', 'horn', 'horn_truck', 'steps', 'pile', 'hammer']);
+  const sAmb = SND.loop('site_amb', null, { vol: .22 }), sWind = SND.loop('wind', null, { vol: .3 }), sStorm = SND.loop('storm', null, { vol: .9, on: false }), sBell = SND.loop('bell', null, { vol: .35, on: false });
+  const sIdle = SND.loop('eng_idle', car, { vol: .55, ref: 5, max: 90, on: false }), sDrive = SND.loop('eng_drive', car, { vol: 0, ref: 5, max: 90, on: false }), sTire = SND.loop('tires', car, { vol: 0, ref: 4, max: 70, on: false });
+  const MV_SND = { [g1.uuid]: ['loader', .7, .9], [r1.uuid]: ['vibro', .9, 1], [wt.uuid]: ['loader', .55, 1.15], [g2.uuid]: ['loader', .75, 1] };
+  const sMov = movers.map(n => { const k = MV_SND[n.g.uuid] || ['loader', .6, 1]; return [n, SND.loop(k[0], n.g, { vol: k[1], rate: k[2], ref: 6, max: 75, on: false })]; });
+  const sRam = SND.loop('compactor', ram, { vol: .9, ref: 4, max: 60, on: false }), sEx = SND.loop('excavator', ex, { vol: .9, ref: 7, max: 90, on: false }), sCr = SND.loop('crane', cr, { vol: .6, ref: 7, max: 80, on: false, y: 3 });
+  const sGen = gen ? SND.loop('generator', gen.g, { vol: .8, ref: 4, max: 55 }) : null, sGr = grind ? SND.loop('grinder', grind.w, { vol: .75, ref: 3, max: 50, on: false }) : null;
+  const sSir = SND.loop('siren', amb, { vol: .9, ref: 10, max: 400, on: false, y: 2 });
+  const bPos = { x: 0, y: 1.5, z: 0 }, sBack = SND.loop('backup', bPos, { vol: .6, ref: 5, max: 60, on: false });
+  const sTraf = traffic.map(v => [v, SND.loop(v.half > 3 ? 'loader' : 'eng_drive', v.g, { vol: 0, ref: 5, max: 55, rate: v.half > 3 ? .8 : 1 })]);
+  let sirenT = 0, bellT = 0, revT = 0, pileK = -1, stepK = -1, engOn = false, engDelay = 0; const carLast = car.position.clone();
+  function updSnd(dt) {
+    const fz = refPos().z, onSite = fz < 262;
+    sAmb.mute(!onSite).set(inCar ? .1 : .22); sWind.set(inCar ? .12 : storm ? .1 : .3);
+    const m = curMis(); sStorm.mute(!(storm && drill && m && m.id === 'storm'));
+    sBell.mute(!((bellT -= dt) > 0));
+    // car: idle + drive layers mixed by speed, tyres on the ground
+    const cv = Math.hypot(car.position.x - carLast.x, car.position.z - carLast.z) / Math.max(dt, .001); carLast.copy(car.position);
+    const run = inCar || !!call || cv > .5; if (run && !engOn) { engOn = true; engDelay = inCar ? 1.1 : 0; if (inCar) SND.play('eng_start', car, { vol: .9, offset: 0 }); } else if (!run) engOn = false;
+    engDelay -= dt; const eon = engOn && engDelay <= 0, kmh = (inCar ? Math.abs(speed) : cv) * 3.6, k = Math.min(1, kmh / 85);
+    sIdle.mute(!eon).set(.55 * (1 - k * .5), .85 + k * .95); sDrive.mute(!eon).set(Math.min(.85, k * 1.6), .78 + k * .55); sTire.mute(!eon || kmh < 3).set(Math.min(.7, kmh / 45), .8 + k * .5);
+    // machines work only after the permit
+    for (const [n, e] of sMov) e.mute(!permit).set(null, (n.held ? .8 : 1) * (MV_SND[n.g.uuid] || [0, 0, 1])[2]);
+    sRam.mute(!permit); sEx.mute(!permit || exStop); sCr.mute(!permit || craneMode !== 'hang');
+    if (sGr) sGr.mute(!(permit && sparks.length && sparks[0].s.visible));
+    if (permit) { const pk2 = Math.floor(T * 2.2 / Math.PI); if (pk2 !== pileK) { if (pileK >= 0) SND.play('pile', rig, { offset: (pk2 % 8) * 1.291, dur: 1.2, ref: 7, max: 120 }); pileK = pk2; } }
+    sSir.mute(!((sirenT -= dt) > 0)); sBack.mute(!((revT -= dt) > 0));
+    for (const [v, e] of sTraf) e.set(Math.min(.7, .15 + v.sp / 14), (v.half > 3 ? .75 : .85) + Math.min(.7, v.sp / 25));
+    // footsteps on the gait phase
+    if (!inCar && model.userData.mv) { const sk = Math.floor(model.userData.ph / Math.PI); if (sk !== stepK) { if (stepK >= 0) SND.play('steps', null, { offset: (sk % 8) * .35, dur: .33, vol: .45 }); stepK = sk; } } else stepK = -1;
+    SND.duck(paused ? .3 : 1); SND.update(camera, dt);
+  }
+  function updRam(dt) { if (!permit) return; const p = ram.position;
+    if (!nearFoot(ram, 3)) { p.x += ramN.dir * .45 * dt; if (p.x < -118) ramN.dir = 1; if (p.x > -98) ramN.dir = -1; }
+    ram.rotation.y = ramN.dir > 0 ? Math.PI / 2 : -Math.PI / 2; p.y = Math.abs(Math.sin(T * 60)) * .025; ram.rotation.z = Math.sin(T * 47) * .015;
+    ramN.solid.x = p.x; ramN.solid.z = p.z; ramOp.position.set(p.x - ramN.dir * 1.25, 0, p.z); ramOp.rotation.y = ram.rotation.y; walkAnim(ramOp, dt, .45);
+    ramOp.userData.arms.forEach(a => { a.rotation.x = -.95; a.rotation.z = 0; }); ramOp.userData.elbows && ramOp.userData.elbows.forEach(e => { e.rotation.x = -.2; }); }
   hud(); brief(); raf = requestAnimationFrame(frame);
 
   function stop() {
     if (stopped) return; stopped = true;
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); SND.stop();
     stage.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu);
     window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material.map && o.material.map !== skyTex) o.material.map.dispose(); });
@@ -1438,6 +1486,6 @@ export async function startSolar(o) {
     root.remove(); document.body.classList.remove('in-world');
   }
   return {
-    _dbg: { heat: () => heatPickup(), get evac() { return evac ? evac.length : 0; }, ev: () => evac && evac.map(e => [Math.round(e.n.p.position.x), Math.round(e.n.p.position.z), !!e.n.walking, Math.round(e.x), Math.round(e.z)]), pair: () => { const v = npcs.filter(n => n.kind === 'pose' && n.p.visible && n.p.parent === scene && Math.abs(n.p.position.z) < 240); for (const a of v) for (const b of v) if (a !== b && a.p.position.distanceTo(b.p.position) < 5) return [a.p.position.x, a.p.position.z]; return null; }, amb: () => [amb.position.x, amb.position.z], near: (x, z, r) => npcs.filter(n => n.p && n.p.visible && Math.hypot(n.p.position.x - x, n.p.position.z - z) < r).length, hw: () => [heatW, heatB].map(g => [Math.round(g.position.x), Math.round(g.position.z), g.visible, npcOf(g).pose]),  car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
+    _dbg: { snd: () => SND.live(), heat: () => heatPickup(), get evac() { return evac ? evac.length : 0; }, ev: () => evac && evac.map(e => [Math.round(e.n.p.position.x), Math.round(e.n.p.position.z), !!e.n.walking, Math.round(e.x), Math.round(e.z)]), pair: () => { const v = npcs.filter(n => n.kind === 'pose' && n.p.visible && n.p.parent === scene && Math.abs(n.p.position.z) < 240); for (const a of v) for (const b of v) if (a !== b && a.p.position.distanceTo(b.p.position) < 5) return [a.p.position.x, a.p.position.z]; return null; }, amb: () => [amb.position.x, amb.position.z], near: (x, z, r) => npcs.filter(n => n.p && n.p.visible && Math.hypot(n.p.position.x - x, n.p.position.z - z) < r).length, hw: () => [heatW, heatB].map(g => [Math.round(g.position.x), Math.round(g.position.z), g.visible, npcOf(g).pose]),  car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
     stop, back() { if (panel.classList.contains('on')) { const b = $('#w-back') || $('#w-res'); if (b && !over) b.click(); return true; } pauseMenu(); return true; } };
 }

@@ -2,7 +2,8 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=32';
+import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=33';
+import { makeSound } from './audio.js?v=33';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -513,7 +514,6 @@ export async function startWorld(o) {
         player.position.x += vx * sp; player.position.z += vz * sp;
         const ty = Math.atan2(vx, vz); player.rotation.y += Math.atan2(Math.sin(ty - player.rotation.y), Math.cos(ty - player.rotation.y)) * Math.min(1, dt * 12);
         walkAnim(model, dt, sp / dt);
-        if (Math.sin(model.userData.ph) * Math.sin(model.userData.ph - dt * 9) < 0) tone(120 + Math.random() * 40, .03, 'triangle', .02);
       } else animeStill(model, dt);
       collide(player.position);
       if (!gateOpen && !gateAsked && player.position.z < 41 && Math.abs(player.position.x) < 7) gatePanel();
@@ -524,7 +524,7 @@ export async function startWorld(o) {
       hurtCD = Math.max(0, hurtCD - dt); hornCD = Math.max(0, hornCD - dt);
       const pp = player.position;
       const dT = Math.hypot(pp.x - truck.position.x, pp.z - truck.position.z);
-      if (dT < 9 && hornCD <= 0) { hornCD = 3; tone(330, .35, 'square', .06); tone(392, .35, 'square', .05, .4); }
+      if (dT < 9 && hornCD <= 0) { hornCD = 3; SND.play('horn_truck', truck, { vol: .9, ref: 6 }); }
       if (dT < 2.3) { hurt(40, 'اتخبطت من عربية النقل! 🚚', 'امشي في ممر المشاة الأصفر وبص يمين وشمال قبل ما تعدّي الطريق.'); pp.x += (pp.x - truck.position.x) / dT * 2; pp.z += (pp.z - truck.position.z) / dT * 2; }
       if (Math.hypot(pp.x - fork.position.x, pp.z - fork.position.z) < 1.7) hurt(30, 'الكلارك خبطك! 🚜', 'ابعد عن مسار الكلارك، وخلّي السواق يشوفك (Eye contact) قبل ما تعدّي.');
       let warn = '';
@@ -555,14 +555,29 @@ export async function startWorld(o) {
     sun.position.set(player.position.x + 25, 45, player.position.z + 18); sun.target.position.copy(player.position);
 
     if ((mapT += dt) > .1) { mapT = 0; drawMap(); }
+    updSnd(dt);
     animeLOD(camera, dt);
     renderer.render(scene, camera);
+  }
+  // ---- real recorded sounds (audio.js, snd/*.mp3) ----
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=33' });
+  SND.load(['horn_truck', 'steps', 'hammer']);
+  SND.loop('site_amb', null, { vol: .3 }); SND.loop('wind', null, { vol: .15 });
+  SND.loop('loader', truck, { vol: .7, rate: .8, ref: 5, max: 60 }); SND.loop('eng_idle', fork, { vol: .55, rate: 1.3, ref: 4, max: 45 }); SND.loop('backup', fork, { vol: .45, ref: 4, max: 40 });
+  SND.loop('excavator', exc, { vol: .7, ref: 5, max: 60 }); SND.loop('generator', { x: 25, y: 1, z: 0 }, { vol: .75, ref: 3, max: 45 });
+  SND.loop('weld', { x: 16, y: 1, z: -22.9 }, { vol: .5, ref: 2.5, max: 35 }); SND.loop('crane', swing, { vol: .45, ref: 8, max: 80 });
+  SND.loop('compactor', { x: -9.6, y: 1, z: -22 }, { vol: .35, rate: .7, ref: 3, max: 35 });
+  let stepK = -1; const hamK = new Map();
+  function updSnd(dt) {
+    for (const n of npcs) if (n.pose === 'hammer') { const k = Math.floor((T * 7 + n.p.userData.ph - Math.PI / 2) / (Math.PI * 2)), was = hamK.get(n); if (was != null && was !== k) SND.play('hammer', n.p, { vol: .45, ref: 3, max: 35, rate: .95 + Math.random() * .15, y: 1.4 }); hamK.set(n, k); }
+    if (model.userData.mv) { const sk = Math.floor(model.userData.ph / Math.PI); if (sk !== stepK) { if (stepK >= 0) SND.play('steps', null, { offset: (sk % 8) * .35, dur: .33, vol: .45 }); stepK = sk; } } else stepK = -1;
+    SND.duck(paused ? .3 : 1); SND.update(camera, dt);
   }
   hud(); brief(); raf = requestAnimationFrame(frame);
 
   // ---------------- teardown ----------------
   function stop() {
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); SND.stop();
     stage.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu);
     window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });

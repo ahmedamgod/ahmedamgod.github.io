@@ -1,6 +1,6 @@
 // Network-first for the game files (newest when online), cache fallback offline.
-const CACHE = "safety-hero-v32";
-const SHELL = ["./", "index.html", "game.css?v=32", "art.js?v=32", "game.js?v=32", "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "world.js?v=32", "solar.js?v=32", "chars.js?v=32", "lib/three.module.min.js", "version.json", "logo.svg", "logo-192.png", "icon.svg", "icon-192.png", "apple-touch-icon.png", "manifest.webmanifest"];
+const CACHE = "safety-hero-v33";
+const SHELL = ["./", "index.html", "game.css?v=33", "art.js?v=33", "game.js?v=33", "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "world.js?v=33", "solar.js?v=33", "chars.js?v=33", "audio.js?v=33", "lib/three.module.min.js", "version.json", "logo.svg", "logo-192.png", "icon.svg", "icon-192.png", "apple-touch-icon.png", "manifest.webmanifest"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => {
