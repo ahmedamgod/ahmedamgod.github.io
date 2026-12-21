@@ -4,6 +4,7 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
+import { animePerson, animeHelmet, animeLOD } from './chars.js?v=31';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -149,26 +150,9 @@ export async function startSolar(o) {
   board(['الكامب – سكن العمال', 'السرعة 20 كم/س'], '#334155', '#fff', -7, 1468, 0, 3.4, 1.2);
 
   // ---------------- people ----------------
-  function person({ shirt = 0x3b6ea8, pants = 0x2b3546, skin = 0xb57a52, helmet = 0xffc21a, vest = 0xd4f000, mask = false, ear = false, gloves = false } = {}) {
-    const g = new THREE.Group(), legs = [], arms = [];
-    const knees = [];
-    for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * .12, .92, 0); g.add(p); box(.17, .46, .2, pants, 0, -.23, 0, p); const k = new THREE.Group(); k.position.set(0, -.44, 0); p.add(k); box(.165, .44, .19, pants, 0, -.2, 0, k); box(.2, .13, .32, 0x2b1d12, 0, -.42, .05, k); legs.push(p); knees.push(k); }
-    box(.46, .62, .26, shirt, 0, 1.24, 0, g); box(.44, .08, .27, 0x1f2937, 0, .95, 0, g);
-    if (vest) { box(.48, .46, .28, vest, 0, 1.26, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.18, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.33, 0, g); box(.05, .44, .29, 0xe5e7eb, -.13, 1.26, 0, g, false); box(.05, .44, .29, 0xe5e7eb, .13, 1.26, 0, g, false); }
-    for (const s of [-1, 1]) { const p = new THREE.Group(); p.position.set(s * .31, 1.5, 0); g.add(p); box(.13, .58, .15, shirt, 0, -.29, 0, p); mesh(new THREE.SphereGeometry(.078, 8, 6), gloves ? 0xf59e0b : skin, 0, -.62, 0, p); arms.push(p); }
-    box(.14, .12, .14, skin, 0, 1.6, 0, g);
-    const head = new THREE.Group(); head.position.set(0, 1.78, 0); g.add(head);
-    mesh(new THREE.SphereGeometry(.17, 14, 10), skin, 0, 0, 0, head);
-    if (mask) box(.3, .16, .2, 0x64748b, 0, -.05, .06, head, false);
-    box(.045, .05, .02, 0x111827, -.06, .03, .16, head, false); box(.045, .05, .02, 0x111827, .06, .03, .16, head, false);
-    if (!mask) box(.08, .02, .02, 0x7a3e2a, 0, -.07, .16, head, false);
-    if (helmet != null) { mesh(new THREE.SphereGeometry(.195, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.25, .25, .03, helmet, 0, .05, .02, head, 16); box(.04, .09, .3, helmet, 0, .2, 0, head, false); }
-    const hair = helmet == null ? mesh(new THREE.SphereGeometry(.176, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), 0x1c140c, 0, .02, -.01, head) : null;
-    if (ear) addEar(head);
-    g.userData = { legs, knees, arms, head, hair, ph: Math.random() * 6 }; scene.add(g); return g;
-  }
+  function person(o = {}) { const g = animePerson(THREE, Object.assign({ skin: 0xb57a52, vest: 0xd4f000, addEar }, o)); scene.add(g); return g; }
   function addEar(head) { for (const s of [-1, 1]) { const e = cyl(.075, .075, .07, 0xdc2626, s * .18, 0, 0, head, 10); e.rotation.z = Math.PI / 2; } const b = box(.4, .04, .05, 0xdc2626, 0, .17, 0, head, false); return b; }
-  function addHelmet(p, helmet = 0xffc21a) { const head = p.userData.head; if (p.userData.hair) p.userData.hair.visible = false; mesh(new THREE.SphereGeometry(.195, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.25, .25, .03, helmet, 0, .05, .02, head, 16); box(.04, .09, .3, helmet, 0, .2, 0, head, false); }
+  function addHelmet(p, helmet = 0xffc21a) { animeHelmet(THREE, p, helmet); }
   function walkAnim(p, dt, spd) { const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6); u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; if (u.knees) { u.knees[0].rotation.x = Math.max(0, a) * .9; u.knees[1].rotation.x = Math.max(0, -a) * .9; } if (!u.carry) { u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; } }
   const poses = {
     idle: (p, t) => { p.userData.arms[0].rotation.x = Math.sin(t * 1.3 + p.userData.ph) * .06; },
@@ -1373,6 +1357,7 @@ export async function startSolar(o) {
     sun.position.set(camT.x + 40, 70, camT.z + 25); sun.target.position.copy(camT);
     if ((cullT += dt) > .4) { cullT = 0; const cx = camT.x, cz = camT.z; for (const o of cullList) { const p = o.position, inR = Math.abs(p.x - cx) < 330 && Math.abs(p.z - cz) < 330; if (!inR && o.visible) { o.visible = false; o.userData.culled = true; } else if (inR && o.userData.culled) { o.visible = true; o.userData.culled = false; } } }
     if ((mapT += dt) > .1) { mapT = 0; drawMap(refPos().x, refPos().z); }
+    animeLOD(camera, dt);
     renderer.render(scene, camera);
   }
   hud(); brief(); raf = requestAnimationFrame(frame);

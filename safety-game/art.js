@@ -5,11 +5,15 @@
 function W(x, y, o = {}) {
   const s = o.s || 1, skin = o.skin || '#e3a77c', shirt = o.shirt || '#3b6ea8', pants = o.pants || '#2d3a4f';
   const hc = o.helmet === undefined ? '#ffc21a' : o.helmet;
-  const head = `<circle cx="0" cy="-68" r="10" fill="${skin}"/>
-    <circle cx="-3.5" cy="-68" r="1.3" fill="#1f2937"/><circle cx="3.5" cy="-68" r="1.3" fill="#1f2937"/>
-    ${hc ? `<path d="M-11 -70 A11 11 0 0 1 11 -70 Z" fill="${hc}"/><rect x="-13.5" y="-72" width="27" height="3.6" rx="1.8" fill="${hc}"/><rect x="-1.5" y="-80" width="3" height="8" fill="#000" opacity=".12"/>`
-      : `<path d="M-10 -69 Q-10 -80 0 -79 Q10 -80 10 -69 Q3 -75 -10 -69Z" fill="#2b1d14"/>`}`;
-  const vest = o.vest ? `<rect x="-12" y="-57" width="24" height="26" rx="6" fill="#ff7a00"/><rect x="-12" y="-47" width="24" height="3" fill="#e5e7eb"/><rect x="-12" y="-39" width="24" height="3" fill="#e5e7eb"/>` : '';
+  const L = 'stroke="#1a1410" stroke-width="1.4" paint-order="stroke"';
+  const eye = e => `<ellipse cx="${e}" cy="-65.6" rx="2.7" ry="3.4" fill="#fff"/><ellipse cx="${e}" cy="-65.2" rx="2.1" ry="2.8" fill="#3b2414"/><circle cx="${e + .8}" cy="-66.6" r=".85" fill="#fff"/>
+    <path d="M${e - 2.9} -68 Q${e} -70.2 ${e + 3} -68.3" stroke="#120d0b" stroke-width="1" fill="none" stroke-linecap="round"/>`;
+  const head = `<circle cx="0" cy="-67" r="11.2" fill="${skin}" ${L}/>
+    <ellipse cx="-6.4" cy="-62.4" rx="1.7" ry="1" fill="#ff7a8a" opacity=".45"/><ellipse cx="6.4" cy="-62.4" rx="1.7" ry="1" fill="#ff7a8a" opacity=".45"/>
+    ${eye(-4.1)}${eye(4.1)}<path d="M-1.6 -60.8 Q0 -59.8 1.6 -60.8" stroke="#6b2a1e" stroke-width=".8" fill="none" stroke-linecap="round"/>
+    ${hc ? `<path d="M-12.2 -71 A12.2 12.2 0 0 1 12.2 -71 Z" fill="${hc}" ${L}/><rect x="-14.8" y="-73" width="29.6" height="3.8" rx="1.9" fill="${hc}" ${L}/><rect x="-1.5" y="-82" width="3" height="9" fill="#000" opacity=".12"/>`
+      : `<path d="M-11.6 -66 Q-13 -80 0 -81 Q13 -80 11.6 -66 L9 -72 L6.5 -68.5 L3.5 -74.5 L.5 -69.5 L-2.5 -74.5 L-5.5 -69 L-8.5 -73.5 Z" fill="#1f150e" ${L}/><path d="M-6 -77 Q-1 -79.5 4 -78" stroke="#4b3a2e" stroke-width="1.2" fill="none" stroke-linecap="round"/>`}`;
+  const vest = o.vest ? `<rect x="-12" y="-57" width="24" height="26" rx="6" fill="#ff7a00" ${L}/><rect x="-12" y="-47" width="24" height="3" fill="#e5e7eb"/><rect x="-12" y="-39" width="24" height="3" fill="#e5e7eb"/>` : '';
   let arms;
   if (o.pose === 'smoke') arms = `<rect x="-17" y="-56" width="6" height="24" rx="3" fill="${shirt}"/>
       <path d="M13 -54 L19 -45 L7 -61" stroke="${shirt}" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -18,14 +22,14 @@ function W(x, y, o = {}) {
   else if (o.pose === 'up') arms = `<path d="M-12 -54 L-21 -74" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/><path d="M12 -54 L21 -74" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/>
       <circle cx="-21" cy="-76" r="3.2" fill="${skin}"/><circle cx="21" cy="-76" r="3.2" fill="${skin}"/>`;
   else if (o.bend) arms = '';
-  else arms = `<rect x="-17" y="-56" width="6" height="24" rx="3" fill="${shirt}"/><rect x="11" y="-56" width="6" height="24" rx="3" fill="${shirt}"/>
+  else arms = `<rect x="-17" y="-56" width="6" height="24" rx="3" fill="${shirt}" ${L}/><rect x="11" y="-56" width="6" height="24" rx="3" fill="${shirt}" ${L}/>
       <circle cx="-14" cy="-31" r="3.2" fill="${skin}"/><circle cx="14" cy="-31" r="3.2" fill="${skin}"/>`;
-  const upper = `<rect x="-12" y="-58" width="24" height="30" rx="7" fill="${shirt}"/>${vest}${arms}${head}`;
+  const upper = `<rect x="-12" y="-58" width="24" height="30" rx="7" fill="${shirt}" ${L}/>${vest}${arms}${head}`;
   const bendArms = o.bend ? `<path d="M22 -38 L26 -16" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/><circle cx="26" cy="-14" r="3.2" fill="${skin}"/>` : '';
   return `<g transform="translate(${x} ${y}) scale(${s})"><g class="idle${o.pose === 'up' ? ' wob' : ''}" style="animation-delay:-${(x * 37 % 23) / 10}s">
     <ellipse cx="0" cy="1" rx="15" ry="3" fill="#000" opacity=".18"/>
-    <rect x="-10" y="-32" width="8.5" height="30" rx="3" fill="${pants}"/><rect x="1.5" y="-32" width="8.5" height="30" rx="3" fill="${pants}"/>
-    <rect x="-12" y="-4" width="11" height="5" rx="2" fill="#3f2a1d"/><rect x="1" y="-4" width="11" height="5" rx="2" fill="#3f2a1d"/>
+    <rect x="-10" y="-32" width="8.5" height="30" rx="3" fill="${pants}" ${L}/><rect x="1.5" y="-32" width="8.5" height="30" rx="3" fill="${pants}" ${L}/>
+    <rect x="-12" y="-4" width="11" height="5" rx="2" fill="#3f2a1d" ${L}/><rect x="1" y="-4" width="11" height="5" rx="2" fill="#3f2a1d" ${L}/>
     <g transform="rotate(${o.bend || 0} 0 -30)">${upper}</g>${bendArms}</g></g>`;
 }
 
@@ -193,20 +197,29 @@ SCENES.wh = {
 
 // ---------- big character for PPE level (viewBox 0 0 200 300) ----------
 const SKIN = '#e3a77c';
+const BL = 'stroke="#17110d" stroke-width="3" paint-order="stroke"';
+const BEYE = e => `<ellipse cx="${e}" cy="72.5" rx="9.2" ry="11" fill="#fff"/>
+  <ellipse cx="${e}" cy="73.5" rx="7.4" ry="9.4" fill="url(#irisG)"/><ellipse cx="${e}" cy="74.5" rx="3.4" ry="4.8" fill="#0a0706"/>
+  <circle cx="${e + 2.8}" cy="69.2" r="3" fill="#fff"/><circle cx="${e - 3}" cy="78.5" r="1.4" fill="#fff" opacity=".9"/>
+  <path d="M${e - 9.6} 66 Q${e} 58.5 ${e + 9.8} 65 L${e + 11.5} 63.6" stroke="#120d0b" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M${e - 7} 54 Q${e} 49.5 ${e + 7} 54" stroke="#1f150e" stroke-width="2" fill="none" stroke-linecap="round"/>`;
 const BODY = `
+  <defs><linearGradient id="irisG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22140c"/><stop offset=".45" stop-color="#7a4a22"/><stop offset="1" stop-color="#e0a868"/></linearGradient></defs>
   <ellipse cx="100" cy="290" rx="58" ry="8" fill="#000" opacity=".25"/>
-  <rect x="76" y="185" width="23" height="92" rx="9" fill="#2d3a4f"/><rect x="101" y="185" width="23" height="92" rx="9" fill="#2d3a4f"/>
-  <rect x="70" y="270" width="30" height="16" rx="7" fill="#6b4a35"/><rect x="100" y="270" width="30" height="16" rx="7" fill="#6b4a35"/>
-  <rect x="46" y="106" width="20" height="80" rx="10" fill="#3b6ea8"/><rect x="134" y="106" width="20" height="80" rx="10" fill="#3b6ea8"/>
-  <circle cx="56" cy="190" r="10" fill="${SKIN}"/><circle cx="144" cy="190" r="10" fill="${SKIN}"/>
-  <rect x="68" y="100" width="64" height="95" rx="18" fill="#3b6ea8"/>
-  <rect x="90" y="86" width="20" height="18" fill="${SKIN}"/>
-  <circle cx="72" cy="68" r="6" fill="${SKIN}"/><circle cx="128" cy="68" r="6" fill="${SKIN}"/>
-  <circle cx="100" cy="66" r="28" fill="${SKIN}"/>
-  <path d="M72 62 Q70 34 100 36 Q130 34 128 62 Q116 46 100 50 Q86 48 72 62Z" fill="#2b1d14"/>
-  <circle cx="90" cy="68" r="3.4" fill="#1f2937"/><circle cx="110" cy="68" r="3.4" fill="#1f2937"/>
-  <circle cx="84" cy="78" r="4" fill="#f472b6" opacity=".35"/><circle cx="116" cy="78" r="4" fill="#f472b6" opacity=".35"/>
-  <path d="M91 80 Q100 87 109 80" stroke="#7c2d12" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
+  <rect x="76" y="185" width="23" height="92" rx="9" fill="#2d3a4f" ${BL}/><rect x="101" y="185" width="23" height="92" rx="9" fill="#2d3a4f" ${BL}/>
+  <rect x="70" y="270" width="30" height="16" rx="7" fill="#6b4a35" ${BL}/><rect x="100" y="270" width="30" height="16" rx="7" fill="#6b4a35" ${BL}/>
+  <rect x="46" y="106" width="20" height="80" rx="10" fill="#3b6ea8" ${BL}/><rect x="134" y="106" width="20" height="80" rx="10" fill="#3b6ea8" ${BL}/>
+  <circle cx="56" cy="190" r="10" fill="${SKIN}" ${BL}/><circle cx="144" cy="190" r="10" fill="${SKIN}" ${BL}/>
+  <rect x="68" y="100" width="64" height="95" rx="18" fill="#3b6ea8" ${BL}/>
+  <rect x="90" y="86" width="20" height="18" fill="${SKIN}" ${BL}/>
+  <circle cx="71" cy="72" r="6" fill="${SKIN}" ${BL}/><circle cx="129" cy="72" r="6" fill="${SKIN}" ${BL}/>
+  <path d="M71 64 Q71 37 100 37 Q129 37 129 64 Q129 84 114 94 Q100 101 86 94 Q71 84 71 64Z" fill="${SKIN}" ${BL}/>
+  <path d="M68 70 Q63 40 84 34 Q100 26 116 33 Q136 40 132 71 L125 56 L121 63 L115 48 L108 58 L101 44 L94 58 L87 47 L81 61 L76 51 Z" fill="#1f150e" ${BL}/>
+  <path d="M86 38 Q99 32 113 36" stroke="#5b4636" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>
+  <ellipse cx="79" cy="86" rx="6" ry="3.2" fill="#ff7a8a" opacity=".4"/><ellipse cx="121" cy="86" rx="6" ry="3.2" fill="#ff7a8a" opacity=".4"/>
+  ${BEYE(87)}${BEYE(113)}
+  <path d="M99 84 L100.5 87" stroke="#b0745a" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M95 91.5 Q100 95 105 91.5" stroke="#6b2a1e" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
 
 const OV = {
   coverall: `<rect x="44" y="104" width="24" height="80" rx="11" fill="#f1f5f9"/><rect x="132" y="104" width="24" height="80" rx="11" fill="#f1f5f9"/>

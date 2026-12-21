@@ -2,6 +2,7 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
+import { animePerson, animeLOD } from './chars.js?v=31';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -124,29 +125,7 @@ export async function startWorld(o) {
   }
 
   // ---------------- people ----------------
-  function person({ shirt = 0x3b6ea8, pants = 0x2b3546, skin = 0xd9a07a, helmet = 0xffc21a, vest = 0xff7a00, harness = false, shield = false } = {}) {
-    const g = new THREE.Group(), legs = [], arms = [];
-    for (const s of [-1, 1]) {
-      const p = new THREE.Group(); p.position.set(s * .12, .92, 0); g.add(p);
-      box(.17, .86, .2, pants, 0, -.43, 0, p); box(.19, .12, .3, 0x3a2a1e, 0, -.87, .04, p); legs.push(p);
-    }
-    box(.46, .62, .26, shirt, 0, 1.24, 0, g);
-    if (vest) { box(.48, .46, .28, vest, 0, 1.26, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.18, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.33, 0, g); }
-    if (harness) { box(.06, .6, .3, 0xdc2626, -.12, 1.26, 0, g); box(.06, .6, .3, 0xdc2626, .12, 1.26, 0, g); box(.5, .06, .3, 0xdc2626, 0, 1.02, 0, g); }
-    for (const s of [-1, 1]) {
-      const p = new THREE.Group(); p.position.set(s * .31, 1.5, 0); g.add(p);
-      box(.13, .58, .15, shirt, 0, -.29, 0, p); mesh(new THREE.SphereGeometry(.075, 8, 6), skin, 0, -.62, 0, p); arms.push(p);
-    }
-    box(.14, .12, .14, skin, 0, 1.6, 0, g);
-    const head = new THREE.Group(); head.position.set(0, 1.78, 0); g.add(head);
-    mesh(new THREE.SphereGeometry(.17, 14, 10), skin, 0, 0, 0, head);
-    box(.04, .045, .02, 0x1f2937, -.06, .02, .158, head, false); box(.04, .045, .02, 0x1f2937, .06, .02, .158, head, false);
-    if (helmet != null) { mesh(new THREE.SphereGeometry(.19, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.24, .24, .03, helmet, 0, .05, .02, head, 16); }
-    else mesh(new THREE.SphereGeometry(.176, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), 0x2b1d14, 0, .02, -.01, head);
-    if (shield) box(.3, .3, .08, 0x1f2937, 0, 0, .17, head);
-    g.userData = { legs, arms, head, ph: Math.random() * 6 };
-    scene.add(g); return g;
-  }
+  function person(o = {}) { const g = animePerson(THREE, Object.assign({ skin: 0xd9a07a, vest: 0xff7a00 }, o)); scene.add(g); return g; }
   function walkAnim(p, dt, spd) {
     const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6);
     u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; u.arms[1].rotation.z = 0;
@@ -572,6 +551,7 @@ export async function startWorld(o) {
     sun.position.set(player.position.x + 25, 45, player.position.z + 18); sun.target.position.copy(player.position);
 
     if ((mapT += dt) > .1) { mapT = 0; drawMap(); }
+    animeLOD(camera, dt);
     renderer.render(scene, camera);
   }
   hud(); brief(); raf = requestAnimationFrame(frame);

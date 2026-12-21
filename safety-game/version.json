@@ -1,14 +1,24 @@
 {
-  "versionCode": 27,
-  "versionName": "8.4.1",
+  "versionCode": 28,
+  "versionName": "8.5",
   "native": 4,
   "date": "2026-12-21",
   "notes": [
     "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-    "☎️ أرقام طوارئ الموقع وخط الشكاوى في اللعبة أمثلة: في شغلك اعتمد على الأرقام اللي شركتك بتديهالك والمكتوبة على لوحة الطوارئ",
-    "🔥 ضفنا رقم طوارئ الغاز 129 لأرقام الطوارئ في مصر"
+    "✨ الشخصيات بقت ستايل أنمي: عيون كبيرة بتلمع، شعر مشوك، وخطوط سودا حوالين الشخصيات",
+    "🏗️ العمال في المراحل الـ 3D (محطة الطاقة الشمسية وموقع الإنشاءات) اتعملوا من جديد بإضاءة كرتون",
+    "🦺 شخصية «لبّس العامل» وعمال «صيّاد المخاطر» اتغيّروا لنفس الستايل"
   ],
   "history": [
+    {
+      "versionCode": 27,
+      "versionName": "8.4.1",
+      "date": "2026-12-21",
+      "notes": [
+        "☎️ أرقام طوارئ الموقع وخط الشكاوى في اللعبة أمثلة: في شغلك اعتمد على الأرقام اللي شركتك بتديهالك والمكتوبة على لوحة الطوارئ",
+        "🔥 ضفنا رقم طوارئ الغاز 129 لأرقام الطوارئ في مصر"
+      ]
+    },
     {
       "versionCode": 26,
       "versionName": "8.4",
