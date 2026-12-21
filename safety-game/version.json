@@ -1,16 +1,25 @@
 {
-  "versionCode": 26,
-  "versionName": "8.4",
+  "versionCode": 27,
+  "versionName": "8.4.1",
   "native": 4,
-  "date": "2026-12-20",
+  "date": "2026-12-21",
   "notes": [
     "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-    "🎯 راجعنا كل الاختيارات في اللعبة عشان تبقى دقيقة فنيًا",
-    "🛡️ قطعة جديدة: «واقي وش شفاف» (Face shield) للصاروخ والتكسير والكيماويات، وماسك اللحام بقى للحام بس",
-    "😷 تكسير الخرسانة: الكمامة بقت إجباري (تراب السيليكا)",
-    "🪢 حزام الأمان يتربط فوق مستوى الكتف، وتصحيح IP65 وكُم الهوا"
+    "☎️ أرقام طوارئ الموقع وخط الشكاوى في اللعبة أمثلة: في شغلك اعتمد على الأرقام اللي شركتك بتديهالك والمكتوبة على لوحة الطوارئ",
+    "🔥 ضفنا رقم طوارئ الغاز 129 لأرقام الطوارئ في مصر"
   ],
   "history": [
+    {
+      "versionCode": 26,
+      "versionName": "8.4",
+      "date": "2026-12-20",
+      "notes": [
+        "🎯 راجعنا كل الاختيارات في اللعبة عشان تبقى دقيقة فنيًا",
+        "🛡️ قطعة جديدة: «واقي وش شفاف» (Face shield) للصاروخ والتكسير والكيماويات، وماسك اللحام بقى للحام بس",
+        "😷 تكسير الخرسانة: الكمامة بقت إجباري (تراب السيليكا)",
+        "🪢 حزام الأمان يتربط فوق مستوى الكتف، وتصحيح IP65 وكُم الهوا"
+      ]
+    },
     {
       "versionCode": 25,
       "versionName": "8.3.1",
