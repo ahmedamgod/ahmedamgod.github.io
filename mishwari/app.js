@@ -836,15 +836,23 @@ function renderLog() {
   const el = $("#logList");
   if (!shifts.length) { el.innerHTML = '<div class="card empty">السجل فاضي. أيامك هتظهر هنا أول بأول.</div>'; return; }
   let h = "", cur = "";
+  // month totals: site hours, door-to-door hours, overtime, days
+  const now = Date.now(), tot = {};
+  for (const s of shifts) {
+    const d = parseYmd(s.date), mk = MONTHS[d.getMonth()] + " " + d.getFullYear(), c = calc(s, now), t = tot[mk] = tot[mk] || { site: 0, all: 0, ot: 0, n: 0 };
+    t.site += c.site || 0; t.all += c.total || 0; t.ot += otOf(c.site); t.n++;
+  }
   for (const s of shifts) {
     const d = parseYmd(s.date), mk = MONTHS[d.getMonth()] + " " + d.getFullYear();
-    if (mk !== cur) { h += `<div class="mh">${mk}</div>`; cur = mk; }
-    const c = calc(s, Date.now()), e = s.ev, f = isFri(s.date);
+    if (mk !== cur) { const t = tot[mk];
+      h += `<div class="mh">${mk}</div><div class="card logSum"><div><small>ساعات الشغل</small><b>${hrs(t.site)}</b></div><div><small>من الباب للباب</small><b>${hrs(t.all)}</b></div>
+        <div><small>إضافي</small><b class="otc">${hrs(t.ot)}</b></div><div><small>أيام</small><b>${t.n}</b></div></div>`; cur = mk; }
+    const c = calc(s, now), e = s.ev, f = isFri(s.date);
     const times = [e.ride, e.in, e.out, e.home].map(x => x ? hhmm(x.t) : "--:--").join(" → ");
     h += `<button class="day${f ? " fri" : ""}" data-id="${s.id}"><div class="dd"><b>${d.getDate()}</b><small>${dayName(s.date)}</small></div>
       <div class="di"><b>${f ? "✨ جمعة إضافي" : s.done ? "يوم شغل" : "⏳ شغال دلوقتي"}</b>${s.manual ? " • يدوي" : ""}<div class="dt">${times}</div>
       رايح ${dur(c.to)} • راجع ${dur(c.back)}${otOf(c.site) > 0 ? ` • <span class="otc">⏱️ إضافي ${dur(otOf(c.site))}</span>` : ""}</div>
-      <div class="dh"><b>${c.site != null ? hrs(c.site) : "—"}</b><small>ساعة شغل</small></div></button>`;
+      <div class="dh"><b>${c.site != null ? hrs(c.site) : "—"}</b><small>ساعة شغل</small>${c.total != null ? `<em>الكل ${hrs(c.total)} س</em>` : ""}</div></button>`;
   }
   el.innerHTML = h;
   el.querySelectorAll(".day").forEach(b => b.onclick = () => openShift(b.dataset.id));
@@ -1324,7 +1332,8 @@ async function init() {
           where = inn.length ? inn.map(p => p.ic + " في " + esc(p.name)).join(" و") : known ? "🛣️ برّه كل أماكنك" : "لسه بيحدد"; }
         const ago = last ? Math.round((Date.now() - last.t) / 60000) : null;
         nowEl.innerHTML = !g.watch ? "⚠️ المتابعة واقفة: اسمح بالمكان «Allow all the time» واحفظ البيت أو الموقع"
-          : `📡 دلوقتي: <b>${where}</b>${ago != null ? ` • آخر مكان من ${ago < 1 ? "أقل من دقيقة" : ago + " دقيقة"} (دقة ${last.acc} متر)` : ""}`;
+          : `📡 دلوقتي: <b>${where}</b>${ago != null ? ` • آخر مكان من ${ago < 1 ? "أقل من دقيقة" : ago + " دقيقة"} (دقة ${last.acc} متر)` : ""}` + (() => { try { const pd = JSON.parse(g.pend || "null"); const st = pd && STEPS.find(x => x.k === pd.k);
+            return st ? `<br>⏳ هسجّل «${st.ic} ${st.lbl}» الساعة ${hhmm(pd.t)} لو مارجعتش (فاضل ${Math.max(0, Math.ceil((pd.due - Date.now()) / 60000))} دقيقة)` : ""; } catch (e) { return ""; } })();
       }
     };
     window.mishwariGeo = j => {

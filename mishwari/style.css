@@ -236,3 +236,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .plRow.on{border-color:var(--ac)}.plRow b{display:block;font-size:14px}.plRow small{color:var(--mut);font-size:12px}
 .plRow em.here{font-style:normal;font-size:11px;background:rgba(34,197,94,.18);color:var(--ok);border-radius:8px;padding:1px 6px}
 #plSum{margin-top:4px}#plList{margin-top:6px}
+.logSum{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px;margin-bottom:10px;text-align:center}
+.logSum small{display:block;color:var(--mut);font-size:11.5px}.logSum b{font-size:19px;font-weight:900}
+.day .dh em{display:block;font-style:normal;font-size:11.5px;color:var(--ac);margin-top:4px;white-space:nowrap}
