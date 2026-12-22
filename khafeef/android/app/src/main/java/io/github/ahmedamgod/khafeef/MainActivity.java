@@ -82,9 +82,6 @@ public class MainActivity extends Activity {
     private final List<Uri> shared = new ArrayList<>();
     private final List<JSONObject> sharedInfo = new ArrayList<>();
     /** Open saves: handle -> stream / uri. */
-    private final HashMap<String, OutputStream> outs = new HashMap<>();
-    private final HashMap<String, Uri> outUris = new HashMap<>();
-    private final HashMap<String, String> outPaths = new HashMap<>();
     private int saveN = 0;
     /** Files from the last file-chooser pick: [{uri,name,size}], so the page can hand MP4s to the hardware encoder. */
     private JSONArray picked = new JSONArray();
@@ -98,6 +95,7 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         Gate.attach(this, "khafeef"); // remote update/stop switch (gate.json)
         delTree(new File(getCacheDir(), "hw"));
+        delTree(new File(getCacheDir(), "save"));
         web = new WebView(this);
         web.setBackgroundColor(0xFF0D1B2A);
         WebSettings s = web.getSettings();
@@ -317,21 +315,6 @@ public class MainActivity extends Activity {
         return new String[]{Environment.DIRECTORY_PICTURES, "i"};
     }
 
-    /** Original's "date taken" (ms) so the compressed copy sits at the same place in the Gallery; 0 = unknown. */
-    private final HashMap<String, Long> outDates = new HashMap<>();
-    private long dateTaken(String src) {
-        if (src == null || src.isEmpty() || Build.VERSION.SDK_INT < 29) return 0;
-        Uri m = mediaUri(Uri.parse(src));
-        if (m == null) return 0;
-        try (Cursor c = getContentResolver().query(m, new String[]{MediaStore.MediaColumns.DATE_TAKEN, MediaStore.MediaColumns.DATE_MODIFIED}, null, null, null)) {
-            if (c != null && c.moveToFirst()) {
-                if (!c.isNull(0) && c.getLong(0) > 0) return c.getLong(0);
-                if (!c.isNull(1) && c.getLong(1) > 0) return c.getLong(1) * 1000;
-            }
-        } catch (Exception ignored) { }
-        return 0;
-    }
-
     /** MediaStore uri for a picked/shared item (Gallery items, or Files-app documents that live in MediaStore), else null. */
     private Uri mediaUri(Uri u) {
         if (u == null) return null;
@@ -342,11 +325,37 @@ public class MainActivity extends Activity {
         return null;
     }
 
+    /** One save in progress: the bytes go to a temp file first, get the original's date/EXIF, then are published. */
+    static final class Job { String name, mime, src; File tmp; OutputStream out; }
+    private final HashMap<String, Job> jobs = new HashMap<>();
+
     private String begin(String name, String mime, String src) throws Exception {
-        String[] t = target(mime);
+        if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, PERM));
+            return "perm";
+        }
         String h = "s" + (++saveN);
-        long taken = t[1].equals("a") ? 0 : dateTaken(src);
-        if (taken > 0) outDates.put(h, taken);
+        File d = new File(getCacheDir(), "save"); d.mkdirs();
+        Job j = new Job();
+        j.name = name; j.mime = mime; j.src = src;
+        j.tmp = new File(d, h + ".tmp");
+        j.out = new FileOutputStream(j.tmp);
+        jobs.put(h, j);
+        return h;
+    }
+
+    /**
+     * Put a finished file into Pictures|Movies|Music/Khafeef with the ORIGINAL's date and time (EXIF / MP4 times /
+     * last-modified / DATE_TAKEN), so the Gallery keeps it where the original was. Returns JSON {ok, uri|path, where}.
+     */
+    private String publish(File file, String name, String mime, String src) throws Exception {
+        Uri su = src == null || src.isEmpty() ? null : Uri.parse(src);
+        Uri media = mediaUri(su);
+        long time = su == null ? 0 : Meta.time(this, su, media, mime);
+        Meta.fix(this, file, mime, su, time);
+        String[] t = target(mime);
+        boolean dated = time > 0 && !t[1].equals("a"); // audio has no DATE_TAKEN
+        JSONObject r = new JSONObject();
         if (Build.VERSION.SDK_INT >= 29) {
             Uri col = t[1].equals("v") ? MediaStore.Video.Media.EXTERNAL_CONTENT_URI
                     : t[1].equals("a") ? MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
@@ -356,16 +365,34 @@ public class MainActivity extends Activity {
             cv.put(MediaStore.MediaColumns.MIME_TYPE, mime);
             cv.put(MediaStore.MediaColumns.RELATIVE_PATH, t[0] + "/Khafeef");
             cv.put(MediaStore.MediaColumns.IS_PENDING, 1);
-            if (taken > 0) cv.put(MediaStore.MediaColumns.DATE_TAKEN, taken);
+            if (dated) cv.put(MediaStore.MediaColumns.DATE_TAKEN, time);
             Uri u = getContentResolver().insert(col, cv);
             if (u == null) throw new IOException("insert failed");
-            outs.put(h, getContentResolver().openOutputStream(u));
-            outUris.put(h, u);
-        } else {
-            if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, PERM));
-                return "perm";
+            try {
+                try (OutputStream o = getContentResolver().openOutputStream(u); InputStream in = new FileInputStream(file)) {
+                    byte[] buf = new byte[1 << 16]; int n;
+                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+                }
+                if (time > 0) { // file's own "last modified" = original's (the Gallery falls back to it)
+                    try (Cursor c = getContentResolver().query(u, new String[]{MediaStore.MediaColumns.DATA}, null, null, null)) {
+                        if (c != null && c.moveToFirst() && !c.isNull(0)) new File(c.getString(0)).setLastModified(time);
+                    } catch (Exception ignored) { }
+                }
+                ContentValues done = new ContentValues();
+                done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+                if (dated) done.put(MediaStore.MediaColumns.DATE_TAKEN, time);
+                getContentResolver().update(u, done, null, null);
+                if (dated) { // the media scan after IS_PENDING=0 can overwrite it: set it once more
+                    ContentValues again = new ContentValues();
+                    again.put(MediaStore.MediaColumns.DATE_TAKEN, time);
+                    try { getContentResolver().update(u, again, null, null); } catch (Exception ignored) { }
+                }
+            } catch (Exception e) {
+                try { getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
+                throw e;
             }
+            r.put("uri", u.toString());
+        } else {
             File d = new File(Environment.getExternalStoragePublicDirectory(t[0]), "Khafeef");
             d.mkdirs();
             File f = new File(d, name);
@@ -373,10 +400,17 @@ public class MainActivity extends Activity {
             int dot = name.lastIndexOf('.');
             if (dot > 0) { base = name.substring(0, dot); ext = name.substring(dot); }
             for (int i = 2; f.exists(); i++) f = new File(d, base + " (" + i + ")" + ext);
-            outs.put(h, new FileOutputStream(f));
-            outPaths.put(h, f.getAbsolutePath());
+            try (OutputStream o = new FileOutputStream(f); InputStream in = new FileInputStream(file)) {
+                byte[] buf = new byte[1 << 16]; int n;
+                while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            }
+            if (time > 0) f.setLastModified(time);
+            MediaScannerConnection.scanFile(this, new String[]{f.getAbsolutePath()}, new String[]{mime}, null);
+            r.put("path", f.getAbsolutePath());
         }
-        return h;
+        r.put("ok", true);
+        r.put("where", folderLabel(mime));
+        return r.toString();
     }
 
     private String folderLabel(String mime) {
@@ -604,14 +638,11 @@ public class MainActivity extends Activity {
             try {
                 File file = new File(path);
                 if (!file.getCanonicalPath().startsWith(new File(getCacheDir(), "hw").getCanonicalPath())) return "{\"ok\":false,\"err\":\"path\"}";
-                String h = begin(name, mime, src);
-                if ("perm".equals(h)) return "{\"perm\":true}";
-                OutputStream o = outs.get(h);
-                try (InputStream in = new FileInputStream(file)) {
-                    byte[] buf = new byte[1 << 16]; int n;
-                    while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
-                } catch (Exception e) { saveAbort(h); throw e; }
-                return saveEnd(h, mime);
+                if (Build.VERSION.SDK_INT < 29 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                    runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, PERM));
+                    return "{\"perm\":true}";
+                }
+                return publish(file, name, mime, src);
             } catch (Exception e) {
                 try { return new JSONObject().put("ok", false).put("err", String.valueOf(e.getMessage())).toString(); } catch (Exception e2) { return "{}"; }
             }
@@ -650,48 +681,33 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean saveChunk(String h, String b64) {
             try {
-                OutputStream o = outs.get(h);
-                if (o == null) return false;
-                o.write(Base64.decode(b64, Base64.DEFAULT));
+                Job j = jobs.get(h);
+                if (j == null) return false;
+                j.out.write(Base64.decode(b64, Base64.DEFAULT));
                 return true;
             } catch (Exception e) { return false; }
         }
 
-        /** Finish: returns JSON {ok, where, uri} */
+        /** Finish: returns JSON {ok, where, uri|path} */
         @JavascriptInterface public String saveEnd(String h, String mime) {
-            JSONObject r = new JSONObject();
+            Job j = jobs.remove(h);
             try {
-                OutputStream o = outs.remove(h);
-                if (o != null) o.close();
-                Uri u = outUris.remove(h);
-                if (u != null) {
-                    ContentValues cv = new ContentValues();
-                    cv.put(MediaStore.MediaColumns.IS_PENDING, 0);
-                    Long taken = outDates.remove(h);
-                    if (taken != null && Build.VERSION.SDK_INT >= 29) cv.put(MediaStore.MediaColumns.DATE_TAKEN, taken);
-                    getContentResolver().update(u, cv, null, null);
-                    r.put("uri", u.toString());
-                }
-                String p = outPaths.remove(h);
-                if (p != null) {
-                    MediaScannerConnection.scanFile(MainActivity.this, new String[]{p}, new String[]{mime}, null);
-                    r.put("path", p);
-                }
-                r.put("ok", true);
-                r.put("where", folderLabel(mime));
+                if (j == null) throw new IOException("no save");
+                j.out.close();
+                return publish(j.tmp, j.name, j.mime, j.src);
             } catch (Exception e) {
-                try { r.put("ok", false); r.put("err", String.valueOf(e.getMessage())); } catch (Exception ignored) { }
+                try { return new JSONObject().put("ok", false).put("err", String.valueOf(e.getMessage())).toString(); } catch (Exception e2) { return "{}"; }
+            } finally {
+                if (j != null) j.tmp.delete();
             }
-            return r.toString();
         }
 
         /** Drop a half-written save (error / stop). */
         @JavascriptInterface public void saveAbort(String h) {
-            try { OutputStream o = outs.remove(h); if (o != null) o.close(); } catch (Exception ignored) { }
-            Uri u = outUris.remove(h);
-            if (u != null) try { getContentResolver().delete(u, null, null); } catch (Exception ignored) { }
-            String p = outPaths.remove(h);
-            if (p != null) new File(p).delete();
+            Job j = jobs.remove(h);
+            if (j == null) return;
+            try { j.out.close(); } catch (Exception ignored) { }
+            j.tmp.delete();
         }
 
         /** Share a saved file (uri from saveEnd on Android 10+, or a file path on older phones). */

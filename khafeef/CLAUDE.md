@@ -45,3 +45,8 @@ Test: serve the repo (`python3 -m http.server`), Playwright `route()` the jsdeli
   wake lock ≤ 6 h, asks POST_NOTIFICATIONS once) + `setRendererPriorityPolicy(IMPORTANT, false)` keeps the WebView renderer alive. `setProg` → `bgProgress(title,text,pct)`
   (notification, throttled 0.8 s); end → `bgDone(title,text)` stops it and posts a "done" notification if the app isn't visible. The system delete confirmation can't
   open from the background → `pendingDel`, run on `window.onAppResume()` (Java `onResume`). Swiping the app away from Recents still kills the page.
+- **Original date/time (1.6)**: every save goes through `publish(file,name,mime,src)`: bytes land in `cacheDir/save/*.tmp` (or the hw output), then
+  `Meta.time()` finds when the original was taken (MediaStore DATE_TAKEN → photo EXIF → video METADATA_KEY_DATE → last modified) and `Meta.fix()` writes it:
+  photos (JPEG/PNG/WebP) get the original's EXIF copied with androidx ExifInterface (dates, offsets, camera, GPS; orientation → normal), MP4/MOV/3GP/M4A get
+  mvhd/tkhd/mdhd creation+modification times patched in place (`mp4Time`, 1904 epoch), every file gets setLastModified + DATE_TAKEN (set again after
+  IS_PENDING=0 because the scan can overwrite it). Metadata errors never fail a save. The website version can't set file dates (browser downloads).
