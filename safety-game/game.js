@@ -205,8 +205,11 @@ let AC;
 const dayHi = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير ☀️' : h < 18 ? 'نهارك سعيد 🌤️' : 'مساء الخير 🌙'; };
 const HOME_TIPS = ['الخوذة مكانها على راسك، مش في إيدك 😄', 'اشرب مية كتير في الحر 💧', 'متقفش أبدًا في مسار المعدة 🚜', 'أي حاجة مش آمنة؟ وقّف الشغل وبلّغ ✋', 'اعرف أقرب طفاية حريق ليك فين 🧯', 'السلم لازم يتربط ويتمسك 🪜', 'الحزام قبل ما تدوّر العربية 🚗', 'قبل الحفر: اتأكد من الكابلات والمواسير تحت الأرض ⚡', 'نقطة التجمع: اعرف مكانها من أول يوم 🟢', 'ارفع الحاجة بركبك مش بضهرك 🏋️', 'ماتشتغلش على معدة من غير ما تعمل LOTO 🔒', 'الجوانتي المناسب للشغلانة مش أي جوانتي 🧤', 'لو مش متأكد… اسأل قبل ما تعمل 🙋', 'السترة العاكسة بتنقذك بالليل وفي الشبورة 🦺', 'خلي مخرج الطوارئ فاضي دايمًا 🚪'];
 // iPhone: sound only starts after a touch, so wake the audio on the first touches
-['touchend', 'pointerup'].forEach(t => document.addEventListener(t, () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) {} }, { passive: true }));
-const audioCtx = () => { if (!S.sound) return null; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) { return null; } return AC; };
+['touchend', 'pointerup'].forEach(t => document.addEventListener(t, () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running' && !document.hidden) AC.resume(); } catch (e) {} }, { passive: true }));
+// app/tab in the background (home button, screen off, another app) → silence everything; back → resume
+const bgAudio = () => { if (!AC) return; try { if (document.hidden) AC.suspend(); else if (S.sound) AC.resume(); } catch (e) {} };
+['visibilitychange', 'pagehide', 'freeze', 'pageshow', 'resume'].forEach(t => (t === 'visibilitychange' || t === 'freeze' || t === 'resume' ? document : window).addEventListener(t, bgAudio));
+const audioCtx = () => { if (!S.sound || document.hidden) return null; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) { return null; } return AC; };
 function tone(f, d = .12, type = 'sine', v = .12, delay = 0) {
   if (!S.sound) return;
   try {
@@ -883,7 +886,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=33').then(m => m.startWorld({
+  import('./world.js?v=34').then(m => m.startWorld({
     tone, sfx, buzz, audio: audioCtx,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -894,7 +897,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=33').then(m => m.startSolar({
+  import('./solar.js?v=34').then(m => m.startSolar({
     tone, sfx, buzz, day, audio: audioCtx,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
