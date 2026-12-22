@@ -545,7 +545,7 @@ public class Bubble extends Service {
                         return true;
                     }
                     if (e.getActionMasked() == MotionEvent.ACTION_CANCEL) { invalidate(); return true; }
-                    if (i >= 0 && i < 4 && hit(x, y) == i) step(i);
+                    if (i >= 0 && i < 4 && hit(x, y) == i) { if (times.optString(Steps.K[i], "").isEmpty()) step(i); else editTime(i); }
                     else if (i < 0) setOpen(false);
                     invalidate();
                     return true;
@@ -571,6 +571,42 @@ public class Bubble extends Service {
             } catch (Exception ignored) { }
             invalidate();
             postDelayed(() -> setOpen(false), 750);
+        }
+
+        /** ✓ tapped: fix the time right here (time picker over any app), no need to open the app. */
+        void editTime(int i) {
+            Context c = getContext();
+            String k = Steps.K[i], at = times.optString(k, "00:00");
+            setOpen(false); buzz(15);
+            android.app.TimePickerDialog d;
+            try {
+                d = new android.app.TimePickerDialog(c, android.R.style.Theme_DeviceDefault_Dialog_Alert, (v, h, m) -> {
+                    JSONObject st = Steps.state(c);
+                    long[] abs = Steps.absTimes(st);
+                    java.util.Calendar cal = java.util.Calendar.getInstance();
+                    cal.setTimeInMillis(abs[i] != 0 ? abs[i] : System.currentTimeMillis());
+                    cal.set(java.util.Calendar.HOUR_OF_DAY, h); cal.set(java.util.Calendar.MINUTE, m);
+                    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0);
+                    long t = cal.getTimeInMillis(), old = abs[i];
+                    // the nearest day to the old time (12:10 → 00:20 means after midnight)
+                    if (old != 0 && t - old > 12 * 3600000L) t -= 86400000L;
+                    if (old != 0 && old - t > 12 * 3600000L) t += 86400000L;
+                    if (t > System.currentTimeMillis() + 60000) { toast("الوقت ده لسه مجاش ⏰"); return; }
+                    for (int j = 0; j < 4; j++) {
+                        if (abs[j] == 0 || j == i) continue;
+                        if (j < i && t < abs[j]) { toast("لازم يبقى بعد «" + Steps.LBL[j] + "» (" + Steps.hhmm(abs[j]) + ")"); return; }
+                        if (j > i && t > abs[j]) { toast("لازم يبقى قبل «" + Steps.LBL[j] + "» (" + Steps.hhmm(abs[j]) + ")"); return; }
+                    }
+                    Steps.edit(c, k, t);
+                    MainActivity.ping();
+                    reload(); invalidate();
+                    toast("✏️ «" + Steps.LBL[i] + "» بقت " + Steps.hhmm(t));
+                }, Integer.parseInt(at.substring(0, 2)), Integer.parseInt(at.substring(3, 5)), true);
+                d.setTitle("✏️ عدّل وقت «" + Steps.LBL[i] + "»");
+                if (!embedded && d.getWindow() != null)
+                    d.getWindow().setType(Build.VERSION.SDK_INT >= 26 ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE);
+                d.show();
+            } catch (Throwable ex) { toast("مش قادر أفتح الساعة من هنا، عدّلها من السجل"); }
         }
 
         void startVoice(String kind) {
