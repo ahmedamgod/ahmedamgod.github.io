@@ -241,3 +241,10 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .day .dh em{display:block;font-style:normal;font-size:11.5px;color:var(--ac);margin-top:4px;white-space:nowrap}
 .hb.co.ok i{background:var(--ok)}.cot.ok{background:rgba(34,197,94,.18);color:var(--ok)}
 .hint{background:rgba(255,176,32,.1);border:1px solid rgba(255,176,32,.45);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.7;margin-bottom:10px}.hint .btns{margin:8px 0 0}.hint b{color:var(--ac)}
+.dsum.one{grid-template-columns:1fr}.lent .drow .dpay{color:var(--ok);border-color:rgba(34,197,94,.45)}
+.hdue.in{border-color:rgba(34,197,94,.6)}.hdue.in span{color:var(--ok)}
+.wals{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin:8px 0}
+.wal{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:14px;padding:9px 11px;text-align:right}
+.wal i{font-style:normal;font-size:20px}.wal span{color:var(--mut);font-size:12.5px}.wal b{font-size:18px;color:var(--ok)}
+.wbtns{display:flex;flex-wrap:wrap;gap:6px 14px;margin:4px 0 6px}.wbtns .link{font-size:13px}
+.wl{color:var(--mut);font-size:13px;margin-top:4px}.mrow.mv b{color:var(--mut)}
