@@ -1,14 +1,24 @@
 {
- "versionCode": 31,
- "versionName": "8.7.1",
+ "versionCode": 32,
+ "versionName": "8.8",
  "native": 4,
  "date": "2026-12-22",
  "notes": [
   "<img src=\"x\" alt=\"\" style=\"display:none\" onerror=\"if(!document.getElementById('gst')){var s=document.createElement('style');s.id='gst';s.textContent='#upd:not(:empty){position:fixed;inset:0;z-index:60;margin:0;padding:20px 14px;background:#0b1736;overflow:auto;display:flex;flex-direction:column;justify-content:center}';document.head.appendChild(s)}\">🙏 الإصدار اللي عندك مبقاش متاح للعب. حدّث عشان تكمّل، وتقدّمك ونجومك محفوظين ⭐",
-  "🔇 الصوت مبقاش يشتغل في الخلفية: أول ما تقفل الشاشة أو تطلع من اللعبة كله بيسكت، وترجع يكمّل",
-  "👞 صوت المشي بيتغير لما تدخل المكتب أو الكرفان: أرضية صلبة بدل الرملة"
+  "🛠️ في صيّاد المخاطر: أول ما تلاقي الخطر وتقفل الشرح، الصورة بتتصلّح قدامك زي ما الشرح بيقول",
+  "👷 العامل يلبس الخوذة ويتركّب درابزين، والحفرة يتعملها حواجز وسلم، والزيت يتشفط بالرمل، والأسطوانات تتربط، والمخرج يتفضّى… والـ 15 خطر كلهم بنفس الطريقة",
+  "💬 وبتظهر رسالة «اتصلّح» تقولك اتعمل إيه بالظبط"
  ],
  "history": [
+  {
+   "versionCode": 31,
+   "versionName": "8.7.1",
+   "date": "2026-12-22",
+   "notes": [
+    "🔇 الصوت مبقاش يشتغل في الخلفية: أول ما تقفل الشاشة أو تطلع من اللعبة كله بيسكت، وترجع يكمّل",
+    "👞 صوت المشي بيتغير لما تدخل المكتب أو الكرفان: أرضية صلبة بدل الرملة"
+   ]
+  },
   {
    "versionCode": 30,
    "versionName": "8.7",

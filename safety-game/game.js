@@ -434,7 +434,11 @@ function hunt(l, api) {
       const h = H.find(x => x.id === g.dataset.id); found.add(h.id);
       outline(g, 'ol-ok'); check(g, '#16a34a');
       sfx.ok(); buzz(20); hud(); paused = true; fb(`✔ صح! ${h.t}`, 'ok');
-      sheet({ ok: true, title: h.t, text: h.tip, btn: found.size === n ? 'النتيجة 🎉' : 'كمّل التدوير' }, () => { paused = false; if (found.size === n) end(); });
+      sheet({ ok: true, title: h.t, text: h.tip, btn: found.size === n ? 'النتيجة 🎉' : 'كمّل التدوير' }, () => {
+        paused = false; const fx = g.querySelector('.hz-fix');
+        // the picture gets corrected the way the tip says (helmet on, barriers up, spill cleaned…)
+        if (fx) { g.classList.add('fixed'); later(() => fb(`🛠️ اتصلّح: ${h.fix || 'زي ما اتقال في الشرح'}`, 'ok'), 250); sfx.whoosh && sfx.whoosh(); }
+        if (found.size === n) later(end, fx ? 1500 : 0); });
       return;
     }
     fb(g ? `✖ لأ، ده <b>آمن</b> ✔ ${g.dataset.t}` : '✖ مفيش خطر في المكان ده. بص على اللي حواليه كويس', 'bad');
@@ -886,7 +890,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=34').then(m => m.startWorld({
+  import('./world.js?v=35').then(m => m.startWorld({
     tone, sfx, buzz, audio: audioCtx,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -897,7 +901,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=34').then(m => m.startSolar({
+  import('./solar.js?v=35').then(m => m.startSolar({
     tone, sfx, buzz, day, audio: audioCtx,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },

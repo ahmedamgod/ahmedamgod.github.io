@@ -360,3 +360,10 @@ body{-webkit-touch-callout:none}
 
 .safe-m{animation:fadeOut 2.4s ease-in forwards}
 .dude .ov :is(rect,circle,ellipse,path):not([stroke]):not([fill=none]),.mascot-svg g :is(rect,circle,ellipse,path):not([stroke]):not([fill=none]){stroke:#17110d;stroke-width:2.4;paint-order:stroke}
+
+/* hunt: a found hazard turns into its corrected picture */
+.hz-fix{opacity:0;pointer-events:none}
+.hz-a,.hz-fix{transition:opacity .7s ease}
+.hz.fixed .hz-a{opacity:0;pointer-events:none}
+.hz.fixed .hz-fix{opacity:1;pointer-events:auto;animation:fixPop .8s ease}
+@keyframes fixPop{0%{filter:brightness(1.8)}100%{filter:none}}

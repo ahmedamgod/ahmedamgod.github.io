@@ -21,6 +21,8 @@ function W(x, y, o = {}) {
       <path class="smk" d="M18 -68 q4 -5 0 -9 q-4 -5 0 -10" stroke="#e2e8f0" stroke-width="1.6" fill="none"/>`;
   else if (o.pose === 'up') arms = `<path d="M-12 -54 L-21 -74" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/><path d="M12 -54 L21 -74" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/>
       <circle cx="-21" cy="-76" r="3.2" fill="${skin}"/><circle cx="21" cy="-76" r="3.2" fill="${skin}"/>`;
+  else if (o.pose === 'carryR' || o.pose === 'carryL') { const d = o.pose === 'carryR' ? 1 : -1; arms = `<rect x="${d > 0 ? -17 : 11}" y="-56" width="6" height="24" rx="3" fill="${shirt}" ${L}/><circle cx="${-d * 14}" cy="-31" r="3.2" fill="${skin}"/>
+      <path d="M${d * 12} -54 L${d * 24} -44" stroke="${shirt}" stroke-width="6" stroke-linecap="round"/><circle cx="${d * 26}" cy="-43" r="3.2" fill="${skin}"/>`; }
   else if (o.bend) arms = '';
   else arms = `<rect x="-17" y="-56" width="6" height="24" rx="3" fill="${shirt}" ${L}/><rect x="11" y="-56" width="6" height="24" rx="3" fill="${shirt}" ${L}/>
       <circle cx="-14" cy="-31" r="3.2" fill="${skin}"/><circle cx="14" cy="-31" r="3.2" fill="${skin}"/>`;
@@ -49,7 +51,12 @@ function ladder(x1, y1, x2, y2, gap = 18, rungs = 8) {
 }
 
 // hunt: every hazard is drawn inside hz(id) and every safe object inside sf(text): taps hit the real shape, found = outline around it
-const hz = (id, s) => `<g class="hz" id="hz-${id}" data-id="${id}">${s}</g>`;
+// fix = how it looks after the hazard is corrected (shown once the player found it and closed the tip)
+const hz = (id, s, fix = '') => `<g class="hz" id="hz-${id}" data-id="${id}"><g class="hz-a">${s}</g>${fix ? `<g class="hz-fix">${fix}</g>` : ''}</g>`;
+// little helpers for the fixed pictures
+const post = (x, y, h = 22) => `<rect x="${x - 2}" y="${y - h}" width="4" height="${h}" fill="#374151"/><rect x="${x - 5}" y="${y - 2}" width="10" height="3" rx="1" fill="#1f2937"/>`;
+const bar = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="4"/><line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#dc2626" stroke-width="4" stroke-dasharray="7 7"/>`;
+const tag = (x, y, t, bg = '#16a34a') => `<g transform="translate(${x} ${y})"><rect x="${-t.length * 3.4 - 6}" y="-9" width="${t.length * 6.8 + 12}" height="16" rx="4" fill="${bg}" stroke="#fff" stroke-width="1.5"/><text y="3" font-size="10" font-weight="800" fill="#fff" text-anchor="middle" font-family="Cairo,sans-serif">${t}</text></g>`;
 const sf = (t, s) => `<g class="sf" data-t="${t}">${s}</g>`;
 const pad = (d, w = 16) => `<path d="${d}" fill="none" stroke="transparent" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
 const walker = (x1, x2, y, o, ms, safe) => `<g><animateTransform attributeName="transform" type="translate" values="${x1} ${y};${x2} ${y};${x2} ${y};${x1} ${y};${x1} ${y}" keyTimes="0;.45;.5;.95;1" dur="${ms}s" repeatCount="indefinite"/>
@@ -82,10 +89,11 @@ SCENES.site = {
   ${W(60, 285, { vest: true })}`)}
   ${sf('عامل لابس خوذة وسترة عاكسة', W(160, 195, { vest: true, shirt: '#475569' }))}
   <!-- hazard: worker on top without helmet -->
-  ${hz('nohelmet', W(150, 104, { helmet: null, shirt: '#7c3aed' }))}
+  ${hz('nohelmet', W(150, 104, { helmet: null, shirt: '#7c3aed' }), `<g stroke="#facc15" stroke-width="3"><line x1="18" y1="80" x2="212" y2="80"/><line x1="18" y1="92" x2="212" y2="92"/></g><g fill="#facc15"><rect x="20" y="78" width="3" height="26"/><rect x="113" y="78" width="3" height="26"/><rect x="207" y="78" width="3" height="26"/></g>
+  ${W(150, 104, { shirt: '#7c3aed', vest: true })}`)}
   <!-- hazard: ladder on barrel -->
   ${hz('ladder', `<rect x="234" y="338" width="34" height="42" rx="4" fill="#2563eb"/><rect x="234" y="350" width="34" height="3" fill="#1e40af"/><rect x="234" y="366" width="34" height="3" fill="#1e40af"/>
-  ${ladder(238, 338, 206, 196)}${pad('M247 338 L215 196', 34)}`)}
+  ${ladder(238, 338, 206, 196)}${pad('M247 338 L215 196', 34)}`, `${ladder(256, 380, 210, 180)}<g stroke="#a16207" stroke-width="2.5" fill="none"><path d="M215 197 l-8 2 M233 197 l8 2"/></g>`)}
   <!-- crane -->
   <g stroke="#f59e0b" stroke-width="3" fill="none"><rect x="352" y="40" width="16" height="340"/><path d="M352 40 L368 70 L352 100 L368 130 L352 160 L368 190 L352 220 L368 250 L352 280 L368 310 L352 340 L368 370"/>
     <rect x="200" y="32" width="196" height="10"/><path d="M200 42 L214 32 L228 42 L242 32 L256 42 L270 32 L284 42 L298 32 L312 42 L326 32 L340 42"/></g>
@@ -96,40 +104,58 @@ SCENES.site = {
   <path d="M318 188 h8 v6 q0 6 -6 6" stroke="#1f2937" stroke-width="3" fill="none"/>
   <g stroke="#1f2937" stroke-width="1.5"><line x1="322" y1="196" x2="300" y2="208"/><line x1="322" y1="196" x2="344" y2="208"/></g>
   <rect x="298" y="208" width="48" height="26" fill="#b45309"/><g stroke="#7c2d12" stroke-width="1.2"><line x1="298" y1="217" x2="346" y2="217"/><line x1="298" y1="226" x2="346" y2="226"/><line x1="314" y1="208" x2="314" y2="234"/><line x1="330" y1="208" x2="330" y2="234"/></g></g>
-  ${W(322, 400, { vest: true, shirt: '#0f766e' })}`)}
+  ${W(322, 400, { vest: true, shirt: '#0f766e' })}`, `<g><animateTransform attributeName="transform" type="rotate" values="-2 322 48;2 322 48;-2 322 48" dur="3.4s" repeatCount="indefinite"/>
+  <line x1="322" y1="48" x2="322" y2="188" stroke="#1f2937" stroke-width="2"/>
+  <path d="M318 188 h8 v6 q0 6 -6 6" stroke="#1f2937" stroke-width="3" fill="none"/>
+  <g stroke="#1f2937" stroke-width="1.5"><line x1="322" y1="196" x2="300" y2="208"/><line x1="322" y1="196" x2="344" y2="208"/></g>
+  <rect x="298" y="208" width="48" height="26" fill="#b45309"/><g stroke="#7c2d12" stroke-width="1.2"><line x1="298" y1="217" x2="346" y2="217"/><line x1="298" y1="226" x2="346" y2="226"/><line x1="314" y1="208" x2="314" y2="234"/><line x1="330" y1="208" x2="330" y2="234"/></g></g>
+${post(298, 402)}${post(346, 402)}${bar(298, 386, 346, 386)}${W(276, 400, { vest: true, shirt: '#0f766e' })}<line x1="290" y1="369" x2="300" y2="232" stroke="#a16207" stroke-width="1.6"/>`)}
   <!-- oil spill -->
   ${hz('oil', `<ellipse cx="80" cy="452" rx="46" ry="14" fill="#1f2937" opacity=".88"/><ellipse cx="68" cy="448" rx="18" ry="4" fill="#a855f7" opacity=".35"/><ellipse cx="96" cy="455" rx="12" ry="3" fill="#22d3ee" opacity=".3"/>
-  <g transform="rotate(-70 128 446)"><rect x="118" y="434" width="20" height="26" rx="3" fill="#0e7490"/><rect x="124" y="429" width="8" height="6" fill="#164e63"/></g>`)}
+  <g transform="rotate(-70 128 446)"><rect x="118" y="434" width="20" height="26" rx="3" fill="#0e7490"/><rect x="124" y="429" width="8" height="6" fill="#164e63"/></g>`, `<ellipse cx="80" cy="452" rx="44" ry="12" fill="#e9c98f"/><g fill="#c9a26b"><circle cx="62" cy="450" r="1.6"/><circle cx="88" cy="455" r="1.5"/><circle cx="104" cy="449" r="1.4"/><circle cx="74" cy="456" r="1.3"/></g>
+  <rect x="122" y="424" width="20" height="26" rx="3" fill="#0e7490"/><rect x="128" y="419" width="8" height="6" fill="#164e63"/><rect x="40" y="420" width="26" height="22" rx="4" fill="#facc15" stroke="#a16207"/><text x="53" y="435" font-size="7" font-weight="800" text-anchor="middle" fill="#111" font-family="Cairo,sans-serif">SPILL</text>`)}
   <!-- electrical box + damaged cable -->
   ${hz('elec', `<rect x="172" y="398" width="32" height="44" rx="3" fill="#94a3b8"/><rect x="176" y="402" width="24" height="36" rx="2" fill="#cbd5e1"/>
   <path d="M188 409 l-6 12 h6 l-3 9 l9 -13 h-6 l3 -8z" fill="#facc15" stroke="#111" stroke-width=".8"/>
   <path d="M188 442 V470 H208" stroke="#111827" stroke-width="5" fill="none"/><path d="M222 470 H262" stroke="#111827" stroke-width="5" fill="none"/>
   <g stroke="#f59e0b" stroke-width="1.6"><line x1="208" y1="468" x2="214" y2="464"/><line x1="208" y1="470" x2="215" y2="471"/><line x1="222" y1="470" x2="216" y2="466"/><line x1="222" y1="471" x2="216" y2="474"/></g>
-  <g class="spark" fill="#fde047"><path d="M215 458 l2 5 5 1 -5 2 -2 5 -2 -5 -5 -2 5 -1z"/><circle cx="224" cy="461" r="1.6"/><circle cx="210" cy="460" r="1.3"/></g>${pad('M188 442 V470 H262', 20)}`)}
+  <g class="spark" fill="#fde047"><path d="M215 458 l2 5 5 1 -5 2 -2 5 -2 -5 -5 -2 5 -1z"/><circle cx="224" cy="461" r="1.6"/><circle cx="210" cy="460" r="1.3"/></g>${pad('M188 442 V470 H262', 20)}`, `<rect x="172" y="398" width="32" height="44" rx="3" fill="#94a3b8"/><rect x="176" y="402" width="24" height="36" rx="2" fill="#cbd5e1"/>
+  <path d="M188 409 l-6 12 h6 l-3 9 l9 -13 h-6 l3 -8z" fill="#facc15" stroke="#111" stroke-width=".8"/>
+  <path d="M188 442 V470 H262" stroke="#111827" stroke-width="5" fill="none"/><rect x="207" y="463" width="16" height="14" rx="2" fill="#475569" stroke="#1f2937"/><rect x="210" y="466" width="10" height="3" fill="#94a3b8"/>
+  <rect x="200" y="408" width="10" height="14" rx="1" fill="#dc2626"/><circle cx="205" cy="412" r="2.4" fill="none" stroke="#fff" stroke-width="1.4"/>`)}
   <!-- gas cylinders -->
   ${hz('gas', `<rect x="346" y="398" width="16" height="44" rx="7" fill="#16a34a"/><rect x="351" y="392" width="6" height="7" fill="#374151"/>
-  <g transform="rotate(-80 375 450)"><rect x="367" y="410" width="16" height="44" rx="7" fill="#dc2626"/><rect x="372" y="404" width="6" height="7" fill="#374151"/></g>`)}
+  <g transform="rotate(-80 375 450)"><rect x="367" y="410" width="16" height="44" rx="7" fill="#dc2626"/><rect x="372" y="404" width="6" height="7" fill="#374151"/></g>`, `<rect x="340" y="388" width="48" height="4" fill="#475569"/><rect x="340" y="388" width="4" height="56" fill="#475569"/><rect x="384" y="388" width="4" height="56" fill="#475569"/>
+  <rect x="346" y="398" width="16" height="44" rx="7" fill="#16a34a"/><rect x="350" y="390" width="8" height="9" rx="3" fill="#6b7280"/>
+  <rect x="366" y="398" width="16" height="44" rx="7" fill="#dc2626"/><rect x="370" y="390" width="8" height="9" rx="3" fill="#6b7280"/>
+  <path d="M342 414 Q364 422 386 414" stroke="#9ca3af" stroke-width="2.4" fill="none" stroke-dasharray="3 2"/>`)}
   <!-- trench -->
   ${hz('trench', `<path d="M302 508 Q346 494 392 508 L392 514 L302 514Z" fill="#8a5d33"/>
-  <path d="M300 514 L394 514 L398 552 L296 552 Z" fill="#3b2a1a"/><path d="M308 520 L386 520 L388 546 L306 546 Z" fill="#24180e"/>`)}
+  <path d="M300 514 L394 514 L398 552 L296 552 Z" fill="#3b2a1a"/><path d="M308 520 L386 520 L388 546 L306 546 Z" fill="#24180e"/>`, `<path d="M302 508 Q346 494 392 508 L392 514 L302 514Z" fill="#8a5d33"/>
+  <path d="M300 514 L394 514 L398 552 L296 552 Z" fill="#3b2a1a"/><path d="M308 520 L386 520 L388 546 L306 546 Z" fill="#24180e"/>
+  ${ladder(372, 548, 380, 500, 10, 5)}${post(298, 516, 26)}${post(347, 506, 26)}${post(396, 516, 26)}${bar(298, 498, 347, 488)}${bar(347, 488, 396, 498)}
+  <g transform="translate(320 474)"><path d="M0 -14 L12 8 H-12Z" fill="#facc15" stroke="#111" stroke-width="1.5"/><text y="6" font-size="12" font-weight="900" text-anchor="middle" fill="#111">!</text></g>`)}
   <!-- fuel cans + smoker -->
   ${hz('smoke', `<g><rect x="256" y="528" width="20" height="30" rx="3" fill="#dc2626"/><rect x="262" y="522" width="8" height="7" fill="#991b1b"/>
      <rect x="278" y="532" width="18" height="26" rx="3" fill="#dc2626"/><rect x="283" y="527" width="7" height="6" fill="#991b1b"/>
      <path d="M266 536 c3 4 5 6 4 10 c-1 3 -3 4 -4 4 c-3 0 -5 -2 -5 -5 c0 -3 3 -4 3 -7 c1 2 2 3 2 4z" fill="#fde68a"/></g>
-  ${W(232, 560, { pose: 'smoke', shirt: '#b45309' })}${pad('M240 497 H252 M250 492 V470', 14)}`)}
+  ${W(232, 560, { pose: 'smoke', shirt: '#b45309' })}${pad('M240 497 H252 M250 492 V470', 14)}`, `<g><rect x="256" y="528" width="20" height="30" rx="3" fill="#dc2626"/><rect x="262" y="522" width="8" height="7" fill="#991b1b"/>
+     <rect x="278" y="532" width="18" height="26" rx="3" fill="#dc2626"/><rect x="283" y="527" width="7" height="6" fill="#991b1b"/>
+     <path d="M266 536 c3 4 5 6 4 10 c-1 3 -3 4 -4 4 c-3 0 -5 -2 -5 -5 c0 -3 3 -4 3 -7 c1 2 2 3 2 4z" fill="#fde68a"/></g>
+  ${W(214, 560, { shirt: '#b45309' })}<rect x="275" y="490" width="3" height="32" fill="#374151"/><circle cx="276.5" cy="488" r="11" fill="#fff" stroke="#dc2626" stroke-width="3"/><rect x="271" y="486" width="11" height="3" fill="#111"/><line x1="268.5" y1="480" x2="284.5" y2="496" stroke="#dc2626" stroke-width="3"/>`)}
   <!-- decoys -->
   ${walker(150, 200, 598, { s: .8, vest: true, shirt: '#15803d' }, 9, 'عامل ماشي في الممر لابس خوذة وسترة عاكسة')}
   ${sf('عامل لابس خوذة وسترة عاكسة', W(140, 525, { vest: true, shirt: '#1d4ed8' }))}
   ${sf('أقماع بتحدد منطقة الشغل', cone(28, 588) + cone(58, 594))}${sf('طفاية حريق في مكانها وسهل توصلها', extSmall(110, 596))}`,
   hazards: [
-    { id: 'nohelmet', x: 150, y: 70, r: 30, t: 'عامل فوق السطح من غير خوذة ولا حزام أمان', tip: 'الشغل على ارتفاع محتاج حزام أمان كامل (Full body harness) متربط في نقطة ثابتة أو درابزين على الحافة، والخوذة إلزامية في الموقع كله.' },
-    { id: 'ladder', x: 236, y: 290, r: 30, t: 'سلم متساند على برميل', tip: 'البرميل هو أصل المشكلة: بيتزحلق ويتقلب، والسلم يقع باللي عليه. السلم يتحط على أرض ثابتة ومستوية بنسبة 1 لـ 4، ويطلع متر فوق نقطة الوصول. ممنوع يتسند على براميل أو أي حاجة بتتحرك.' },
-    { id: 'load', x: 322, y: 290, r: 30, t: 'عامل واقف تحت حمل متعلّق في الونش', tip: 'ممنوع حد يقف أو يعدّي تحت الأحمال المرفوعة. المنطقة تتقفل بشريط (Barricade)، وفيه Banksman/Signalman بيوجّه الرفع.' },
-    { id: 'oil', x: 80, y: 452, r: 30, t: 'زيت مدلوق على الأرض', tip: 'الانسكاب بيسبب تزحلق ووقوع وتلوث. يتنضّف فورًا بـ Spill kit (رمل أو ماصّات) ويتحط علامة تحذير.' },
-    { id: 'elec', x: 200, y: 440, r: 26, t: 'كابل كهربا مقطوع وسلوكه عريانة', tip: 'الكابل التالف بيسبب صعق وحرائق. افصل المصدر، علّم المكان، وبلّغ الكهربائي المختص. ماتلمسوش وماتلزقوش بلاستر!' },
-    { id: 'gas', x: 362, y: 432, r: 26, t: 'أسطوانات غاز مش مربوطة وواحدة واقعة', tip: 'أسطوانات الغاز تتخزن واقفة ومربوطة بسلسلة، وعلى الصمام غطاء، وبعيد عن أي حرارة أو شرر.' },
-    { id: 'smoke', x: 254, y: 530, r: 28, t: 'عامل بيدخّن جنب جراكن البنزين', tip: 'التدخين ممنوع غير في الأماكن المخصصة. شرارة واحدة جنب مواد قابلة للاشتعال ممكن تعمل حريق أو انفجار.' },
-    { id: 'trench', x: 347, y: 530, r: 28, t: 'حفرة مفتوحة من غير حواجز', tip: 'الحفر لازم يتعملها حواجز وعلامات تحذير وإضاءة بالليل، والحفر الأعمق من 1.2 متر محتاج تدعيم للجوانب وسلم للنزول.' },
+    { id: 'nohelmet', fix: 'لبس الخوذة والسترة واتركّب درابزين على حافة السطح', x: 150, y: 70, r: 30, t: 'عامل فوق السطح من غير خوذة ولا حزام أمان', tip: 'الشغل على ارتفاع محتاج حزام أمان كامل (Full body harness) متربط في نقطة ثابتة أو درابزين على الحافة، والخوذة إلزامية في الموقع كله.' },
+    { id: 'ladder', fix: 'البرميل اتشال والسلم اتحط على أرض ثابتة بزاوية 1:4 ومربوط من فوق', x: 236, y: 290, r: 30, t: 'سلم متساند على برميل', tip: 'البرميل هو أصل المشكلة: بيتزحلق ويتقلب، والسلم يقع باللي عليه. السلم يتحط على أرض ثابتة ومستوية بنسبة 1 لـ 4، ويطلع متر فوق نقطة الوصول. ممنوع يتسند على براميل أو أي حاجة بتتحرك.' },
+    { id: 'load', fix: 'العامل خرج من تحت الحمل والمنطقة اتقفلت بحاجز، والحمل بيتوجّه بحبل من بعيد', x: 322, y: 290, r: 30, t: 'عامل واقف تحت حمل متعلّق في الونش', tip: 'ممنوع حد يقف أو يعدّي تحت الأحمال المرفوعة. المنطقة تتقفل بشريط (Barricade)، وفيه Banksman/Signalman بيوجّه الرفع.' },
+    { id: 'oil', fix: 'الزيت اتشفط بالرمل من شنطة الـ Spill kit والجركن اتقفل ووقف', x: 80, y: 452, r: 30, t: 'زيت مدلوق على الأرض', tip: 'الانسكاب بيسبب تزحلق ووقوع وتلوث. يتنضّف فورًا بـ Spill kit (رمل أو ماصّات) ويتحط علامة تحذير.' },
+    { id: 'elec', fix: 'الكابل اتوصّل في علبة توصيل معزولة والمصدر عليه قفل LOTO', x: 200, y: 440, r: 26, t: 'كابل كهربا مقطوع وسلوكه عريانة', tip: 'الكابل التالف بيسبب صعق وحرائق. افصل المصدر، علّم المكان، وبلّغ الكهربائي المختص. ماتلمسوش وماتلزقوش بلاستر!' },
+    { id: 'gas', fix: 'الأسطوانات واقفة في حامل ومربوطة بسلسلة وعليها غطا الصمام', x: 362, y: 432, r: 26, t: 'أسطوانات غاز مش مربوطة وواحدة واقعة', tip: 'أسطوانات الغاز تتخزن واقفة ومربوطة بسلسلة، وعلى الصمام غطاء، وبعيد عن أي حرارة أو شرر.' },
+    { id: 'smoke', fix: 'العامل طفى السيجارة وبعد عن الجراكن، واتحطت علامة ممنوع التدخين', x: 254, y: 530, r: 28, t: 'عامل بيدخّن جنب جراكن البنزين', tip: 'التدخين ممنوع غير في الأماكن المخصصة. شرارة واحدة جنب مواد قابلة للاشتعال ممكن تعمل حريق أو انفجار.' },
+    { id: 'trench', fix: 'الحفرة عليها حواجز وعلامة تحذير وسلم للنزول', x: 347, y: 530, r: 28, t: 'حفرة مفتوحة من غير حواجز', tip: 'الحفر لازم يتعملها حواجز وعلامات تحذير وإضاءة بالليل، والحفر الأعمق من 1.2 متر محتاج تدعيم للجوانب وسلم للنزول.' },
   ],
 };
 
@@ -150,48 +176,63 @@ SCENES.wh = {
   ${box(26, 316, 34, 34)}${box(62, 322, 26, 28)}${box(102, 314, 30, 36)}${box(134, 324, 30, 26)}
   ${box(28, 158, 30, 32)}${box(62, 162, 26, 28)}${box(100, 160, 32, 30)}${box(136, 164, 28, 26)}`)}
   <!-- hazard: over-stacked leaning boxes -->
-  ${hz('stack', `<g transform="rotate(7 95 158)">${box(70, 128, 40, 30)}${box(74, 100, 34, 28)}${box(76, 76, 30, 24)}${box(80, 56, 24, 20)}</g>`)}
+  ${hz('stack', `<g transform="rotate(7 95 158)">${box(70, 128, 40, 30)}${box(74, 100, 34, 28)}${box(76, 76, 30, 24)}${box(80, 56, 24, 20)}</g>`, `${tag(95, 150, 'الحمل الآمن SWL')}`)}
   <!-- first aid (decoy) -->
   ${sf('شنطة إسعافات أولية متعلقة في مكان واضح', `<rect x="206" y="150" width="34" height="28" rx="4" fill="#fff" stroke="#16a34a" stroke-width="2"/><path d="M219 156 h8 v6 h6 v8 h-6 v6 h-8 v-6 h-6 v-8 h6z" fill="#16a34a"/>`)}
   ${sf('طفاية حريق في مكانها', extSmall(269, 282))}
   <!-- exit door blocked -->
   ${hz('exit', `<rect x="296" y="200" width="86" height="24" rx="3" fill="#16a34a"/><text x="339" y="217" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" font-family="Cairo,sans-serif">خروج EXIT</text>
   <rect x="300" y="230" width="78" height="140" fill="#15803d"/><rect x="306" y="236" width="66" height="134" fill="#22c55e"/><rect x="314" y="300" width="50" height="5" rx="2" fill="#e5e7eb"/>
-  ${box(292, 326, 36, 44)}${box(330, 318, 44, 52)}${box(300, 290, 30, 36)}${box(340, 286, 30, 32)}`)}
+  ${box(292, 326, 36, 44)}${box(330, 318, 44, 52)}${box(300, 290, 30, 36)}${box(340, 286, 30, 32)}`, `<rect x="296" y="200" width="86" height="24" rx="3" fill="#16a34a"/><text x="339" y="217" font-size="13" font-weight="800" fill="#fff" text-anchor="middle" font-family="Cairo,sans-serif">خروج EXIT</text>
+  <rect x="300" y="230" width="78" height="140" fill="#15803d"/><rect x="306" y="236" width="66" height="134" fill="#22c55e"/><rect x="314" y="300" width="50" height="5" rx="2" fill="#e5e7eb"/>
+  <g><rect x="296" y="372" width="86" height="20" fill="#facc15"/><g stroke="#111" stroke-width="4"><line x1="300" y1="392" x2="316" y2="372"/><line x1="320" y1="392" x2="336" y2="372"/><line x1="340" y1="392" x2="356" y2="372"/><line x1="360" y1="392" x2="376" y2="372"/></g></g>`)}
   <!-- overloaded socket -->
   ${hz('socket', `<rect x="212" y="292" width="26" height="22" rx="3" fill="#f8fafc" stroke="#94a3b8"/>
   <rect x="208" y="300" width="34" height="14" rx="3" fill="#e5e7eb" stroke="#64748b"/>
   <g fill="#1f2937"><rect x="210" y="312" width="7" height="8"/><rect x="221" y="312" width="7" height="8"/><rect x="232" y="312" width="7" height="8"/></g>
   <g stroke="#1f2937" stroke-width="2.5" fill="none"><path d="M213 320 Q205 345 220 370"/><path d="M224 320 Q232 350 214 372"/><path d="M235 320 Q246 345 240 372"/></g>
   <g stroke="#f59e0b" stroke-width="1.5"><line x1="222" y1="345" x2="227" y2="341"/><line x1="223" y1="347" x2="229" y2="349"/></g>
-  <g class="spark" fill="#fde047"><path d="M230 337 l1.5 4 4 1 -4 1.5 -1.5 4 -1.5 -4 -4 -1.5 4 -1z"/></g>${pad('M213 320 Q205 345 220 370 M224 320 Q232 350 214 372 M235 320 Q246 345 240 372', 12)}`)}
+  <g class="spark" fill="#fde047"><path d="M230 337 l1.5 4 4 1 -4 1.5 -1.5 4 -1.5 -4 -4 -1.5 4 -1z"/></g>${pad('M213 320 Q205 345 220 370 M224 320 Q232 350 214 372 M235 320 Q246 345 240 372', 12)}`, `<rect x="212" y="292" width="26" height="22" rx="3" fill="#f8fafc" stroke="#94a3b8"/>
+  <rect x="208" y="300" width="34" height="14" rx="3" fill="#e5e7eb" stroke="#64748b"/><rect x="234" y="302" width="6" height="5" rx="1" fill="#dc2626"/>
+  <rect x="210" y="312" width="7" height="8" fill="#1f2937"/><path d="M213 320 V372" stroke="#1f2937" stroke-width="2.5" fill="none"/>`)}
   <!-- forklift with rider on forks -->
   ${hz('fork', `<rect x="176" y="358" width="10" height="138" fill="#374151"/><rect x="128" y="488" width="58" height="6" fill="#374151"/><rect x="180" y="440" width="8" height="54" fill="#4b5563"/>
   <g stroke="#374151" stroke-width="5"><line x1="198" y1="425" x2="198" y2="378"/><line x1="254" y1="430" x2="254" y2="378"/></g><rect x="192" y="372" width="68" height="8" rx="2" fill="#374151"/>
   ${W(226, 448, { s: .78, vest: true, shirt: '#334155' })}
   <path d="M190 430 H262 V490 H190Z" fill="#facc15"/><rect x="252" y="436" width="20" height="54" rx="4" fill="#ca8a04"/><rect x="196" y="440" width="24" height="16" rx="2" fill="#fde68a"/>
   <circle cx="208" cy="496" r="15" fill="#111827"/><circle cx="208" cy="496" r="6" fill="#9ca3af"/><circle cx="252" cy="497" r="13" fill="#111827"/><circle cx="252" cy="497" r="5" fill="#9ca3af"/>
-  ${W(152, 488, { s: .82, pose: 'up', shirt: '#9333ea' })}`)}
+  ${W(152, 488, { s: .82, pose: 'up', shirt: '#9333ea' })}`, `<rect x="176" y="358" width="10" height="138" fill="#374151"/><rect x="128" y="488" width="58" height="6" fill="#374151"/><rect x="180" y="440" width="8" height="54" fill="#4b5563"/>
+  <g stroke="#374151" stroke-width="5"><line x1="198" y1="425" x2="198" y2="378"/><line x1="254" y1="430" x2="254" y2="378"/></g><rect x="192" y="372" width="68" height="8" rx="2" fill="#374151"/>
+  ${W(226, 448, { s: .78, vest: true, shirt: '#334155' })}
+  <path d="M190 430 H262 V490 H190Z" fill="#facc15"/><rect x="252" y="436" width="20" height="54" rx="4" fill="#ca8a04"/><rect x="196" y="440" width="24" height="16" rx="2" fill="#fde68a"/>
+  <circle cx="208" cy="496" r="15" fill="#111827"/><circle cx="208" cy="496" r="6" fill="#9ca3af"/><circle cx="252" cy="497" r="13" fill="#111827"/><circle cx="252" cy="497" r="5" fill="#9ca3af"/>
+  <rect x="132" y="482" width="44" height="6" fill="#a16207"/>${box(136, 452, 36, 30)}`)}
   <!-- decoy workers -->
   ${walker(30, 150, 408, { s: .72, vest: true, shirt: '#15803d' }, 10, 'عامل ماشي في الممر لابس سترة عاكسة')}
   ${sf('عامل لابس سترة عاكسة وماشي عادي', W(96, 470, { vest: true }))}
   <!-- wet floor -->
   ${hz('wet', `<ellipse cx="75" cy="546" rx="50" ry="14" fill="#93c5fd" opacity=".85"/><ellipse cx="62" cy="542" rx="20" ry="4" fill="#fff" opacity=".6"/><ellipse cx="100" cy="550" rx="9" ry="2.5" fill="#fff" opacity=".5"/>
-  <g transform="translate(130 560)"><rect x="-12" y="-20" width="24" height="20" rx="3" fill="#facc15"/><line x1="6" y1="-20" x2="22" y2="-60" stroke="#92400e" stroke-width="3"/><ellipse cx="0" cy="-20" rx="12" ry="3" fill="#60a5fa"/></g>`)}
+  <g transform="translate(130 560)"><rect x="-12" y="-20" width="24" height="20" rx="3" fill="#facc15"/><line x1="6" y1="-20" x2="22" y2="-60" stroke="#92400e" stroke-width="3"/><ellipse cx="0" cy="-20" rx="12" ry="3" fill="#60a5fa"/></g>`, `<ellipse cx="75" cy="546" rx="50" ry="14" fill="#93c5fd" opacity=".85"/><ellipse cx="62" cy="542" rx="20" ry="4" fill="#fff" opacity=".6"/><ellipse cx="100" cy="550" rx="9" ry="2.5" fill="#fff" opacity=".5"/>
+  <g transform="translate(130 560)"><rect x="-12" y="-20" width="24" height="20" rx="3" fill="#facc15"/><line x1="6" y1="-20" x2="22" y2="-60" stroke="#92400e" stroke-width="3"/><ellipse cx="0" cy="-20" rx="12" ry="3" fill="#60a5fa"/></g>
+  <g transform="translate(36 552)"><path d="M-12 0 L-3 -38 H3 L12 0" fill="#facc15" stroke="#a16207" stroke-width="1.5"/><path d="M0 -30 L7 -17 H-7Z" fill="#111"/><text y="-19" font-size="7" font-weight="900" text-anchor="middle" fill="#facc15">!</text></g>`)}
   <!-- leaking unlabeled drums -->
   ${hz('chem', `<rect x="348" y="418" width="24" height="40" rx="3" fill="#2563eb"/><rect x="374" y="420" width="22" height="38" rx="3" fill="#1d4ed8"/>
   <g stroke="#1e3a8a" stroke-width="1.5"><line x1="348" y1="430" x2="372" y2="430"/><line x1="348" y1="446" x2="372" y2="446"/><line x1="374" y1="432" x2="396" y2="432"/><line x1="374" y1="446" x2="396" y2="446"/></g>
-  <path d="M362 458 q-2 6 0 8 q2 -2 0 -8z" fill="#84cc16"/><ellipse cx="364" cy="470" rx="26" ry="6" fill="#84cc16" opacity=".8"/>`)}
+  <path d="M362 458 q-2 6 0 8 q2 -2 0 -8z" fill="#84cc16"/><ellipse cx="364" cy="470" rx="26" ry="6" fill="#84cc16" opacity=".8"/>`, `<rect x="342" y="456" width="58" height="8" rx="2" fill="#facc15" stroke="#a16207"/>
+  <rect x="348" y="418" width="24" height="40" rx="3" fill="#2563eb"/><rect x="374" y="420" width="22" height="38" rx="3" fill="#1d4ed8"/>
+  <g stroke="#1e3a8a" stroke-width="1.5"><line x1="348" y1="430" x2="372" y2="430"/><line x1="374" y1="432" x2="396" y2="432"/></g>
+  <rect x="352" y="434" width="16" height="12" fill="#fff"/><path d="M360 435 l5 5 -5 5 -5 -5z" fill="#f97316" stroke="#111" stroke-width=".7"/>
+  <rect x="377" y="436" width="16" height="12" fill="#fff"/><path d="M385 437 l5 5 -5 5 -5 -5z" fill="#f97316" stroke="#111" stroke-width=".7"/>`)}
   <!-- bad lifting -->
-  ${hz('lift', W(302, 584, { bend: 62, shirt: '#0e7490' }) + box(318, 548, 34, 34))}`,
+  ${hz('lift', W(302, 584, { bend: 62, shirt: '#0e7490' }) + box(318, 548, 34, 34), `${box(310, 534, 34, 30)}${W(286, 584, { shirt: '#0e7490', pose: 'carryR' })}${W(368, 584, { shirt: '#15803d', pose: 'carryL' })}`)}`,
   hazards: [
-    { id: 'stack', x: 92, y: 106, r: 32, t: 'كراتين متستّفة عالي ومايلة فوق الرف', tip: 'ماتستّفش فوق آخر رف. التقيل تحت والخفيف فوق، والحمل مايتعداش الحمل الآمن المكتوب على الرف (SWL).' },
-    { id: 'exit', x: 338, y: 300, r: 40, t: 'مخرج الطوارئ مقفول بالكراتين', tip: 'مخارج الطوارئ وطرق الهروب لازم تفضل فاضية طول الوقت. ثواني تأخير وقت الحريقة ممكن تكلّف أرواح.' },
-    { id: 'socket', x: 225, y: 330, r: 24, t: 'مشترك عليه أحمال كتير وسلك مقشّر', tip: 'التحميل الزيادة بيسخّن السلك ويعمل حريقة. استخدم مشترك سليم بفيوز، ماتركّبش مشترك على مشترك، وغيّر أي سلك مقشّر.' },
-    { id: 'fork', x: 168, y: 450, r: 30, t: 'عامل راكب على شوكة الكلارك', tip: 'الكلارك (Forklift) للحمولة بس. ممنوع الركوب على الشوك أو الرفع بيه، والسواق لازم يكون مدرّب ومعاه رخصة.' },
-    { id: 'wet', x: 80, y: 546, r: 30, t: 'أرضية مبلولة من غير علامة تحذير', tip: 'أي أرضية مبلولة لازم تتعلّم بعلامة «أرضية زلقة» وتتنشّف بسرعة. التزحلق والوقوع من أكتر أسباب الإصابات.' },
-    { id: 'lift', x: 318, y: 560, r: 28, t: 'عامل بيشيل حاجة تقيلة وضهره محني', tip: 'الرفع الصح: قرّب من الحمل، اثني ركبك، خلّي ضهرك مفرود، وارفع برجليك. ولو تقيل اطلب مساعدة أو استخدم معدة.' },
-    { id: 'chem', x: 372, y: 446, r: 26, t: 'براميل كيماويات بتسرّب ومن غير ليبل', tip: 'أي كيماوي لازم عليه ليبل واضح ومعاه صحيفة بيانات السلامة (SDS)، ويتخزن على حوض احتواء (Spill tray).' },
+    { id: 'stack', fix: 'الكراتين الزيادة نزلت من فوق الرف واتكتب عليه الحمل الآمن SWL', x: 92, y: 106, r: 32, t: 'كراتين متستّفة عالي ومايلة فوق الرف', tip: 'ماتستّفش فوق آخر رف. التقيل تحت والخفيف فوق، والحمل مايتعداش الحمل الآمن المكتوب على الرف (SWL).' },
+    { id: 'exit', fix: 'الكراتين اتشالت ومخرج الطوارئ فاضي ومتعلّم قدامه بخطوط صفرا', x: 338, y: 300, r: 40, t: 'مخرج الطوارئ مقفول بالكراتين', tip: 'مخارج الطوارئ وطرق الهروب لازم تفضل فاضية طول الوقت. ثواني تأخير وقت الحريقة ممكن تكلّف أرواح.' },
+    { id: 'socket', fix: 'اتشال المشترك الزيادة وفضل فيشة واحدة في مشترك سليم بفيوز', x: 225, y: 330, r: 24, t: 'مشترك عليه أحمال كتير وسلك مقشّر', tip: 'التحميل الزيادة بيسخّن السلك ويعمل حريقة. استخدم مشترك سليم بفيوز، ماتركّبش مشترك على مشترك، وغيّر أي سلك مقشّر.' },
+    { id: 'fork', fix: 'العامل نزل من على الشوكة، والشوكة شايلة البضاعة على طبلية بس', x: 168, y: 450, r: 30, t: 'عامل راكب على شوكة الكلارك', tip: 'الكلارك (Forklift) للحمولة بس. ممنوع الركوب على الشوك أو الرفع بيه، والسواق لازم يكون مدرّب ومعاه رخصة.' },
+    { id: 'wet', fix: 'اتحطت علامة «أرضية زلقة» لحد ما الأرض تنشف', x: 80, y: 546, r: 30, t: 'أرضية مبلولة من غير علامة تحذير', tip: 'أي أرضية مبلولة لازم تتعلّم بعلامة «أرضية زلقة» وتتنشّف بسرعة. التزحلق والوقوع من أكتر أسباب الإصابات.' },
+    { id: 'lift', fix: 'الحمل التقيل بقى بيتشال باتنين ومع بعض', x: 318, y: 560, r: 28, t: 'عامل بيشيل حاجة تقيلة وضهره محني', tip: 'الرفع الصح: قرّب من الحمل، اثني ركبك، خلّي ضهرك مفرود، وارفع برجليك. ولو تقيل اطلب مساعدة أو استخدم معدة.' },
+    { id: 'chem', fix: 'البراميل عليها ليبل وعلامة خطر واتحطت على حوض احتواء', x: 372, y: 446, r: 26, t: 'براميل كيماويات بتسرّب ومن غير ليبل', tip: 'أي كيماوي لازم عليه ليبل واضح ومعاه صحيفة بيانات السلامة (SDS)، ويتخزن على حوض احتواء (Spill tray).' },
   ],
 };
 
