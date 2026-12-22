@@ -1,0 +1,1 @@
+# Files from other sites the app needs offline (shared/android/web/bundle.py). Waraqa uses none: fonts and the text reader are in the folder.

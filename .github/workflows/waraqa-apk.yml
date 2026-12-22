@@ -1,0 +1,48 @@
+# ورقة Waraqa (Android): the website in the shared WebShell app. Builds the APK and publishes it to the
+# "waraqa-latest" release, so the download link always has the newest build.
+name: Waraqa APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['shared/android/**', 'shared/web/**', 'waraqa/**', '.github/workflows/waraqa-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: waraqa-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Pack the site into the APK (opens with no internet, even the first time)
+        run: python3 shared/android/web/bundle.py waraqa
+      - name: Build APK
+        working-directory: waraqa/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp waraqa/android/app/build/outputs/apk/release/app-release.apk Waraqa.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Waraqa
+          path: Waraqa.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: waraqa-latest
+          name: "ورقة Waraqa"
+          body: "حمّل Waraqa.apk من تحت وثبّته على الموبايل."
+          files: Waraqa.apk
+          make_latest: false
