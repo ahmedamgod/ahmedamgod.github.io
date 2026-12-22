@@ -5,7 +5,7 @@ name: Studio APK
 on:
   push:
     branches: [main, ccr-d03d0cc4-rra1sf]
-    paths: ['shared/android/**', 'studio/android/**', 'studio/version.json', '.github/workflows/studio-apk.yml']
+    paths: ['shared/android/java/**', 'studio/android/**', 'studio/version.json', '.github/workflows/studio-apk.yml']
   workflow_dispatch:
 
 permissions:

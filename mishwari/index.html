@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0f1420">
+<title>مشواري — حساب وقت الشغل</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=24">
+</head>
+<body>
+
+<header class="top">
+  <button class="back" id="backBtn" hidden>→ رجوع</button>
+  <div class="brand"><img src="icon.svg" alt=""><div><b>مشواري</b><small id="todayLbl"></small></div></div>
+  <div class="clock" id="clock">--:--</div>
+</header>
+
+<main>
+  <!-- ===== Home ===== -->
+  <section id="v-home" class="view on">
+    <div class="hero" id="hero">
+      <div class="state" id="stateLbl">مستني تبدأ يومك</div>
+      <div class="timer" id="timer">00:00:00</div>
+      <div class="since" id="sinceLbl">&nbsp;</div>
+      <div class="steps" id="stepsBar"></div>
+      <button class="big" id="mainBtn"><span class="ic" id="mainIc">🚐</span><span id="mainTx">ركبت العربية</span></button>
+      <div class="minor">
+        <button class="link" id="editBtn" hidden>✏️ عدّل الأوقات</button>
+        <button class="link" id="undoBtn" hidden>↩︎ إلغاء آخر خطوة</button>
+        <button class="link" id="closeBtn" hidden>🔒 اقفل اليوم كدا</button>
+      </div>
+    </div>
+
+    <div class="row4" id="todayStats"></div>
+
+    <div class="card">
+      <div class="ch"><b>النهارده</b><span class="tag" id="todayTag"></span></div>
+      <div id="timeline" class="timeline"></div>
+    </div>
+
+    <div class="hdues" id="homeDues" hidden></div>
+    <div class="card money" id="homeMoney"></div>
+    <div class="card pins" id="pinHome" hidden>
+      <div class="ch"><b>📌 زراير مشواري على الشاشة</b><button class="link" id="pinHide">مش دلوقتي</button></div>
+      <button class="btn wide" data-bubble hidden>🟠 شغّل العلامة الجانبية (دواير فوق أي تطبيق)</button>
+      <button class="btn pri wide" data-pinw>➕ ضيف الويدجت (الـ ٤ زراير مع بعض)</button>
+      <div class="pin4">
+        <button data-pin="ride"><img src="icons/sc_ride.png" alt="">ركبت</button>
+        <button data-pin="in"><img src="icons/sc_in.png" alt="">الموقع</button>
+        <button data-pin="out"><img src="icons/sc_out.png" alt="">طلعت</button>
+        <button data-pin="home"><img src="icons/sc_home.png" alt="">البيت</button>
+      </div>
+      <small class="pinNote">دوس على أي واحدة وهيظهرلك «Add» ← دوسها. لو ماظهرش حاجة: <b>App info → Other permissions → Home screen shortcuts → Allow</b> وجرّب تاني.</small>
+    </div>
+  </section>
+
+  <!-- ===== Log ===== -->
+  <section id="v-log" class="view">
+    <div class="bar"><h2>السجل</h2><button class="btn sm" id="addManual">＋ يوم يدوي</button></div>
+    <div id="logList"></div>
+  </section>
+
+  <!-- ===== Month ===== -->
+  <section id="v-month" class="view">
+    <div class="bar">
+      <button class="nav" id="mPrev">›</button>
+      <h2 id="mTitle"></h2>
+      <button class="nav" id="mNext">‹</button>
+    </div>
+    <div class="card money" id="mMoney"></div>
+    <div class="grid2" id="mStats"></div>
+    <div class="card"><div class="ch"><b>ساعات الموقع كل يوم</b></div><div id="mBars" class="bars"></div></div>
+    <button class="btn wide" id="csvBtn">⬇️ نزّل الشهر Excel (CSV)</button>
+  </section>
+
+  <!-- ===== Money (فلوسي) ===== -->
+  <section id="v-money" class="view">
+    <div class="bar">
+      <button class="nav" id="fPrev">›</button>
+      <h2 id="fTitle"></h2>
+      <button class="nav" id="fNext">‹</button>
+    </div>
+    <div class="card money" id="fBal"></div>
+    <div class="vrow" id="vRow" hidden>
+      <button data-voice="out" class="v-out"><i>🎙️💸</i>اضغط مطوّل وقول<br><b>خرجت كام وفي إيه</b></button>
+      <button data-voice="in" class="v-in"><i>🎙️💰</i>اضغط مطوّل وقول<br><b>دخلت كام ومنين</b></button>
+    </div>
+    <div class="add3">
+      <button data-add="in" class="a-in">➕<span>فلوس دخلت</span></button>
+      <button data-add="out" class="a-out">➖<span>مصروف</span></button>
+      <button data-add="ded" class="a-ded">✂️<span>خصم</span></button>
+    </div>
+    <div class="card dues" id="fDues"></div>
+    <div class="card dues lent" id="fLent"></div>
+    <div class="card money2" id="fWork"></div>
+    <div class="card"><div class="ch"><b>صرفت في إيه</b></div><div id="fCats"></div></div>
+    <div id="fList"></div>
+  </section>
+
+  <!-- ===== Settings ===== -->
+  <section id="v-set" class="view">
+    <h2>الإعدادات</h2>
+    <div class="card form">
+      <label>المرتب الشهري (جنيه)<input type="number" id="sSalary" inputmode="decimal"></label>
+      <label>المرتب محسوب على كام يوم<input type="number" id="sDays" inputmode="numeric"></label>
+      <label>ساعات الشغل العادية في اليوم<input type="number" id="sHours" step="0.5" inputmode="decimal"><small>الشغل بيتحسب من «دخلت الموقع» لحد «طلعت من الموقع»، وأي ساعة زيادة = إضافي</small></label>
+      <label>ساعة الإضافي = كام ساعة عادية؟<input type="number" id="sOt" step="0.05" inputmode="decimal"><small>1 = بنفس سعر الساعة (اليوم ÷ ساعات الشغل)، 1.35 أو 1.5 لو بيتحسب أكتر</small></label>
+      <label>يوم الجمعة الإضافي = كام يوم؟<input type="number" id="sFriMult" step="0.25" inputmode="decimal"><small>1 = يوم عادي، 1.5 = يوم ونص، 2 = يومين</small></label>
+      <label>الشهر بيبدأ يوم<input type="number" id="sCycle" min="1" max="28" inputmode="numeric"><small>لو المرتب بيتحسب من 1 للآخر سيبها 1</small></label>
+      <label>معاد وصول الموقع المطلوب<input type="time" id="sDue"><small>عشان أقولك وصلت بدري ولا متأخر</small></label>
+    </div>
+    <div class="card form">
+      <label class="sw"><span>📸 صورة مع كل ضغطة</span><input type="checkbox" id="sPhoto"></label>
+      <label class="sw"><span>🤳 الكاميرا الأمامية الأول</span><input type="checkbox" id="sFront"></label>
+      <div id="lockSet" hidden>
+        <label class="sw"><span>🔒 زراير على شاشة القفل</span><input type="checkbox" id="sLock"></label>
+        <label class="sw"><span>📸 صوّر من غير كاميرا لما أدوس من القفل / الويدجت</span><input type="checkbox" id="sQPhoto"></label>
+      </div>
+      <div id="bubbleSet" hidden>
+        <label class="sw"><span>🟠 العلامة الجانبية (دواير صغيرة فوق أي تطبيق)</span><input type="checkbox" id="sBubble"></label>
+        <div id="bubbleLockSet" hidden>
+          <label class="sw"><span>🔒 العلامة كمان على شاشة القفل</span><input type="checkbox" id="sBubbleLock"></label>
+          <small class="pinNote" id="bubbleLockNote" hidden>لو ماظهرتش على القفل، افتح Other permissions وفعّل الاتنين دول:
+            <b>Show on Lock screen</b><b>Display pop-up windows while running in the background</b>
+            <button class="btn sm" id="miPerms" type="button">افتح Other permissions</button></small>
+        </div>
+      </div>
+      <label class="sw"><span>📍 اكتب المكان على الصورة</span><input type="checkbox" id="sLoc"></label>
+    </div>
+<div class="card form" id="geoSet" hidden>
+      <b>📍 تسجيل تلقائي بالـ GPS</b>
+      <small class="mut">لما تخرج من البيت الصبح يسجّل «ركبت»، أول ما توصل الموقع «دخلت»، لما تمشي من الموقع «طلعت»، ولما توصل البيت «وصلت». الوقت بيتسجل ساعة ما عدّيت فعلاً، وتقدر تعدّله بعدين. الزراير اليدوي شغالة عادي.</small>
+      <label class="sw"><span>شغّل التسجيل التلقائي</span><input type="checkbox" id="sGeo"></label>
+      <div id="geoBody">
+        <small class="mut" id="geoPermNote" hidden></small>
+        <button class="btn wide" id="geoPermBtn" hidden>📍 اسمح بالمكان «Allow all the time»</button>
+        <small class="mut geoNow" id="geoNow" hidden></small>
+        <div id="geoNew" hidden>
+          <button class="btn pri wide" id="plOpen">🗺️ افتح خريطة أماكني</button>
+          <div id="plSum"></div>
+        </div>
+        <div id="geoOld">
+        <div class="gPlace"><b>🏠 البيت</b><small class="mut" id="geoHome"></small>
+          <div class="btns"><button class="btn pri" data-map="home">🗺️ حدّده على الخريطة</button><button class="btn" data-here="home">📍 أنا هنا دلوقتي</button></div></div>
+        <div class="gPlace"><b>🏗️ الموقع</b><small class="mut" id="geoSite"></small>
+          <div class="btns"><button class="btn pri" data-map="site">🗺️ حدّده على الخريطة</button><button class="btn" data-here="site">📍 أنا هنا دلوقتي</button></div></div>
+        </div>
+      </div>
+    </div>
+<div class="card pins" id="pinSet" hidden>
+      <div class="ch"><b>📌 زراير مشواري على الشاشة</b></div>
+      <button class="btn wide" data-bubble hidden>🟠 شغّل العلامة الجانبية (دواير فوق أي تطبيق)</button>
+      <button class="btn pri wide" data-pinw>➕ ضيف الويدجت (الـ ٤ زراير مع بعض)</button>
+      <div class="pin4">
+        <button data-pin="ride"><img src="icons/sc_ride.png" alt="">ركبت</button>
+        <button data-pin="in"><img src="icons/sc_in.png" alt="">الموقع</button>
+        <button data-pin="out"><img src="icons/sc_out.png" alt="">طلعت</button>
+        <button data-pin="home"><img src="icons/sc_home.png" alt="">البيت</button>
+      </div>
+      <small class="pinNote">دوس على أي واحدة وهيظهرلك «Add» ← دوسها. لو ماظهرش حاجة: <b>App info → Other permissions → Home screen shortcuts → Allow</b> وجرّب تاني.</small>
+    </div>
+    <div class="card form">
+      <b>🎙️ الفلوس بالصوت</b>
+      <label>مفتاح Gemini (مجاني)<input type="text" id="sKey" placeholder="AIza…" autocomplete="off" spellcheck="false" dir="ltr"></label>
+      <small style="color:var(--mut);line-height:1.8;display:block">ده اللي بيكتب كلامك ويطلّع المبلغ والسبب. تعمله مرة واحدة:
+        افتح <a href="https://aistudio.google.com/apikey" target="_blank" style="color:var(--ac)">aistudio.google.com/apikey</a> ← سجّل بحساب جوجل ← <b dir="ltr">Create API key</b> ← انسخه والصقه هنا.</small>
+    </div>
+    <div class="card form" id="updCard" hidden>
+      <b>التحديثات</b>
+      <small id="updVer" style="display:block;color:var(--mut);margin:4px 0 8px"></small>
+      <button class="btn wide" id="updBtn">🔄 دوّر على تحديث</button>
+      <small id="updLog" class="mut" hidden></small>
+      <a class="btn wide" id="updApk" href="https://github.com/ahmedamgod/ahmedamgod.github.io/releases/download/mishwari-latest/Mishwari.apk" target="_blank" rel="noopener">⬇️ التحديث ماشتغلش؟ نزّل آخر نسخة بإيدك</a>
+      <small class="mut">بتتفتح في المتصفح وتنزل، افتحها من الإشعار ودوس «Update». بياناتك مش هتتمسح.</small>
+    </div>
+    <div class="card form">
+      <b>نسخة احتياطية</b>
+      <div class="btns">
+        <button class="btn" id="bkOut">⬇️ احفظ نسخة</button>
+        <button class="btn" id="bkIn">⬆️ رجّع نسخة</button>
+      </div>
+      <label class="sw"><span>ضمّ الصور في النسخة (الملف هيكبر)</span><input type="checkbox" id="bkPhotos"></label>
+      <input type="file" id="bkFile" accept="application/json,.json" hidden>
+      <small id="storageLbl"></small>
+    </div>
+    <div id="ahmed-about"></div>
+  </section>
+</main>
+
+<nav class="tabs">
+  <button data-v="home" class="on"><i>⏱️</i>النهارده</button>
+  <button data-v="log"><i>📋</i>السجل</button>
+  <button data-v="month"><i>📅</i>الشهر</button>
+  <button data-v="money"><i>💵</i>فلوسي</button>
+  <button data-v="set"><i>⚙️</i>الإعدادات</button>
+</nav>
+
+<!-- camera -->
+<div class="cam" id="cam" hidden>
+  <video id="camV" playsinline autoplay muted></video>
+  <div class="camTop"><span id="camLbl"></span><span id="camTime"></span></div>
+  <div class="camBar">
+    <button class="cb" id="camSkip">بدون صورة</button>
+    <button class="shutter" id="camShot" aria-label="صوّر"></button>
+    <button class="cb" id="camFlip">🔄</button>
+  </div>
+  <button class="camX" id="camX">✕</button>
+</div>
+<input type="file" id="camFile" accept="image/*" capture="environment" hidden>
+
+<!-- sheet -->
+<div class="sheetBg" id="sheetBg" hidden><div class="sheet" id="sheet"></div></div>
+<div class="viewer" id="viewer" hidden><button class="sx vx" aria-label="إغلاق">✕</button><img id="viewerImg" alt=""></div>
+<div class="vrec" id="vRec" hidden><div class="vdot"></div><b id="vRecT"></b><span id="vRecS">00:00</span><small>شيل صباعك لما تخلص</small></div>
+<div class="toast" id="toast"></div>
+
+<script src="app.js?v=29"></script>
+<script src="../shared/web/about.js"></script>
+<script>window.AhmedAbout&&document.getElementById('ahmed-about').appendChild(AhmedAbout.card('مشواري',{dark:true,version:(window.MishwariApp&&MishwariApp.version())||'1.2'}))</script>
+</body>
+</html>

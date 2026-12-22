@@ -1,0 +1,8 @@
+# Files from other sites the app needs, packed into the APK so it opens with no internet (shared/android/web/bundle.py).
+https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js
+https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js
+https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js
+https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js
+https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js
+https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js
+https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap

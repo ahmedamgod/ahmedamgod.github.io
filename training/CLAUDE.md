@@ -45,7 +45,9 @@ Read this first. It is everything the previous session knew about this app.
 2. Bump the version on every user-visible change: `APP_VERSION` in `app.js`, `version.json`, every `?v=N` in `index.html`, `CACHE` name in `sw.js`.
 3. `git fetch origin main && git merge origin/main` (other chats push to main), then push the branch and `git push origin HEAD:main`.
 4. Tell him to tap the green "فيه تحديث جديد" banner or Admin → "↻ تحديث التطبيق".
-5. **If rules change**: update both `firestore.rules` and `rules.txt`, publish, then send him
+5. **If rules change**: update both `firestore.rules` and `rules.txt`. Since 2026-12-14 a push to main that touches `training/firestore.rules` publishes them automatically
+   (`.github/workflows/training-rules.yml` + `training/deploy/deploy-rules.js`, secret `FIREBASE_SERVICE_ACCOUNT` = Firebase service-account JSON; check the Actions run).
+   If the secret is missing the run says so and does nothing; then send him
    https://ahmedamgod.github.io/training/rules.txt and the console link
    https://console.firebase.google.com/project/hse-training-51df2/firestore/rules (long-press → Select all → Copy → paste → Publish).
 
@@ -76,9 +78,38 @@ Read this first. It is everything the previous session knew about this app.
 ## Masters locked (v45)
 - Only the app owner (`admin`) can stop, delete or reset the password of a master or the safety manager (`lockedFor()` in store.js + rules on users/logins). Others get "اطلب إيقافه/حذفه" which writes `staffRequests` {pid, uid, action stop|delete, by, status}; the app owner sees them live (badge + toast) in كل المشاريع and approves (`decideStaff`).
 
+## Google sign-in (v46)
+- Home card "اربط بجوجل" → `linkGoogle()` (linkWithPopup on the same uid, so the account keeps its fake email and the rules still work). Login "ادخل بحساب جوجل" → `googleLogin()`; a Google account not linked to an app account is deleted/signed out with a message. Needs Google provider enabled + `ahmedamgod.github.io` in Authorized domains (Firebase console). Popup may not work inside the TWA.
+- Lost admin password: Firebase console → Authentication → delete `admin@hse.example.com` → Add user with same email and new password; the app recreates `users/{uid}` for admin on first login.
+
+## Google sign-up (v55)
+- Sign-up form has «سجّل بحساب جوجل» (GIS `signup_with`; APK shows the open-in-Chrome hint). `googleSignupStart(idToken)` signs in with Google
+  (googleCheck keeps onUser away); if `users/{uid}` exists it just logs in. Else username/password fields hide, form submit calls `registerGoogle()`
+  which writes the pending `users/{uid}` (+ `google` email) and `logins/{username}` (username made from the Gmail name, unique) as that Google user,
+  then onUser → waiting screen. Cancel deletes the empty auth user. `googleLogin` now decides by "users doc exists", not by email domain.
+  v58: he wants a username + password too: the form keeps those fields (username prefilled from Gmail) and `registerGoogle` links an
+  EmailAuthProvider credential `<username>@hse.example.com` to the same uid; `logins/{username}.email` = that fake email. Unknown Google
+  account at login → `authNotice` (survives the login redraw) + toast. Demo store has none of these methods (button hidden in demo).
+
+## Google inside the APK (v57, APK 1.2 versionCode 3)
+- `training/android/.../MainActivity.java` adds JS bridge `window.HSEGoogle.pick()` → Credential Manager (phone's accounts sheet,
+  `GetGoogleIdOption` with serverClientId = web client id) → `window.__hseGoogle(token, err)`; `googleButton()` uses it when present
+  (old APKs keep the "open in Chrome" hint). Training-only (no shared code touched); `android.useAndroidX=true` in its gradle.properties.
+- Needs a Google Cloud **Android** OAuth client: package `io.github.ahmedamgod.hsetraining`, SHA-1
+  `F6:2C:19:73:C9:0C:09:0C:BC:24:C8:45:42:84:1A:E0:09:20:36:B0` (hsetraining.jks), same project as the web client.
+
+## Positions and features (v52, he rejected levels)
+- Position (`POSITIONS` in store.js, or free text "أخرى") is only a title shown as a chip. The app does NOT derive features from it.
+- Features (`caps`): induction, import, orders, reports, approve, manage, ticked one by one by whoever approves/edits the account (`accessEditor` in app.js). Everyone has talks, lookup and orders inbox.
+- A granter can only tick features he has; approve/manage only from the safety manager (isOwner) or the app owner (`checkGrant` + rules `grantOk`).
+- Senior = isOwner or has approve/manage (old masters count as senior): only the app owner can stop/edit/delete them (`seniorOf`/`lockedFor`, rules `senior()`); others send staffRequests.
+- Old accounts without `caps`: master = induction, import, orders, reports, approve; officer = none. UI checks `can(cap)` / `hasAdmin()`.
+
 ## Other integrations
 - **Push when the app is closed**: free **ntfy** app. Each project has `notifyTopic`; orders POST a content-free alert to `https://ntfy.sh/` at priority 5. Nefer keeps the legacy topic from `config.js`.
-- **Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
+- **Android app (new, 2026-12-11)**: `training/android/` = WebView app on the shared `WebShell` (root CLAUDE.md), loads the live site, gate id `training`,
+  APK at releases `training-latest/HSETraining.apk`, package `io.github.ahmedamgod.hsetraining`. speechSynthesis/Notification/camera are bridged natively.
+- **Old Android app**: TWA built by him on PWABuilder, package `io.github.ahmedamgod.twa`; `/.well-known/assetlinks.json` at the repo root (fingerprint 64:5A:DD:…). If the URL bar shows, he must reinstall the same APK; check with Google's digitalassetlinks API. Building a native APK needs `dl.google.com`, which he declined once.
 - iPhone: Safari → Add to Home Screen.
 - Firebase free (Spark) limits are shared by all projects (≈50k reads, 20k writes per day, 1 GiB).
 

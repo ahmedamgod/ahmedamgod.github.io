@@ -44,7 +44,14 @@ tasks.register('copyWww', Copy) {
     from '../../www'
     into '../../www-assets/www'
 }
+// The shared «عن المطوّر» card (/shared/web/about.js) next to it as ahmed-about.js.
+tasks.register('copyAbout', Copy) {
+    from '../../../shared/web/about.js'
+    into '../../www-assets/www'
+    rename { 'ahmed-about.js' }
+}
 preBuild.dependsOn copyWww
+preBuild.dependsOn copyAbout
 
 dependencies {
     // Modern TLS for Android 4.4 (2.5.x = last line with minSdk < 21).

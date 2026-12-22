@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Heart, Bell, LifeBuoy, Store, Headphones, ShieldCheck, LogOut, MapPin, Languages, ChevronLeft } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
@@ -92,8 +92,21 @@ export default function Account() {
       {session && <div style={{ marginTop: '1rem' }}><ChangePassword /></div>}
       <button className="btn btn-ghost btn-block" style={{ marginTop: '1rem', color: 'var(--red)' }} onClick={() => signOut()}><LogOut size={18} /> {tr('تسجيل الخروج', 'Sign out')}</button>
       {session && <div style={{ marginTop: '.6rem' }}><DeleteAccount onDeleted={() => signOut()} /></div>}
+      <DevCard dark={theme.resolved === 'dark'} version={upd.current} />
       <p style={{ textAlign: 'center', fontSize: '.8rem', marginTop: '.6rem' }}><a href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener">{tr('سياسة الخصوصية', 'Privacy policy')}</a></p>
       {locOpen && <LocationModal open onClose={() => setLocOpen(false)} value={profile ? { city_id: profile.city_id, neighborhood_id: profile.neighborhood_id, lat: profile.lat, lng: profile.lng, address: profile.address_text } : readLocalLoc()} onSaved={() => {}} />}
     </div>
   );
+}
+
+/** «عن المطوّر»: who made the app + WhatsApp / call / suggest / report. One shared card for every app: /shared/web/about.js (loaded in index.html). */
+function DevCard({ dark, version }: { dark: boolean; version: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const A = (window as unknown as { AhmedAbout?: { card: (app: string, o: object) => HTMLElement } }).AhmedAbout;
+    const box = ref.current;
+    if (!A || !box) return;
+    box.replaceChildren(A.card('سوق المنطقة', { dark, version }));
+  }, [dark, version]);
+  return <div ref={ref} />;
 }

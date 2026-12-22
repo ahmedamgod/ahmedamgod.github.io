@@ -1,0 +1,2 @@
+# Files from other sites the app needs, packed into the APK so it opens with no internet (shared/android/web/bundle.py).
+https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Marhey:wght@600;700&display=swap

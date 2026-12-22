@@ -370,6 +370,8 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 @keyframes lg-glow { 0%, 100% { box-shadow: 0 0 0 rgba(245, 161, 29, 0); } 50% { box-shadow: 0 0 26px rgba(245, 161, 29, .45); } }
 
 .credit { font-family: "Segoe UI", system-ui, sans-serif; font-size: .72rem; letter-spacing: .4px; color: var(--muted); opacity: .85; direction: ltr; text-align: center; }
+.credit-btn { display: block; margin: 8px auto 0; padding: 7px 14px; border-radius: 999px; border: 1px solid rgba(255,176,32,.5); background: transparent; color: #ffb020; font: inherit; font-size: .8rem; font-weight: 700; cursor: pointer; direction: rtl; }
+.splash .credit-btn { display: none; }
 .app-footer { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 22px 0 6px; opacity: .9; }
 
 .splash { position: fixed; inset: 0; z-index: 200; background: #08111f; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; transition: opacity .5s ease, visibility .5s; }
@@ -444,3 +446,18 @@ code.topic { flex: 1; padding: 10px; border-radius: 8px; background: var(--bg); 
 .proj-pick { display: flex; flex-direction: column; gap: 8px; max-height: 320px; overflow-y: auto; }
 .proj-opt { display: flex; align-items: center; gap: 10px; width: 100%; text-align: start; padding: 12px; border: 1.5px solid var(--border); border-radius: 12px; background: var(--card); cursor: pointer; font-weight: 700; }
 .proj-opt.on { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 12%, var(--card)); }
+
+/* ---------- Google sign-in ---------- */
+.google-btn { background: #fff; color: #1f1f1f; border-color: #dadce0; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.g-logo { display: inline-grid; place-items: center; }
+.or-line { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .85rem; }
+.or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+.gis-box { display: flex; justify-content: center; min-height: 44px; }
+
+/* ---------- positions ---------- */
+.pos-chip { display: inline-block; align-self: flex-start; margin-top: 4px; padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 700;
+  background: color-mix(in srgb, var(--orange) 16%, transparent); color: var(--orange); border: 1px solid color-mix(in srgb, var(--orange) 40%, transparent); }
+.home-pos { margin: -6px 0 12px; }
+.caps-box .check { display: flex; align-items: center; gap: 10px; font-size: .9rem; }
+.caps-box .check input { width: 20px; height: 20px; flex: none; }
+.caps-box .check.off { opacity: .45; }

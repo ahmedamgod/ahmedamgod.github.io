@@ -1,8 +1,8 @@
 // Service worker: التطبيق يشتغل أوفلاين بالكامل
 // غيّر الرقم ده (ومعاه APP_VERSION في js/update.js) مع كل إصدار جديد
-const VERSION = 'rehla-v1.6.6';
+const VERSION = 'rehla-v1.7.2';
 const CORE = [
-  './', './index.html', './manifest.webmanifest', './css/app.css',
+  './', './index.html', './manifest.webmanifest', './css/app.css', '../shared/web/about.js',
   './js/app.js', './js/db.js', './js/store.js', './js/auth.js', './js/util.js', './js/ui.js', './js/art.js',
   './js/stats.js', './js/notify.js', './js/prayertimes.js', './js/assistant.js', './js/install.js', './js/update.js', './js/cloud.js', './js/sync.js', './js/firebase-config.js',
   './vendor/firebase-app.js', './vendor/firebase-auth.js', './vendor/firebase-firestore.js',
@@ -10,7 +10,8 @@ const CORE = [
   './js/screens/home.js', './js/screens/worship.js', './js/screens/habits.js', './js/screens/journal.js',
   './js/screens/mood.js', './js/screens/health.js', './js/screens/journey.js', './js/screens/achievements.js',
   './js/screens/reports.js', './js/screens/support.js', './js/screens/profile.js', './js/screens/notifications.js',
-  './js/screens/auth.js', './js/screens/onboarding.js', './js/cropper.js',
+  './js/screens/auth.js', './js/screens/onboarding.js', './js/cropper.js', './js/screens/mushaf.js',
+  './data/quran-uthmani.json', './data/quran-pages.json',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/logo-full.png',
 ];
 

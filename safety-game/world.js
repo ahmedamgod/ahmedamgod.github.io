@@ -2,6 +2,8 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
+import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=34';
+import { makeSound } from './audio.js?v=34';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -124,33 +126,8 @@ export async function startWorld(o) {
   }
 
   // ---------------- people ----------------
-  function person({ shirt = 0x3b6ea8, pants = 0x2b3546, skin = 0xd9a07a, helmet = 0xffc21a, vest = 0xff7a00, harness = false, shield = false } = {}) {
-    const g = new THREE.Group(), legs = [], arms = [];
-    for (const s of [-1, 1]) {
-      const p = new THREE.Group(); p.position.set(s * .12, .92, 0); g.add(p);
-      box(.17, .86, .2, pants, 0, -.43, 0, p); box(.19, .12, .3, 0x3a2a1e, 0, -.87, .04, p); legs.push(p);
-    }
-    box(.46, .62, .26, shirt, 0, 1.24, 0, g);
-    if (vest) { box(.48, .46, .28, vest, 0, 1.26, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.18, 0, g); box(.49, .05, .29, 0xe5e7eb, 0, 1.33, 0, g); }
-    if (harness) { box(.06, .6, .3, 0xdc2626, -.12, 1.26, 0, g); box(.06, .6, .3, 0xdc2626, .12, 1.26, 0, g); box(.5, .06, .3, 0xdc2626, 0, 1.02, 0, g); }
-    for (const s of [-1, 1]) {
-      const p = new THREE.Group(); p.position.set(s * .31, 1.5, 0); g.add(p);
-      box(.13, .58, .15, shirt, 0, -.29, 0, p); mesh(new THREE.SphereGeometry(.075, 8, 6), skin, 0, -.62, 0, p); arms.push(p);
-    }
-    box(.14, .12, .14, skin, 0, 1.6, 0, g);
-    const head = new THREE.Group(); head.position.set(0, 1.78, 0); g.add(head);
-    mesh(new THREE.SphereGeometry(.17, 14, 10), skin, 0, 0, 0, head);
-    box(.04, .045, .02, 0x1f2937, -.06, .02, .158, head, false); box(.04, .045, .02, 0x1f2937, .06, .02, .158, head, false);
-    if (helmet != null) { mesh(new THREE.SphereGeometry(.19, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), helmet, 0, .04, 0, head); cyl(.24, .24, .03, helmet, 0, .05, .02, head, 16); }
-    else mesh(new THREE.SphereGeometry(.176, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2.3), 0x2b1d14, 0, .02, -.01, head);
-    if (shield) box(.3, .3, .08, 0x1f2937, 0, 0, .17, head);
-    g.userData = { legs, arms, head, ph: Math.random() * 6 };
-    scene.add(g); return g;
-  }
-  function walkAnim(p, dt, spd) {
-    const u = p.userData; u.ph += dt * spd * 3.4; const a = Math.sin(u.ph) * .62 * Math.min(1, spd / 1.6);
-    u.legs[0].rotation.x = a; u.legs[1].rotation.x = -a; u.arms[0].rotation.x = -a * .8; u.arms[1].rotation.x = a * .8; u.arms[1].rotation.z = 0;
-  }
+  function person(o = {}) { const g = animePerson(THREE, Object.assign({ skin: 0xd9a07a, vest: 0xff7a00 }, o)); scene.add(g); return g; }
+  const walkAnim = animeWalk;
   const poses = {
     hammer: (p, t) => { const u = p.userData; u.arms[1].rotation.x = -1.7 + Math.sin(t * 7 + u.ph) * .7; u.arms[0].rotation.x = -.6; },
     shovel: (p, t) => { const u = p.userData, s = Math.sin(t * 2.4 + u.ph); u.arms[0].rotation.x = u.arms[1].rotation.x = -.9 + s * .5; p.rotation.x = 0; },
@@ -169,16 +146,23 @@ export async function startWorld(o) {
   function worker(opts, x, y, z, ry, pose) { const p = person(opts); p.position.set(x, y, z); p.rotation.y = ry; npcs.push({ p, pose, kind: 'pose' }); return p; }
 
   // ---------------- building under construction ----------------
-  const conc = 0xb9bec7, slabC = 0x9ca3af;
+  const texM = (fn, rx, ry, w = 256, h = 256) => { const t = cv(w, h, fn); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); return new THREE.MeshLambertMaterial({ map: t }); };
+  const concFn = (x, w, h) => { x.fillStyle = '#c3c7cd'; x.fillRect(0, 0, w, h); for (let k = 0; k < 2200; k++) { const v = Math.random() * 60 | 0; x.fillStyle = `rgba(${v},${v},${v},${Math.random() * .12})`; x.fillRect(Math.random() * w, Math.random() * h, 2, 2); }
+    for (let y = 0; y < h; y += 64) { x.fillStyle = 'rgba(60,60,60,.25)'; x.fillRect(0, y, w, 2); } for (let k = 0; k < 14; k++) { x.fillStyle = 'rgba(70,70,70,.35)'; x.beginPath(); x.arc(Math.random() * w, Math.random() * h, 1.6, 0, 7); x.fill(); }
+    const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(255,255,255,.05)'); g.addColorStop(1, 'rgba(110,90,60,.12)'); x.fillStyle = g; x.fillRect(0, 0, w, h); };
+  const brickFn = (x, w, h) => { x.fillStyle = '#9a8e84'; x.fillRect(0, 0, w, h); const bh = h / 8, bw = w / 4;
+    for (let r = 0; r < 8; r++) for (let c = -1; c < 5; c++) { const ox = (r % 2) * bw / 2, v = 150 + Math.random() * 40 | 0; x.fillStyle = `rgb(${v + 20},${v * .5 | 0},${v * .33 | 0})`; x.fillRect(c * bw + ox + 2, r * bh + 2, bw - 4, bh - 4); x.fillStyle = 'rgba(0,0,0,.08)'; x.fillRect(c * bw + ox + 2, r * bh + bh - 6, bw - 4, 4); } };
+  const CONC = texM(concFn, 1, 5), SLAB = texM(concFn, 6, 6), BRICK = texM(brickFn, 12, 3), BRICK1 = texM(brickFn, 1, 1);
+  const conc = CONC, slabC = SLAB;
   const BX = [-34, -27.3, -20.6, -14], BZ = [-36, -26, -16];
   for (const x of BX) for (const z of BZ) { box(.55, 10.8, .55, conc, x, 5.4, z); solid(x - .45, z - .45, x + .45, z + .45); for (const dx of [-.15, .15]) box(.05, 1.1, .05, 0x7c4a2d, x + dx, 11.3, z); }
-  occ.push(box(.3, 2.6, 19.5, 0xb85c3e, -34.1, 1.3, -26), box(19.5, 2.6, .3, 0xb85c3e, -24, 1.3, -36.1));
+  occ.push(box(.3, 2.6, 19.5, BRICK, -34.1, 1.3, -26), box(19.5, 2.6, .3, BRICK, -24, 1.3, -36.1));
   for (const y of [3.5, 7]) occ.push(box(20.6, .3, 20.6, slabC, -24, y, -26, scene, false));
   solid(-34.5, -36.5, -13.6, -35.7); solid(-34.5, -36.5, -33.7, -15.6);
   const rail = (x1, z1, x2, z2, y) => { const len = Math.hypot(x2 - x1, z2 - z1); for (const h of [.55, 1.05]) { const r = box(len, .07, .07, 0xfacc15, (x1 + x2) / 2, y + h, (z1 + z2) / 2); r.rotation.y = -Math.atan2(z2 - z1, x2 - x1); } };
   rail(-34.2, -15.8, -13.8, -15.8, 3.65); rail(-34.2, -36.2, -34.2, -15.8, 3.65); rail(-34.2, -36.2, -13.8, -36.2, 3.65); // NOT on the east edge (hazard)
   rail(-34.2, -15.8, -13.8, -15.8, 7.15); rail(-34.2, -36.2, -34.2, -15.8, 7.15); rail(-13.8, -36.2, -13.8, -15.8, 7.15); rail(-34.2, -36.2, -13.8, -36.2, 7.15);
-  for (let i = 0; i < 5; i++) box(1.2, .4, .6, 0xb85c3e, -31 + i * 1.3, 7.35, -33.5);
+  for (let i = 0; i < 5; i++) box(1.2, .4, .6, BRICK1, -31 + i * 1.3, 7.35, -33.5);
   worker({ shirt: 0x7c3aed, vest: 0xff7a00 }, -14.35, 3.65, -24, Math.PI / 2, 'hammer'); // edge hazard (no harness)
   worker({ shirt: 0x0e7490 }, -30, 7.15, -32.6, Math.PI, 'hammer');
   worker({ shirt: 0x475569 }, -24, 0, -27, 0, 'hammer'); worker({ shirt: 0x9a3412 }, -30, 0, -21, -Math.PI / 2, 'shovel');
@@ -529,9 +513,8 @@ export async function startWorld(o) {
         const sp = (mag > .85 ? 5.2 : 2.6 + mag * 2) * dt;
         player.position.x += vx * sp; player.position.z += vz * sp;
         const ty = Math.atan2(vx, vz); player.rotation.y += Math.atan2(Math.sin(ty - player.rotation.y), Math.cos(ty - player.rotation.y)) * Math.min(1, dt * 12);
-        walkAnim(model, dt, mag > .85 ? 3 : 1.6);
-        if (Math.sin(model.userData.ph) * Math.sin(model.userData.ph - dt * 9) < 0) tone(120 + Math.random() * 40, .03, 'triangle', .02);
-      } else { model.userData.legs.forEach(l => l.rotation.x *= .8); model.userData.arms.forEach(a => a.rotation.x *= .8); }
+        walkAnim(model, dt, sp / dt);
+      } else animeStill(model, dt);
       collide(player.position);
       if (!gateOpen && !gateAsked && player.position.z < 41 && Math.abs(player.position.x) < 7) gatePanel();
       if (gateAsked && !gateOpen && player.position.z > 43) gateAsked = false;
@@ -541,7 +524,7 @@ export async function startWorld(o) {
       hurtCD = Math.max(0, hurtCD - dt); hornCD = Math.max(0, hornCD - dt);
       const pp = player.position;
       const dT = Math.hypot(pp.x - truck.position.x, pp.z - truck.position.z);
-      if (dT < 9 && hornCD <= 0) { hornCD = 3; tone(330, .35, 'square', .06); tone(392, .35, 'square', .05, .4); }
+      if (dT < 9 && hornCD <= 0) { hornCD = 3; SND.play('horn_truck', truck, { vol: .9, ref: 6 }); }
       if (dT < 2.3) { hurt(40, 'اتخبطت من عربية النقل! 🚚', 'امشي في ممر المشاة الأصفر وبص يمين وشمال قبل ما تعدّي الطريق.'); pp.x += (pp.x - truck.position.x) / dT * 2; pp.z += (pp.z - truck.position.z) / dT * 2; }
       if (Math.hypot(pp.x - fork.position.x, pp.z - fork.position.z) < 1.7) hurt(30, 'الكلارك خبطك! 🚜', 'ابعد عن مسار الكلارك، وخلّي السواق يشوفك (Eye contact) قبل ما تعدّي.');
       let warn = '';
@@ -572,13 +555,29 @@ export async function startWorld(o) {
     sun.position.set(player.position.x + 25, 45, player.position.z + 18); sun.target.position.copy(player.position);
 
     if ((mapT += dt) > .1) { mapT = 0; drawMap(); }
+    updSnd(dt);
+    animeLOD(camera, dt);
     renderer.render(scene, camera);
+  }
+  // ---- real recorded sounds (audio.js, snd/*.mp3) ----
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=34' });
+  SND.load(['horn_truck', 'steps', 'hammer']);
+  SND.loop('site_amb', null, { vol: .3 }); SND.loop('wind', null, { vol: .15 });
+  SND.loop('loader', truck, { vol: .7, rate: .8, ref: 5, max: 60 }); SND.loop('eng_idle', fork, { vol: .55, rate: 1.3, ref: 4, max: 45 }); SND.loop('backup', fork, { vol: .45, ref: 4, max: 40 });
+  SND.loop('excavator', exc, { vol: .7, ref: 5, max: 60 }); SND.loop('generator', { x: 25, y: 1, z: 0 }, { vol: .75, ref: 3, max: 45 });
+  SND.loop('weld', { x: 16, y: 1, z: -22.9 }, { vol: .5, ref: 2.5, max: 35 }); SND.loop('crane', swing, { vol: .45, ref: 8, max: 80 });
+  SND.loop('compactor', { x: -9.6, y: 1, z: -22 }, { vol: .35, rate: .7, ref: 3, max: 35 });
+  let stepK = -1; const hamK = new Map();
+  function updSnd(dt) {
+    for (const n of npcs) if (n.pose === 'hammer') { const k = Math.floor((T * 7 + n.p.userData.ph - Math.PI / 2) / (Math.PI * 2)), was = hamK.get(n); if (was != null && was !== k) SND.play('hammer', n.p, { vol: .45, ref: 3, max: 35, rate: .95 + Math.random() * .15, y: 1.4 }); hamK.set(n, k); }
+    if (model.userData.mv) { const sk = Math.floor(model.userData.ph / Math.PI); if (sk !== stepK) { if (stepK >= 0) SND.play('steps', null, { offset: (sk % 8) * .35, dur: .33, vol: .45 }); stepK = sk; } } else stepK = -1;
+    SND.duck(paused ? .3 : 1); SND.update(camera, dt);
   }
   hud(); brief(); raf = requestAnimationFrame(frame);
 
   // ---------------- teardown ----------------
   function stop() {
-    cancelAnimationFrame(raf);
+    cancelAnimationFrame(raf); SND.stop();
     stage.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu);
     window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });

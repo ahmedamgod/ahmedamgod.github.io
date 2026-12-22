@@ -26,17 +26,17 @@ const LEVELS = [
 
 const PPE_TASKS = [
   { name: 'تركيب شدّة على سقالة ارتفاع 8 متر', icon: '🏗️', req: ['helmet', 'harness', 'boots'], ok: ['vest', 'gloves', 'goggles', 'earmuffs'],
-    why: 'الشغل على ارتفاع: خوذة، حزام أمان كامل متربط في نقطة ثابتة أعلى من مستوى الوسط، وسيفتي شوز. الجوانتي والسديري زيادة خير.' },
-  { name: 'لحام كهربا في ورشة الحدادة', icon: '🔥', req: ['shield', 'gloves', 'boots'], ok: ['helmet', 'respirator', 'earmuffs', 'goggles'],
-    why: 'اللحام محتاج ماسك لحام يحمي عينك من الأشعة، وجوانتي جلد، وسيفتي شوز. السديري الصناعي والبدلة البلاستيك ممكن يسيحوا أو يولّعوا من الشرر!' },
-  { name: 'تكسير خرسانة بالهيلتي (جاك همر)', icon: '🔨', req: ['helmet', 'earmuffs', 'goggles', 'gloves', 'boots'], ok: ['vest', 'respirator', 'shield'],
-    why: 'التكسير فيه دوشة عالية (واقي سمع)، شظايا (نضارة)، اهتزاز (جوانتي)، وحاجات بتقع (خوذة وسيفتي شوز). الكمامة كويسة عشان التراب.' },
-  { name: 'نقل وتفريغ مواد كيماوية', icon: '🧪', req: ['coverall', 'respirator', 'goggles', 'gloves', 'boots'], ok: ['helmet', 'shield'],
-    why: 'الكيماويات: بدلة كيماويات، كمامة بفلتر مناسب، نضارة محكمة، جوانتي مقاوم للكيماويات، وبوت. وارجع دايمًا لصحيفة البيانات SDS.' },
-  { name: 'قطع حديد بالصاروخ (جرايندر)', icon: '⚙️', req: ['goggles', 'earmuffs', 'gloves', 'boots'], ok: ['shield', 'helmet', 'vest', 'respirator'],
-    why: 'الجرايندر بيطيّر شرر وشظايا وصوته عالي: نضارة، واقي سمع، جوانتي، وسيفتي شوز. ولو لابس وش واقي (Face shield) برضه النضارة تحته إجبارية: الوش الواقي مفتوح من تحت ومن الجناب، ولما ترفعه الشظية تدخل عينك علطول. هو حماية زيادة للوش، مش بديل للنضارة.' },
-  { name: 'مرور في الموقع وسط معدات تقيلة', icon: '🚧', req: ['helmet', 'vest', 'boots'], ok: ['goggles', 'gloves', 'earmuffs'],
-    why: 'الحد الأدنى في أي موقع: خوذة، سديري عاكس عشان السواقين يشوفوك، وسيفتي شوز.' },
+    why: 'الشغل على ارتفاع: خوذة، حزام أمان كامل متربط في نقطة ثابتة فوق مستوى الكتف (والأحسن فوق راسك) ومشبوك من الحلقة اللي ورا الضهر، وسيفتي شوز. الجوانتي والسديري زيادة خير.' },
+  { name: 'لحام كهربا في ورشة الحدادة', icon: '🔥', req: ['shield', 'gloves', 'boots'], ok: ['helmet', 'respirator', 'earmuffs', 'goggles'], bad: ['vest', 'coverall'],
+    why: 'اللحام محتاج ماسك لحام بعدسة غامقة يحمي عينك من الأشعة، وجوانتي جلد، وسيفتي شوز. والنضارة تحت الماسك كويسة عشان الخبث وانت بتنضف اللحام. الواقي الشفاف مش بيحمي من أشعة اللحام، والسديري العادي والبدلة البلاستيك بيسيحوا أو يولّعوا من الشرر (لو لازم سديري يبقى مقاوم للهب FR).' },
+  { name: 'تكسير خرسانة بالهيلتي (جاك همر)', icon: '🔨', req: ['helmet', 'earmuffs', 'goggles', 'respirator', 'gloves', 'boots'], ok: ['vest', 'faceshield'], bad: ['shield'],
+    why: 'التكسير فيه دوشة عالية (واقي سمع)، شظايا (نضارة، والواقي الشفاف فوقها زيادة حماية)، تراب سيليكا بيأذي الرئة (كمامة FFP2/N95 أو أعلى، ورش مية يقلل التراب)، اهتزاز (جوانتي)، وحاجات بتقع (خوذة وسيفتي شوز). ماسك اللحام غامق ومش هتشوف بيه.' },
+  { name: 'نقل وتفريغ مواد كيماوية', icon: '🧪', req: ['coverall', 'respirator', 'goggles', 'gloves', 'boots'], ok: ['helmet', 'faceshield'], bad: ['shield'],
+    why: 'الكيماويات: بدلة كيماويات، كمامة بفلتر مناسب، نضارة محكمة، جوانتي مقاوم للكيماويات، وبوت. والواقي الشفاف فوق النضارة بيحمي وشك من الرشّ. وارجع دايمًا لصحيفة البيانات SDS.' },
+  { name: 'قطع حديد بالصاروخ (جرايندر)', icon: '⚙️', req: ['goggles', 'earmuffs', 'gloves', 'boots'], ok: ['faceshield', 'helmet', 'respirator'], bad: ['coverall', 'shield'],
+    why: 'الجرايندر بيطيّر شرر وشظايا وصوته عالي: نضارة، واقي سمع، جوانتي، وسيفتي شوز. ولو لابس وش واقي (Face shield) برضه النضارة تحته إجبارية: الوش الواقي مفتوح من تحت ومن الجناب، ولما ترفعه الشظية تدخل عينك علطول. هو حماية زيادة للوش، مش بديل للنضارة. وماسك اللحام الغامق غلط هنا: مش هتشوف القطع كويس.' },
+  { name: 'مرور في الموقع وسط معدات تقيلة', icon: '🚧', req: ['helmet', 'vest', 'boots'], ok: ['goggles', 'gloves', 'earmuffs', 'respirator'],
+    why: 'الحد الأدنى في أي موقع: خوذة، سديري عاكس عشان السواقين يشوفوك، وسيفتي شوز. ولو المعدات بتطيّر تراب كتير، كمامة التراب اختيار كويس جدًا.' },
 ];
 
 const FIRES = [
@@ -58,7 +58,7 @@ const TF = [
   ['لو حد اتكهرب، أول حاجة تشدّه بإيدك بعيد عن الكهربا.', false, 'غلط! هتتكهرب معاه. افصل الكهربا الأول، أو ابعده بحاجة عازلة ناشفة زي عصاية خشب.'],
   ['طفاية CO₂ مناسبة لحرائق الكهربا.', true, 'صح. الـ CO₂ مش بيوصّل كهربا ومش بيسيب أثر.'],
   ['ينفع تطفي زيت الطبخ المولّع بالمية.', false, 'غلط! المية بتتحول بخار فجأة وترش الزيت المولّع في كل حتة.'],
-  ['حزام الأمان لازم يتربط في نقطة ثابتة أعلى من مستوى وسطك.', true, 'صح. كده مسافة الوقعة بتبقى أقل والصدمة أخف.'],
+  ['حزام الأمان لازم يتربط في نقطة ثابتة فوق مستوى كتفك (والأحسن فوق راسك).', true, 'صح. كده مسافة الوقعة بتبقى أقل والصدمة أخف، وتتشبك من الحلقة اللي ورا الضهر (D-ring).'],
   ['اللون الأخضر في علامات السلامة معناه «إلزامي».', false, 'غلط. الأزرق = إلزامي، والأخضر = أمان وطوارئ (مخارج، إسعافات، نقطة تجمع).'],
   ['وانت طالع على السلم لازم يكون فيه 3 نقط تلامس.', true, 'صح. إيدين ورجل، أو رجلين وإيد، طول الوقت.'],
   ['لو العدّة فيها عيب بسيط، كمّل بيها لحد آخر الوردية.', false, 'غلط. أي عدّة فيها عيب تتشال من الشغل ويتعلّق عليها كارت «ممنوع الاستخدام» وتتبلّغ.'],
@@ -81,7 +81,7 @@ const QUIZ = {
     ['نقطة العزل (LOTO) للكابينة اللي شغال فيها بتكون فين؟', 'على البريكر اللي بيغذيها والـ Combiner', ['على باب الكابينة نفسها بقفل وكارت باسمك', 'في غرفة التحكم على شاشة الـ SCADA', 'على أقرب لوح شمسي للكابينة'], 'القفل بيتحط على مصدر الطاقة. وكل واحد شغال بيحط قفله وكارته.'],
     ['تنضيف الألواح بالمية يكون إمتى أحسن؟', 'الصبح بدري أو آخر النهار', ['الضهر عشان المية تنشف بسرعة', 'بعد الضهر على طول والشمس عالية', 'أي وقت طالما المية نضيفة'], 'المية الباردة على لوح سخن ممكن تشرخ الزجاج، والضهر فيه إجهاد حراري للعامل.'],
     ['شيل لوح الطاقة الشمسية الصح يكون…', 'بشخصين وجوانتي، ويتوقف لو الهوا عالي', ['بشخص واحد بحزام ظهر وجوانتي عشان مايتلخبطوش', 'بشخصين حتى لو الهوا شديد', 'بالونش دايمًا حتى لو لوح واحد'], 'اللوح مساحته كبيرة وبيمسك الهوا زي الشراع، وحرفه ممكن يجرح.'],
-    ['الـ Wind sock (كُم الهوا) في الموقع فايدته إيه؟', 'يبين اتجاه وقوة الهوا', ['يقيس درجة الحرارة في الموقع', 'يبين اتجاه الشمس للألواح', 'يحدد مكان نقطة التجمع الثابتة'], 'بيساعد في قرارات الرفع وتركيب الألواح. ولو حصل تسريب غاز أو دخان، بتجري عكس اتجاه الهوا لنقطة التجمع.'],
+    ['الـ Wind sock (كُم الهوا) في الموقع فايدته إيه؟', 'يبين اتجاه وقوة الهوا', ['يقيس درجة الحرارة في الموقع', 'يبين اتجاه الشمس للألواح', 'يحدد مكان نقطة التجمع الثابتة'], 'بيساعد في قرارات الرفع وتركيب الألواح. ولو حصل تسريب غاز أو دخان، بتروح لنقطة التجمع اللي في ناحية ما الهوا جاي منه (أو بالعرض)، مش في اتجاه ما الهوا رايح بالدخان.'],
     ['أخطر حاجة في محطة الإنفرتر (Inverter station)…', 'الجهد العالي والقوس الكهربي (Arc flash)', ['الدوشة العالية والحرارة بس', 'الزيت اللي بيتسرب من المحول والأرضية الزلقة', 'إن بابها تقيل وممكن يقفل عليك'], 'الشغل فيها بتصريح كهربا، LOTO، مهمات Arc flash (بدلة، واقي وش، جوانتي عازل)، وكهربائي مؤهل.'],
     ['الكرتون والبلاستيك بتاع تغليف الألواح…', 'يتلم أول بأول لمنطقة المخلفات', ['يتجمع جنب الألواح لآخر الأسبوع', 'يتدفن في الرمل جنب الصفوف', 'يتحرق بالليل في برميل بعيد'], 'خطر حريق، والهوا بيطيّره في وش السواقين. والحرق في الموقع ممنوع (تلوث).'],
     ['الشغل على ألواح فوق سطح من غير سور محتاج…', 'حزام كامل متوصل بنقطة تثبيت أو Lifeline', ['حزام وسط (Belt) متربط في أي ماسورة', 'زميل واقف جنبك ماسك الحبل يمسكك لو اتزحلقت', 'شريط تحذير على حرف السطح'], 'أي شغل فوق 1.8 متر من غير حماية جماعية (سور) محتاج حماية من السقوط.'],
@@ -135,8 +135,8 @@ const QUIZ = {
     ['حد مش بيتنفس ومفيش نبض…', 'إسعاف + CPR: 30 ضغطة و2 نفس', ['إسعاف + CPR: 15 ضغطة و1 نفس', 'تحطه على جنبه وتستنى الإسعاف', 'تديله نفس صناعي بس'], 'كل دقيقة من غير CPR بتقلل فرصة النجاة.'],
   ],
   ptw: [
-    ['شفت خطر ومحدش بيتحرك. تبلّغ فين؟', 'خط شكاوى السلامة بتاع الموقع', ['المشرف بتاعك بس ولو مسمعش خلاص', 'تستنى الـ TBT بكرة وتقوله', 'جروب الواتساب بتاع العمال'], 'كل موقع لازم يبقى فيه رقم للإبلاغ عن المخاطر والشكاوى (مكتوب على اللوحات)، ومحدش يتعاقب على البلاغ. ولو الخطر وشيك من حقك توقف الشغل (Stop Work Authority).'],
-    ['منظومة الشكاوى الحكومية في مصر رقمها كام؟', '16528', ['19588', '15528', '16258'], 'منظومة الشكاوى الحكومية 16528 · حماية المستهلك 19588 · شكاوى الاتصالات 155 · الإسعاف 123 · المطافي 180 · الشرطة 122 · طوارئ الكهربا 121.'],
+    ['شفت خطر ومحدش بيتحرك. تبلّغ فين؟', 'خط شكاوى السلامة بتاع الموقع', ['المشرف بتاعك بس ولو مسمعش خلاص', 'تستنى الـ TBT بكرة وتقوله', 'جروب الواتساب بتاع العمال'], 'كل موقع لازم يبقى فيه رقم للإبلاغ عن المخاطر والشكاوى، والرقم ده الشركة بتديهولك ومكتوب على لوحات الطوارئ (اعتمد على أرقام شركتك)، ومحدش يتعاقب على البلاغ. ولو الخطر وشيك من حقك توقف الشغل (Stop Work Authority).'],
+    ['منظومة الشكاوى الحكومية في مصر رقمها كام؟', '16528', ['19588', '15528', '16258'], 'منظومة الشكاوى الحكومية 16528 · حماية المستهلك 19588 · شكاوى الاتصالات 155 · الإسعاف 123 · المطافي 180 · الشرطة 122 · طوارئ الكهربا 121 · طوارئ الغاز 129. وجوه الموقع اعتمد على أرقام الطوارئ والشكاوى اللي شركتك بتديهالك والمكتوبة على لوحة الطوارئ.'],
     ['عامل اتعوّر ومقدرش يرجع شغله تاني يوم. الحالة دي اسمها؟', 'Lost Time Injury (LTI)', ['Medical Treatment Case (MTC)', 'Restricted Work Case (RWC)', 'First Aid Case (FAC)'], 'الـ LTI = إصابة خلّت العامل يغيب يوم شغل أو أكتر.'],
     ['حاجة وقعت ومحدش اتعوّر ومفيش خساير…', 'Near Miss', ['Unsafe Condition', 'First Aid Case', 'Dangerous Occurrence'], 'الـ Near Miss لازم يتبلّغ ويتحقق فيه.'],
     ['عامل ماشي من غير خوذة. التسجيل ده اسمه؟', 'تصرف غير آمن (Unsafe Act)', ['ظرف غير آمن (Unsafe Condition)', 'Near Miss', 'مخالفة بيئية'], 'التصرف = حاجة الشخص عملها، الظرف = حاجة في المكان.'],
@@ -179,7 +179,7 @@ const TIPS = [
   'الـ Near Miss إنذار مجاني… بلّغ عنه.',
   'اعرف مكان أقرب طفاية وأقرب مخرج طوارئ وانت داخل أي مكان.',
   'ماتشيلش لوحدك أي حاجة أتقل من طاقتك، اطلب مساعدة.',
-  'الأرضية النضيفة والمترتبة بتمنع نص حوادث الوقوع.',
+  'الأرضية النضيفة والمترتبة بتمنع حوادث تزحلق ووقوع كتير.',
   'أي حد في الموقع من حقه يوقف الشغل لو شاف خطر (Stop Work Authority).',
   'الـ PPE هي آخر خط دفاع، مش أول واحد: الأول نشيل الخطر أو نتحكم فيه.',
 ];
@@ -205,7 +205,11 @@ let AC;
 const dayHi = () => { const h = new Date().getHours(); return h < 12 ? 'صباح الخير ☀️' : h < 18 ? 'نهارك سعيد 🌤️' : 'مساء الخير 🌙'; };
 const HOME_TIPS = ['الخوذة مكانها على راسك، مش في إيدك 😄', 'اشرب مية كتير في الحر 💧', 'متقفش أبدًا في مسار المعدة 🚜', 'أي حاجة مش آمنة؟ وقّف الشغل وبلّغ ✋', 'اعرف أقرب طفاية حريق ليك فين 🧯', 'السلم لازم يتربط ويتمسك 🪜', 'الحزام قبل ما تدوّر العربية 🚗', 'قبل الحفر: اتأكد من الكابلات والمواسير تحت الأرض ⚡', 'نقطة التجمع: اعرف مكانها من أول يوم 🟢', 'ارفع الحاجة بركبك مش بضهرك 🏋️', 'ماتشتغلش على معدة من غير ما تعمل LOTO 🔒', 'الجوانتي المناسب للشغلانة مش أي جوانتي 🧤', 'لو مش متأكد… اسأل قبل ما تعمل 🙋', 'السترة العاكسة بتنقذك بالليل وفي الشبورة 🦺', 'خلي مخرج الطوارئ فاضي دايمًا 🚪'];
 // iPhone: sound only starts after a touch, so wake the audio on the first touches
-['touchend', 'pointerup'].forEach(t => document.addEventListener(t, () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) {} }, { passive: true }));
+['touchend', 'pointerup'].forEach(t => document.addEventListener(t, () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running' && !document.hidden) AC.resume(); } catch (e) {} }, { passive: true }));
+// app/tab in the background (home button, screen off, another app) → silence everything; back → resume
+const bgAudio = () => { if (!AC) return; try { if (document.hidden) AC.suspend(); else if (S.sound) AC.resume(); } catch (e) {} };
+['visibilitychange', 'pagehide', 'freeze', 'pageshow', 'resume'].forEach(t => (t === 'visibilitychange' || t === 'freeze' || t === 'resume' ? document : window).addEventListener(t, bgAudio));
+const audioCtx = () => { if (!S.sound || document.hidden) return null; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state !== 'running') AC.resume(); } catch (e) { return null; } return AC; };
 function tone(f, d = .12, type = 'sine', v = .12, delay = 0) {
   if (!S.sound) return;
   try {
@@ -303,12 +307,10 @@ function home() {
   <section class="card tip"><b>💡 معلومة سلامة</b><p>${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
   ${IOS && !STANDALONE ? `<div class="card ios-tip"><b>📲 نزّل اللعبة على الأيفون كتطبيق</b><ol><li>افتح الصفحة دي من <b>Safari</b>.</li><li>دوس زرار المشاركة <b>Share</b> <span class="ios-share">⬆️</span> اللي تحت.</li><li>انزل واختار <b>Add to Home Screen</b> وبعدين <b>Add</b>.</li></ol><small>هتلاقي أيقونة «بطل السلامة» على الشاشة، تفتحها زي أي تطبيق وتشتغل حتى من غير نت ✈️</small></div>` : ''}
-  <div class="card dev"><div class="dev-h"><span class="dev-ic">👨‍💻</span><div><small>عمل التطبيق</small><b>أحمد أمجد</b><small>مشرف سلامة وصحة مهنية (HSE)</small></div></div>
-    <p>عندك اقتراح، أو لقيت مشكلة، أو محتاج مساعدة؟ كلّمني 👇</p>
-    <div class="dev-btns"><a class="btn dev-wa" href="https://wa.me/201098924433?text=${encodeURIComponent('أهلًا أحمد، بكلمك بخصوص تطبيق بطل السلامة')}" target="_blank" rel="noopener">💬 واتساب</a><a class="btn ghost" href="tel:+201098924433">📞 اتصال</a></div>
-    <p class="dev-num" dir="ltr">+20 109 892 4433</p></div>
+  <div id="ahmed-about"></div>
   <footer>صنع بواسطة <b>أحمد أمجد</b> · لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
   $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
+  if (window.AhmedAbout) $('#ahmed-about').appendChild(AhmedAbout.card('بطل السلامة', { dark: true, version: VER ? VER.versionName : '' })); // shared «عن المطوّر» card
   renderUpdate();
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
   $$('.lv, .feat').forEach(b => b.onclick = () => {
@@ -379,56 +381,78 @@ function finish(i, score, learn = [], x = null) {
 
 // ---------- mode: hazard hunt ----------
 function hunt(l, api) {
-  const sc = SCENES[l.scene], H = sc.hazards, n = H.length, SAFE = sc.safe || [];
-  const zs = h => h.z || [[h.x, h.y, h.r]];
+  // hazards and safe objects are the drawings themselves (.hz / .sf groups in art.js): a tap anywhere on the shape counts,
+  // with a small tolerance ring around it; found = colored outline (SVG filter) around the real shape
+  const sc = SCENES[l.scene], H = sc.hazards, n = H.length;
   const found = new Set(); let hearts = 5, time = 120, paused = false, hints = 2, over = false;
   const hud = () => api.hud(`<span class="pill">❤️ ${hearts}</span><span class="pill ${time <= 15 ? 'warn' : ''}">⏱ ${time}</span><span class="pill">🔍 ${found.size}/${n}</span>`);
+  const olf = (id, c) => `<filter id="${id}" x="-25%" y="-25%" width="150%" height="150%"><feMorphology in="SourceAlpha" operator="dilate" radius="5.5" result="a"/><feFlood flood-color="#fff"/><feComposite in2="a" operator="in" result="aw"/><feMorphology in="SourceAlpha" operator="dilate" radius="3.4" result="b"/><feFlood flood-color="${c}"/><feComposite in2="b" operator="in" result="bc"/><feMerge result="m"><feMergeNode in="aw"/><feMergeNode in="bc"/></feMerge><feComposite in="m" in2="SourceAlpha" operator="out"/></filter>`;
   api.area.innerHTML = `
     <p class="instr">دوّر على <b>${n} مخاطر</b> في الصورة ودوس عليها. خلّي بالك: الضغطة الغلط بتاخد منك قلب ❤️</p>
-    <div class="scene"><svg viewBox="0 0 400 600" id="sv">${sc.draw()}
-      <g id="marks"></g>
-      <g id="hits">${SAFE.map(f => `<circle class="safe" data-t="${f.t}" cx="${f.x}" cy="${f.y}" r="${f.r}" fill="rgba(0,0,0,0)"/>`).join('')}
-        ${H.map(h => zs(h).map(([x, y, r]) => `<circle class="hit" data-id="${h.id}" cx="${x}" cy="${y}" r="${r}" fill="rgba(0,0,0,0)"/>`).join('')).join('')}</g></svg></div>
-    <div class="h-fb" id="hfb"></div>
+    <div class="scene"><svg viewBox="0 0 400 600" id="sv"><defs>${olf('ol-ok', '#16a34a')}${olf('ol-bad', '#ef4444')}${olf('ol-hint', '#facc15')}</defs>${sc.draw()}
+      <g id="marks"></g></svg>
+      <div class="h-fb" id="hfb"></div></div>
     <div class="row gap"><button class="btn ghost sm" id="hint">💡 تلميح (${hints})</button><span class="mut sm">التلميح بياخد 10 ثواني</span></div>`;
   hud();
   const sv = $('#sv'), marks = $('#marks');
   const pt = e => { const p = sv.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(sv.getScreenCTM().inverse()); };
-  let fbT; const fb = (h, k) => { const f = $('#hfb'); if (!f) return; f.innerHTML = h; f.className = 'h-fb on ' + k; clearTimeout(fbT); fbT = setTimeout(() => f.classList.remove('on'), 2600); };
+  let fbT, fbLow = false; const fb = (h, k) => { const f = $('#hfb'); if (!f) return; f.innerHTML = h; f.className = 'h-fb on ' + k + (fbLow ? ' low' : ''); clearTimeout(fbT); fbT = setTimeout(() => f.classList.remove('on'), 2600); };
+  const grp = id => sv.querySelector(`#hz-${id}`);
+  // outline = a <use> copy of the shape on top of everything, drawn through an outline-only filter
+  const outline = (el, f, cls = 'mark') => {
+    if (!el.id) el.id = 'sf' + Math.random().toString(36).slice(2, 8);
+    marks.insertAdjacentHTML('beforeend', `<use class="${cls}" href="#${el.id}" filter="url(#${f})"/>`);
+    return marks.lastElementChild;
+  };
+  const box = el => { const r = el.getBoundingClientRect(), m = sv.getScreenCTM().inverse(), q = sv.createSVGPoint();
+    q.x = r.right; q.y = r.top; const a = q.matrixTransform(m); q.x = r.left; q.y = r.bottom; const c = q.matrixTransform(m);
+    return { x1: Math.min(a.x, c.x), x2: Math.max(a.x, c.x), y1: Math.min(a.y, c.y) }; };
+  const check = (el, col) => { const b = box(el), x = Math.min(386, Math.max(14, b.x2)), y = Math.max(14, b.y1);
+    marks.insertAdjacentHTML('beforeend', `<g class="mark"><circle cx="${x}" cy="${y}" r="12" fill="${col}" stroke="#fff" stroke-width="2"/><path d="M${x - 5.5} ${y} l4 4 l7.5 -8.5" stroke="#fff" stroke-width="3.2" fill="none" stroke-linecap="round"/></g>`);
+    return marks.lastElementChild; };
+  // what is under the finger: the shape itself first, then a small ring around the tap (fingers are fat)
+  const at = (x, y, sel) => { const el = document.elementFromPoint(x, y); return el && sv.contains(el) ? el.closest(sel) : null; };
+  const ring = (x, y, sel, rad) => { for (const r of rad) for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, g = at(x + Math.cos(a) * r, y + Math.sin(a) * r, sel); if (g) return g; } return null; };
+  const pick = e => { const x = e.clientX, y = e.clientY;
+    let g = at(x, y, '.hz') || ring(x, y, '.hz', [8]); if (g) return g;
+    g = at(x, y, '.sf'); if (g) return g;
+    return ring(x, y, '.hz', [14, 20]) || ring(x, y, '.sf', [10]); };
   const end = () => {
     if (over) return; over = true;
     const miss = H.filter(h => !found.has(h.id));
-    if (miss.length) { marks.insertAdjacentHTML('beforeend', miss.map(h => `<g class="mark">${zs(h).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(239,68,68,.22)" stroke="#ef4444" stroke-width="3" stroke-dasharray="7 5"/>`).join('')}</g>`).join(''));
+    if (miss.length) { miss.forEach(h => { const g = grp(h.id); if (g) { outline(g, 'ol-bad', 'mark lost'); g.classList.add('lostg'); } });
       fb(`👀 دي المخاطر اللي فاتتك (${miss.length})`, 'bad'); }
     const score = (found.size / n) * .85 + (hearts / 5) * .15 * (found.size / n);
     later(() => api.end(score, H.map(h => ({ ok: found.has(h.id), t: h.t, tip: h.tip }))), miss.length ? 2600 : 400);
   };
   sv.addEventListener('click', e => {
     if (paused || over) return;
-    const hit = e.target.closest('.hit');
-    if (hit && !found.has(hit.dataset.id)) {
-      const h = H.find(x => x.id === hit.dataset.id); found.add(h.id);
-      marks.insertAdjacentHTML('beforeend', `<g class="mark">${zs(h).map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="rgba(34,197,94,.2)" stroke="#22c55e" stroke-width="3"/>`).join('')}
-        <circle cx="${h.x + h.r * .7}" cy="${h.y - h.r * .7}" r="13" fill="#22c55e" stroke="#fff" stroke-width="2"/><path d="M${h.x + h.r * .7 - 6} ${h.y - h.r * .7} l4.5 4.5 l8 -9" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round"/></g>`);
+    fbLow = pt(e).y < 300; // message on the other half, away from the finger and the shape
+    const g = pick(e);
+    if (g && g.classList.contains('hz')) {
+      if (found.has(g.dataset.id)) { fb('👌 لقيت ده قبل كده، دوّر على غيره', 'ok'); return; }
+      const h = H.find(x => x.id === g.dataset.id); found.add(h.id);
+      outline(g, 'ol-ok'); check(g, '#16a34a');
       sfx.ok(); buzz(20); hud(); paused = true; fb(`✔ صح! ${h.t}`, 'ok');
       sheet({ ok: true, title: h.t, text: h.tip, btn: found.size === n ? 'النتيجة 🎉' : 'كمّل التدوير' }, () => { paused = false; if (found.size === n) end(); });
-    } else if (!hit) {
-      const sf = e.target.closest('.safe');
-      fb(sf ? `✖ لأ، ده <b>آمن</b> ✔ ${sf.dataset.t}` : '✖ مفيش خطر في المكان ده. بص على اللي حواليه كويس', 'bad');
-      const p = pt(e); hearts--; sfx.bad(); buzz([40, 30, 40]); hud();
-      marks.insertAdjacentHTML('beforeend', `<g class="miss"><circle cx="${p.x}" cy="${p.y}" r="16" fill="rgba(239,68,68,.25)" stroke="#ef4444" stroke-width="3"/><path d="M${p.x - 6} ${p.y - 6} l12 12 M${p.x + 6} ${p.y - 6} l-12 12" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/></g>`);
-      const m = marks.lastElementChild; setTimeout(() => m.remove(), 900);
-      $('.scene').classList.add('shake'); setTimeout(() => $('.scene') && $('.scene').classList.remove('shake'), 400);
-      if (hearts <= 0) { paused = true; sheet({ ok: false, title: 'خلصت القلوب!', text: 'ركّز في الصورة أكتر المرة الجاية. هنراجع المخاطر اللي فاتتك في النتيجة.', btn: 'النتيجة' }, end); }
+      return;
     }
+    fb(g ? `✖ لأ، ده <b>آمن</b> ✔ ${g.dataset.t}` : '✖ مفيش خطر في المكان ده. بص على اللي حواليه كويس', 'bad');
+    const p = pt(e); hearts--; sfx.bad(); buzz([40, 30, 40]); hud();
+    if (g) { const o = outline(g, 'ol-ok', 'safe-m'), c = check(g, '#16a34a'); c.classList.add('safe-m'); setTimeout(() => { o.remove(); c.remove(); }, 2400); }
+    else {
+      marks.insertAdjacentHTML('beforeend', `<g class="miss"><circle cx="${p.x}" cy="${p.y}" r="16" fill="rgba(239,68,68,.25)" stroke="#ef4444" stroke-width="3"/><path d="M${p.x - 6} ${p.y - 6} l12 12 M${p.x + 6} ${p.y - 6} l-12 12" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/></g>`);
+      const m = marks.lastElementChild; setTimeout(() => m.remove(), 900); }
+    $('.scene').classList.add('shake'); setTimeout(() => $('.scene') && $('.scene').classList.remove('shake'), 400);
+    if (hearts <= 0) { paused = true; sheet({ ok: false, title: 'خلصت القلوب!', text: 'ركّز في الصورة أكتر المرة الجاية. هنراجع المخاطر اللي فاتتك في النتيجة.', btn: 'النتيجة' }, end); }
   });
   $('#hint').onclick = () => {
     if (!hints || paused || over) return;
     const h = H.find(x => !found.has(x.id)); if (!h) return;
     hints--; time = Math.max(1, time - 10); hud(); sfx.click();
     $('#hint').textContent = `💡 تلميح (${hints})`;
-    marks.insertAdjacentHTML('beforeend', `<circle class="hintc" cx="${h.x}" cy="${h.y}" r="${h.r + 6}" fill="none" stroke="#fde047" stroke-width="5" stroke-dasharray="10 8"/>`);
-    const m = marks.lastElementChild; setTimeout(() => m.remove(), 2600);
+    const g = grp(h.id); if (!g) return;
+    const m = outline(g, 'ol-hint', 'hintc'); setTimeout(() => m.remove(), 2600);
   };
   every(() => {
     if (paused || over) return;
@@ -455,13 +479,14 @@ function ppe(l, api) {
     });
     $('#chk').onclick = () => {
       if (!sel.size) { toast('اختار المهمات الأول 👆'); return; }
-      const miss = t.req.filter(x => !sel.has(x)), wrong = [...sel].filter(x => !t.req.includes(x) && !t.ok.includes(x));
+      // wrong = PPE that is actually dangerous for this job (bad); anything else extra is only noted, no penalty
+      const miss = t.req.filter(x => !sel.has(x)), wrong = [...sel].filter(x => (t.bad || []).includes(x)), extra = [...sel].filter(x => !t.req.includes(x) && !t.ok.includes(x) && !(t.bad || []).includes(x));
       const good = !miss.length && !wrong.length, half = !good && miss.length <= 1 && !wrong.length;
       pts += good ? 1 : half ? .5 : 0;
       learn.push({ ok: good, t: t.name, tip: t.why });
       good ? sfx.ok() : sfx.bad();
       if (good) $('.dude').classList.add('ready');
-      const txt = (miss.length ? `<span class="tag no">ناقص: ${nm(miss)}</span>` : '') + (wrong.length ? `<span class="tag warn">مش مناسب هنا: ${nm(wrong)}</span>` : '') + `<br>${t.why}`;
+      const txt = (miss.length ? `<span class="tag no">ناقص: ${nm(miss)}</span>` : '') + (wrong.length ? `<span class="tag no">خطر هنا: ${nm(wrong)}</span>` : '') + (extra.length ? `<span class="tag warn">زيادة مش لازمة (مش غلط): ${nm(extra)}</span>` : '') + `<br>${t.why}`;
       sheet({ ok: good ? true : half ? undefined : false, title: good ? 'العامل جاهز وفي أمان! 👷✔' : half ? 'قربت جدًا!' : 'العامل مش محمي كفاية', text: txt, btn: r < tasks.length - 1 ? 'المهمة الجاية' : 'النتيجة' },
         () => { r++; r < tasks.length ? round() : api.end(pts / tasks.length, learn); });
     };
@@ -584,7 +609,7 @@ const QUIZ2 = {
       ['لوح زجاجه مكسور في الـ String. الخطر الأساسي؟', 'تسريب جهد على الفريم وصعق لو اتلمس', ['اللوح بيسخن ويولّع لوحده بسرعة', 'الإنتاج بيقل بس ومفيش أي خطر', 'الزجاج بيطير لو الهوا زاد شوية'], 'الكسر بيدخّل رطوبة ويعمل تسريب، فالفريم ممكن يشيل جهد. اتعامل معاه كأنه مكهرب لحد ما يتفصل ويتقاس.'],
       ['قبل ما تلمس فريم الألواح أو الترابيزة الحديد لازم تتأكد…', 'إن الأرضي (Earthing) متوصل وسليم', ['إن الإنفرتر شغال ومفيش إنذار', 'إن الألواح نضيفة ومفيش عليها تراب', 'إن الشمس مش عمودية على الألواح'], 'التأريض هو اللي بيصرّف أي تسريب. لو الأرضي مقطوع، الفريم ممكن يشيل جهد خطير.'],
       ['اختبار العزل بالميجر على كابلات الـ DC بيتعمل…', 'والـ String مفصول من الطرفين ومحدش ماسكه', ['والـ String متوصل عشان القراءة تبقى حقيقية', 'والإنفرتر شغال عشان نقيس تحت حمل فعلي', 'من طرف واحد بس والتاني متوصل بالأرضي'], 'الميجر بيطلّع جهد عالي؛ لازم الدايرة معزولة، وبعد القياس تتفرّغ.'],
-      ['«IP65» المكتوبة على الكونكتور أو العلبة معناها…', 'محمي من التراب ومن رش المية', ['بيستحمل 65 درجة حرارة', 'بيستحمل 650 فولت DC', 'عمره الافتراضي 65 شهر'], 'IP = درجة الحماية: الرقم الأول للتراب (6 = محكم) والتاني للمية (5 = رش).'],
+      ['«IP65» المكتوبة على الكونكتور أو العلبة معناها…', 'محمي من التراب ومن نفاثات المية', ['بيستحمل 65 درجة حرارة', 'بيستحمل 650 فولت DC', 'عمره الافتراضي 65 شهر'], 'IP = درجة الحماية: الرقم الأول للتراب (6 = محكم) والتاني للمية (5 = نفاثات مية Water jets).'],
       ['إمتى توقف تركيب الألواح فورًا؟', 'هوا شديد أو برق قريب', ['لما الحرارة توصل 30 درجة', 'لما توريد الألواح يتأخر', 'لما الشمس تبقى عمودية'], 'اللوح زي الشراع، الهوا ممكن يطيّره باللي شايله، والبرق خطر على أي حد في ساحة مفتوحة.'],
       ['خندق كابلات الـ DC قبل الردم لازم يتحط فوق الكابلات…', 'شريط تحذير وطوب أو بلاطات حماية', ['طبقة خرسانة سميكة على طول الخندق', 'رملة ناعمة بس من غير أي علامة', 'شبكة حديد ملحومة فوق الكابلات'], 'الشريط والبلاطات بينبّهوا أي حد يحفر بعدين إن تحت فيه كابلات.'],
     ],
@@ -861,8 +886,8 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=25').then(m => m.startWorld({
-    tone, sfx, buzz,
+  import('./world.js?v=34').then(m => m.startWorld({
+    tone, sfx, buzz, audio: audioCtx,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
   })).then(w => { if ($('#play').classList.contains('on')) WORLD = w; else w.stop(); })
@@ -872,8 +897,8 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=25').then(m => m.startSolar({
-    tone, sfx, buzz, day,
+  import('./solar.js?v=34').then(m => m.startSolar({
+    tone, sfx, buzz, day, audio: audioCtx,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },

@@ -1,0 +1,50 @@
+# Mishwari مشواري (Android): the website in the shared WebShell app. Builds the APK and publishes it to the
+# "mishwari-latest" release, so the download link always has the newest build.
+name: Mishwari APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['shared/android/**', 'shared/web/**', 'mishwari/**', '.github/workflows/mishwari-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mishwari-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Pack the site into the APK (opens with no internet, even the first time)
+        run: python3 shared/android/web/bundle.py mishwari
+      - name: Build APK
+        working-directory: mishwari/android
+        run: gradle --no-daemon assembleRelease
+      - run: cp mishwari/android/app/build/outputs/apk/release/app-release.apk Mishwari.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Mishwari
+          path: Mishwari.apk
+      - name: Publish to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mishwari-latest
+          name: "مشواري Mishwari"
+          body: "حمّل Mishwari.apk من تحت وثبّته على الموبايل."
+          files: |
+            Mishwari.apk
+            mishwari/android/version.json
+          make_latest: false

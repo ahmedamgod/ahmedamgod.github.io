@@ -1,5 +1,6 @@
 package io.github.ahmedamgod.studio;
 
+import io.github.ahmedamgod.shared.About;
 import io.github.ahmedamgod.shared.Gate;
 
 import android.app.Activity;
@@ -583,7 +584,7 @@ public class MainActivity extends Activity {
     // ------------------------------------------------------------------ menu
 
     private void menu() {
-        String[] items = {"🔄 دوّر على الأغاني تاني", "⬆ تحديث البرنامج", "ℹ عن البرنامج"};
+        String[] items = {"🔄 دوّر على الأغاني تاني", "⬆ تحديث البرنامج", "ℹ عن البرنامج", "📞 كلّم المطوّر (مشكلة أو اقتراح)"};
         new AlertDialog.Builder(this).setItems(items, (d, w) -> {
             if (w == 0) reload();
             else if (w == 1) {
@@ -595,6 +596,8 @@ public class MainActivity extends Activity {
                         else Toast.makeText(this, "latest".equals(r) ? "✅ عندك آخر نسخة" : "⚠️ " + r, Toast.LENGTH_LONG).show();
                     });
                 }).start();
+            } else if (w == 3) {
+                About.show(this, "ستوديو الأغاني"); // who made it + contact (shared/About.java)
             } else {
                 new AlertDialog.Builder(this).setTitle("🎵 ستوديو الأغاني")
                         .setMessage("نسخة " + Updater.myName(this) + "\n\n• دوس على أغنية تشتغل.\n• ضغطة طويلة على أغنية: مفضلة أو مسح.\n"

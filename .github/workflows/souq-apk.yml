@@ -5,7 +5,7 @@ name: Souq APK
 on:
   push:
     branches: [main]
-    paths: ['shared/android/**', 'souq-el-mantka/android/**', 'souq-el-mantka/public/apk.json', '.github/workflows/souq-apk.yml']
+    paths: ['shared/android/java/**', 'souq-el-mantka/android/**', 'souq-el-mantka/public/apk.json', '.github/workflows/souq-apk.yml']
   workflow_dispatch:
 
 permissions:

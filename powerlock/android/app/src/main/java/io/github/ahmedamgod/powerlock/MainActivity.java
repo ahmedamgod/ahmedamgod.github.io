@@ -1,5 +1,6 @@
 package io.github.ahmedamgod.powerlock;
 
+import io.github.ahmedamgod.shared.About;
 import io.github.ahmedamgod.shared.Gate;
 
 import android.app.Activity;
@@ -215,6 +216,8 @@ public class MainActivity extends Activity {
                 Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
         tools.addView(info);
         col.addView(tools);
+
+        col.addView(About.card(this, "أمان", false)); // who made it + contact (shared/About.java)
 
         TextView ver = text("أمان · الإصدار " + versionName(), 12);
         ver.setTextColor(MUTED);

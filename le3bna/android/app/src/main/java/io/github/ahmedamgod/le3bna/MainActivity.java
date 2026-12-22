@@ -53,6 +53,13 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) { pageReady = true; }
+            // links to other places (WhatsApp / call in the «عن المطوّر» card…) open outside the game
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                if (url.startsWith("file:")) return false;
+                try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))); }
+                catch (Throwable ignored) { }
+                return true;
+            }
         });
         web.addJavascriptInterface(new Bridge(), "Android");
         web.setBackgroundColor(0xFF283593);

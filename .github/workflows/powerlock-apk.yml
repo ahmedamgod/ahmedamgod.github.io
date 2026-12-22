@@ -5,7 +5,7 @@ name: Power Lock APK
 on:
   push:
     branches: [main]
-    paths: ['shared/android/**', 'powerlock/android/**', 'powerlock/version.json', '.github/workflows/powerlock-apk.yml']
+    paths: ['shared/android/java/**', 'powerlock/android/**', 'powerlock/version.json', '.github/workflows/powerlock-apk.yml']
   workflow_dispatch:
 
 permissions:

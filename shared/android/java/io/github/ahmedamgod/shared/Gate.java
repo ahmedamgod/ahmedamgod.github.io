@@ -27,6 +27,7 @@ import java.net.HttpURLConnection;
  *
  * Reads https://ahmedamgod.github.io/gate.json:
  *   all:          {off, title, msg, notice, offlineDays}   → every app
+ *   dev:          {name, role, phone, phoneText, whatsapp, msg} → the «عن المطوّر» card (About.java), stored as prefs "dev"
  *   apps.<id>:    {min, off, title, msg, notice, url, offlineDays} → one app (its non-empty values win)
  *  - versionCode < min  → full-screen "update required" dialog ("update" / "exit"),
  *  - off: true          → app stopped with the message (all.off stops every app),
@@ -198,6 +199,7 @@ public final class Gate {
                         .putString("msg", msg)
                         .putString("notice", pick(o, all, "notice"))
                         .putString("url", o.optString("url", ""))
+                        .putString("dev", root.optJSONObject("dev") != null ? root.optJSONObject("dev").toString() : "")
                         .putLong("ok", now)
                         .apply();
             } catch (Throwable ignored) {

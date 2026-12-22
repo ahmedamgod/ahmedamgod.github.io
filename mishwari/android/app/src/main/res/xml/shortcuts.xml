@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: the 4 steps. Each can be dragged to the home screen as its own icon. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="ride" android:icon="@drawable/sc_ride" android:shortcutShortLabel="@string/s_ride" android:shortcutLongLabel="@string/s_ride_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.ahmedamgod.mishwari" android:targetClass="io.github.ahmedamgod.mishwari.MainActivity">
+            <extra android:name="url" android:value="https://ahmedamgod.github.io/mishwari/?do=ride" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="in" android:icon="@drawable/sc_in" android:shortcutShortLabel="@string/s_in" android:shortcutLongLabel="@string/s_in_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.ahmedamgod.mishwari" android:targetClass="io.github.ahmedamgod.mishwari.MainActivity">
+            <extra android:name="url" android:value="https://ahmedamgod.github.io/mishwari/?do=in" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="out" android:icon="@drawable/sc_out" android:shortcutShortLabel="@string/s_out" android:shortcutLongLabel="@string/s_out_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.ahmedamgod.mishwari" android:targetClass="io.github.ahmedamgod.mishwari.MainActivity">
+            <extra android:name="url" android:value="https://ahmedamgod.github.io/mishwari/?do=out" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="home" android:icon="@drawable/sc_home" android:shortcutShortLabel="@string/s_home" android:shortcutLongLabel="@string/s_home_l">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="io.github.ahmedamgod.mishwari" android:targetClass="io.github.ahmedamgod.mishwari.MainActivity">
+            <extra android:name="url" android:value="https://ahmedamgod.github.io/mishwari/?do=home" />
+        </intent>
+    </shortcut>
+</shortcuts>
