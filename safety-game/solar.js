@@ -4,8 +4,8 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=33';
-import { makeSound } from './audio.js?v=33';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=34';
+import { makeSound } from './audio.js?v=34';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -1436,8 +1436,8 @@ export async function startSolar(o) {
     renderer.render(scene, camera);
   }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=33' });
-  SND.load(['eng_start', 'door_open', 'door_close', 'horn', 'horn_truck', 'steps', 'pile', 'hammer']);
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=34' });
+  SND.load(['eng_start', 'door_open', 'door_close', 'horn', 'horn_truck', 'steps', 'steps_hard', 'pile', 'hammer']);
   const sAmb = SND.loop('site_amb', null, { vol: .22 }), sWind = SND.loop('wind', null, { vol: .3 }), sStorm = SND.loop('storm', null, { vol: .9, on: false }), sBell = SND.loop('bell', null, { vol: .35, on: false });
   const sIdle = SND.loop('eng_idle', car, { vol: .55, ref: 5, max: 90, on: false }), sDrive = SND.loop('eng_drive', car, { vol: 0, ref: 5, max: 90, on: false }), sTire = SND.loop('tires', car, { vol: 0, ref: 4, max: 70, on: false });
   const MV_SND = { [g1.uuid]: ['loader', .7, .9], [r1.uuid]: ['vibro', .9, 1], [wt.uuid]: ['loader', .55, 1.15], [g2.uuid]: ['loader', .75, 1] };
@@ -1466,7 +1466,7 @@ export async function startSolar(o) {
     sSir.mute(!((sirenT -= dt) > 0)); sBack.mute(!((revT -= dt) > 0));
     for (const [v, e] of sTraf) e.set(Math.min(.7, .15 + v.sp / 14), (v.half > 3 ? .75 : .85) + Math.min(.7, v.sp / 25));
     // footsteps on the gait phase
-    if (!inCar && model.userData.mv) { const sk = Math.floor(model.userData.ph / Math.PI); if (sk !== stepK) { if (stepK >= 0) SND.play('steps', null, { offset: (sk % 8) * .35, dur: .33, vol: .45 }); stepK = sk; } } else stepK = -1;
+    if (!inCar && model.userData.mv) { const sk = Math.floor(model.userData.ph / Math.PI); if (sk !== stepK) { if (stepK >= 0) SND.play(inRoom ? 'steps_hard' : 'steps', null, { offset: (sk % 8) * .35, dur: .33, vol: inRoom ? .55 : .45 }); stepK = sk; } } else stepK = -1;
     SND.duck(paused ? .3 : 1); SND.update(camera, dt);
   }
   function updRam(dt) { if (!permit) return; const p = ram.position;

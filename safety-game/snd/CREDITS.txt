@@ -26,3 +26,4 @@ siren.mp3	#802759	matilde_camara	Ambulance siren	https://freesound.org/s/802759/
 bell.mp3	#678345	msx2plus	fire alarm bell	https://freesound.org/s/678345/
 hammer.mp3	#566045	Pagey1969	metal hammer on metal.wav	https://freesound.org/s/566045/
 steps.mp3	#352870	PotatokingXII	Footsteps Dirt Gravel	https://freesound.org/s/352870/
+steps_hard.mp3	#530588	Nox_Sound	Footsteps_Boots_Tile_Mono.wav	https://freesound.org/s/530588/

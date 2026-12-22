@@ -2,8 +2,8 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=33';
-import { makeSound } from './audio.js?v=33';
+import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=34';
+import { makeSound } from './audio.js?v=34';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -560,7 +560,7 @@ export async function startWorld(o) {
     renderer.render(scene, camera);
   }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=33' });
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=34' });
   SND.load(['horn_truck', 'steps', 'hammer']);
   SND.loop('site_amb', null, { vol: .3 }); SND.loop('wind', null, { vol: .15 });
   SND.loop('loader', truck, { vol: .7, rate: .8, ref: 5, max: 60 }); SND.loop('eng_idle', fork, { vol: .55, rate: 1.3, ref: 4, max: 45 }); SND.loop('backup', fork, { vol: .45, ref: 4, max: 40 });
