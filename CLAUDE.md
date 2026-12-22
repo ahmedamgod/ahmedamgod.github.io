@@ -60,3 +60,5 @@ Publishing: GitHub Pages serves `main`. Always `git fetch origin main && git mer
 - To force everyone onto a new version (ads, subscription…): ship the APK first, then set that app's `min` to the new versionCode in gate.json and push to main.
 - **New app?** Add the `sourceSets` line + `'shared/android/**'` to its workflow paths, call `attach` + `guard`, add it to gate.json.
   Versions installed before the switch was added don't have it.
+
+CV: `cv.pdf` is built from `cv-src/cv.html` with `node cv-src/build.js` (keep it one A4 page). Ahmed is not an engineer: never write "Eng." before his name.
