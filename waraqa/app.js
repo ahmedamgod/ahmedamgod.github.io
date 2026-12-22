@@ -2,7 +2,7 @@
  * scan.js (in scan-worker.js) = image maths · IndexedDB "waraqa": docs {id,name,at,up,pages:[id]}, pages {id,orig,quad,rot,filter,k,out,thumb,w,h,check}
  * In the APK window.WaraqaNative gives Google's scanner screen + save/share of real files (see CLAUDE.md). */
 "use strict";
-const V = "1.0";
+const V = "1.1";
 const $ = id => document.getElementById(id);
 const N = window.WaraqaNative || null;
 const FILTERS = [["magic", "واضح"], ["orig", "أصلي"], ["gray", "رمادي"], ["bw", "أبيض وأسود"]];
@@ -10,7 +10,7 @@ const FULL = [[0, 0], [1, 0], [1, 1], [0, 1]];
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ic = n => `<svg><use href="#i-${n}"/></svg>`;
-const S = Object.assign({ filter: "magic", auto: true, size: "auto", light: false, google: true }, JSON.parse(localStorage.getItem("waraqa") || "{}"));
+const S = Object.assign({ filter: "magic", auto: true, size: "auto", light: false, gscan: false }, JSON.parse(localStorage.getItem("waraqa") || "{}"));
 const saveS = () => localStorage.setItem("waraqa", JSON.stringify(S));
 const nPages = n => n === 1 ? "صفحة واحدة" : n === 2 ? "صفحتين" : n <= 10 ? n + " صفحات" : n + " صفحة";
 
@@ -43,10 +43,12 @@ function failed(e) {
 }
 
 // ---------- worker + pictures ----------
-const worker = new Worker("scan-worker.js?v=" + V), jobs = new Map(); let jobN = 0;
-worker.onmessage = e => { const j = jobs.get(e.data.id); jobs.delete(e.data.id); if (j) e.data.error ? j[1](new Error(e.data.error)) : j[0](e.data); };
-worker.onerror = e => { for (const j of jobs.values()) j[1](new Error(e.message || "worker")); jobs.clear(); };
-function ask(m, buf) { return new Promise((ok, no) => { m.id = ++jobN; m.buf = buf; jobs.set(m.id, [ok, no]); worker.postMessage(m, [buf]); }); }
+const jobs = new Map(); let jobN = 0;
+const newWorker = () => { const w = new Worker("scan-worker.js?v=" + V); w.onmessage = answer; w.onerror = broke; return w; };
+const worker = newWorker(); let live = null; // live = its own worker, so the camera never waits for pages being developed
+function answer(e) { const j = jobs.get(e.data.id); jobs.delete(e.data.id); if (j) e.data.error ? j[1](new Error(e.data.error)) : j[0](e.data); }
+function broke(e) { for (const j of jobs.values()) j[1](new Error(e.message || "worker")); jobs.clear(); }
+function ask(m, buf, w) { return new Promise((ok, no) => { m.id = ++jobN; m.buf = buf; jobs.set(m.id, [ok, no]); (w || worker).postMessage(m, [buf]); }); }
 
 /** Any picture → canvas no bigger than max. */
 async function toCanvas(src, max) {
@@ -87,38 +89,56 @@ async function render(p, c) {
   p.thumb = await toBlob(await toCanvas(o, 420), 0.8);
   return p;
 }
-async function newPage(src, ready) { // ready = already cropped and cleaned by Google's scanner
-  const c = await toCanvas(src, 3200), quad = ready ? null : await detect(c);
-  const p = { id: uid(), quad: quad || FULL, rot: 0, filter: ready ? "orig" : S.filter, k: 0, check: !ready && !quad };
+/** raw page (just the saved photo) → finished page. */
+async function finish(id) {
+  const p = await getPage(id); if (!p || !p.raw) return p;
+  let c;
+  try { c = await toCanvas(p.orig, 3200); }
+  catch (e) { await dropPage(p); throw e; } // not a picture at all
+  const quad = p.ready ? null : await detect(c);
+  p.quad = quad || FULL; p.check = !p.ready && !quad;
   p.orig = await toBlob(c, 0.92);
-  return render(p, c);
+  await render(p, c);
+  delete p.raw; delete p.ready;
+  if (await getPage(id)) await putPage(p); // unless it was deleted meanwhile
+  return p;
+}
+async function dropPage(p) {
+  const d = await getDoc(p.doc); if (d) d.pages = d.pages.filter(x => x !== p.id);
+  await tx(["docs", "pages"], "readwrite", (a, b) => { b.delete(p.id); if (d) d.pages.length ? a.put(d) : a.delete(d.id); });
 }
 
-// adding photos: one after the other, into one document
-let queue = Promise.resolve(), waiting = 0;
-function add(target, src, ready) { // target = {id} (id filled when the document is created)
-  waiting++;
-  const job = queue.then(async () => {
-    const p = await newPage(src, ready);
-    let d = target.id && await getDoc(target.id);
+// adding photos: the photo itself is saved at once (safe even if the app is closed), cropping and cleaning follow in the background
+let saves = Promise.resolve(), queue = Promise.resolve();
+const refresh = id => view === "doc" && cur.doc && cur.doc.id === id ? showDoc(id) : view === "home" && $("sheet").hidden ? showHome() : null;
+function develop1(id, doc) { return queue = queue.then(() => finish(id)).catch(failed).then(p => { refresh(doc); return p; }); }
+/** t = {id} (filled when the document is created), ready = already cropped by Google's scanner. → promise: saved, gives {done: promise of the finished page} */
+function add(t, src, ready) {
+  const job = saves.then(async () => {
+    const p = { id: uid(), raw: true, ready: !!ready, orig: src instanceof Blob ? src : await toBlob(src, 0.93), quad: FULL, rot: 0, filter: ready ? "orig" : S.filter, k: 0 };
+    let d = t.id && await getDoc(t.id);
     if (!d) {
       const now = new Date();
       d = { id: uid(), name: "مستند " + now.toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "long" }) + " " + now.toLocaleTimeString("ar-EG-u-nu-latn", { hour: "numeric", minute: "2-digit" }), at: Date.now(), pages: [] };
-      target.id = d.id;
+      t.id = d.id;
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     }
-    d.pages.push(p.id); d.up = Date.now();
+    p.doc = d.id; d.pages.push(p.id); d.up = Date.now();
     await tx(["docs", "pages"], "readwrite", (a, b) => { b.put(p); a.put(d); });
-    return p;
+    return { done: develop1(p.id, d.id) };
   });
-  queue = job.catch(failed).then(() => { waiting--; if (view === "doc" && cur.doc && cur.doc.id === target.id) return showDoc(target.id); if (view === "home") return showHome(); });
+  saves = job.catch(failed);
   return job;
+}
+/** Photos saved but not finished when the app was closed. */
+async function resume() {
+  for (const d of await allDocs()) for (const id of d.pages) { const p = await getPage(id); if (p && p.raw) develop1(id, d.id); }
 }
 async function importFiles(files, target, ready) {
   files = [...files]; if (!files.length) return;
   busyToast("بجهّز " + (files.length === 1 ? "الصورة…" : files.length + " صور…"));
   for (const f of files) add(target, f, ready);
-  await queue; hideToast();
+  await saves; hideToast();
   if (!target.id) return;
   if (view === "doc") swap("doc", target.id); else go("doc", target.id);
 }
@@ -177,7 +197,7 @@ async function showHome() {
   const ths = await Promise.all(list.map(d => d.pages[0] ? getPage(d.pages[0]) : null));
   freeUrls();
   $("empty").hidden = docs.length > 0; $("searchBox").hidden = docs.length < 4 && !q;
-  $("docs").innerHTML = list.map((d, i) => `<button class="row" data-id="${d.id}"><span class="th" style="${ths[i] ? `background-image:url(${url(ths[i].thumb)})` : ""}"></span><span><b>${esc(d.name)}</b><small>${nPages(d.pages.length)}، ${new Date(d.up).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "short", year: "numeric" })}</small></span></button>`).join("")
+  $("docs").innerHTML = list.map((d, i) => `<button class="row" data-id="${d.id}"><span class="th" style="${ths[i] && ths[i].thumb ? `background-image:url(${url(ths[i].thumb)})` : ""}"></span><span><b>${esc(d.name)}</b><small>${nPages(d.pages.length)}، ${new Date(d.up).toLocaleDateString("ar-EG-u-nu-latn", { day: "numeric", month: "short", year: "numeric" })}</small></span></button>`).join("")
     || (docs.length ? `<p class="none">مفيش مستند بالاسم ده</p>` : "");
   $("docs").querySelectorAll(".row").forEach(b => b.onclick = () => go("doc", b.dataset.id));
 }
@@ -185,10 +205,10 @@ $("q").oninput = showHome;
 $("menuBtn").onclick = () => {
   const c = sheet(`<h2>الإعدادات</h2>
     <fieldset class="opts"><legend>شكل الصفحة الجديدة</legend>${FILTERS.map(([f, t]) => `<label><input type="radio" name="sf" value="${f}" ${S.filter === f ? "checked" : ""}>${t}</label>`).join("")}</fieldset>
-    ${N ? `<fieldset class="opts"><legend>الكاميرا</legend><label><input type="checkbox" id="sg" ${S.google ? "checked" : ""}><span>ماسح جوجل الذكي<small>لو قفلته هتفتح كاميرا ورقة</small></span></label></fieldset>` : ""}
+    ${N ? `<fieldset class="opts"><legend>الكاميرا</legend><label><input type="checkbox" id="sg" ${S.gscan ? "checked" : ""}><span>ماسح جوجل<small>أبطأ: بيوريك كل صورة تراجعها قبل اللي بعدها</small></span></label></fieldset>` : ""}
     <p>المستندات محفوظة على الجهاز ده بس. لو مسحت التطبيق هتتمسح معاه، فاحفظ المهم PDF.</p><div id="ab"></div>`);
   c.querySelectorAll("[name=sf]").forEach(r => r.onchange = () => { S.filter = r.value; saveS(); });
-  if (N) c.querySelector("#sg").onchange = e => { S.google = e.target.checked; saveS(); };
+  if (N) c.querySelector("#sg").onchange = e => { S.gscan = e.target.checked; saveS(); };
   if (window.AhmedAbout) c.querySelector("#ab").appendChild(AhmedAbout.card("ورقة", { dark: matchMedia("(prefers-color-scheme:dark)").matches, version: V }));
 };
 
@@ -196,7 +216,7 @@ $("menuBtn").onclick = () => {
 let target = {};
 function scan(t) {
   target = t;
-  if (N && S.google) N.scan(); else go("cam");
+  if (N && S.gscan) N.scan(); else go("cam");
 }
 $("scanBtn").onclick = () => scan({});
 $("addPage").onclick = () => menu("ضيف صفحة", [["cam", "صوّر", () => scan({ id: cur.doc.id })], ["image", "من الصور", () => { target = { id: cur.doc.id }; $("pick").click(); }]]);
@@ -211,9 +231,10 @@ async function showDoc(id) {
   const ps = (await Promise.all(d.pages.map(getPage))).filter(Boolean);
   cur.doc = d; cur.pages = ps; freeUrls();
   $("docName").textContent = d.name;
-  $("pages").innerHTML = ps.map((p, i) => `<button class="pg" data-id="${p.id}"><img src="${url(p.thumb)}" alt="صفحة ${i + 1}">${i + 1}${p.check ? "<em>راجع القص</em>" : ""}</button>`).join("")
-    + (waiting ? `<div class="pg"><div class="wait"><div class="spin"></div></div>بتتجهّز…</div>` : "");
-  $("exportBtn").disabled = !ps.length || waiting > 0;
+  $("pages").innerHTML = ps.map((p, i) => p.raw ? `<div class="pg"><div class="wait"><div class="spin"></div></div>${i + 1}</div>` : `<button class="pg" data-id="${p.id}"><img src="${url(p.thumb)}" alt="صفحة ${i + 1}">${i + 1}${p.check ? "<em>راجع القص</em>" : ""}</button>`).join("");
+  const left = ps.filter(p => p.raw).length;
+  $("exportBtn").disabled = !ps.length || left > 0;
+  $("exportBtn").lastChild.data = left ? `بيجهّز ${left} من ${ps.length}` : "اعمل PDF";
   $("pages").querySelectorAll("button").forEach(b => b.onclick = () => go("page", b.dataset.id));
 }
 $("docName").onclick = rename;
@@ -223,10 +244,11 @@ function rename() {
   const ok = async () => { cur.doc.name = i.value.trim() || cur.doc.name; await putDoc(cur.doc); $("docName").textContent = cur.doc.name; back(); };
   c.querySelector("#nmOk").onclick = ok; i.onkeydown = e => { if (e.key === "Enter") ok(); };
 }
+const whenReady = f => () => cur.pages.some(p => p.raw) ? toast("استنى لما الصفحات تجهز") : f();
 $("docMenu").onclick = () => menu(cur.doc.name, [
-  ["text", "طلّع النص من كل الصفحات", () => ocr(cur.pages)],
-  ["image", "شارك الصفحات صور", () => sendImages("share")],
-  ["save", "احفظ الصفحات صور", () => sendImages("save")],
+  ["text", "طلّع النص من كل الصفحات", whenReady(() => ocr(cur.pages))],
+  ["image", "شارك الصفحات صور", whenReady(() => sendImages("share"))],
+  ["save", "احفظ الصفحات صور", whenReady(() => sendImages("save"))],
   ["crop", "غيّر الاسم", rename],
   ["trash", "امسح المستند", () => confirmDel("تمسح المستند؟", `«${cur.doc.name}» (${nPages(cur.pages.length)}) هيتمسح ومش هيرجع.`, async () => {
     const d = cur.doc;
@@ -281,7 +303,10 @@ $("ink").onchange = () => { cur.page.k = +$("ink").value; redo(cur.page); };
 $("tRot").onclick = async () => { const p = cur.page; p.rot = (p.rot + 1) % 4; await redo(p); if (cur.page === p) filterThumbs(p); };
 $("tCrop").onclick = () => go("crop", cur.page.id);
 $("tText").onclick = () => ocr([cur.page]);
-const step = n => { const id = cur.doc.pages[cur.doc.pages.indexOf(cur.page.id) + n]; if (id) swap("page", id); };
+const step = async n => {
+  const id = cur.doc.pages[cur.doc.pages.indexOf(cur.page.id) + n], p = id && await getPage(id);
+  if (p) p.raw ? toast("الصفحة دي لسه بتجهز") : swap("page", id);
+};
 document.querySelector(".prev").onclick = () => step(-1);
 document.querySelector(".next").onclick = () => step(1);
 async function move(n) {
@@ -390,6 +415,15 @@ async function showCam() {
   look(c);
 }
 function stopCam() { if (!cam) return; cam.on = false; if (cam.st) cam.st.getTracks().forEach(t => t.stop()); $("video").srcObject = null; cam = null; }
+/** After a shot: a hand turning the page (big change between two frames) means the next page is coming, even at the same spot. */
+function moved(c, s) {
+  const g = (c.tiny || (c.tiny = Object.assign(document.createElement("canvas"), { width: 24, height: 24 }))).getContext("2d", { willReadFrequently: true });
+  g.drawImage(s, 0, 0, 24, 24);
+  const d = g.getImageData(0, 0, 24, 24).data; let sum = 0;
+  if (c.prev) for (let i = 0; i < d.length; i += 4) sum += Math.abs(d[i + 1] - c.prev[i + 1]);
+  c.prev = d;
+  if (sum / 576 > 14) c.turn = (c.turn || 0) + 1;
+}
 /** Finds the paper in the live picture, draws it, and shoots by itself once it stays still. */
 async function look(c) {
   const v = $("video"), ov = $("over");
@@ -397,12 +431,12 @@ async function look(c) {
     const t0 = performance.now();
     if (v.videoWidth && !c.busy) {
       let q = null;
-      try { const s = await toCanvas(v, 280); q = (await ask({ op: "detect", w: s.width, h: s.height }, pixels(s))).quad; } catch (_) { }
+      try { const s = await toCanvas(v, 280); q = (await ask({ op: "detect", w: s.width, h: s.height }, pixels(s), live || (live = newWorker()))).quad; if (c.shot) moved(c, s); } catch (_) { }
       if (cam !== c) return;
       const far = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i][0], p[1] - b[i][1])));
       c.still = q && c.last && far(q, c.last) < 0.02 ? c.still + 1 : 0;
       c.miss = q ? 0 : (c.miss || 0) + 1;
-      if (c.shot && (c.miss > 4 || (q && far(q, c.shot) > 0.12))) c.shot = null; // a new page is in front of the camera
+      if (c.shot && (c.miss > 2 || c.turn > 1 || (q && far(q, c.shot) > 0.12))) { c.shot = null; c.still = 0; } // a new page is in front of the camera
       c.last = q;
       ov.width = v.videoWidth; ov.height = v.videoHeight;
       const g = ov.getContext("2d");
@@ -410,25 +444,25 @@ async function look(c) {
         g.beginPath(); q.forEach((p, i) => g[i ? "lineTo" : "moveTo"](p[0] * ov.width, p[1] * ov.height)); g.closePath();
         g.fillStyle = c.shot ? "#C6F13522" : "#C6F13544"; g.fill(); g.lineWidth = Math.max(ov.width, ov.height) / 220; g.strokeStyle = "#C6F135"; g.lineJoin = "round"; g.stroke();
       }
-      $("camMsg").textContent = c.shot ? "اتصورت. اقلب على اللي بعدها" : q ? (S.auto ? "ثبّت الموبايل…" : "الورقة ظاهرة. صوّر") : c.miss > 6 ? "وجّه الكاميرا على الورقة كلها" : "";
-      if (S.auto && q && !c.shot && c.still >= 6) { c.shot = q; await shoot(c); }
+      $("camMsg").textContent = c.shot ? "اتسجلت. هات اللي بعدها" : q ? (S.auto ? "ثبّت الموبايل…" : "الورقة ظاهرة. صوّر") : c.miss > 6 ? "وجّه الكاميرا على الورقة كلها" : "";
+      if (S.auto && q && !c.shot && c.still >= 4) { c.shot = q; await shoot(c); }
     }
     await new Promise(r => setTimeout(r, Math.max(30, 130 - (performance.now() - t0))));
   }
 }
 async function shoot(c) {
   if (!c || c.busy || !$("video").videoWidth) return;
-  c.busy = true; $("flash").classList.remove("on"); void $("flash").offsetWidth; $("flash").classList.add("on");
+  c.busy = true; c.turn = 0; c.prev = null; $("flash").classList.remove("on"); void $("flash").offsetWidth; $("flash").classList.add("on");
   if (navigator.vibrate) navigator.vibrate(30);
   try {
     let pic = null;
-    if (window.ImageCapture) { // the camera's full photo, sharper than a video frame
+    const v = $("video"); // a big live picture is taken as it is, at once; otherwise the camera's full photo (sharper, up to a second or two)
+    if (Math.max(v.videoWidth, v.videoHeight) < 3000 && window.ImageCapture) {
       try { pic = await Promise.race([new ImageCapture(c.track).takePhoto(), new Promise((_, no) => setTimeout(() => no(new Error("slow")), 3500))]); } catch (_) { }
     }
     if (!pic) pic = await toCanvas($("video"), 3840);
-    const p = add(c.t, pic); c.n++;
-    if (cam === c) { $("camN").textContent = c.n; $("camDone").disabled = false; }
-    p.then(p => { if (cam === c) { if (c.u) URL.revokeObjectURL(c.u); $("camLast").src = c.u = URL.createObjectURL(p.thumb); } }, () => { });
+    c.n++; $("camN").textContent = c.n; $("camDone").disabled = false;
+    add(c.t, pic).then(r => r.done).then(p => { if (p && p.thumb && cam === c) { if (c.u) URL.revokeObjectURL(c.u); $("camLast").src = c.u = URL.createObjectURL(p.thumb); } }, () => { });
   } catch (e) { failed(e); }
   c.busy = false;
 }
@@ -437,7 +471,7 @@ $("autoBtn").onclick = () => { S.auto = !S.auto; saveS(); $("autoBtn").setAttrib
 $("torch").onclick = async () => { const on = $("torch").getAttribute("aria-pressed") !== "true"; try { await cam.track.applyConstraints({ advanced: [{ torch: on }] }); $("torch").setAttribute("aria-pressed", on); } catch (_) { } };
 $("camPick").onclick = () => $("pick").click();
 $("camDone").onclick = async () => {
-  const t = cam.t; stopCam(); busyToast("بجهّز الصفحات…"); await queue; hideToast();
+  const t = cam.t; stopCam(); await saves;
   if (t.fresh && t.id) swap("doc", t.id); else back();
 };
 document.addEventListener("visibilitychange", () => { // the phone takes the camera away in the background
@@ -590,5 +624,5 @@ if (N) {
 
 // ---------- start ----------
 history.replaceState({ v: "home" }, "");
-showHome().catch(failed).then(() => { if (N) N.ready(); if (/[?&]scan\b/.test(location.search)) scan({}); });
+showHome().catch(failed).then(() => { if (N) N.ready(); resume(); if (/[?&]scan\b/.test(location.search)) scan({}); });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });

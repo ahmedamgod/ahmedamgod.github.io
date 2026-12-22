@@ -1,5 +1,5 @@
 // Network-first for the app files, cache fallback offline. lib/ (text reader, 9 MB, never changes in place) = cache-first.
-const CACHE = "waraqa-v1", LIB = "waraqa-lib-1";
+const CACHE = "waraqa-v2", LIB = "waraqa-lib-1";
 const SHELL = ["./", "index.html", "style.css", "app.js", "scan.js", "scan-worker.js", "icon.svg", "icon-192.png", "manifest.webmanifest",
   "fonts/cairo-arabic.woff2", "fonts/cairo-latin.woff2", "../shared/web/about.js"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
