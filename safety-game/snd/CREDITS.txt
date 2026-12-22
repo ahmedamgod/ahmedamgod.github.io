@@ -27,3 +27,5 @@ bell.mp3	#678345	msx2plus	fire alarm bell	https://freesound.org/s/678345/
 hammer.mp3	#566045	Pagey1969	metal hammer on metal.wav	https://freesound.org/s/566045/
 steps.mp3	#352870	PotatokingXII	Footsteps Dirt Gravel	https://freesound.org/s/352870/
 steps_hard.mp3	#530588	Nox_Sound	Footsteps_Boots_Tile_Mono.wav	https://freesound.org/s/530588/
+vox.mp3 (7 clips × 2 s)	#383783 Man Coughing Cough · #125403 jasonLON Man clearing throat, coughing · #383785 Man Sneezing Sneeze · #693938 tadiyan man laugh · #272030 aldenroth2 Male Yawn	https://freesound.org/s/383783/ https://freesound.org/s/125403/ https://freesound.org/s/383785/ https://freesound.org/s/693938/ https://freesound.org/s/272030/
+crowd_ar.mp3	#816180	sounds_from_palestine	Arabic Crowd Ambience – Indoor Lobby	https://freesound.org/s/816180/

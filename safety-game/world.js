@@ -2,8 +2,8 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeLOD, animeWalk, animeStill } from './chars.js?v=35';
-import { makeSound } from './audio.js?v=35';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill } from './chars.js?v=36';
+import { makeSound, makeLife } from './audio.js?v=36';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -163,7 +163,7 @@ export async function startWorld(o) {
   rail(-34.2, -15.8, -13.8, -15.8, 3.65); rail(-34.2, -36.2, -34.2, -15.8, 3.65); rail(-34.2, -36.2, -13.8, -36.2, 3.65); // NOT on the east edge (hazard)
   rail(-34.2, -15.8, -13.8, -15.8, 7.15); rail(-34.2, -36.2, -34.2, -15.8, 7.15); rail(-13.8, -36.2, -13.8, -15.8, 7.15); rail(-34.2, -36.2, -13.8, -36.2, 7.15);
   for (let i = 0; i < 5; i++) box(1.2, .4, .6, BRICK1, -31 + i * 1.3, 7.35, -33.5);
-  worker({ shirt: 0x7c3aed, vest: 0xff7a00 }, -14.35, 3.65, -24, Math.PI / 2, 'hammer'); // edge hazard (no harness)
+  const edgeW = worker({ shirt: 0x7c3aed, vest: 0xff7a00 }, -14.35, 3.65, -24, Math.PI / 2, 'hammer'); // edge hazard (no harness)
   worker({ shirt: 0x0e7490 }, -30, 7.15, -32.6, Math.PI, 'hammer');
   worker({ shirt: 0x475569 }, -24, 0, -27, 0, 'hammer'); worker({ shirt: 0x9a3412 }, -30, 0, -21, -Math.PI / 2, 'shovel');
   // scaffold on the south face (safe): platform, guardrails, worker with harness
@@ -190,7 +190,7 @@ export async function startWorld(o) {
   for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) box(.7, .6, .7, 0xb45309, -.8 + i * .8, .45, -.4 + j * .8, load);
   for (const [x, z] of [[-1.1, -.7], [1.1, -.7], [-1.1, .7], [1.1, .7]]) { const s = box(.025, 1.8, .025, 0x111827, x * .5, 1.5, z * .5, load, false); s.rotation.z = -x * .5; s.rotation.x = z * .4; }
   swing.position.set(4, 23, -30);
-  worker({ shirt: 0x0f766e }, 4, 0, -30, Math.PI / 4, 'lookup');
+  const loadW = worker({ shirt: 0x0f766e }, 4, 0, -30, Math.PI / 4, 'lookup');
 
   // ---------------- cement mixer + shoveler ----------------
   const drum = cyl(.9, .6, 1.8, 0x9ca3af, 0, 0, 0, scene); drum.rotation.z = 1.1; drum.position.set(-9.6, 1.2, -22);
@@ -247,7 +247,7 @@ export async function startWorld(o) {
   // ---------------- site office container + ladder on barrel (hazard) ----------------
   occ.push(box(6.1, 2.6, 2.44, 0x2563eb, 27, 1.3, 25)); box(1.6, .9, .05, 0xbfdbfe, 27, 1.6, 23.76, scene, false); box(.9, 2, .05, 0x1e3a8a, 25.2, 1, 23.76, scene, false);
   solid(23.9, 23.7, 30.1, 26.3);
-  cyl(.32, .32, .9, 0x1d4ed8, 23.2, .45, 25); solid(22.8, 24.6, 23.6, 25.4);
+  const barrel = cyl(.32, .32, .9, 0x1d4ed8, 23.2, .45, 25), barrelS = solid(22.8, 24.6, 23.6, 25.4);
   const lad = new THREE.Group(); lad.position.set(23.25, .9, 25); lad.rotation.z = -.36; scene.add(lad);
   for (const z of [-.22, .22]) box(.06, 2.3, .06, 0x94a3b8, 0, 1.15, z, lad);
   for (let i = 1; i < 7; i++) box(.05, .05, .44, 0xcbd5e1, 0, i * .32, 0, lad);
@@ -292,6 +292,26 @@ export async function startWorld(o) {
   let model = person({ shirt: 0x1e3a8a, helmet: null, vest: null }); scene.remove(model); player.add(model);
   const setGear = () => { player.remove(model); model = person({ shirt: 0x1e3a8a, helmet: 0xf8fafc, vest: 0xc6ff00 }); scene.remove(model); player.add(model); };
 
+
+  // ---------------- corrections: once a hazard is judged right, the site gets fixed like the tip says ----------------
+  const npcOf = p => npcs.find(n => n.p === p);
+  const goTo = (p, x, z, after = 'idle', face) => { const n = npcOf(p); if (n) Object.assign(n, { kind: 'go', to: [x, z], after, face }); };
+  const tape = (pts, y = .9) => { for (let i = 0; i < pts.length; i++) { const [x1, z1] = pts[i], [x2, z2] = pts[(i + 1) % pts.length];
+      cyl(.05, .05, 1, 0x374151, x1, .5, z1); cyl(.12, .14, .06, 0x111827, x1, .03, z1);
+      const l = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(l / .5));
+      for (let k = 0; k < n; k++) { const t = (k + .5) / n, b = box(l / n, .08, .03, k % 2 ? 0xffffff : 0xdc2626, x1 + (x2 - x1) * t, y, z1 + (z2 - z1) * t, scene, false); b.rotation.y = -Math.atan2(z2 - z1, x2 - x1); } } };
+  const FIX = {
+    edge: { t: 'اتركّب درابزين على الحافة والعامل بعد عنها', f: () => { rail(-13.8, -36.2, -13.8, -15.8, 3.65); edgeW.position.x = -15.6; } },
+    nohelmet: { t: 'العامل لبس الخوذة', f: () => animeHelmet(THREE, noHelmet.p, 0xffc21a) },
+    load: { t: 'العامل خرج من تحت الحمل والمنطقة اتقفلت بشريط تحذير', f: () => { goTo(loadW, 9.5, -25.5, 'lookup', -2.3); tape([[1, -33], [7, -33], [7, -27], [1, -27]]); } },
+    spill: { t: 'الزيت اتشفط برمل والجركن اتقفل ووقف', f: () => { spill.material = new THREE.MeshLambertMaterial({ color: 0xd8b57e }); can.rotation.z = 0; can.position.y = .3; } },
+    cable: { t: 'الكابل اتوصّل في علبة توصيل معزولة والشرار وقف', f: () => { cableSeg(17.6, 1, 17.0, 1.1); box(.5, .3, .4, 0x475569, 17.3, .15, 1.05); for (const e of sparks) if (Math.abs(e.x - 17.3) < .1) { e.s.visible = false; e.off = true; } } },
+    gas: { t: 'الأسطوانة اتوقفت والاتنين اتربطوا في حامل بسلسلة', f: () => { fallen.rotation.set(0, 0, 0); fallen.position.set(22.5, .7, -23); box(1.3, .06, .06, 0x9ca3af, 22.25, 1, -23.2); for (const x of [21.6, 22.9]) box(.06, 1.4, .06, 0x475569, x, .7, -23.25); } },
+    smoke: { t: 'العامل طفى السيجارة وبعد عن الوقود', f: () => { glow.visible = false; puffs.forEach(e => { e.s.visible = false; }); const n = npcOf(smoker); if (n) n.pose = 'idle'; smoker.userData.arms[1].rotation.set(0, 0, 0); goTo(smoker, 23.5, 10, 'idle'); } },
+    trench: { t: 'الحفرة اتعملها حواجز، ومحدش يقدر يقع فيها', f: () => { tape([[-20.4, 7.7], [-11.6, 7.7], [-11.6, 11.4], [-20.4, 11.4]]); solid(-20.5, 7.6, -11.5, 11.5); } },
+    ladder: { t: 'البرميل اتشال والسلم اتحط على أرض ثابتة', f: () => { barrel.visible = false; barrelS.x1 = barrelS.x2 = 999; lad.position.set(23.1, 0, 25); lad.rotation.z = -.28; } },
+    excav: { t: 'العامل خرج برّه نطاق دوران الحفار واتحطت أقماع حواليه', f: () => { goTo(excWorker, -20, 3.5, 'idle', -2.2); for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; cyl(.04, .16, .45, 0xf97316, -27 + Math.cos(a) * 5.6, .23, -3 + Math.sin(a) * 5.6); } } },
+  };
   // ---------------- inspectables ----------------
   const H = (id, label, x, z, r, y, right, wrong, tip) => ({ id, hazard: true, label, x, z, r, y, answer: right, opts: [right, wrong, SAFE], tip });
   const Sf = (id, label, x, z, r, y, d1, d2, tip) => ({ id, hazard: false, label, x, z, r, y, answer: SAFE, opts: [SAFE, d1, d2], tip });
@@ -381,7 +401,7 @@ export async function startWorld(o) {
       if (it.id === 'nohelmet') { badge.position.set(0, 2.5, 0); noHelmet.p.add(badge); } else { badge.position.set(it.x, it.y, it.z); scene.add(badge); }
       hud();
       $('#w-fb').innerHTML = `<div class="fb card ${good ? 'ok' : 'no'}"><b>${good ? (it.hazard ? '✔ صح! رصدت خطر 👏' : '✔ صح! ده شغل آمن') : (it.hazard ? '✖ لأ، ده خطر!' : '✖ لأ، ده كان آمن')}</b><p>${it.tip}</p><button class="btn" id="w-cont">كمّل الجولة</button></div>`;
-      $('#w-cont').onclick = () => { hidePanel(); paused = false; sfx.click && sfx.click(); checkEnd(); };
+      $('#w-cont').onclick = () => { hidePanel(); paused = false; sfx.click && sfx.click(); const fx = good && it.hazard && FIX[it.id]; if (fx) { fx.f(); say(`🛠️ <b>اتصلّح:</b> ${fx.t}`, 3200); } checkEnd(); };
     });
   }
   function checkEnd() {
@@ -479,7 +499,7 @@ export async function startWorld(o) {
     if (lastMsg && now > lastMsg) { msgEl.classList.remove('on'); lastMsg = 0; }
 
     // ambient animation (always)
-    for (const s of sparks) { const on = Math.random() < .55; s.s.visible = on; if (on) s.s.position.set(s.x + (Math.random() - .5) * .5, s.y + Math.random() * .4, s.z + (Math.random() - .5) * .5); }
+    for (const s of sparks) { const on = !s.off && Math.random() < .55; s.s.visible = on; if (on) s.s.position.set(s.x + (Math.random() - .5) * .5, s.y + Math.random() * .4, s.z + (Math.random() - .5) * .5); }
     for (const e of exhaust) { e.t = (e.t + dt * .5) % 1; e.s.position.set(24 + e.t * .4, 2.6 + e.t * 2, -.4); e.s.scale.setScalar(.6 + e.t * 2); e.s.material.opacity = .45 * (1 - e.t); }
     for (const e of puffs) { e.t = (e.t + dt * .4) % 1; smoker.userData.arms[1].getWorldPosition(tmp); e.s.position.set(26.75 + Math.sin(e.t * 6) * .05, 1.85 + e.t * .9, 6.85); e.s.scale.setScalar(.8 + e.t * 2.5); e.s.material.opacity = .5 * (1 - e.t); }
     glow.material.color.setHex(Math.sin(T * 5) > 0 ? 0xff5500 : 0xffaa33);
@@ -489,6 +509,9 @@ export async function startWorld(o) {
     upper.rotation.y = Math.sin(T * .55) * 1.25; boom.rotation.x = -.55 + Math.sin(T * 1.1) * .15;
     for (const n of npcs) {
       if (n.kind === 'pose') { poses[n.pose](n.p, T); continue; }
+      if (n.kind === 'go') { const p = n.p.position, dx = n.to[0] - p.x, dz = n.to[1] - p.z, d = Math.hypot(dx, dz);
+        if (d < .15) { n.kind = 'pose'; n.pose = n.after; if (n.face != null) n.p.rotation.y = n.face; animeStill(n.p, 1); continue; }
+        const st = Math.min(d, 1.3 * dt); p.x += dx / d * st; p.z += dz / d * st; const ty = Math.atan2(dx, dz); n.p.rotation.y += Math.atan2(Math.sin(ty - n.p.rotation.y), Math.cos(ty - n.p.rotation.y)) * Math.min(1, dt * 8); walkAnim(n.p, dt, 1.3); continue; }
       const [tx, tz] = n.path[n.i], p = n.p.position, dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
       if (d < .2) { if (n.loop) n.i = (n.i + 1) % n.path.length; else { if (n.i + n.dir >= n.path.length || n.i + n.dir < 0) n.dir *= -1; n.i += n.dir; } }
       else { const s = Math.min(d, n.speed * dt); p.x += dx / d * s; p.z += dz / d * s; const ty = Math.atan2(dx, dz); n.p.rotation.y += Math.atan2(Math.sin(ty - n.p.rotation.y), Math.cos(ty - n.p.rotation.y)) * Math.min(1, dt * 8); walkAnim(n.p, dt, n.speed); }
@@ -560,15 +583,17 @@ export async function startWorld(o) {
     renderer.render(scene, camera);
   }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=35' });
-  SND.load(['horn_truck', 'steps', 'hammer']);
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=36' });
+  SND.load(['vox', 'horn_truck', 'steps', 'hammer']);
   SND.loop('site_amb', null, { vol: .3 }); SND.loop('wind', null, { vol: .15 });
   SND.loop('loader', truck, { vol: .7, rate: .8, ref: 5, max: 60 }); SND.loop('eng_idle', fork, { vol: .55, rate: 1.3, ref: 4, max: 45 }); SND.loop('backup', fork, { vol: .45, ref: 4, max: 40 });
   SND.loop('excavator', exc, { vol: .7, ref: 5, max: 60 }); SND.loop('generator', { x: 25, y: 1, z: 0 }, { vol: .75, ref: 3, max: 45 });
   SND.loop('weld', { x: 16, y: 1, z: -22.9 }, { vol: .5, ref: 2.5, max: 35 }); SND.loop('crane', swing, { vol: .45, ref: 8, max: 80 });
   SND.loop('compactor', { x: -9.6, y: 1, z: -22 }, { vol: .35, rate: .7, ref: 3, max: 35 });
   let stepK = -1; const hamK = new Map();
+  const LIFE = makeLife({ THREE, scene, SND, people: () => npcs.map(n => n.p), me: () => player, busy: () => paused || !gateOpen });
   function updSnd(dt) {
+    LIFE.update(dt);
     for (const n of npcs) if (n.pose === 'hammer') { const k = Math.floor((T * 7 + n.p.userData.ph - Math.PI / 2) / (Math.PI * 2)), was = hamK.get(n); if (was != null && was !== k) SND.play('hammer', n.p, { vol: .45, ref: 3, max: 35, rate: .95 + Math.random() * .15, y: 1.4 }); hamK.set(n, k); }
     if (model.userData.mv) { const sk = Math.floor(model.userData.ph / Math.PI); if (sk !== stepK) { if (stepK >= 0) SND.play('steps', null, { offset: (sk % 8) * .35, dur: .33, vol: .45 }); stepK = sk; } } else stepK = -1;
     SND.duck(paused ? .3 : 1); SND.update(camera, dt);
@@ -577,7 +602,7 @@ export async function startWorld(o) {
 
   // ---------------- teardown ----------------
   function stop() {
-    cancelAnimationFrame(raf); SND.stop();
+    cancelAnimationFrame(raf); SND.stop(); LIFE.stop();
     stage.removeEventListener('pointerdown', pd); window.removeEventListener('pointermove', pm); window.removeEventListener('pointerup', pu); window.removeEventListener('pointercancel', pu);
     window.removeEventListener('keydown', kd); window.removeEventListener('keyup', ku); window.removeEventListener('resize', resize);
     scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
@@ -587,6 +612,7 @@ export async function startWorld(o) {
   }
   return {
     stop,
+    _dbg: { fix: id => (id ? [FIX[id]] : Object.values(FIX)).forEach(f => f.f()), cam: (x, z) => { player.position.set(x, 0, z); } },
     back() { if (panel.classList.contains('on')) { if (over) return true; if ($('#w-res')) { $('#w-res').click(); return true; } return true; } pauseMenu(); return true; },
   };
 }

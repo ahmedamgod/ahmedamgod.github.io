@@ -52,3 +52,42 @@ export function makeSound({ THREE, ac, v = '' }) {
   const vis3 = o => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
   return S;
 }
+
+// ---- site life: people cough / clear their throat / sneeze / laugh / yawn now and then (vox.mp3 = 7 clips in 2 s slots),
+// and greet you with a speech bubble when you walk past them («صباح الفل يا هندسة»).
+//   makeLife({ THREE, scene, SND, people: () => [Object3D], me: () => Object3D|null (player on foot, null in a car), busy: () => bool })
+const VOX = [[0, .32], [1, .14], [2, .16], [3, .1], [4, .1], [5, .1], [6, .08]];
+const HI = ['صباح الفل يا هندسة ☀️', 'أهلًا يا باشمهندس 👋', 'منوّر الموقع يا هندسة', 'صباح الخير يا ريس 🙌', 'إزيك يا هندسة؟ كله تمام 👍', 'اتفضل يا هندسة، إحنا لابسين كل حاجة 😄', 'صباحو يا هندسة ☕', 'ربنا يقويك يا هندسة 💪', 'أهلًا وسهلًا يا هندسة', 'نهارك فل يا باشا 🌞'];
+export function makeLife({ THREE, scene, SND, people, me, busy = () => false }) {
+  const V = new THREE.Vector3(), Q = new THREE.Vector3(), seen = new Map(), bubbles = [];
+  let voxT = 4 + Math.random() * 4, hiCD = 3, T = 0;
+  const vis = o => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
+  const texOf = txt => { const c = document.createElement('canvas'), x = c.getContext('2d'), f = '800 40px Cairo, sans-serif'; x.font = f;
+    const w = Math.ceil(x.measureText(txt).width) + 56; c.width = w; c.height = 100; x.font = f;
+    x.fillStyle = 'rgba(0,0,0,.18)'; x.beginPath(); x.roundRect(4, 8, w - 8, 70, 30); x.fill();
+    x.fillStyle = '#fff'; x.strokeStyle = '#0f172a'; x.lineWidth = 4; x.beginPath(); x.roundRect(4, 4, w - 8, 70, 30); x.moveTo(w / 2 - 12, 72); x.lineTo(w / 2, 94); x.lineTo(w / 2 + 12, 72); x.fill(); x.stroke();
+    x.fillStyle = '#fff'; x.fillRect(w / 2 - 10, 66, 20, 8); x.fillStyle = '#0f172a'; x.direction = 'rtl'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(txt, w / 2, 40);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return { t, a: w / 100 }; };
+  function say(p, txt, life = 3) { const { t, a } = texOf(txt), s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false, transparent: true }));
+    s.renderOrder = 12; s.scale.set(.8 * a, .8, 1); scene.add(s); bubbles.push({ s, p, life, t: 0 }); }
+  return {
+    say,
+    update(dt) { T += dt;
+      for (let i = bubbles.length - 1; i >= 0; i--) { const b = bubbles[i]; b.t += dt; b.p.getWorldPosition(V); b.s.position.set(V.x, V.y + 2.75 + Math.min(1, b.t * 4) * .1, V.z);
+        b.s.material.opacity = Math.min(1, b.t * 5, (b.life - b.t) * 3); b.s.visible = vis(b.p);
+        if (b.t > b.life) { scene.remove(b.s); b.s.material.map.dispose(); b.s.material.dispose(); bubbles.splice(i, 1); } }
+      if (busy()) return;
+      const m = me(); if (m) m.getWorldPosition(Q);
+      const P = people();
+      // greetings: walk past someone (once a minute each)
+      if ((hiCD -= dt) <= 0 && m) { let best = null, bd = 3.4; for (const p of P) { if (!vis(p)) continue; p.getWorldPosition(V); const d = Math.hypot(V.x - Q.x, V.z - Q.z); if (d < bd && T - (seen.get(p) || -99) > 60) { bd = d; best = p; } }
+        if (best) { seen.set(best, T); hiCD = 7 + Math.random() * 5; say(best, HI[Math.random() * HI.length | 0]); } else hiCD = .3; }
+      // a cough or a laugh from someone near you
+      if ((voxT -= dt) <= 0) { voxT = 5 + Math.random() * 8; const cam = m ? Q : null;
+        const near = P.filter(p => { if (!vis(p)) return false; if (!cam) return true; p.getWorldPosition(V); return Math.hypot(V.x - cam.x, V.z - cam.z) < 28; });
+        if (near.length) { let r = Math.random(), k = 0; for (const [j, w] of VOX) { if ((r -= w) <= 0) { k = j; break; } }
+          SND.play('vox', near[Math.random() * near.length | 0], { offset: k * 2, dur: 1.9, vol: .75, ref: 3, max: 35, y: 1.6, rate: .94 + Math.random() * .12 }); } }
+    },
+    stop() { bubbles.forEach(b => scene.remove(b.s)); bubbles.length = 0; },
+  };
+}
