@@ -32,6 +32,17 @@
 - `MainActivity`: big mic (RecognizerIntent ar-EG, Google voice typing), text box, examples, results grid (tap = open in
   Gallery, long-press = share / open / «🤖 شايف فيها إيه؟» shows labels, faces, colors, text). Speaks short replies (TTS,
   toggle in ⚙). `MicTile` quick-settings tile and a launcher shortcut open it listening. Also handles ASSIST intent.
+- **Duplicates (1.3, his ask 22/12):** every photo gets two 64-bit dHash fingerprints (`Indexer.hash`: 72×72 gray → 9×8
+  across + 8×9 down; set in `look()`, older rows back-filled after indexing from a 256 px thumbnail, `Indexer.hashLeft`,
+  DB v2 columns h1/h2/hashed). `Dupes.find`: all pairs (brute force, xor+bitCount), distance = d1+d2 of 128 bits
+  (≤ 8 «طبق الأصل», ≤ 20 «شبه بعض», each ≤ 15; plain one-color pictures skipped), union-find groups, best copy
+  ⭐ = most pixels, then not WhatsApp/Telegram/Download/screenshot, then bigger file, then older. Tested with AWT on the
+  repo's photos: WhatsApp-quality copies ≤ 12, two same-template certificates 20, different photos ≥ 38.
+  Query type `DUPES` («المكررة»، «شبه بعض»، «duplicate»; «طبق الأصل» = strict; date/source filters kept, e.g.
+  «المكررة في الواتس»). Screen: exact groups pre-marked ✅, look-alikes unmarked («علّم الكل ما عدا ⭐»), tap = mark,
+  long-press = open; delete = `MediaStore.createTrashRequest` (system dialog, system trash 30 days);
+  ⚙️ «♻️ رجّع صور اتمسحت» lists trashed items (`QUERY_ARG_MATCH_TRASHED`) and restores them. Xiaomi Gallery may not
+  show this trash — restore from Dawarli.
 - Honest limits to tell him: it can't recognise WHO is in a photo (no face recognition / "me"), only counts faces;
   Arabic text inside photos isn't read; place names need the album/file name (no GPS lookup); the first indexing of a big
   gallery takes a while (≈0.2–0.4 s per photo).
