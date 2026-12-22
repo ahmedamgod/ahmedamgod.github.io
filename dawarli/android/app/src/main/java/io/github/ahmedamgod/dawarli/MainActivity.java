@@ -57,7 +57,7 @@ import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
 
-    private static final int REQ_VOICE = 1, REQ_PERMS = 2, REQ_CALL = 3;
+    private static final int REQ_VOICE = 1, REQ_PERMS = 2, REQ_CALL = 3, REQ_TRASH = 4, REQ_RESTORE = 5;
     static final int PURPLE = 0xFF5B3FD6, BG = 0xFFF4F5FB, INK = 0xFF1B1B1F, GRAY = 0xFF6B6F80;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -75,6 +75,8 @@ public class MainActivity extends Activity {
     private boolean ttsReady;
     private int generation;
     private Query pendingCall;
+    private List<Long> pendingTrash;
+    private Query lastDupes;
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("dawarli", MODE_PRIVATE); }
 
@@ -219,6 +221,8 @@ public class MainActivity extends Activity {
         if (!hasMedia()) status.setText("محتاج إذن الصور عشان أدوّر فيها");
         else if (Indexer.RUNNING.get() && Indexer.total > 0 && Indexer.done < Indexer.total)
             status.setText("👀 بتفرّج على صورك: " + Indexer.done + " من " + Indexer.total);
+        else if (Indexer.RUNNING.get() && Indexer.hashLeft > 0)
+            status.setText("🧹 بحسب بصمات الصور عشان المكرر: فاضل " + Indexer.hashLeft);
         else status.setText("فاهم " + String.format(Locale.US, "%,d", n) + " صورة وفيديو ✅");
     }
 
@@ -286,6 +290,21 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int code, int res, Intent data) {
         super.onActivityResult(code, res, data);
+        if (code == REQ_TRASH) {
+            if (res == RESULT_OK && pendingTrash != null) {
+                List<Long> ids = pendingTrash;
+                work.execute(() -> Db.get(this).remove(ids));
+                String m = "اتنقلوا للسلة ✅ (" + ids.size() + ") — لو غلطت: ⚙️ ← «♻️ رجّع صور اتمسحت»";
+                toast(m); say("تمام، مسحتهم");
+                if (lastDupes != null) ui.postDelayed(() -> run(lastDupes), 400);
+            }
+            pendingTrash = null;
+            return;
+        }
+        if (code == REQ_RESTORE) {
+            if (res == RESULT_OK) { toast("رجعوا مكانهم ✅"); IndexService.start(this); ui.postDelayed(this::trashView, 400); }
+            return;
+        }
         if (code != REQ_VOICE || res != RESULT_OK || data == null) return;
         ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (r == null || r.isEmpty()) return;
@@ -350,6 +369,11 @@ public class MainActivity extends Activity {
     /** background: search, then return what to show */
     private Runnable find(Query q) {
         switch (q.type) {
+            case DUPES: {
+                if (!hasMedia()) return () -> permCard("محتاج إذن «الصور والفيديو» — واختار «Allow all» (مش «Limited»)", this::openAppSettings);
+                Dupes.Result r = Dupes.find(this, q, q.strict);
+                return () -> dupesView(r, q);
+            }
             case CALL:
             case WHATSAPP: {
                 if (!granted(Manifest.permission.READ_CONTACTS)) return () -> permCard("محتاج إذن جهات الاتصال عشان ألاقي الاسم", () -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQ_PERMS));
@@ -507,9 +531,18 @@ public class MainActivity extends Activity {
         if (!Search.allFiles()) {
             permCard("📄 عشان أدوّر كمان في ملفات PDF ووورد والتسجيلات: فعّل «All files access».", this::openAllFiles);
         }
+        TextView dup = text("🧹 دوّر على الصور المكررة واللي شبه بعض", 16, Color.WHITE);
+        dup.setTypeface(Typeface.DEFAULT_BOLD);
+        dup.setGravity(Gravity.CENTER);
+        dup.setPadding(dp(14), dp(14), dp(14), dp(14));
+        dup.setBackground(round(PURPLE, 16, 0));
+        dup.setOnClickListener(v -> { input.setText("الصور المكررة"); go("الصور المكررة"); });
+        LinearLayout.LayoutParams dpp = new LinearLayout.LayoutParams(-1, -2);
+        dpp.topMargin = dp(12);
+        results.addView(dup, dpp);
         section("💡 جرّب تقول:");
         String[] ex = {"صورة فيها بحر وأنا لابس أزرق", "صور العربية السنة اللي فاتت", "سكرين شوت فيها كلام", "صوري مع صحابي في الصيف",
-                "فيديوهات عيد الميلاد", "صور الأكل من الشهر اللي فات", "ملف PDF بتاع الشغل", "تسجيل مكالمة", "شغّل أغنية عمرو دياب",
+                "فيديوهات عيد الميلاد", "صور الأكل من الشهر اللي فات", "الصور المكررة في الواتس", "ملف PDF بتاع الشغل", "تسجيل مكالمة", "شغّل أغنية عمرو دياب",
                 "افتح واتساب", "اتصل بماما", "شغّل الكشاف", "صحيني الساعة 7 الصبح", "افتح الواي فاي", "تايمر 10 دقايق"};
         for (String e : ex) {
             TextView t = text("«" + e + "»", 16, INK);
@@ -771,6 +804,219 @@ public class MainActivity extends Activity {
         startActivity(Intent.createChooser(i, "ابعت " + uris.size()));
     }
 
+    // ───────────────────────── duplicates ─────────────────────────
+
+    /** one photo in a pick-and-delete grid */
+    static final class Sel {
+        long id; Uri uri; long size; boolean on, keep; String mime = "image/*";
+    }
+
+    private void dupesView(Dupes.Result r, Query q) {
+        lastDupes = q;
+        if (Indexer.hashLeft > 0) note("⏳ لسه بحسب بصمة " + Indexer.hashLeft + " صورة قديمة — النتايج هتزيد لما يخلص");
+        if (r.groups.isEmpty()) {
+            note(Db.get(this).count() == 0 ? "لسه بتفرّج على صورك… استنى شوية وجرّب تاني" : "مفيش صور مكررة 🎉");
+            say(Db.get(this).count() == 0 ? "لسه بتفرج على صورك" : "مفيش صور مكررة");
+            return;
+        }
+        say("لقيت " + r.extra + " صورة زيادة في " + r.groups.size() + " مجموعة");
+        ArrayList<Sel> all = new ArrayList<>();
+        TextView del = text("", 16, Color.WHITE);
+        TextView del2 = text("", 16, Color.WHITE);
+        Runnable count = () -> {
+            int n = 0; long b = 0;
+            for (Sel s : all) if (s.on) { n++; b += s.size; }
+            String t = n == 0 ? "اختار الصور اللي تتمسح" : "🗑 امسح المتعلم عليهم (" + n + ") — يوفّر " + Search.size(b);
+            del.setText(t); del2.setText(t);
+            del.setAlpha(n == 0 ? 0.5f : 1); del2.setAlpha(n == 0 ? 0.5f : 1);
+        };
+        for (TextView d : new TextView[]{del, del2}) {
+            d.setTypeface(Typeface.DEFAULT_BOLD);
+            d.setGravity(Gravity.CENTER);
+            d.setPadding(dp(12), dp(14), dp(12), dp(14));
+            d.setBackground(round(0xFFD32F2F, 16, 0));
+            d.setOnClickListener(v -> trash(all));
+        }
+
+        note("لقيت " + r.groups.size() + " مجموعة فيها " + r.extra + " صورة زيادة (" + Search.size(r.extraBytes) + ").\n"
+                + "📑 طبق الأصل: متعلّم عليها خلاص.  👯 شبه بعض: اختار إنت.\n"
+                + "⭐ = أحسن نسخة.  ✅ = هتتمسح.  دوسة على أي صورة = علّم/شيل العلامة، دوسة طويلة = افتحها.");
+        LinearLayout.LayoutParams dp1 = new LinearLayout.LayoutParams(-1, -2);
+        dp1.topMargin = dp(8);
+        results.addView(del, dp1);
+        TextView mode = text(q.strict ? "🔍 وريني كمان اللي شبه بعض (مش طبق الأصل)" : "🎯 وريني المكرر طبق الأصل بس", 14, PURPLE);
+        mode.setPadding(dp(6), dp(10), dp(6), dp(4));
+        mode.setOnClickListener(v -> { q.strict = !q.strict; run(q); });
+        results.addView(mode);
+
+        int shown = 0;
+        for (Dupes.Group g : r.groups) {
+            if (shown++ >= 150) { note("…وفيه " + (r.groups.size() - 150) + " مجموعة كمان — امسح دول الأول وارجع تاني"); break; }
+            section((g.exact ? "📑 نسخ طبق الأصل" : "👯 شبه بعض") + " • " + g.photos.size() + " صور");
+            ArrayList<Sel> sels = new ArrayList<>();
+            for (Dupes.Photo p : g.photos) {
+                Sel s = new Sel();
+                s.id = p.item.id; s.uri = p.item.uri(); s.size = p.size; s.keep = p.keep;
+                s.on = !p.keep && g.exact;     // look-alikes: he chooses (burst shots may all be wanted)
+                s.mime = p.item.mime == null || p.item.mime.isEmpty() ? "image/*" : p.item.mime;
+                sels.add(s);
+            }
+            all.addAll(sels);
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            if (!g.exact) {
+                TextView pick = text("✅ علّم الكل ما عدا ⭐", 13, PURPLE);
+                pick.setPadding(dp(6), 0, dp(6), dp(6));
+                pick.setOnClickListener(v -> {
+                    for (Sel x : sels) x.on = !x.keep;
+                    box.removeAllViews();
+                    selCells(box, sels, count);
+                    count.run();
+                });
+                results.addView(pick);
+            }
+            results.addView(box);
+            selCells(box, sels, count);
+        }
+        LinearLayout.LayoutParams dp2 = new LinearLayout.LayoutParams(-1, -2);
+        dp2.topMargin = dp(14);
+        results.addView(del2, dp2);
+        count.run();
+    }
+
+    private void selCells(LinearLayout box, List<Sel> sels, Runnable changed) {
+        int w = (getResources().getDisplayMetrics().widthPixels - dp(32) - dp(8)) / 3;
+        LinearLayout row = null;
+        for (int i = 0; i < sels.size(); i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(this);
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, w);
+                rp.bottomMargin = dp(4);
+                box.addView(row, rp);
+            }
+            Sel s = sels.get(i);
+            FrameLayout cell = new FrameLayout(this);
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setClipToOutline(true);
+            iv.setBackground(round(0xFFDDE0EA, 10, 0));
+            cell.addView(iv, new FrameLayout.LayoutParams(-1, -1));
+            TextView mark = text("", 22, Color.WHITE);
+            mark.setShadowLayer(6, 0, 0, Color.BLACK);
+            mark.setPadding(dp(4), dp(2), dp(4), dp(2));
+            cell.addView(mark, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START));
+            TextView tag = text(s.keep ? "⭐ هتفضل" : Search.size(s.size), 11, Color.WHITE);
+            tag.setPadding(dp(5), dp(1), dp(5), dp(1));
+            tag.setBackground(round(s.keep ? 0xCC2E7D32 : 0x99000000, 8, 0));
+            FrameLayout.LayoutParams tp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+            tp.setMargins(dp(4), dp(4), dp(4), dp(4));
+            if (s.keep || s.size > 0) cell.addView(tag, tp);
+            Runnable paint = () -> {
+                mark.setText(s.on ? "✅" : "⬜");
+                iv.setAlpha(s.on ? 0.55f : 1f);
+            };
+            paint.run();
+            cell.setOnClickListener(v -> { s.on = !s.on; paint.run(); changed.run(); });
+            cell.setOnLongClickListener(v -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(s.uri, s.mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                } catch (Throwable t) { toast("مقدرتش أفتحها"); }
+                return true;
+            });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(w, w);
+            cp.setMarginStart(i % 3 == 0 ? 0 : dp(4));
+            row.addView(cell, cp);
+            thumbUri(iv, s.id, s.uri);
+        }
+    }
+
+    private void thumbUri(ImageView iv, long id, Uri uri) {
+        Bitmap b = cache.get(id);
+        iv.setTag(id);
+        if (b != null) { iv.setImageBitmap(b); return; }
+        thumbs.execute(() -> {
+            try {
+                if (!Long.valueOf(id).equals(iv.getTag())) return;
+                Bitmap t = getContentResolver().loadThumbnail(uri, new Size(320, 320), null);
+                cache.put(id, t);
+                ui.post(() -> { if (Long.valueOf(id).equals(iv.getTag())) iv.setImageBitmap(t); });
+            } catch (Throwable ignored) { }
+        });
+    }
+
+    /** to the system trash (the phone asks «Allow … to move N items to trash?»); can be brought back for 30 days */
+    private void trash(List<Sel> all) {
+        ArrayList<Uri> uris = new ArrayList<>();
+        ArrayList<Long> ids = new ArrayList<>();
+        for (Sel s : all) if (s.on) { uris.add(s.uri); ids.add(s.id); }
+        if (uris.isEmpty()) { toast("علّم على الصور اللي عايز تمسحها الأول"); return; }
+        if (Build.VERSION.SDK_INT < 30) { toast("المسح من جوه التطبيق محتاج Android 11 أو أحدث"); return; }
+        try {
+            android.app.PendingIntent pi = android.provider.MediaStore.createTrashRequest(getContentResolver(), uris, true);
+            pendingTrash = ids;
+            startIntentSenderForResult(pi.getIntentSender(), REQ_TRASH, null, 0, 0, 0);
+        } catch (Throwable t) {
+            toast("مقدرتش أمسح: " + t.getClass().getSimpleName());
+        }
+    }
+
+    /** photos/videos in the system trash, to bring back */
+    private void trashView() {
+        if (Build.VERSION.SDK_INT < 30) { toast("محتاج Android 11 أو أحدث"); return; }
+        understood.setText("♻️ الصور اللي اتمسحت (في السلة)");
+        results.removeAllViews();
+        loading();
+        int gen = ++generation;
+        work.execute(() -> {
+            ArrayList<Sel> list = new ArrayList<>();
+            android.net.Uri[] sources = {android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI};
+            for (int k = 0; k < 2; k++) {
+                Bundle a = new Bundle();
+                a.putInt(android.provider.MediaStore.QUERY_ARG_MATCH_TRASHED, android.provider.MediaStore.MATCH_ONLY);
+                a.putString(android.content.ContentResolver.QUERY_ARG_SQL_SORT_ORDER, android.provider.MediaStore.MediaColumns.DATE_EXPIRES + " DESC");
+                String[] cols = {android.provider.MediaStore.MediaColumns._ID, android.provider.MediaStore.MediaColumns.SIZE, android.provider.MediaStore.MediaColumns.MIME_TYPE};
+                try (android.database.Cursor c = getContentResolver().query(sources[k], cols, a, null)) {
+                    if (c != null) while (c.moveToNext()) {
+                        Sel s = new Sel();
+                        s.id = c.getLong(0); s.size = c.getLong(1);
+                        s.uri = android.content.ContentUris.withAppendedId(sources[k], s.id);
+                        if (c.getString(2) != null) s.mime = c.getString(2);
+                        list.add(s);
+                    }
+                } catch (Throwable ignored) { }
+            }
+            ui.post(() -> {
+                if (gen != generation) return;
+                results.removeAllViews();
+                if (list.isEmpty()) { note("السلة فاضية 👍"); return; }
+                note("دول " + list.size() + " حاجة في سلة التليفون (بتتمسح نهائي بعد 30 يوم). علّم اللي عايز ترجّعه ✅ ودوس «رجّع».");
+                TextView back = text("↩️ رجّع المتعلم عليهم", 16, Color.WHITE);
+                back.setTypeface(Typeface.DEFAULT_BOLD);
+                back.setGravity(Gravity.CENTER);
+                back.setPadding(dp(12), dp(14), dp(12), dp(14));
+                back.setBackground(round(0xFF2E7D32, 16, 0));
+                back.setOnClickListener(v -> {
+                    ArrayList<Uri> uris = new ArrayList<>();
+                    for (Sel s : list) if (s.on) uris.add(s.uri);
+                    if (uris.isEmpty()) { toast("علّم على اللي عايز ترجّعه الأول"); return; }
+                    try {
+                        android.app.PendingIntent pi = android.provider.MediaStore.createTrashRequest(getContentResolver(), uris, false);
+                        startIntentSenderForResult(pi.getIntentSender(), REQ_RESTORE, null, 0, 0, 0);
+                    } catch (Throwable t) { toast("مقدرتش: " + t.getClass().getSimpleName()); }
+                });
+                LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
+                bp.topMargin = dp(8);
+                results.addView(back, bp);
+                LinearLayout box = new LinearLayout(this);
+                box.setOrientation(LinearLayout.VERTICAL);
+                LinearLayout.LayoutParams xp = new LinearLayout.LayoutParams(-1, -2);
+                xp.topMargin = dp(10);
+                results.addView(box, xp);
+                selCells(box, list, () -> { });
+            });
+        });
+    }
+
     // ───────────────────────── settings ─────────────────────────
 
     private void settings() {
@@ -782,6 +1028,7 @@ public class MainActivity extends Activity {
                 "📄 إذن الملفات (All files access)",
                 "🔐 أذونات التطبيق",
                 "👨‍💻 عن المطوّر (مشكلة أو اقتراح)",
+                "♻️ رجّع صور اتمسحت",
         };
         new AlertDialog.Builder(this).setTitle("دوّرلي " + Updater.myName(this)).setItems(opts, (d, w) -> {
             switch (w) {
@@ -804,6 +1051,7 @@ public class MainActivity extends Activity {
                     });
                     break;
                 case 3: openAllFiles(); break;
+                case 6: trashView(); break;
                 case 5: About.show(this, "دوّرلي"); break; // who made it + contact (shared/About.java)
                 default: openAppSettings();
             }

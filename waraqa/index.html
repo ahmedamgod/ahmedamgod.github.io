@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ورقة — سكانر المستندات</title>
+<meta name="description" content="صوّر أي ورقة بالموبايل، وهي تتقص وتتفرد وتنضف لوحدها، وتطلع PDF. من غير إعلانات ولا علامة مائية، وكل حاجة على جهازك.">
+<meta name="theme-color" content="#0B5D4B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css?v=2">
+</head>
+<body>
+
+<!-- home: all documents -->
+<main id="home" class="view">
+  <header class="top">
+    <img src="icon.svg" alt="" width="40" height="40">
+    <h1>ورقة</h1>
+    <button class="ib" id="menuBtn" aria-label="الإعدادات"><svg><use href="#i-gear"/></svg></button>
+  </header>
+  <label class="search" id="searchBox" hidden><svg><use href="#i-search"/></svg><input id="q" type="search" placeholder="دوّر باسم المستند" autocomplete="off"></label>
+  <div id="docs"></div>
+  <section id="empty" hidden>
+    <div class="demo" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></div>
+    <h2>صوّر أول ورقة</h2>
+    <p>حُط الورقة على سطح لونه مختلف عنها، وصوّرها. ورقة بتقصها وتفردها وتنضفها لوحدها، وتطلعها لك PDF.</p>
+  </section>
+  <nav class="fab">
+    <button id="pickBtn"><svg><use href="#i-image"/></svg>من الصور</button>
+    <button id="scanBtn" class="main"><svg><use href="#i-cam"/></svg>صوّر ورقة</button>
+  </nav>
+</main>
+
+<!-- one document -->
+<main id="doc" class="view" hidden>
+  <header class="top">
+    <button class="ib back" aria-label="رجوع"><svg><use href="#i-back"/></svg></button>
+    <button id="docName" title="غيّر الاسم"></button>
+    <button class="ib" id="docMenu" aria-label="المزيد"><svg><use href="#i-dots"/></svg></button>
+  </header>
+  <div id="pages"></div>
+  <nav class="fab">
+    <button id="addPage"><svg><use href="#i-plus"/></svg>ضيف صفحة</button>
+    <button id="exportBtn" class="main"><svg><use href="#i-pdf"/></svg>اعمل PDF</button>
+  </nav>
+</main>
+
+<!-- one page -->
+<main id="page" class="view dark" hidden>
+  <header class="top">
+    <button class="ib back" aria-label="رجوع"><svg><use href="#i-back"/></svg></button>
+    <span id="pageNo"></span>
+    <button class="ib" id="pageDel" aria-label="امسح الصفحة"><svg><use href="#i-trash"/></svg></button>
+  </header>
+  <div id="stage"><img id="pageImg" alt=""><button class="nav prev" aria-label="الصفحة اللي قبلها"><svg><use href="#i-back"/></svg></button><button class="nav next" aria-label="الصفحة اللي بعدها"><svg><use href="#i-back"/></svg></button><div id="busy" class="spin" hidden></div></div>
+  <div id="filters" role="group" aria-label="شكل الصفحة"></div>
+  <label id="inkBox"><span>الكتابة</span><small>أفتح</small><input id="ink" type="range" min="-100" max="100" step="10"><small>أغمق</small></label>
+  <nav class="tools">
+    <button id="tCrop"><svg><use href="#i-crop"/></svg>القص</button>
+    <button id="tRot"><svg><use href="#i-rot"/></svg>لِف</button>
+    <button id="tText"><svg><use href="#i-text"/></svg>النص</button>
+    <button id="tUp"><svg class="flip"><use href="#i-back"/></svg>قدّمها</button>
+    <button id="tDown"><svg><use href="#i-back"/></svg>أخّرها</button>
+  </nav>
+</main>
+
+<!-- crop -->
+<main id="crop" class="view dark" hidden>
+  <header class="top">
+    <button class="ib back" aria-label="إلغاء"><svg><use href="#i-x"/></svg></button>
+    <span>اسحب الأركان على حدود الورقة</span>
+  </header>
+  <div id="cropStage"><canvas id="cropCv"></canvas><canvas id="loupe" width="240" height="240" hidden></canvas></div>
+  <nav class="tools">
+    <button id="cAuto"><svg><use href="#i-wand"/></svg>تلقائي</button>
+    <button id="cFull"><svg><use href="#i-full"/></svg>الصورة كلها</button>
+    <button id="cOk" class="ok"><svg><use href="#i-check"/></svg>تمام</button>
+  </nav>
+</main>
+
+<!-- camera -->
+<main id="cam" class="view dark" hidden>
+  <div id="camStage"><video id="video" playsinline muted autoplay></video><canvas id="over"></canvas><div id="flash"></div><p id="camMsg" role="status"></p></div>
+  <header class="top">
+    <button class="ib back" aria-label="اقفل الكاميرا"><svg><use href="#i-x"/></svg></button>
+    <button id="autoBtn" class="pill" aria-pressed="true">تصوير تلقائي</button>
+    <button class="ib" id="torch" aria-label="الكشاف" aria-pressed="false" hidden><svg><use href="#i-torch"/></svg></button>
+  </header>
+  <nav class="shoot">
+    <button class="ib" id="camPick" aria-label="اختار من الصور"><svg><use href="#i-image"/></svg></button>
+    <button id="shutter" aria-label="صوّر"></button>
+    <button id="camDone" disabled><img id="camLast" alt=""><b id="camN"></b><span>خلصت</span></button>
+  </nav>
+</main>
+
+<div id="sheet" hidden><div class="card" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" hidden></div>
+<input id="pick" type="file" accept="image/*" multiple hidden>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.5h6.8L17 8h3a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.3" r="3.6"/></symbol>
+  <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="m4 16.5 4.8-4.6 3.9 3.8 2.6-2.4 5 4.2"/><circle cx="15.5" cy="9" r="1.4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-dots" viewBox="0 0 24 24"><path d="M12 5.5v.01M12 12v.01M12 18.5v.01" stroke-width="3.4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-pdf" viewBox="0 0 24 24"><path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5M9 13h6M9 16.5h4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.400L17.5 7M10.200 10.5v5.5M13.800 10.5v5.5"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></symbol>
+  <symbol id="i-rot" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.400-5.5"/><path d="M20 3v4.5h-4.5"/></symbol>
+  <symbol id="i-text" viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 9.5h8M12 9.5V16"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-wand" viewBox="0 0 24 24"><path d="m4 20 10-10M16.5 3v4M14.5 5h4M20 10v3M18.5 11.5h3M9 4v3M7.5 5.5h3"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+  <symbol id="i-torch" viewBox="0 0 24 24"><path d="M13.5 2.5 5.5 13.5h6l-1 8 8-11h-6z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V3.5M7.5 7.5 12 3.5l4.5 4M5 12v8h14v-8"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14"/></symbol>
+</defs></svg>
+
+<script src="../shared/web/about.js"></script>
+<script src="app.js?v=2"></script>
+</body>
+</html>

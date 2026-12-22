@@ -75,6 +75,35 @@ final class Steps {
         LockBar.refresh(c);
     }
 
+    /** Fix the time of a step already recorded (✓ in the bubble): queued as {k, t, at, edit:true}; the page moves that step to t. */
+    static synchronized void edit(Context c, String k, long t) {
+        try {
+            JSONArray q = new JSONArray(prefs(c).getString("queue", "[]"));
+            q.put(new JSONObject().put("k", k).put("t", t).put("at", System.currentTimeMillis()).put("edit", true).put("photo", JSONObject.NULL));
+            JSONObject st = state(c), times = times(st);
+            times.put(k, hhmm(t)); st.put("times", times);
+            prefs(c).edit().putString("queue", q.toString()).putString("state", st.toString()).apply();
+        } catch (Exception ignored) { }
+        StepsWidget.refresh(c);
+        LockBar.refresh(c);
+    }
+
+    /** Absolute times of today's recorded steps (from state.day + "HH:mm", past midnight = next day); 0 = not recorded. */
+    static long[] absTimes(JSONObject st) {
+        long[] out = new long[4];
+        try {
+            long base = new SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(st.optString("day", today())).getTime(), prev = 0;
+            JSONObject t = times(st);
+            for (int i = 0; i < 4; i++) {
+                String v = t.optString(K[i], ""); if (v.isEmpty()) continue;
+                long x = base + (Integer.parseInt(v.substring(0, 2)) * 60L + Integer.parseInt(v.substring(3, 5))) * 60000L;
+                if (prev != 0 && x < prev) x += 86400000L;
+                out[i] = prev = x;
+            }
+        } catch (Exception ignored) { }
+        return out;
+    }
+
     static synchronized String queue(Context c) { return prefs(c).getString("queue", "[]"); }
 
     /** The page imported these (by time): drop them and their photos. */
@@ -83,7 +112,7 @@ final class Steps {
             JSONArray ts = new JSONArray(timesJson), q = new JSONArray(queue(c)), keep = new JSONArray();
             for (int i = 0; i < q.length(); i++) {
                 JSONObject e = q.getJSONObject(i); boolean gone = false;
-                for (int j = 0; j < ts.length(); j++) if (ts.getLong(j) == e.getLong("t")) gone = true;
+                for (int j = 0; j < ts.length(); j++) if (ts.getLong(j) == e.optLong("at", e.getLong("t"))) gone = true;
                 if (!gone) keep.put(e);
                 else if (!e.isNull("photo")) new File(dir(c), e.getString("photo")).delete();
             }

@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 /** What Ahmed asked for, understood from Egyptian Arabic (or English). Pure Java so it is easy to test. */
 final class Query {
 
-    enum Type { MEDIA, MUSIC, FILM, FILE, APP, SETTING, CALL, WHATSAPP, ALARM, TIMER, TORCH, VOLUME, WEB, MAPS, YOUTUBE, CAMERA }
+    enum Type { MEDIA, MUSIC, FILM, FILE, APP, SETTING, CALL, WHATSAPP, ALARM, TIMER, TORCH, VOLUME, WEB, MAPS, YOUTUBE, CAMERA, DUPES }
 
     final String raw;
     final String text;              // normalized
@@ -37,6 +37,7 @@ final class Query {
     String rest = "";               // the words left after the command words, for names/titles
     final HashSet<String> exts = new HashSet<>();
     String pathHint;                // for files: "call" recordings etc.
+    boolean strict;                 // duplicates: exact copies only
 
     private final long now;
 
@@ -127,6 +128,17 @@ final class Query {
         if (verb(OPEN) && !has("اغنيه|اغاني|مزيكا|فيلم|ملف|صوره|صور|فيديو")) {
             type = Type.APP;
             rest = strip(OPEN + "|تطبيق|ابلكيشن|برنامج|اب|app|عايز|عاوز|ممكن|لو سمحت|لي|ليا|عشان");
+            return;
+        }
+
+        // ── duplicate / look-alike photos ──
+        if (has("مكرر|مكرره|مكررين|متكرر|متكرره|متكررين|مكررات|التكرار|شبه بعض|شبه بعضها|شبه بعضهم|زي بعض|زي بعضها|نفس بعض|تشبه بعض|متشابهه|متشابه|متشابهين|المتشابهه|نسخ|نسختين|اكتر من نسخه|duplicate|duplicates|dupes|similar|المتكرر")) {
+            parseMedia();
+            type = Type.DUPES;
+            strict = has("طبق الاصل|بالظبط|بالضبط|exact|نسخه طبق|نفس الصوره بالظبط");
+            concepts.clear(); colors.clear(); words.clear(); faceMin = faceMax = -1; kind = 0;
+            understood.removeIf(u -> !(u.startsWith("📅") || u.startsWith("🗓") || u.startsWith("☀") || u.startsWith("❄") || u.startsWith("🌼")
+                    || u.startsWith("🍂") || u.startsWith("📱") || u.startsWith("💬") || u.startsWith("✈") || u.startsWith("⬇") || u.startsWith("📷")));
             return;
         }
 
@@ -428,6 +440,7 @@ final class Query {
             case APP: return "📲 أفتح: " + rest;
             case FILE: return "📄 ملفات" + (exts.isEmpty() ? "" : " (" + String.join("، ", new java.util.TreeSet<>(exts)) + ")") + (rest.isEmpty() ? "" : ": " + rest);
             case MUSIC: return "🎵 أغاني" + (rest.isEmpty() ? "" : ": " + rest);
+            case DUPES: return "🧹 " + (strict ? "الصور المكررة (طبق الأصل)" : "الصور المكررة واللي شبه بعض") + (understood.isEmpty() ? "" : " — " + String.join(" + ", understood));
             case FILM: return "🎬 أفلام وفيديوهات" + (rest.isEmpty() ? "" : ": " + rest);
             default:
                 if (understood.isEmpty()) return kind == 1 ? "🎬 كل الفيديوهات" : "🖼 أحدث الصور";

@@ -142,6 +142,14 @@ function stepError(k, t) {
   return null;
 }
 /** Save step k at time t (+ photo {id, blob}). Used by the big button and by steps pressed on the lock screen. */
+/** The bubble's ✓ → time picker: move step k of the shift that has it nearest to t (within 20 h). */
+async function fixStep(k, t) {
+  let best = null;
+  for (const s of shifts) if (s.ev[k] && Math.abs(s.ev[k].t - t) < 20 * 3600e3 && (!best || Math.abs(s.ev[k].t - t) < Math.abs(best.ev[k].t - t))) best = s;
+  if (!best) return false;
+  best.ev[k] = Object.assign({}, best.ev[k], { t, fixed: 1 });
+  await dbPut("shifts", best); await load(); return true;
+}
 async function record(k, t, photo) {
   if (stepError(k, t)) return false;
   let sh = shiftFor(k, t);
@@ -180,8 +188,9 @@ async function importQueue() {
   if (!window.MishwariApp || !MishwariApp.takeQueue || importQueue.on) return 0;
   importQueue.on = true; let n = 0, moneyN = 0;
   try {
-    const q = JSON.parse(MishwariApp.takeQueue() || "[]").sort((a, b) => a.t - b.t), done = [];
+    const q = JSON.parse(MishwariApp.takeQueue() || "[]").sort((a, b) => (a.at || a.t) - (b.at || b.t)), done = [];
     for (const e of q) {
+      if (e.edit) { if (await fixStep(e.k, e.t)) n++; done.push(e.at); continue; } // ✓ in the bubble = new time for that step
       let photo = null;
       if (e.photo) { try { const d = MishwariApp.photoData(e.photo); if (d) photo = { id: "p" + e.t, blob: await (await fetch(d)).blob() }; } catch (x) {} }
       if (await record(e.k, e.t, photo)) n++;

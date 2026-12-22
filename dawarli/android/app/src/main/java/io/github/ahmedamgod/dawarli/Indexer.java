@@ -42,6 +42,8 @@ final class Indexer {
     static final AtomicBoolean RUNNING = new AtomicBoolean();
     static volatile boolean stop;
     static volatile int done, total;
+    /** photos indexed before 1.3 that still need a look-alike fingerprint */
+    static volatile int hashLeft;
     static volatile Listener listener;
 
     private Indexer() { }
@@ -75,8 +77,8 @@ final class Indexer {
             total = db.count() + todo.size();
             done = db.count();
             notifyListener();
-            if (todo.isEmpty()) return true;
 
+            if (!todo.isEmpty()) {
             labeler = ImageLabeling.getClient(new ImageLabelerOptions.Builder().setConfidenceThreshold(0.45f).build());
             ocr = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
             faces = FaceDetection.getClient(new FaceDetectorOptions.Builder()
@@ -93,6 +95,32 @@ final class Indexer {
                 done++;
                 notifyListener();
             }
+            }
+
+            // fingerprints for photos looked at by an older version (fast: a small thumbnail each)
+            ArrayList<Db.Item> need = new ArrayList<>();
+            for (Db.Item it : db.all()) if (it.kind == 0 && !it.hashed && !it.failed) need.add(it);
+            need.sort((a, b) -> Long.compare(b.taken, a.taken));
+            hashLeft = need.size();
+            notifyListener();
+            for (Db.Item it : need) {
+                if (stop || System.currentTimeMillis() > deadline) return false;
+                Bitmap bmp = null;
+                try {
+                    bmp = cr.loadThumbnail(it.uri(), new Size(256, 256), null);
+                    long[] h = hash(bmp);
+                    it.h1 = h[0]; it.h2 = h[1];
+                } catch (Throwable t) {
+                    it.h1 = it.h2 = 0;
+                } finally {
+                    if (bmp != null) bmp.recycle();
+                }
+                it.hashed = true;
+                db.putHash(it);
+                hashLeft--;
+                if (hashLeft % 20 == 0) notifyListener();
+            }
+            hashLeft = 0;
             return true;
         } catch (Throwable t) {
             android.util.Log.w("Dawarli", "index", t);
@@ -158,11 +186,54 @@ final class Indexer {
                 it.ocr = s.length() > 2000 ? s.substring(0, 2000) : s;
             }
             colors(bmp, it);
+            if (it.kind == 0) {
+                long[] h = hash(bmp);
+                it.h1 = h[0]; it.h2 = h[1]; it.hashed = true;
+            }
         } catch (Throwable t) {
             it.failed = true;
         } finally {
             if (bmp != null) bmp.recycle();
         }
+    }
+
+    /**
+     * Look-alike fingerprint (difference hash): the photo shrunk to a 9×8 / 8×9 gray grid, one bit per
+     * "is the next square brighter". Resized, compressed or WhatsApp copies keep almost the same bits.
+     */
+    static long[] hash(Bitmap src) {
+        Bitmap s = Bitmap.createScaledBitmap(src, 72, 72, true);
+        int[] px = new int[72 * 72];
+        s.getPixels(px, 0, 72, 0, 0, 72, 72);
+        if (s != src) s.recycle();
+        float[] g = new float[72 * 72];
+        for (int i = 0; i < px.length; i++) {
+            int p = px[i];
+            g[i] = 0.299f * ((p >> 16) & 255) + 0.587f * ((p >> 8) & 255) + 0.114f * (p & 255);
+        }
+        float[][] a = box(g, 9, 8), b = box(g, 8, 9);
+        long h1 = 0, h2 = 0;
+        int bit = 0;
+        for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++, bit++) {
+            if (a[y][x + 1] > a[y][x]) h1 |= 1L << bit;
+            if (b[y + 1][x] > b[y][x]) h2 |= 1L << bit;
+        }
+        return new long[]{h1, h2};
+    }
+
+    /** average of a 72×72 gray picture into w×h squares */
+    private static float[][] box(float[] g, int w, int h) {
+        float[][] out = new float[h][w];
+        for (int y = 0; y < h; y++) {
+            int y0 = y * 72 / h, y1 = (y + 1) * 72 / h;
+            for (int x = 0; x < w; x++) {
+                int x0 = x * 72 / w, x1 = (x + 1) * 72 / w;
+                float sum = 0;
+                for (int yy = y0; yy < y1; yy++) for (int xx = x0; xx < x1; xx++) sum += g[yy * 72 + xx];
+                out[y][x] = sum / ((y1 - y0) * (x1 - x0));
+            }
+        }
+        return out;
     }
 
     /** Share of the picture in each basic color (only colors that cover ≥ 8 %). */
