@@ -103,6 +103,7 @@ const forCompany = m => /شرك/.test(norm((m.text || "") + " " + (m.note || "")
 /** Voice notes: sort them better (advance, company, finer kind). Not after you edited it yourself. */
 const isGam3eya = m => /جمعي/.test(norm((m.text || "") + " " + (m.note || "")));
 function autoSort(m) {
+  if (lentTo(m)) { m.kind = "out"; m.cat = "lent"; m.co = 0; return m; } // «سلفت محمود 500» = I lent it (the hint asks to track it)
   if (isAdvance(m)) { m.kind = "in"; m.cat = "advance"; return m; }
   // جمعية paid = taken off the salary (not your pocket); جمعية got = money in
   if (isGam3eya(m)) { if (m.kind === "in") m.cat = "gam3eya"; else { m.kind = "ded"; m.cat = "gam3eya"; m.co = 0; } return m; }
@@ -420,9 +421,9 @@ function moneyHTML(p, short) {
  * store "money": {id, date:"YYYY-MM-DD", kind:"in"|"out"|"ded", cat, amount, note}
  * in  = فلوس دخلت (salary / advance / bonus count as "from work"), out = مصروف, ded = خصم من المرتب (lowers what work owes you). */
 const KINDS = {
-  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["refund", "🏢 الشركة رجّعتلي"], ["bonus", "🎁 مكافأة/حافز"], ["loan", "🤲 استلفت من حد"], ["gam3eya", "👥 قبضت جمعية"], ["other", "💰 دخل تاني"]] },
+  in: { lbl: "فلوس دخلت", ic: "➕", col: "var(--ok)", cats: [["salary", "💼 مرتب"], ["advance", "🤝 سلفة (من المرتب)"], ["refund", "🏢 الشركة رجّعتلي"], ["bonus", "🎁 مكافأة/حافز"], ["loan", "🤲 استلفت من حد"], ["lentback", "💰 رجّعلي سلفة"], ["gam3eya", "👥 قبضت جمعية"], ["other", "💰 دخل تاني"]] },
   out: { lbl: "مصروف", ic: "➖", col: "#f87171", cats: [["food", "🍔 أكل"], ["drinks", "☕ مشروبات"], ["snacks", "🍿 تسالي"], ["transport", "🚕 مواصلات"], ["smoke", "🚬 سجاير"],
-    ["bills", "📱 شحن وفواتير"], ["work", "🧰 حاجات للشغل"], ["health", "💊 علاج ودوا"], ["clothes", "👕 لبس"], ["home", "🏠 البيت"], ["family", "👨‍👩‍👧 العيلة"], ["dues", "📋 سداد (سلفة/جمعية/قسط)"], ["other", "🧾 تانية"]] },
+    ["bills", "📱 شحن وفواتير"], ["work", "🧰 حاجات للشغل"], ["health", "💊 علاج ودوا"], ["clothes", "👕 لبس"], ["home", "🏠 البيت"], ["family", "👨‍👩‍👧 العيلة"], ["dues", "📋 سداد (سلفة/جمعية/قسط)"], ["lent", "💰 سلّفت حد"], ["other", "🧾 تانية"]] },
   ded: { lbl: "خصم من المرتب", ic: "✂️", col: "var(--ac)", cats: [["absence", "🚫 غياب"], ["late", "⏰ تأخير"], ["penalty", "⚠️ جزاء"], ["insurance", "🏥 تأمينات"], ["gam3eya", "👥 جمعية"], ["other", "✂️ تاني"]] }
 };
 const WORK_CATS = ["salary", "advance", "bonus", "refund"];
@@ -442,7 +443,7 @@ function workMoney(p, st) {
   const full = S.salary + extra + otPay + bonus - ded + co;
   const expected = base + extra + otPay + bonus - ded + co, got = sum(m => m.kind === "in" && WORK_CATS.includes(m.cat) && m.cat !== "refund");
   const adv = sum(m => m.kind === "in" && m.cat === "advance");
-  return { list, auto, dedM, dedG, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in"), outAll: sum(m => m.kind === "out") };
+  return { list, auto, dedM, dedG, co, refund, extra, otPay, bonus, ded, expected, full, base, passed, total, got, adv, left: expected - got, inAll: sum(m => m.kind === "in" && m.cat !== "lentback"), outAll: sum(m => m.kind === "out" && m.cat !== "lent") };
 }
 /** Company money: everything you paid for the company vs what it gave back (oldest paid back first).
  * left = still owed to you, back = ids of the payments already returned. */
@@ -455,7 +456,7 @@ function coState() {
 }
 /** «الصافي»: the salary still coming this month minus what you owe until the month ends (اللي عليّا). */
 function netHTML(p, w, short) {
-  if (!dues.length || p.to < new Date(new Date().setHours(0, 0, 0, 0))) return "";
+  if (!owes().length || p.to < new Date(new Date().setHours(0, 0, 0, 0))) return "";
   const end = new Date(p.to.getFullYear(), p.to.getMonth(), p.to.getDate(), 23, 59), u = duesUntil(end), net = w.full - w.got - u.pay + u.get;
   // the list starts from the salary BEFORE what comes off it by itself (جمعية…), so every obligation shows as one line here
   const offSal = w.auto.map(x => ({ d: x.d, amount: x.amount, sal: 1 })).concat(w.dedG ? [{ name: "👥 جمعية", amount: w.dedG, sal: 1 }] : []);
@@ -516,7 +517,7 @@ function renderMoney() {
     ${partial ? `<div class="ml mut"><span>لو كمّلت الشهر هيبقى ليك</span><span>${money(w.full - w.got)}</span></div>` : ""}
     ${netHTML(p, w)}`;
   // spending by category
-  const by = {}; w.list.filter(m => m.kind === "out" && !m.co).forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
+  const by = {}; w.list.filter(m => m.kind === "out" && !m.co && m.cat !== "lent").forEach(m => by[m.cat] = (by[m.cat] || 0) + (+m.amount || 0));
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), mx = cats.length ? cats[0][1] : 1;
   $("#fCats").innerHTML = cats.length ? cats.map(([c, v]) => `<div class="hb"><span>${catLbl("out", c)}</span><div><i style="width:${v / mx * 100}%"></i></div><b>${money(v)}</b></div>`).join("")
     : '<div class="empty">لسه مفيش مصاريف الشهر ده</div>';
@@ -535,7 +536,7 @@ function renderMoney() {
   $("#fList").innerHTML = pendingHTML() + (h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>');
   if ($("#vRetry")) $("#vRetry").onclick = () => { MishwariApp.moneyRetry(); toast("بيجرّب…"); setTimeout(renderMoney, 4000); };
   $("#fList").querySelectorAll(".mrow").forEach(b => b.onclick = () => openMoney(null, b.dataset.id));
-  renderDues();
+  renderDues(); renderLent();
 }
 /* ---------- money by voice (Android app: VoiceService + Voice.java write it with Gemini) ---------- */
 // hold the button, talk («خرجت ١٥٠ فطار»), lift the finger → the app writes amount + reason by itself
@@ -624,7 +625,8 @@ const DUE_T = {
   gam3eya: { ic: "👥", lbl: "جمعية", who: "اسم الجمعية", ph: "مثلاً: جمعية الشغل" },
   inst: { ic: "📆", lbl: "قسط", who: "قسط إيه؟", ph: "مثلاً: التلاجة / الموبايل" },
   monthly: { ic: "🔁", lbl: "كل شهر", who: "إيه هو؟", ph: "مثلاً: الإيجار / النت / مصروف البيت" },
-  once: { ic: "📌", lbl: "مرة واحدة", who: "إيه هو؟", ph: "مثلاً: مصاريف مدرسة" }
+  once: { ic: "📌", lbl: "مرة واحدة", who: "إيه هو؟", ph: "مثلاً: مصاريف مدرسة" },
+  lent: { ic: "💰", lbl: "سلّفت حد", who: "سلّفت مين؟", ph: "مثلاً: محمود صاحبي" }
 };
 let dues = [];
 const ymOf = d => d.getFullYear() + "-" + pad(d.getMonth() + 1);
@@ -647,7 +649,7 @@ const paidN = d => salOn(d) ? salCount(d) : (d.paid || []).length;
 /** What comes off the salary by itself in period p (a جمعية already written as a deduction that month isn't taken twice). */
 function salDed(p, list) {
   const out = [];
-  for (const d of dues) if (salOn(d)) {
+  for (const d of owes()) if (salOn(d)) {
     let a = 0, x; for (let k = 0; (x = schedK(d, k)) && x.date <= p.to; k++) if (x.date >= p.from) a += x.amount;
     if (d.type === "gam3eya") a = Math.max(0, a - list.filter(m => m.kind === "ded" && m.cat === "gam3eya").reduce((s, m) => s + (+m.amount || 0), 0));
     if (a) out.push({ d, amount: a });
@@ -656,7 +658,7 @@ function salDed(p, list) {
 }
 /** What's left to pay in total (null = no end, like rent). */
 function dueLeft(d) {
-  if (d.type === "debt") return Math.max(0, (+d.total || 0) - paidSum(d));
+  if (d.type === "debt" || d.type === "lent") return Math.max(0, (+d.total || 0) - paidSum(d));
   if (d.type === "inst" || d.type === "gam3eya") return Math.max(0, (+d.count || 0) - paidN(d)) * (+d.amount || 0);
   if (d.type === "once") return paidN(d) ? 0 : +d.amount || 0;
   return null;
@@ -686,7 +688,7 @@ function whenTxt(dt) {
 /** Every unpaid payment due on or before `until` (a late monthly one counts once per month missed) + جمعية collections in that time. */
 function duesUntil(until) {
   const items = []; let pay = 0, get = 0;
-  for (const d of dues) {
+  for (const d of owes()) {
     let left = dueLeft(d), n = paidN(d), amt = 0, k = 0;
     if (salOn(d)) { /* already off the salary (salDed) */ }
     else if (monthlyType(d)) {
@@ -704,7 +706,7 @@ function duesUntil(until) {
 function duesSum() {
   const now = new Date(), endM = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59);
   let month = 0, all = 0, monthlyAll = 0; const up = [];
-  for (const d of dues) {
+  for (const d of owes()) {
     const l = dueLeft(d); if (l) all += l; if (d.type === "monthly") monthlyAll += +d.amount || 0;
     const nx = dueNext(d); if (!nx) continue;
     up.push({ d, nx });
@@ -725,7 +727,7 @@ function loanFrom(m) {
   if (WORK_WORDS.test(norm(words[0]))) return null;
   return words.join(" ");
 }
-const loanHints = () => moneyList.filter(m => !m.due && !m.noLoan && m.amount > 0 && m.cat !== "advance" && loanFrom(m)).slice(0, 3);
+const loanHints = () => moneyList.filter(m => !m.due && !m.noLoan && m.amount > 0 && m.cat !== "advance" && m.cat !== "lent" && !lentTo(m) && loanFrom(m)).slice(0, 3);
 async function takeLoan(id, yes) {
   const m = moneyList.find(x => x.id === id); if (!m) return;
   if (!yes) { m.noLoan = 1; await dbPut("money", m); await load(); return renderAll(); }
@@ -736,6 +738,93 @@ async function takeLoan(id, yes) {
   else { m.kind = "in"; m.cat = "loan"; m.due = d.id; m.manual = 1; await dbPut("money", m); }
   await load(); renderAll(); toast("🤝 اتحطت في «اللي عليّا»: " + d.name + " " + money(d.total));
 }
+/* ---------- 💰 ليّا عند الناس: money YOU lent (type "lent" in store "dues": {name, total, date?, paid:[{date, amount, mid}]}) ----------
+ * Lending = an "out" entry cat "lent" (leaves the pocket, NOT spending); getting it back = "in" cat "lentback". */
+const lentList = () => dues.filter(d => d.type === "lent");
+const owes = () => dues.filter(d => d.type !== "lent");
+/** «سلفت محمود 500» / «اديت محمود سلفة» / «سلفة لمحمود» = I lent (not «استلفت» = I borrowed). */
+function lentTo(m) {
+  const n = norm(String((m.note || "") + " " + (m.text || "")).trim());
+  const mm = n.match(/(?:^|\s)(?:سلفت|سلفتها|سلفته|اسلف)\s+(?!من\s)(?:ل)?([^\d،,.]+)/) || n.match(/سلفه\s+ل\s*([^\d،,.]+)/) || n.match(/(?:اديت|اديته|ادين)\s+([^\d،,.]+?)\s+سلفه/);
+  if (!mm) return null;
+  const w = mm[1].trim().split(/\s+/).filter(x => !/^(جنيه|بس|كده|فلوس)$/.test(x)).slice(0, 3);
+  return w.length ? w.join(" ") : null;
+}
+function renderLent() {
+  const el = $("#fLent"); if (!el) return;
+  const all = lentList(), open = all.filter(d => dueLeft(d) > 0), sum = open.reduce((a, d) => a + dueLeft(d), 0);
+  const hints = moneyList.filter(m => !m.due && !m.noLoan && m.kind === "out" && m.amount > 0 && lentTo(m)).slice(0, 3);
+  el.innerHTML = `${hints.map(m => `<div class="hint">💡 «${esc(m.note || m.text)}» ${money(m.amount)} — دي فلوس سلّفتها لـ <b>${esc(lentTo(m))}</b>؟ أحطها في «ليّا عند الناس» عشان أفكّرك يرجّعها؟
+      <div class="btns"><button class="btn pri" data-lt="${m.id}">أيوا</button><button class="btn" data-ltno="${m.id}">لأ، دي مصروف</button></div></div>`).join("")}
+    <div class="ch"><b>💰 ليّا عند الناس</b><button class="link" id="lentAdd">➕ سلّفت حد</button></div>
+    ${open.length ? `<div class="dsum one"><div><small>مستني يرجعلك</small><b style="color:var(--ok)">${money(sum)}</b></div></div>
+      ${open.sort((a, b) => (a.date || "9").localeCompare(b.date || "9")).map(d => { const w = d.date ? whenTxt(parseYmd(d.date)) : { t: "من غير ميعاد", c: "" };
+        return `<div class="drow ${w.c}"><button class="dn" data-lent="${d.id}"><b>💰 ${esc(d.name)}</b><small>${d.date ? "المفروض يرجّعها " : ""}${w.t}${paidSum(d) ? ` • رجّع ${money(paidSum(d))} من ${money(d.total)}` : ""}</small></button>
+          <span class="da">${money(dueLeft(d))}</span><button class="btn dpay" data-back="${d.id}">💰 رجّعلي</button></div>`; }).join("")}`
+      : `<div class="empty">لو سلّفت حد فلوس سجّلها هنا: بتخرج من جيبك بس مش بتتحسب مصروف، ولما يرجّعها بتدخل جيبك تاني.</div>`}
+    ${all.filter(d => !dueLeft(d)).slice(-5).map(d => `<button class="dn ddone" data-lent="${d.id}">✔️ 💰 ${esc(d.name)} رجّعلك ${money(d.total)} كلهم</button>`).join("")}`;
+  $("#lentAdd").onclick = () => openLent();
+  el.querySelectorAll("[data-lent]").forEach(b => b.onclick = () => openLent(b.dataset.lent));
+  el.querySelectorAll("[data-back]").forEach(b => b.onclick = () => lentBack(b.dataset.back));
+  el.querySelectorAll("[data-lt]").forEach(b => b.onclick = async () => {
+    const m = moneyList.find(x => x.id === b.dataset.lt); if (!m) return;
+    const d = { id: "d" + Date.now(), type: "lent", name: lentTo(m), total: +m.amount, date: "", paid: [], note: m.note || m.text || "" };
+    m.cat = "lent"; m.due = d.id; m.co = 0; m.manual = 1;
+    await dbPut("dues", d); await dbPut("money", m); await load(); renderAll(); toast("💰 اتحطت في «ليّا عند الناس»: " + d.name);
+  });
+  el.querySelectorAll("[data-ltno]").forEach(b => b.onclick = async () => { const m = moneyList.find(x => x.id === b.dataset.ltno); if (!m) return; m.noLoan = 1; await dbPut("money", m); await load(); renderAll(); });
+}
+function openLent(id) {
+  const old = id ? dues.find(d => d.id === id) : null;
+  const d = old ? JSON.parse(JSON.stringify(old)) : { id: "d" + Date.now(), type: "lent", name: "", total: "", date: "", paid: [], note: "" };
+  sheet(`<h3>${old ? "💰 " + esc(d.name) : "💰 سلّفت حد فلوس"}</h3>
+    <div class="form"><label>سلّفت مين؟<input type="text" id="lName" value="${esc(d.name)}" placeholder="مثلاً: محمود صاحبي"></label>
+      <label>كام؟ (جنيه)<input type="number" id="lAmt" inputmode="decimal" class="amt" value="${d.total || ""}" placeholder="0"></label>
+      <label>المفروض يرجّعها إمتى؟ (اختياري)<input type="date" id="lDate" value="${d.date || ""}"></label>
+      ${old ? "" : `<label>إمتى سلّفته؟<input type="date" id="lWhen" value="${ymd(new Date())}"></label>
+      <label class="sw"><span>💵 خرجت من الفلوس اللي معايا</span><input type="checkbox" id="lOut" checked></label>`}
+      <label>ملاحظة (اختياري)<input type="text" id="lNote" value="${esc(d.note || "")}"></label></div>
+    ${old ? `<div class="card dhist"><div class="ch"><b>رجّعلك</b><span class="tag">${money(paidSum(d))} • فاضل ${money(dueLeft(d))}</span></div>
+      <div class="dbar"><i style="width:${Math.min(100, paidSum(d) / (+d.total || 1) * 100)}%"></i></div>
+      ${(d.paid || []).map((p, i) => `<div class="ml"><span>${parseYmd(p.date).getDate()} ${MONTHS[parseYmd(p.date).getMonth()]}</span><span>${money(p.amount)} <button class="link" data-unb="${i}">إلغاء</button></span></div>`).reverse().join("") || '<div class="empty">لسه مرجّعش حاجة</div>'}</div>` : ""}
+    <div class="btns"><button class="btn pri" id="lSave">💾 حفظ</button>${old ? '<button class="btn dan" id="lDel">🗑️ مسح</button>' : ""}</div>
+    <button class="btn wide" id="lClose">إغلاق</button>`);
+  $("#lClose").onclick = closeSheet;
+  if (!old) setTimeout(() => $("#lName").focus(), 250);
+  $("#lSave").onclick = async () => {
+    d.name = $("#lName").value.trim(); d.total = parseFloat($("#lAmt").value); d.date = $("#lDate").value; d.note = $("#lNote").value.trim();
+    if (!d.name) return toast("اكتب سلّفت مين"); if (!(d.total > 0)) return toast("اكتب المبلغ");
+    if (!old && $("#lOut").checked) await dbPut("money", { id: "m" + Date.now(), date: $("#lWhen").value || ymd(new Date()), kind: "out", cat: "lent", amount: d.total, note: "سلّفت " + d.name, manual: 1, due: d.id });
+    if (old) { const m = moneyList.find(x => x.due === d.id && x.cat === "lent"); if (m && +m.amount !== d.total) { m.amount = d.total; await dbPut("money", m); } }
+    await dbPut("dues", d); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
+  };
+  if (old) {
+    $("#lDel").onclick = async () => { if (!confirm("تمسح «" + d.name + "»؟ (الفلوس اللي اتسجلت هتفضل في القايمة)")) return; await dbDel("dues", d.id); closeSheet(); await load(); renderAll(); };
+    $("#sheet").querySelectorAll("[data-unb]").forEach(b => b.onclick = async () => {
+      if (!confirm("تلغي دي؟")) return; const p = old.paid.splice(+b.dataset.unb, 1)[0];
+      if (p && p.mid) await dbDel("money", p.mid); await dbPut("dues", old); await load(); renderAll(); openLent(id);
+    });
+  }
+}
+function lentBack(id) {
+  const d = dues.find(x => x.id === id); if (!d) return;
+  sheet(`<h3>💰 ${esc(d.name)} رجّعلك</h3>
+    <div class="form"><label>رجّع كام؟<input type="number" id="bAmt" inputmode="decimal" class="amt" value="${dueLeft(d)}"></label>
+      <label>إمتى؟<input type="date" id="bDate" value="${ymd(new Date())}"></label>
+      <label class="sw"><span>💵 دخلت الفلوس اللي معايا</span><input type="checkbox" id="bIn" checked></label></div>
+    <div class="btns"><button class="btn pri" id="bOk">💾 تمام</button></div><button class="btn wide" id="bNo">إلغاء</button>`);
+  $("#bNo").onclick = closeSheet;
+  $("#bOk").onclick = async () => {
+    const a = parseFloat($("#bAmt").value), date = $("#bDate").value;
+    if (!(a > 0)) return toast("اكتب المبلغ"); if (!date) return toast("اختار التاريخ");
+    const p = { date, amount: a };
+    if ($("#bIn").checked) { p.mid = "m" + Date.now(); await dbPut("money", { id: p.mid, date, kind: "in", cat: "lentback", amount: a, note: d.name + " رجّعلي", manual: 1, due: d.id }); }
+    d.paid = (d.paid || []).concat([p]); await dbPut("dues", d);
+    closeSheet(); await load(); renderAll();
+    const l = dueLeft(d); toast(l <= 0 ? "🎉 " + d.name + " رجّعلك كله" : "اتسجل ✅ فاضل عنده " + money(l));
+  };
+}
+
 function renderDues() {
   const el = $("#fDues"); if (!el) return;
   const s = duesSum(), cw = cashNow();
@@ -745,14 +834,14 @@ function renderDues() {
   const soon = s.up.filter(x => x.nx.date && daysTo(x.nx.date) <= 31);
   const later = s.up.filter(x => !soon.includes(x));
   el.innerHTML = `<div class="ch"><b>📋 اللي عليّا</b><button class="link" id="dueAdd">➕ ضيف</button></div>
-    ${dues.length ? `<div class="dsum"><div><small>عليك من جيبك الشهر ده</small><b style="color:${s.month ? "#f87171" : "var(--ok)"}">${money(s.month)}</b></div>
+    ${owes().length ? `<div class="dsum"><div><small>عليك من جيبك الشهر ده</small><b style="color:${s.month ? "#f87171" : "var(--ok)"}">${money(s.month)}</b></div>
       <div><small>إجمالي اللي عليك</small><b>${money(s.all)}</b></div></div>
       ${cw != null && s.month ? `<div class="ml"><span>💵 لو دفعت اللي عليك الشهر ده هيفضل معاك</span><span style="color:${cw - s.month < 0 ? "#f87171" : "var(--ok)"}">${money(cw - s.month)}</span></div>` : ""}
       ${s.monthlyAll ? `<div class="ml mut"><span>🔁 مصاريف ثابتة كل شهر</span><span>${money(s.monthlyAll)}</span></div>` : ""}
       ${s.turns.map(({ d, g }) => `<div class="dturn">👥 قبض «${esc(d.name)}» في ${ymTxt(g.ym)}: <b>${money(g.amount)}</b>${g.ym <= ymOf(new Date()) ? ` <button class="btn pri dgot" data-got="${d.id}">💰 قبضتها</button>` : ""}</div>`).join("")}
       ${soon.length ? `<div class="dh">الجاي</div>` + soon.map(row).join("") : ""}
       ${later.length ? `<div class="dh">بعدين</div>` + later.map(row).join("") : ""}
-      ${dues.filter(d => !dueNext(d)).map(d => `<button class="dn ddone" data-due="${d.id}">✔️ ${DUE_T[d.type].ic} ${esc(d.name)} — خلصت</button>`).join("")}`
+      ${owes().filter(d => !dueNext(d)).map(d => `<button class="dn ddone" data-due="${d.id}">✔️ ${DUE_T[d.type].ic} ${esc(d.name)} — خلصت</button>`).join("")}`
     : `<div class="empty">سجّل أي حاجة عليك: سلفة من حد، جمعية، قسط، إيجار… وأنا أفكّرك بميعادها وأحسبلك فاضل كام.</div>`}`;
   const hints = loanHints();
   if (hints.length) el.insertAdjacentHTML("afterbegin", hints.map(m => `<div class="hint">💡 «${esc(m.note || m.text)}» ${money(m.amount)} — دي سلفة من <b>${esc(loanFrom(m))}</b>؟ أحطها في «اللي عليّا» وأفكّرك ترجّعها؟
@@ -768,9 +857,12 @@ function renderDues() {
 function duesHome() {
   const el = $("#homeDues"); if (!el) return;
   const s = duesSum(), near = s.up.filter(x => !salOn(x.d) && x.nx.date && daysTo(x.nx.date) <= 3);
-  el.hidden = !near.length;
+  const back = lentList().filter(d => dueLeft(d) > 0 && d.date && daysTo(parseYmd(d.date)) <= 1);
+  el.hidden = !near.length && !back.length;
   el.innerHTML = near.map(({ d, nx }) => { const w = whenTxt(nx.date);
-    return `<button class="hdue ${w.c}" data-pay="${d.id}">${DUE_T[d.type].ic} <b>${esc(d.name)}</b> ${money(nx.amount)} <span>${w.t}</span></button>`; }).join("");
+    return `<button class="hdue ${w.c}" data-pay="${d.id}">${DUE_T[d.type].ic} <b>${esc(d.name)}</b> ${money(nx.amount)} <span>${w.t}</span></button>`; }).join("")
+    + back.map(d => `<button class="hdue in" data-back="${d.id}">💰 <b>${esc(d.name)}</b> المفروض يرجّعلك ${money(dueLeft(d))} <span>${whenTxt(parseYmd(d.date)).t}</span></button>`).join("");
+  el.querySelectorAll("[data-back]").forEach(b => b.onclick = () => lentBack(b.dataset.back));
   el.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => payDue(b.dataset.pay));
 }
 function openDue(id) {
@@ -783,7 +875,7 @@ function openDue(id) {
     const T = DUE_T[d.type], t = d.type, mon = t === "gam3eya" || t === "inst" || t === "monthly" || (t === "debt" && d.how === "monthly");
     const f = (k, lbl, type, extra) => `<label>${lbl}<input type="${type}" id="d_${k}" value="${esc(d[k] == null ? "" : d[k])}" ${extra || ""}></label>`;
     sheet(`<h3>${old ? "تعديل" : "➕ حاجة عليّا"}</h3>
-      ${old ? "" : `<div class="chips">${Object.entries(DUE_T).map(([k, x]) => `<button data-t="${k}" class="${k === t ? "on" : ""}">${x.ic} ${x.lbl}</button>`).join("")}</div>`}
+      ${old ? "" : `<div class="chips">${Object.entries(DUE_T).filter(([k]) => k !== "lent").map(([k, x]) => `<button data-t="${k}" class="${k === t ? "on" : ""}">${x.ic} ${x.lbl}</button>`).join("")}</div>`}
       <div class="form">
         ${f("name", T.who, "text", `placeholder="${T.ph}"`)}
         ${t === "debt" ? f("total", "المبلغ كله (جنيه)", "number", 'inputmode="decimal" class="amt"') +

@@ -241,3 +241,5 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .day .dh em{display:block;font-style:normal;font-size:11.5px;color:var(--ac);margin-top:4px;white-space:nowrap}
 .hb.co.ok i{background:var(--ok)}.cot.ok{background:rgba(34,197,94,.18);color:var(--ok)}
 .hint{background:rgba(255,176,32,.1);border:1px solid rgba(255,176,32,.45);border-radius:14px;padding:10px 12px;font-size:13.5px;line-height:1.7;margin-bottom:10px}.hint .btns{margin:8px 0 0}.hint b{color:var(--ac)}
+.dsum.one{grid-template-columns:1fr}.lent .drow .dpay{color:var(--ok);border-color:rgba(34,197,94,.45)}
+.hdue.in{border-color:rgba(34,197,94,.6)}.hdue.in span{color:var(--ok)}
