@@ -367,3 +367,7 @@ body{-webkit-touch-callout:none}
 .hz.fixed .hz-a{opacity:0;pointer-events:none}
 .hz.fixed .hz-fix{opacity:1;pointer-events:auto;animation:fixPop .8s ease}
 @keyframes fixPop{0%{filter:brightness(1.8)}100%{filter:none}}
+/* 3D TBT lecture subtitles */
+.w-card .w-sub{font-size:1.12rem;font-weight:700;line-height:1.9;background:rgba(255,255,255,.06);border-radius:14px;padding:12px 14px;margin:10px 0}
+.w-card .w-prog{height:6px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:8px 0 4px}
+.w-card .w-prog i{display:block;height:100%;background:linear-gradient(90deg,#facc15,#f97316);transition:width .4s}

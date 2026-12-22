@@ -4,8 +4,8 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=36';
-import { makeSound, makeLife } from './audio.js?v=36';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=37';
+import { makeSound, makeLife, makeVoice } from './audio.js?v=37';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -343,7 +343,8 @@ export async function startSolar(o) {
   }
   // ---- admin area ----
   const permitPos = { x: -24, z: 233 }, TBTP = { x: -30, z: 210 };
-  for (let i = 0; i < 8; i++) { const a = -1.1 + i * .3, x = -30 + Math.sin(a) * 6, z = 206 - Math.cos(a) * 6; const p = worker({ shirt: [0x334155, 0x1e3a8a, 0x3f3f46, 0x0f766e][i % 4], vest: i % 2 ? 0xff7a00 : 0xd4f000, helmet: [0x1d4ed8, 0xf8fafc, 0xffc21a][i % 3], mask: i === 1 }, x, 0, z, 0, 'idle'); faceTo(p, -30, 206); }
+  const tbtCrowd = [];
+  for (let i = 0; i < 8; i++) { const a = -1.1 + i * .3, x = -30 + Math.sin(a) * 6, z = 206 - Math.cos(a) * 6; const p = worker({ shirt: [0x334155, 0x1e3a8a, 0x3f3f46, 0x0f766e][i % 4], vest: i % 2 ? 0xff7a00 : 0xd4f000, helmet: [0x1d4ed8, 0xf8fafc, 0xffc21a][i % 3], mask: i === 1 }, x, 0, z, 0, 'idle'); faceTo(p, -30, 206); tbtCrowd.push(p); }
   const tbtLead = worker({ shirt: 0x7f1d1d, vest: 0xdc2626, helmet: 0x16a34a }, -30, 0, 206, 0, 'talk'); faceTo(tbtLead, -30, 199);
   box(6, 2.6, 2.4, 0xf8fafc, -78, 1.3, 234); box(6.1, .15, 2.5, 0xdc2626, -78, 2.7, 234); addSolid(-78, 234, 3.2);
   board(['العيادة والإسعاف', 'First Aid'], '#dc2626', '#fff', -70, 236, Math.PI / 2, 3, 1.2);
@@ -407,7 +408,7 @@ export async function startSolar(o) {
   const locker = (r, lx, lz) => { box(.9, 1.9, .5, 0x64748b, lx, .95, lz, r.g); box(.02, 1.7, .02, 0x111827, lx, .95, lz - .26, r.g, false); addSolid(r.cx + lx, r.cz + lz, .5); };
   const sitter = (r, lx, lz, ry, o = {}) => worker({ shirt: [0x334155, 0x1e3a8a, 0x7c2d12, 0x0f766e, 0x7c3aed][Math.random() * 5 | 0], vest: o.vest === undefined ? null : o.vest, helmet: o.helmet === undefined ? null : o.helmet }, r.cx + lx, o.y === undefined ? .1 : o.y, r.cz + lz, ry, o.pose || 'sit');
   const talkers = []; const talkAt = (p, fn, rr = 2.6) => talkers.push({ p, fn, r: rr });
-  const chat = (ic, who, lines) => { let i = Math.random() * lines.length | 0; return () => { i = (i + 1) % lines.length; S('click'); say(`${ic} <b>${who}:</b> «${lines[i]}»`, 4200); }; };
+  const chat = (ic, who, lines) => { let i = Math.random() * lines.length | 0; return () => { i = (i + 1) % lines.length; S('click'); const d = VOICE.talk(lines[i]); say(`${ic} <b>${who}:</b> «${lines[i]}»`, Math.max(4200, d * 1000 + 800)); }; };
 
   // ---- site offices: sub-contractor (الرمال للمقاولات) and main contractor (شمس للطاقة) ----
   const OFFS = [
@@ -932,19 +933,29 @@ export async function startSolar(o) {
   let sig = null;
   function officeTalk(k) { const O = OFFS[k], m = curMis();
     if (sig && m && m.id === 'permit') {
-      if (k !== sig.i) { sig.mist++; S('bad'); buzz(40); say(`${O.ic} <b>${O.who}:</b> «${k < sig.i ? 'أنا مضيت خلاص يا هندسة 😄 روح للي بعدي.' : `لأ يا هندسة، لازم إمضاء <b>${OFFS[sig.i].role}</b> الأول. الترتيب مهم!`}»`, 4800); return; }
+      if (k !== sig.i) { sig.mist++; S('bad'); buzz(40); const ln = k < sig.i ? 'أنا مضيت خلاص يا هندسة 😄 روح للي بعدي.' : `لأ يا هندسة، لازم إمضاء <b>${OFFS[sig.i].role}</b> الأول. الترتيب مهم!`; VOICE.talk(ln); say(`${O.ic} <b>${O.who}:</b> «${ln}»`, 4800); return; }
       paused = true; actBtn.classList.remove('on');
-      askOne(O.ic, `${O.who} · ${O.role}`, O.q[0], O.q[1], O.q[2], sc => { sig.sc.push(sc); sig.i++; tone(880, .08, 'sine', .05);
-        if (sig.i >= 4) { const all = sig.sc, mist = sig.mist; sig = null; permit = true; resume(); completeMission(Math.max(0, all.reduce((a, b) => a + b, 0) / all.length - mist * .1), '✅ <b>التصريح اتعتمد بالـ 4 إمضاءات</b> واتعلق في مكان الشغل. المعدات اشتغلت!'); }
+      VOICE.talk(O.q[0]); askOne(O.ic, `${O.who} · ${O.role}`, O.q[0], O.q[1], O.q[2], sc => { VOICE.stop(); sig.sc.push(sc); sig.i++; tone(880, .08, 'sine', .05);
+        if (sig.i >= 4) { const all = sig.sc, mist = sig.mist; sig = null; permit = true; crewToWork(); resume(); completeMission(Math.max(0, all.reduce((a, b) => a + b, 0) / all.length - mist * .1), '✅ <b>التصريح اتعتمد بالـ 4 إمضاءات</b> واتعلق في مكان الشغل. المعدات اشتغلت!'); }
         else { resume(); say(`✍️ <b>${O.who}</b> مضى (${sig.i}/4). روح للإمضاء اللي بعده.`, 3200); } });
       return; }
     if (m && m.id === 'close' && k === 3) { closeFlow(); return; }
-    S('click'); O.ci = ((O.ci || 0) + 1) % O.chat.length; say(`${O.ic} <b>${O.who}:</b> «${O.chat[O.ci]}»`, 4200);
+    S('click'); O.ci = ((O.ci || 0) + 1) % O.chat.length; const d = VOICE.talk(O.chat[O.ci]); say(`${O.ic} <b>${O.who}:</b> «${O.chat[O.ci]}»`, Math.max(4200, d * 1000 + 800));
+  }
+  // the TBT lecture: the supervisor talks (real voice + subtitles), the crew listens; skip button
+  function lecture(next) {
+    const L = VOICE.tbt(DN); if (!L.length) { next(); return; }
+    let i = -1, tm = 0, done = false; VOICE.load(L.map(x => x[0]));
+    const fin = () => { if (done) return; done = true; clearTimeout(tm); VOICE.stop(); npcOf(tbtLead).pose = 'talk'; next(); };
+    const step = () => { if (done) return; if (++i >= L.length) { fin(); return; } const [f, d, t] = L[i];
+      showPanel(`<div class="w-badge">🎤</div><h3>محاضرة الـ TBT · المشرف بيتكلم</h3><p class="w-sub">«${t}»</p><div class="w-prog"><i style="width:${(i + 1) / L.length * 100}%"></i></div><small>${i + 1}/${L.length} · العمال سامعين ومركّزين 👂</small><div class="w-row"><button class="btn ghost" id="w-skip">تخطي ⏭</button></div>`);
+      $('#w-skip').onclick = fin; VOICE.load([f]).then(() => { if (done) return; const src = VOICE.play(f, tbtLead, { ref: 8, max: 80 }); tm = setTimeout(step, (d + .45) * 1000); }); };
+    step();
   }
   function permitFlow() {
     paused = true; const sc = [];
     const s1 = () => askOne('👷', '1/3 · محاضرة TBT', `📅 اليوم ${DN}. العمال متجمعين قبل الشغل. شغل النهارده: <b>${DAY.work}</b>. أنهي موضوع للـ TBT؟`, DAY.tbt,
-      'الـ TBT لازم يكون عن مخاطر شغل النهارده نفسه، قصير (10–15 دقيقة)، وكل العمال يمضوا في كشف الحضور.', s => { sc.push(s); s2(); });
+      'الـ TBT لازم يكون عن مخاطر شغل النهارده نفسه، قصير (10–15 دقيقة)، وكل العمال يمضوا في كشف الحضور.', s => { sc.push(s); lecture(s2); });
     const s2 = () => askOne('⚖️', '2/3 · تقييم المخاطر (Risk Assessment)', DAY.q2[0], DAY.q2[1], DAY.q2[2], s => { sc.push(s); s3(); });
     const s3 = () => askMulti('📎', '3/3 · مرفقات التصريح', 'إيه اللي لازم يتربط مع تصريح العمل (PTW)؟',
       [['تقييم المخاطر (Risk Assessment)', 1], ['طريقة العمل (Method Statement)', 1], ['محضر الـ TBT وكشف الحضور', 1], ['قوائم فحص المعدات وشهادات المعايرة', 1], ['شهادات كفاءة السواقين والعمال', 1], ...DAY.att, ['فاتورة السولار', 0], ['كشف المرتبات', 0]],
@@ -952,7 +963,7 @@ export async function startSolar(o) {
     const s4 = () => askOrder('✍️', '4/4 · إمضاءات التصريح', 'دوس على الإمضاءات <b>بالترتيب الصح</b>:',
       ['مهندس التنفيذ – مقاول الباطن', 'مسؤول السلامة – مقاول الباطن', 'مهندس التنفيذ – المقاول الرئيسي', 'مسؤول السلامة – المقاول الرئيسي'],
       'مقاول الباطن بيطلب ويراجع (التنفيذ ثم السلامة)، وبعدين المقاول الرئيسي يصدّق (التنفيذ ثم السلامة تعتمد).', s => { sc.push(s); done(); });
-    const done = () => { permit = true; resume(); completeMission(sc.reduce((a, b) => a + b, 0) / sc.length, '✅ <b>التصريح اتعتمد</b> والشغل بدأ في البلوكات. المعدات اشتغلت!'); };
+    const done = () => { permit = true; crewToWork(); resume(); completeMission(sc.reduce((a, b) => a + b, 0) / sc.length, '✅ <b>التصريح اتعتمد</b> والشغل بدأ في البلوكات. المعدات اشتغلت!'); };
     const startSig = sc => { sig = { i: 0, sc, mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; m.d = 'التصريح جاهز. ادخل المكاتب وخد الـ 4 إمضاءات بالترتيب الصح.'; resume();
       say('📝 <b>التصريح جاهز للإمضاء.</b> خده على <b>المكاتب</b> (جنب البوابة)، ادخل كل مكتب واتكلم مع المسؤول 💬 وخد إمضاءه <b>بالترتيب الصح</b>.', 6500); };
     s1();
@@ -1372,7 +1383,7 @@ export async function startSolar(o) {
         if (ov) { overT += dt; if (overT > 2 && !overFlag) { overFlag = true; fine(`سرعة ${Math.round(kmh)} في ${zn.n} (المسموح ${zn.lim})`, 'جهاز الـ IVMS سجّل السرعة. السرعات: أسفلت 80، مدق 60، حرم الموقع 40، جوه الموقع 20. السرعة في الرمل بتقلب العربية.'); } if (Math.random() < dt * 2) tone(980, .08, 'square', .04); }
         else { overT = 0; if (kmh < zn.lim) overFlag = false; }
         if (fogK > .6 && !lights && kmh > 5) { fogNoLightT += dt; if (fogNoLightT > 6 && !fogFined) { fogFined = true; fine('سايق في الشبورة من غير نور', 'في الشبورة: شغّل النور والفلاشر، هدّي السرعة، وسيب مسافة كبيرة بينك وبين اللي قدامك.'); } }
-        if (Math.abs(kmh) > 4) for (const h of humans) { if (!h.alive) continue; const d = Math.hypot(car.position.x - h.p.position.x, car.position.z - h.p.position.z);
+        if (Math.abs(kmh) > 4) for (const h of humans) { if (!h.alive || !h.p.visible) continue; const d = Math.hypot(car.position.x - h.p.position.x, car.position.z - h.p.position.z);
           if (d < 2.1 && Math.abs(kmh) > 7) { accident(h, Math.abs(kmh)); break; }
           if (d < 4.2 && Math.abs(kmh) > 12 && nmCD <= 0) { nmCD = 25; nearMissPlayer(); break; } }
       } else {
@@ -1391,7 +1402,7 @@ export async function startSolar(o) {
         if (Math.hypot(pp.x - rig.position.x, pp.z - rig.position.z) < 7 && permit) { warnEl.textContent = '⚠️ إنت جوه منطقة ماكينة البايلات!'; warnEl.classList.add('on'); if (Math.random() < dt * .7) hurt(25, '🔨 حاجة طارت من ماكينة البايلات!', 'منطقة الأقماع ممنوع الدخول فيها (Exclusion zone).'); } else warnEl.classList.remove('on');
         $('.w-kmh b').textContent = '🚶'; $('.w-zone').textContent = zn.n; $('.w-speed').classList.remove('over');
       }
-      if (!greeted && ref.z < 262 && ref.z > 240 && Math.abs(ref.x) < 12) { greeted = true; say('👮 الأمن: <b>أهلًا!</b> اتفضل، وخلي بالك السرعة جوه 20.', 3200); }
+      if (!greeted && ref.z < 262 && ref.z > 240 && Math.abs(ref.x) < 12) { greeted = true; VOICE.talk('أهلًا! اتفضل، وخلي بالك السرعة جوه 20.'); say('👮 الأمن: <b>أهلًا!</b> اتفضل، وخلي بالك السرعة جوه 20.', 3200); }
       // missions
       if (misDelay > 0) { misDelay -= dt; if (misDelay <= 0) startMission(); }
       const m = misDelay > 0 ? null : curMis();
@@ -1402,7 +1413,7 @@ export async function startSolar(o) {
       const slow = !inCar || Math.abs(speed) * 3.6 < 6;
       actFn = null; let label = '';
       if (m && m.at && misDelay <= 0) { const d = Math.hypot(ref.x - m.at.x, ref.z - m.at.z);
-        if (d < m.r) { if (m.id === 'storm') { const l = drill ? drill.left : 0; drill = null; stormAsk(clamp(l / m.timed + .5, 0, 1)); } else if (m.auto) { const sc = m.id === 'arrive' ? (mine.length ? .5 : 1) : clamp(drill ? drill.left / m.timed + .5 : 1, 0, 1); const note = m.id === 'drill' ? '✅ وصلت نقطة التجمع. هنا بيتعمل <b>عدّ للأفراد (Head count)</b> ومحدش يرجع غير بإذن.' : '✅ وصلت الموقع. روح مكتب التصاريح (علامة P).'; drill = null; completeMission(sc, note); }
+        if (d < m.r) { if (m.id === 'storm') { const l = drill ? drill.left : 0; drill = null; stormAsk(clamp(l / m.timed + .5, 0, 1)); } else if (m.auto) { const sc = m.id === 'arrive' ? (mine.length ? .5 : 1) : clamp(drill ? drill.left / m.timed + .5 : 1, 0, 1); const note = m.id === 'drill' ? '✅ وصلت نقطة التجمع. هنا بيتعمل <b>عدّ للأفراد (Head count)</b> ومحدش يرجع غير بإذن.' : '✅ وصلت الموقع. النجمة ⭐ هتوديك خطوة بخطوة.'; drill = null; completeMission(sc, note); }
           else if (slow) { if (m.foot && inCar) { if (hintCD <= 0) { hintCD = 5; say('🚶 <b>انزل من العربية</b> للمهمة دي.'); } } else { actFn = m.run; label = m.btn; } } } }
       if (!actFn && !inCar) for (const t of talkers) { if (Math.hypot(ref.x - t.p.position.x, ref.z - t.p.position.z) < t.r) { actFn = t.fn; label = '💬<span>اتكلم</span>'; break; } }
       let near = null, best = 1e9;
@@ -1412,10 +1423,11 @@ export async function startSolar(o) {
       else qMark.visible = false;
       if (label && actBtn.dataset.l !== label) { actBtn.innerHTML = label; actBtn.dataset.l = label; }
       actBtn.classList.toggle('on', !!actFn);
-      const mm = misDelay > 0 ? null : curMis();
+      const mm0 = misDelay > 0 ? null : curMis(), st = mm0 ? stepOf(mm0) : null, mm = st ? Object.assign({}, mm0, { at: st.at }) : mm0;
+      if (st && st.k !== stepKey) { stepKey = st.k; if (st.why) say(`⭐ <b>${st.t}</b><br>${st.why}`, 6000); }
       if (mm && mm.at) { misMark.visible = true; misMark.position.set(mm.at.x, 6 + Math.sin(T * 3) * .3, mm.at.z); const dx = mm.at.x - ref.x, dz = mm.at.z - ref.z, d = Math.hypot(dx, dz); arrow.visible = d > 14; const ux = dx / d, uz = dz / d, ah = inCar ? 3.3 : .3, aw = inCar ? 1.6 : 3.6; if (arrow.userData.dt !== !inCar) { arrow.userData.dt = !inCar; arrow.children.forEach(c => c.material.depthTest = !inCar); } arrow.position.set(ref.x + ux * aw, ah + Math.sin(T * 4) * .12, ref.z + uz * aw); arrow.scale.setScalar(inCar ? 1.15 : .75); arrow.rotation.y = Math.atan2(dx, dz); }
       else { misMark.visible = false; arrow.visible = false; }
-      if ((misT += dt) > .25) { misT = 0; $('.w-mis b').textContent = mm ? `🎯 ${mm.t}` : (curMis() ? '🎯 …' : '🎯 خلصت المهمات'); $('.w-mis small').textContent = !mm ? '' : mm.id === 'patrol' ? `${found}/${mm.goal} مخالفات` : mm.at ? `${Math.round(Math.hypot(ref.x - mm.at.x, ref.z - mm.at.z))} متر${drill && mm.timed ? ` · ⏱️ ${Math.ceil(drill.left)} ث` : ''}` : ''; }
+      if ((misT += dt) > .25) { misT = 0; $('.w-mis b').textContent = mm ? `🎯 ${st && st.t || mm.t}` : (curMis() ? '🎯 …' : '🎯 خلصت المهمات'); $('.w-mis small').textContent = !mm ? '' : mm.id === 'patrol' ? `${found}/${mm.goal} مخالفات${mm.at ? ` · ${Math.round(Math.hypot(ref.x - mm.at.x, ref.z - mm.at.z))} متر` : ''}` : mm.at ? `${Math.round(Math.hypot(ref.x - mm.at.x, ref.z - mm.at.z))} متر${drill && mm.timed ? ` · ⏱️ ${Math.ceil(drill.left)} ث` : ''}` : ''; }
       $('#w-time').textContent = new Date(performance.now() - t0).toISOString().substr(14, 5);
     }
 
@@ -1435,8 +1447,28 @@ export async function startSolar(o) {
     animeLOD(camera, dt);
     renderer.render(scene, camera);
   }
+
+  // ---- the star ⭐ leads step by step: where to go now, and why (permit = TBT → 4 offices in order, patrol = nearest block with violations left)
+  const SIG_WHY = ['مقاول الباطن هو اللي بيطلب التصريح، فمهندس التنفيذ بتاعه يمضي الأول: يأكد الشغل والمكان والوقت.', 'مسؤول سلامة مقاول الباطن يراجع الـ TBT وتقييم المخاطر والمرفقات قبل ما يمضي.', 'مهندس تنفيذ المقاول الرئيسي يتأكد إن مفيش شغلانتين بيضاربوا في بعض (SIMOPS).', 'مسؤول سلامة المقاول الرئيسي هو آخر إمضاء: بيعتمد التصريح ويبقى ساري.'];
+  const MIS_WHY = { equip: 'أي معدة جديدة لازم تتفحص وتاخد استيكر قبل ما تشتغل في الموقع.', nearmiss: 'البلاغ لازم يتشاف في مكانه بسرعة: نأمّن المكان ونعرف السبب.', heat: 'الإجهاد الحراري خطر على الحياة: لازم توصله بسرعة (بس بالسرعة المقررة).', drill: 'في الطوارئ كله يروح نقطة التجمع عشان العدّ (Head count).', spill: 'التسريب لازم يتوقف ويتحاصر قبل ما يكبر أو يولّع.', fire: 'الحريقة الصغيرة بتتطفي في أول دقيقة، بعدها بتكبر.', firstaid: 'الجرح اللي بينزف محتاج إسعاف أولي فورًا.', storm: 'في العاصفة الشغل يقف والكل يروح المظلة لحد ما تعدّي.', close: 'التصريح صالح للوردية بس، ولازم يتقفل آخر اليوم بعد ما تتأكد إن المكان آمن.', arrive: 'يومك بيبدأ من البوابة: أول حاجة TBT مع العمال وبعدين التصريح.' };
+  let stepKey = '';
+  function stepOf(m) {
+    if (m.id === 'permit') { if (sig) { const k = sig.i; return { k: 'sig' + k, at: { x: OFFS[k].x, z: 238 }, t: `إمضاء ${k + 1}/4: ${OFFS[k].role}`, why: `ادخل مكتب <b>${OFFS[k].who}</b> واتكلم معاه 💬. ${SIG_WHY[k]}` }; }
+      return { k: 'tbt', at: TBTP, t: 'روح تجمّع الـ TBT', why: 'العمال مستنيينك جنب المكاتب. <b>مفيش حد بيدخل البلوكات قبل الـ TBT والتصريح</b>: المحاضرة الأول عشان كل واحد يعرف مخاطر شغل النهارده.' }; }
+    if (m.id === 'patrol') { let best = null, bd = 1e9; const r = refPos();
+      for (const it of items) { if (!it.bad || it.done || it.hidden || !(permit || it.free)) continue; const p = posOf(it), d = Math.hypot(p.x - r.x, p.z - r.z); if (d < bd) { bd = d; best = p; } }
+      if (!best) return { k: 'patrol-', t: m.t };
+      const b = BLOCKS.find(b => best.x >= b.x1 && best.x <= b.x2 && best.z >= b.z1 && best.z <= b.z2);
+      return b ? { k: 'patrol' + b.n, at: { x: (b.x1 + b.x2) / 2, z: (b.z1 + b.z2) / 2 }, t: `فتّش بلوك ${b.n} (${b.t})`, why: `لسه فيه مخالفات في <b>بلوك ${b.n}</b>. لف فيه على رجلك وافحص 🔍 أي حاجة شاكك فيها.` }
+        : { k: 'patrol-' + Math.round(best.x / 40) + Math.round(best.z / 40), at: best, t: 'فتّش المنطقة دي', why: 'فيه مخالفات لسه هنا. قرّب وافحص 🔍.' }; }
+    return { k: m.id, at: m.at, t: m.t, why: MIS_WHY[m.id] };
+  }
+  // ---- nobody works in the blocks before the TBT + permit: the crew shows up there once the permit is signed
+  const crew = []; for (const n of npcs) { const o = n.p || n.g; if (o && o.visible && o.position.z < 165 && o.position.z > -400) { o.visible = false; crew.push(o); } }
+  function crewToWork() { if (!crew.length) return; crew.forEach(o => { o.visible = true; }); crew.length = 0; tbtCrowd.forEach(p => { p.visible = false; }); say('👷 <b>العمال خلصوا الـ TBT واتوزعوا على البلوكات</b>، والشغل بدأ.', 4200); }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=36' });
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=37' });
+  const VOICE = makeVoice(SND, '?v=37');
   SND.load(['vox', 'eng_start', 'door_open', 'door_close', 'horn', 'horn_truck', 'steps', 'steps_hard', 'pile', 'hammer']);
   const sAmb = SND.loop('site_amb', null, { vol: .22 }), sWind = SND.loop('wind', null, { vol: .3 }), sStorm = SND.loop('storm', null, { vol: .9, on: false }), sBell = SND.loop('bell', null, { vol: .35, on: false });
   const sIdle = SND.loop('eng_idle', car, { vol: .55, ref: 5, max: 90, on: false }), sDrive = SND.loop('eng_drive', car, { vol: 0, ref: 5, max: 90, on: false }), sTire = SND.loop('tires', car, { vol: 0, ref: 4, max: 70, on: false });
@@ -1450,7 +1482,7 @@ export async function startSolar(o) {
   let sirenT = 0, bellT = 0, revT = 0, pileK = -1, stepK = -1, engOn = false, engDelay = 0; const carLast = car.position.clone();
   SND.loop('crowd_ar', { x: -22, y: 1.2, z: 1492 }, { vol: .55, ref: 4, max: 32 });
   const sTbt = SND.loop('crowd_ar', TBTP, { vol: .3, ref: 4, max: 26, y: 1.4 });
-  const LIFE = makeLife({ THREE, scene, SND, people: () => npcs.flatMap(n => n.p ? [n.p] : n.ps || (n.g ? [n.g] : [])), me: () => inCar ? null : player, busy: () => paused });
+  const LIFE = makeLife({ THREE, scene, SND, VOICE, people: () => npcs.flatMap(n => n.p ? [n.p] : n.ps || (n.g ? [n.g] : [])), me: () => inCar ? null : player, busy: () => paused });
   function updSnd(dt) {
     LIFE.update(dt); sTbt.mute(permit);
     const fz = refPos().z, onSite = fz < 262;
@@ -1490,6 +1522,6 @@ export async function startSolar(o) {
     root.remove(); document.body.classList.remove('in-world');
   }
   return {
-    _dbg: { get paused() { return paused; }, hi: () => LIFE.say(tbtLead, "صباح الفل يا هندسة ☀️"), snd: () => SND.live(), heat: () => heatPickup(), get evac() { return evac ? evac.length : 0; }, ev: () => evac && evac.map(e => [Math.round(e.n.p.position.x), Math.round(e.n.p.position.z), !!e.n.walking, Math.round(e.x), Math.round(e.z)]), pair: () => { const v = npcs.filter(n => n.kind === 'pose' && n.p.visible && n.p.parent === scene && Math.abs(n.p.position.z) < 240); for (const a of v) for (const b of v) if (a !== b && a.p.position.distanceTo(b.p.position) < 5) return [a.p.position.x, a.p.position.z]; return null; }, amb: () => [amb.position.x, amb.position.z], near: (x, z, r) => npcs.filter(n => n.p && n.p.visible && Math.hypot(n.p.position.x - x, n.p.position.z - z) < r).length, hw: () => [heatW, heatB].map(g => [Math.round(g.position.x), Math.round(g.position.z), g.visible, npcOf(g).pose]),  car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; }, setMission: i => { mi = i; misDelay = 0; if (i > 1) permit = true; startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
+    _dbg: { lec: () => { paused = true; lecture(resume); }, get paused() { return paused; }, hi: () => LIFE.say(tbtLead, "صباح الفل يا هندسة ☀️"), snd: () => SND.live(), heat: () => heatPickup(), get evac() { return evac ? evac.length : 0; }, ev: () => evac && evac.map(e => [Math.round(e.n.p.position.x), Math.round(e.n.p.position.z), !!e.n.walking, Math.round(e.x), Math.round(e.z)]), pair: () => { const v = npcs.filter(n => n.kind === 'pose' && n.p.visible && n.p.parent === scene && Math.abs(n.p.position.z) < 240); for (const a of v) for (const b of v) if (a !== b && a.p.position.distanceTo(b.p.position) < 5) return [a.p.position.x, a.p.position.z]; return null; }, amb: () => [amb.position.x, amb.position.z], near: (x, z, r) => npcs.filter(n => n.p && n.p.visible && Math.hypot(n.p.position.x - x, n.p.position.z - z) < r).length, hw: () => [heatW, heatB].map(g => [Math.round(g.position.x), Math.round(g.position.z), g.visible, npcOf(g).pose]),  car, items, tp: (x, z, h = Math.PI) => { car.position.set(x, 0, z); heading = h; speed = 0; if (!inCar) { inCar = true; player.visible = false; hud(); } }, held: () => movers.filter(n => n.held).length, hurtMe: () => { hurtCD = 0; hurt(200, '💥 المعدة خبطتك!', 'test'); }, get hp() { return hp; }, mv: () => movers.map(n => [Math.round(n.g.position.x), Math.round(n.g.position.z)]), permitOk: () => { permit = true; crewToWork(); }, setMission: i => { mi = i; misDelay = 0; if (i > 1) { permit = true; crewToWork(); } startMission(); }, get mi() { return mi; }, accidentAt: () => accident(humans.find(h => h.alive), 25), inspect: id => inspect(items.find(i => i.id === id)), foot: (x, z, y = 0) => { inCar = false; speed = 0; player.visible = true; player.position.set(x, 0, z); yaw = y; hud(); }, get carPos() { return car.position; }, get viol() { return VIOL; }, sigStart: () => { sig = { i: 0, sc: [1, 1, 1], mist: 0 }; const m = curMis(); m.at = OFF_MID; m.r = 0; }, get room() { return inRoom && inRoom.name; }, get sig() { return sig && sig.i; }, offs: () => OFFS.map(O => [O.p.position.x, O.p.position.z]), get call() { return !!call; }, fix: id => OB[id].fix(), get pos() { return [player.position.x, player.position.z]; }, xyz: id => { const g = { rp, r2, ex, pLoad }[id]; return [g.position.x.toFixed(1), g.position.z.toFixed(1), g.rotation.y.toFixed(2)]; } },
     stop, back() { if (panel.classList.contains('on')) { const b = $('#w-back') || $('#w-res'); if (b && !over) b.click(); return true; } pauseMenu(); return true; } };
 }

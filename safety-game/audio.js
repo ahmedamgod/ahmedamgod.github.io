@@ -58,7 +58,7 @@ export function makeSound({ THREE, ac, v = '' }) {
 //   makeLife({ THREE, scene, SND, people: () => [Object3D], me: () => Object3D|null (player on foot, null in a car), busy: () => bool })
 const VOX = [[0, .32], [1, .14], [2, .16], [3, .1], [4, .1], [5, .1], [6, .08]];
 const HI = ['صباح الفل يا هندسة ☀️', 'أهلًا يا باشمهندس 👋', 'منوّر الموقع يا هندسة', 'صباح الخير يا ريس 🙌', 'إزيك يا هندسة؟ كله تمام 👍', 'اتفضل يا هندسة، إحنا لابسين كل حاجة 😄', 'صباحو يا هندسة ☕', 'ربنا يقويك يا هندسة 💪', 'أهلًا وسهلًا يا هندسة', 'نهارك فل يا باشا 🌞'];
-export function makeLife({ THREE, scene, SND, people, me, busy = () => false }) {
+export function makeLife({ THREE, scene, SND, people, me, busy = () => false, VOICE = null }) {
   const V = new THREE.Vector3(), Q = new THREE.Vector3(), seen = new Map(), bubbles = [];
   let voxT = 4 + Math.random() * 4, hiCD = 3, T = 0;
   const vis = o => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
@@ -81,7 +81,7 @@ export function makeLife({ THREE, scene, SND, people, me, busy = () => false }) 
       const P = people();
       // greetings: walk past someone (once a minute each)
       if ((hiCD -= dt) <= 0 && m) { let best = null, bd = 3.4; for (const p of P) { if (!vis(p)) continue; p.getWorldPosition(V); const d = Math.hypot(V.x - Q.x, V.z - Q.z); if (d < bd && T - (seen.get(p) || -99) > 60) { bd = d; best = p; } }
-        if (best) { seen.set(best, T); hiCD = 7 + Math.random() * 5; say(best, HI[Math.random() * HI.length | 0]); } else hiCD = .3; }
+        if (best) { seen.set(best, T); hiCD = 7 + Math.random() * 5; const k = Math.random() * HI.length | 0; say(best, HI[k]); if (VOICE) VOICE.hi(k, best); } else hiCD = .3; }
       // a cough or a laugh from someone near you
       if ((voxT -= dt) <= 0) { voxT = 5 + Math.random() * 8; const cam = m ? Q : null;
         const near = P.filter(p => { if (!vis(p)) return false; if (!cam) return true; p.getWorldPosition(V); return Math.hypot(V.x - cam.x, V.z - cam.z) < 28; });
@@ -89,5 +89,24 @@ export function makeLife({ THREE, scene, SND, people, me, busy = () => false }) 
           SND.play('vox', near[Math.random() * near.length | 0], { offset: k * 2, dur: 1.9, vol: .75, ref: 3, max: 35, y: 1.6, rate: .94 + Math.random() * .12 }); } }
     },
     stop() { bubbles.forEach(b => scene.remove(b.s)); bubbles.length = 0; },
+  };
+}
+
+// ---- spoken lines (natural Egyptian neural voices, rendered once into snd/v/*.mp3; snd/v/index.json maps the text to its file)
+//   VOICE.talk(text, src) plays the recording of that exact line if there is one (returns its length in s, or 0)
+//   VOICE.hi(k, person) = greeting k in one of 3 voices · VOICE.tbt(day) = [[file, dur, text]…] lecture sentences
+export const vKey = t => String(t).replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+export function makeVoice(SND, v = '') {
+  let man = null, cur = null;
+  const ready = fetch('snd/v/index.json' + v).then(r => r.json()).then(j => { man = j; }).catch(() => {});
+  const stop = () => { if (cur) { try { cur.stop(); } catch (e) {} cur = null; } };
+  const play = (f, src, o = {}) => { stop(); const s = SND.play('v/' + f, src, Object.assign({ vol: 1, ref: 5, max: 60, y: 1.6 }, o)); cur = s || null; return s; };
+  return {
+    ready, stop,
+    load: fs => SND.load(fs.map(f => 'v/' + f)),
+    talk(text, src) { if (!man) return 0; const e = man.talk[vKey(text)]; if (!e) return 0; SND.load(['v/' + e[0]]).then(() => play(e[0], src)); return e[1]; },
+    hi(k, p) { const f = `hi${k}_${['w1', 'w2', 'w3'][Math.random() * 3 | 0]}`; SND.load(['v/' + f]).then(() => SND.play('v/' + f, p, { vol: 1, ref: 4, max: 30, y: 1.6, rate: .97 + Math.random() * .06 })); },
+    tbt: day => (man && man.tbt[day]) || [],
+    play,
   };
 }
