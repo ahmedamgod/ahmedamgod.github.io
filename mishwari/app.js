@@ -103,6 +103,7 @@ const forCompany = m => /شرك/.test(norm((m.text || "") + " " + (m.note || "")
 /** Voice notes: sort them better (advance, company, finer kind). Not after you edited it yourself. */
 const isGam3eya = m => /جمعي/.test(norm((m.text || "") + " " + (m.note || "")));
 function autoSort(m) {
+  if (!m.w) { const w = guessWal(m); if (w) m.w = w; } // «دفعت بفودافون كاش» → that wallet
   if (lentTo(m)) { m.kind = "out"; m.cat = "lent"; m.co = 0; return m; } // «سلفت محمود 500» = I lent it (the hint asks to track it)
   if (isAdvance(m)) { m.kind = "in"; m.cat = "advance"; return m; }
   // جمعية paid = taken off the salary (not your pocket); جمعية got = money in
@@ -469,37 +470,98 @@ function netHTML(p, w, short) {
     <div class="ml big2"><span>هيفضل معاك</span><span style="color:${net < 0 ? "#f87171" : "var(--ok)"}">${net < 0 ? "−" : ""}${money(Math.abs(net))}</span></div>
     ${net < 0 ? '<div class="ml mut"><span>⚠️ التزاماتك أكتر من المرتب الشهر ده</span><span></span></div>' : ""}</div>`;
 }
-/* Wallet: S.cash = what you had at S.cashAt; every money in / out after that moves it (deductions don't, they're on the salary). */
+/* Wallets: where the money is. «cash» = in your hand (its count is S.cash at S.cashAt, kept from before wallets);
+ * others in S.wal [{id, ic, name, base, at}]. Each money entry has m.w (wallet id, empty = cash);
+ * kind "move" = moved m.amount from m.w to m.w2 (withdraw from Vodafone Cash, put cash in InstaPay…): not income, not spending. */
+const WAL_T = [["vf", "📱", "فودافون كاش"], ["insta", "⚡", "InstaPay"], ["bank", "🏦", "البنك / الكارت"], ["et", "📲", "اتصالات / أورنج كاش"], ["other", "👛", "محفظة تانية"]];
+const WAL_RX = { vf: /فودافون|فودا|محفظه/, insta: /انستا|instapay|insta/i, bank: /بنك|فيزا|كارت|ماكينه|atm|البطاقه/i, et: /اتصالات|اورنج|وي باي|we pay/i };
 const mTime = m => +String(m.id).slice(1) || parseYmd(m.date).getTime();
-function cashNow() {
-  if (S.cash == null || S.cash === "") return null;
-  return moneyList.reduce((a, m) => mTime(m) <= (S.cashAt || 0) ? a : m.kind === "in" ? a + (+m.amount || 0) : m.kind === "out" ? a - (+m.amount || 0) : a, +S.cash);
+const wallets = () => [{ id: "cash", ic: "💵", name: "كاش في إيدي", base: S.cash, at: S.cashAt || 0 }].concat(S.wal || []);
+const walOf = id => wallets().find(x => x.id === (id || "cash")) || wallets()[0];
+const isSet = x => x.base != null && x.base !== "";
+function walBal(x) {
+  if (!isSet(x)) return null; const id = x.id;
+  return moneyList.reduce((a, m) => { if (mTime(m) <= (x.at || 0)) return a; const a0 = +m.amount || 0, w = m.w || "cash";
+    if (m.kind === "move") return a + (m.w2 === id ? a0 : 0) - (w === id ? a0 : 0);
+    if (w !== id) return a; return m.kind === "in" ? a + a0 : m.kind === "out" ? a - a0 : a; }, +x.base);
 }
-function setCash() {
-  const cw = cashNow();
-  sheet(`<h3>💵 معاك كام دلوقتي؟</h3>
-    <div class="form"><label>عدّ الفلوس اللي في جيبك / المحفظة<input type="number" id="cashAmt" inputmode="decimal" class="amt" value="${cw == null ? "" : Math.round(cw)}" placeholder="0"></label>
-    <small class="mut">من دلوقتي أي فلوس تدخل أو تخرج هتتحسب عليها لوحدها. لو حسيت إنها مش مظبوطة، عدّ تاني واكتب الرقم.</small></div>
-    <div class="btns"><button class="btn pri" id="cashOk">💾 حفظ</button></div><button class="btn wide" id="cashNo">إغلاق</button>`);
+/** Total money you have (all wallets that have a count), null if none. */
+function cashNow() { const s = wallets().filter(isSet); return s.length ? s.reduce((a, x) => a + walBal(x), 0) : null; }
+/** «دفعت بفودافون كاش» → that wallet, if he has it. */
+function guessWal(m) {
+  const t = norm((m.text || "") + " " + (m.note || "")); if (!/[^\s]/.test(t)) return "";
+  for (const x of S.wal || []) if (t.includes(norm(x.name)) || (WAL_RX[x.t] && WAL_RX[x.t].test(t))) return x.id;
+  return "";
+}
+function setCash(id) {
+  const x = walOf(id), b = walBal(x);
+  sheet(`<h3>${x.ic} ${esc(x.name)}: فيها كام دلوقتي؟</h3>
+    <div class="form"><label>${x.id === "cash" ? "عدّ الفلوس اللي في جيبك" : "افتح المحفظة / التطبيق وشوف الرصيد"}<input type="number" id="cashAmt" inputmode="decimal" class="amt" value="${b == null ? "" : Math.round(b)}" placeholder="0"></label>
+    <small class="mut">من دلوقتي أي فلوس تدخل أو تخرج منها هتتحسب عليها لوحدها. لو حسيت إنها مش مظبوطة، اكتب الرقم الصح تاني.</small></div>
+    <div class="btns"><button class="btn pri" id="cashOk">💾 حفظ</button>${x.id !== "cash" ? '<button class="btn dan" id="walDel">🗑️ شيلها</button>' : ""}</div><button class="btn wide" id="cashNo">إغلاق</button>`);
   $("#cashNo").onclick = closeSheet;
   $("#cashOk").onclick = () => {
     const v = parseFloat($("#cashAmt").value);
     if (!(v >= 0)) return toast("اكتب المبلغ");
-    S.cash = v; S.cashAt = Date.now(); saveS(); closeSheet(); renderAll(); toast("تمام ✅ هحسبهالك أول بأول");
+    if (x.id === "cash") { S.cash = v; S.cashAt = Date.now(); } else { const w = S.wal.find(y => y.id === x.id); w.base = v; w.at = Date.now(); }
+    saveS(); closeSheet(); renderAll(); toast("تمام ✅ هحسبهالك أول بأول");
   };
+  if ($("#walDel")) $("#walDel").onclick = () => { if (!confirm("تشيل «" + x.name + "»؟ (الفلوس اللي اتسجلت عليها هتتحسب كاش)")) return; S.wal = S.wal.filter(y => y.id !== x.id); saveS(); closeSheet(); renderAll(); };
   setTimeout(() => $("#cashAmt").focus(), 250);
+}
+function addWallet() {
+  let t = "vf";
+  const draw = () => { sheet(`<h3>➕ محفظة جديدة</h3>
+    <div class="form"><div class="chips">${WAL_T.map(([k, ic, n]) => `<button data-wt="${k}" class="${k === t ? "on" : ""}">${ic} ${n}</button>`).join("")}</div>
+      <label>الاسم<input type="text" id="wName" value="${esc(WAL_T.find(x => x[0] === t)[2])}"></label>
+      <label>فيها كام دلوقتي؟<input type="number" id="wAmt" inputmode="decimal" class="amt" placeholder="0"></label></div>
+    <div class="btns"><button class="btn pri" id="wOk">💾 حفظ</button></div><button class="btn wide" id="wNo">إغلاق</button>`);
+    $("#sheet").querySelectorAll("[data-wt]").forEach(b => b.onclick = () => { t = b.dataset.wt; draw(); });
+    $("#wNo").onclick = closeSheet;
+    $("#wOk").onclick = () => { const n = $("#wName").value.trim(), v = parseFloat($("#wAmt").value);
+      if (!n) return toast("اكتب الاسم"); if (!(v >= 0)) return toast("اكتب الرصيد اللي فيها");
+      S.wal = (S.wal || []).concat([{ id: "w" + Date.now(), t, ic: WAL_T.find(x => x[0] === t)[1], name: n, base: v, at: Date.now() }]);
+      saveS(); closeSheet(); renderAll(); toast("اتضافت ✅"); };
+  }; draw();
+}
+/** «🔁 حوّلت»: from one wallet to another (سحبت من فودافون كاش، حطيت فلوس في InstaPay…). */
+function openMove(id) {
+  const old = id ? moneyList.find(m => m.id === id) : null, ws = wallets();
+  const m = old ? Object.assign({}, old) : { id: "m" + Date.now(), date: ymd(new Date()), kind: "move", cat: "move", w: ws[1] ? ws[1].id : "cash", w2: "cash", amount: "", note: "" };
+  const draw = () => { sheet(`<h3>🔁 حوّلت فلوس</h3>
+    <div class="form"><div class="wl">من</div><div class="chips">${ws.map(x => `<button data-wf="${x.id}" class="${x.id === (m.w || "cash") ? "on" : ""}">${x.ic} ${esc(x.name)}</button>`).join("")}</div>
+      <div class="wl">لـ</div><div class="chips">${ws.map(x => `<button data-wt2="${x.id}" class="${x.id === m.w2 ? "on" : ""}">${x.ic} ${esc(x.name)}</button>`).join("")}</div>
+      <label>كام؟<input type="number" id="mvAmt" inputmode="decimal" class="amt" value="${m.amount || ""}" placeholder="0"></label>
+      <small class="mut">لو فيه مصاريف سحب/تحويل سجّلها مصروف لوحدها.</small>
+      <label>التاريخ<input type="date" id="mvDate" value="${m.date}"></label></div>
+    <div class="btns"><button class="btn pri" id="mvOk">💾 حفظ</button>${old ? '<button class="btn dan" id="mvDel">🗑️ مسح</button>' : ""}</div><button class="btn wide" id="mvNo">إغلاق</button>`);
+    const keep = () => { m.amount = $("#mvAmt").value; m.date = $("#mvDate").value; };
+    $("#sheet").querySelectorAll("[data-wf]").forEach(b => b.onclick = () => { keep(); m.w = b.dataset.wf; draw(); });
+    $("#sheet").querySelectorAll("[data-wt2]").forEach(b => b.onclick = () => { keep(); m.w2 = b.dataset.wt2; draw(); });
+    $("#mvNo").onclick = closeSheet;
+    $("#mvOk").onclick = async () => { keep(); const a = parseFloat(m.amount);
+      if (!(a > 0)) return toast("اكتب المبلغ"); if ((m.w || "cash") === m.w2) return toast("اختار محفظتين مختلفين");
+      m.amount = a; m.manual = 1; m.note = walOf(m.w).name + " ← " + walOf(m.w2).name;
+      await dbPut("money", m); closeSheet(); await load(); renderAll(); toast("اتحوّلت ✅"); };
+    if (old) $("#mvDel").onclick = async () => { if (!confirm("تمسح ده؟")) return; await dbDel("money", m.id); closeSheet(); await load(); renderAll(); };
+  }; draw();
 }
 let fRef = new Date();
 function renderMoney() {
   const p = period(fRef), st = stats(p), w = workMoney(p, st), bal = w.inAll - w.outAll;
   $("#fTitle").textContent = p.title;
   const cw = cashNow();
-  $("#fBal").innerHTML = `<div class="mt">💵 الفلوس اللي معاك دلوقتي</div>
-    ${cw == null ? `<button class="btn pri wide" id="cashSet">اكتب معاك كام دلوقتي، وأنا أحسبلك الباقي</button>`
-      : `<div class="mv" style="color:${cw < 0 ? "#f87171" : "var(--ok)"}">${cw < 0 ? "−" : ""}${money(Math.abs(cw))} <small>جنيه</small> <button class="link" id="cashSet">اظبطها</button></div>`}
+  const ws = wallets(), many = ws.length > 1;
+  $("#fBal").innerHTML = `<div class="mt">💵 الفلوس اللي معاك دلوقتي${many ? " (كله)" : ""}</div>
+    ${cw == null ? `<button class="btn pri wide" data-wal="cash">اكتب معاك كام دلوقتي، وأنا أحسبلك الباقي</button>`
+      : `<div class="mv" style="color:${cw < 0 ? "#f87171" : "var(--ok)"}">${cw < 0 ? "−" : ""}${money(Math.abs(cw))} <small>جنيه</small>${many ? "" : ' <button class="link" data-wal="cash">اظبطها</button>'}</div>`}
+    ${many ? `<div class="wals">${ws.map(x => { const b = walBal(x);
+      return `<button class="wal" data-wal="${x.id}"><i>${x.ic}</i><span>${esc(x.name)}</span><b style="color:${b < 0 ? "#f87171" : ""}">${b == null ? "اكتب كام" : (b < 0 ? "−" : "") + money(Math.abs(b))}</b></button>`; }).join("")}</div>` : ""}
+    <div class="wbtns"><button class="link" id="walAdd">➕ ${many ? "محفظة" : "ضيف محفظة (فودافون كاش، InstaPay…)"}</button>${many ? '<button class="link" id="walMove">🔁 حوّلت من محفظة لمحفظة</button>' : ""}</div>
     <div class="ml"><span>➕ دخل الشهر ده</span><span>${money(w.inAll)}</span></div>
     <div class="ml"><span>➖ صرفت الشهر ده</span><span>${money(w.outAll)}</span></div>`;
-  $("#cashSet").onclick = setCash;
+  $("#fBal").querySelectorAll("[data-wal]").forEach(b => b.onclick = () => setCash(b.dataset.wal));
+  $("#walAdd").onclick = addWallet; if ($("#walMove")) $("#walMove").onclick = () => openMove();
   const partial = w.passed < w.total;
   $("#fWork").innerHTML = `<div class="ch"><b>حسابك مع الشغل</b><span class="tag">${partial ? `عدّى ${w.passed} يوم من ${w.total}` : `${st.days} يوم • ${st.fri} جمعة`}</span></div>
     <div class="ml"><span>💼 مرتب ${partial ? `الأيام اللي عدّت (${w.passed} × ${money(daily())})` : "الشهر"}</span><span>${money(w.base)}</span></div>
@@ -529,13 +591,15 @@ function renderMoney() {
   let h = "", cur = "";
   for (const m of w.list) {
     if (m.date !== cur) { cur = m.date; h += `<div class="mh">${dayName(m.date)} ${parseYmd(m.date).getDate()} ${MONTHS[parseYmd(m.date).getMonth()]}</div>`; }
-    const k = KINDS[m.kind] || KINDS.out;
-    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.co ? (coBack.has(m.id) ? '<em class="cot ok">🏢 رجعت ✅</em> ' : '<em class="cot">🏢 للشركة</em> ') : ""}${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
+    if (m.kind === "move") { h += `<button class="mrow mv" data-mv="${m.id}"><span class="mc">🔁 تحويل</span><span class="mn">${walOf(m.w).ic} ${esc(walOf(m.w).name)} ← ${walOf(m.w2).ic} ${esc(walOf(m.w2).name)}</span><b>${money(m.amount)}</b></button>`; continue; }
+    const k = KINDS[m.kind] || KINDS.out, wi = m.w && m.w !== "cash" && m.kind !== "ded" ? walOf(m.w).ic + " " : "";
+    h += `<button class="mrow${m.amount ? "" : " fix"}" data-id="${m.id}"><span class="mc">${catLbl(m.kind, m.cat)}</span><span class="mn">${m.co ? (coBack.has(m.id) ? '<em class="cot ok">🏢 رجعت ✅</em> ' : '<em class="cot">🏢 للشركة</em> ') : ""}${wi}${m.audio ? "🎙️ " : ""}${esc(m.note || m.text || k.lbl)}</span>
       <b style="color:${k.col}">${m.amount ? (m.kind === "in" ? "+" : "−") + money(m.amount) : "؟"}</b></button>`;
   }
   $("#fList").innerHTML = pendingHTML() + (h || '<div class="card empty">سجّل أي فلوس دخلت أو صرفتها من الزراير اللي فوق 👆</div>');
   if ($("#vRetry")) $("#vRetry").onclick = () => { MishwariApp.moneyRetry(); toast("بيجرّب…"); setTimeout(renderMoney, 4000); };
-  $("#fList").querySelectorAll(".mrow").forEach(b => b.onclick = () => openMoney(null, b.dataset.id));
+  $("#fList").querySelectorAll(".mrow[data-id]").forEach(b => b.onclick = () => openMoney(null, b.dataset.id));
+  $("#fList").querySelectorAll("[data-mv]").forEach(b => b.onclick = () => openMove(b.dataset.mv));
   renderDues(); renderLent();
 }
 /* ---------- money by voice (Android app: VoiceService + Voice.java write it with Gemini) ---------- */
@@ -578,7 +642,8 @@ window.mishwariMic = () => toast("تمام 👍 اضغط مطوّل على ال�
 
 function openMoney(kind, id) {
   const old = id ? moneyList.find(m => m.id === id) : null;
-  const m = old ? Object.assign({}, old) : { id: "m" + Date.now(), date: ymd(new Date()), kind, cat: KINDS[kind].cats[0][0], amount: "", note: "" };
+  if (old && old.kind === "move") return openMove(id);
+  const m = old ? Object.assign({}, old) : { id: "m" + Date.now(), date: ymd(new Date()), kind, cat: KINDS[kind].cats[0][0], amount: "", note: "", w: S.lastW || "" };
   const draw = () => {
     const k = KINDS[m.kind];
     sheet(`<h3>${old ? "تعديل" : k.ic + " " + k.lbl}</h3>
@@ -587,6 +652,7 @@ function openMoney(kind, id) {
         ${m.audio ? `<div class="vbox"><audio controls preload="none" data-au="${m.audio}"></audio>${m.text ? `<p>«${esc(m.text)}»</p>` : "<p>مفهمتش الكلام، اسمعه واكتب المبلغ</p>"}</div>` : ""}
         <label>المبلغ (جنيه)<input type="number" id="fAmt" inputmode="decimal" value="${m.amount || ""}" placeholder="0" class="amt"></label>
         <div class="chips">${k.cats.map(([c, l]) => `<button data-c="${c}" class="${c === m.cat ? "on" : ""}">${l}</button>`).join("")}</div>
+        ${m.kind !== "ded" && wallets().length > 1 ? `<div class="wl">${m.kind === "in" ? "دخلت فين؟" : "دفعت منين؟"}</div><div class="chips wch">${wallets().map(x => `<button data-w="${x.id}" class="${x.id === (m.w || "cash") ? "on" : ""}">${x.ic} ${esc(x.name)}</button>`).join("")}</div>` : ""}
         ${m.kind === "out" ? `<label class="sw"><span>🏢 دفعتها للشركة (المفروض ترجعهالي)</span><input type="checkbox" id="fCo" ${m.co ? "checked" : ""}></label>` : ""}
         <label>ملاحظة (اختياري)<input type="text" id="fNote" value="${esc(m.note || "")}" placeholder="مثلاً: سلفة من المشرف"></label>
         <label>التاريخ<input type="date" id="fDate" value="${m.date}"></label>
@@ -595,13 +661,15 @@ function openMoney(kind, id) {
       <button class="btn wide" id="fClose">إغلاق</button>`);
     const keep = () => { m.amount = $("#fAmt").value; m.note = $("#fNote").value; m.date = $("#fDate").value; if ($("#fCo")) m.co = $("#fCo").checked ? 1 : 0; };
     $("#sheet").querySelectorAll(".seg button").forEach(b => b.onclick = () => { keep(); m.kind = b.dataset.k; m.cat = KINDS[m.kind].cats[0][0]; draw(); });
-    $("#sheet").querySelectorAll(".chips button").forEach(b => b.onclick = () => { keep(); m.cat = b.dataset.c; draw(); });
+    $("#sheet").querySelectorAll(".chips button[data-c]").forEach(b => b.onclick = () => { keep(); m.cat = b.dataset.c; draw(); });
+    $("#sheet").querySelectorAll(".chips button[data-w]").forEach(b => b.onclick = () => { keep(); m.w = b.dataset.w === "cash" ? "" : b.dataset.w; draw(); });
     $("#fClose").onclick = closeSheet;
     $("#fSave").onclick = async () => {
       keep(); const a = parseFloat(m.amount);
       if (!(a > 0)) return toast("اكتب المبلغ");
       if (!m.date) return toast("اختار التاريخ");
       m.amount = a; m.note = m.note.trim(); if (m.kind !== "out") m.co = 0; m.manual = 1;
+      if (m.kind === "ded") m.w = ""; else if (!old) { S.lastW = m.w || ""; saveS(); }
       await dbPut("money", m); closeSheet(); await load(); renderAll(); toast("اتسجل ✅");
     };
     if (old) $("#fDel").onclick = async () => { if (!confirm("تمسح ده؟")) return; await dbDel("money", m.id); if (m.audio) await dbDel("photos", m.audio); closeSheet(); await load(); renderAll(); };
@@ -1315,7 +1383,7 @@ function csv() {
   rows.push(["المرتب المستحق", Math.round(w.expected)]); rows.push(["استلمت من الشغل", Math.round(w.got)]); rows.push(["الباقي ليك", Math.round(w.left)]);
   rows.push(["مصاريف الشهر", Math.round(w.outAll)]);
   if (w.list.length) { rows.push([]); rows.push(["التاريخ", "النوع", "التصنيف", "المبلغ", "ملاحظة"]);
-    for (const m of w.list.slice().reverse()) rows.push([m.date, KINDS[m.kind].lbl, catLbl(m.kind, m.cat).replace(/^\S+\s/, ""), m.amount, m.note || ""]); }
+    for (const m of w.list.slice().reverse()) rows.push([m.date, (KINDS[m.kind] || { lbl: "تحويل" }).lbl, m.kind === "move" ? m.note : catLbl(m.kind, m.cat).replace(/^\S+\s/, ""), m.amount, m.note || ""]); }
   download("\ufeff" + rows.map(r => r.map(v => /[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(",")).join("\n"), "mishwari-" + p.a + ".csv", "text/csv");
 }
 function download(data, name, type) {
