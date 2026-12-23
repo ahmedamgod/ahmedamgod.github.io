@@ -15,8 +15,8 @@ export function makeSound({ THREE, ac, v = '' }) {
     if (c !== ctx) { ctx = c; master = c.createGain(); master.gain.value = 1; const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4; master.connect(comp).connect(c.destination); }
     if (master.gain.value === 0 && S.dk == null) master.gain.value = 1; return c; };
   const load = name => { if (bufs[name] || loading[name]) return loading[name] || Promise.resolve(bufs[name]); const c = get(); if (!c) return Promise.resolve(null);
-    return (loading[name] = fetch(FILES + name + '.mp3' + v).then(r => r.arrayBuffer()).then(a => new Promise((res, rej) => c.decodeAudioData(a, res, rej)))
-      .then(b => { bufs[name] = b; return b; }).catch(() => null)); };
+    return (loading[name] = (name.startsWith('v/') ? vGet(name.slice(2)) : fetch(FILES + name + '.mp3' + v).then(r => r.arrayBuffer())).then(a => new Promise((res, rej) => c.decodeAudioData(a, res, rej)))
+      .then(b => { bufs[name] = b; return b; }).catch(() => { loading[name] = null; return null; })); };
   const pos = (src, o) => { if (!src) return null; if (src.isObject3D) { const m = src.matrixWorld.elements; return { x: m[12], y: m[13] + (o.y || 0), z: m[14] }; }
     return { x: src.x, y: (src.y || 0) + (o.y || 0), z: src.z }; };
   const panner = (c, o) => { const p = c.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = o.ref || 4; p.rolloffFactor = o.roll || 1.15; p.maxDistance = 10000; return p; };
@@ -95,6 +95,13 @@ export function makeLife({ THREE, scene, SND, people, me, busy = () => false, VO
 // ---- spoken lines (natural Egyptian neural voices, rendered once into snd/v/*.mp3; snd/v/index.json maps the text to its file)
 //   VOICE.talk(text, src) plays the recording of that exact line if there is one (returns its length in s, or 0)
 //   VOICE.hi(k, person) = greeting k in one of 3 voices · VOICE.tbt(day) = [[file, dur, text]…] lecture sentences
+// Voices are optional DOWNLOADED PACKS (not in the APK): game.js «حزم الأصوات» card saves pack files into Cache Storage 'sh-voices'
+// under VBASE + file + '.mp3' and sets localStorage sh_vpack_<id> = 1. A line whose pack isn't downloaded just stays silent.
+export const VBASE = /^https?:$/.test(location.protocol) && location.hostname !== 'app.safetyhero.local' ? new URL('snd/v/', location.href).href : 'https://ahmedamgod.github.io/safety-game/snd/v/';
+export const vHave = id => { try { return localStorage.getItem('sh_vpack_' + id) === '1'; } catch (e) { return false; } };
+async function vGet(f) { const pk = f.startsWith('tbt') ? 'tbt' : 'talk'; if (!vHave(pk)) throw 0;
+  if (window.caches) { try { const r = await (await caches.open('sh-voices')).match(VBASE + f + '.mp3'); if (r) return r.arrayBuffer(); } catch (e) {} }
+  const r = await fetch(VBASE + f + '.mp3'); if (!r.ok) throw 0; return r.arrayBuffer(); }
 export const vKey = t => String(t).replace(/<[^>]+>/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function makeVoice(SND, v = '') {
   let man = null, cur = null;
@@ -104,8 +111,8 @@ export function makeVoice(SND, v = '') {
   return {
     ready, stop,
     load: fs => SND.load(fs.map(f => 'v/' + f)),
-    talk(text, src) { if (!man) return 0; const e = man.talk[vKey(text)]; if (!e) return 0; SND.load(['v/' + e[0]]).then(() => play(e[0], src)); return e[1]; },
-    hi(k, p) { const f = `hi${k}_${['w1', 'w2', 'w3'][Math.random() * 3 | 0]}`; SND.load(['v/' + f]).then(() => SND.play('v/' + f, p, { vol: 1, ref: 4, max: 30, y: 1.6, rate: .97 + Math.random() * .06 })); },
+    talk(text, src) { if (!man || !vHave('talk')) return 0; const e = man.talk[vKey(text)]; if (!e) return 0; SND.load(['v/' + e[0]]).then(() => play(e[0], src)); return e[1]; },
+    hi(k, p) { if (!vHave('talk')) return; const f = `hi${k}_w1`; SND.load(['v/' + f]).then(() => SND.play('v/' + f, p, { vol: 1, ref: 4, max: 30, y: 1.6, rate: .97 + Math.random() * .06 })); },
     tbt: day => (man && man.tbt[day]) || [],
     play,
   };

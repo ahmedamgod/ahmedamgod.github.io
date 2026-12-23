@@ -307,11 +307,12 @@ function home() {
   <section class="card tip"><b>💡 معلومة سلامة</b><p>${HOME_TIPS[Math.random() * HOME_TIPS.length | 0]}</p></section>
   ${IN_APP ? '' : `<a class="dl" href="${APK_URL}"><span class="dl-ic">📲</span><span><b>نزّل التطبيق على الموبايل</b><small>Android APK · بيشتغل من غير نت</small></span></a>`}
   ${IOS && !STANDALONE ? `<div class="card ios-tip"><b>📲 نزّل اللعبة على الأيفون كتطبيق</b><ol><li>افتح الصفحة دي من <b>Safari</b>.</li><li>دوس زرار المشاركة <b>Share</b> <span class="ios-share">⬆️</span> اللي تحت.</li><li>انزل واختار <b>Add to Home Screen</b> وبعدين <b>Add</b>.</li></ol><small>هتلاقي أيقونة «بطل السلامة» على الشاشة، تفتحها زي أي تطبيق وتشتغل حتى من غير نت ✈️</small></div>` : ''}
+  <div id="vpacks"></div>
   <div id="ahmed-about"></div>
   <footer>صنع بواسطة <b>أحمد أمجد</b> · لعبة تعليمية للسلامة والصحة المهنية · <a href="#" id="ver">الإصدار ${VER ? VER.versionName : ''} · ما الجديد؟</a></footer>`;
   $('#ver').onclick = e => { e.preventDefault(); sfx.click(); whatsNew(true); };
   if (window.AhmedAbout) $('#ahmed-about').appendChild(AhmedAbout.card('بطل السلامة', { dark: true, version: VER ? VER.versionName : '' })); // shared «عن المطوّر» card
-  renderUpdate();
+  renderUpdate(); vpacks();
   $('#snd').onclick = () => { S.sound = !S.sound; save(); home(); sfx.click(); };
   $$('.lv, .feat').forEach(b => b.onclick = () => {
     const i = +b.dataset.i;
@@ -319,6 +320,31 @@ function home() {
     sfx.click(); startLevel(i);
   });
   show('home');
+}
+
+// ---------- voice packs (optional downloads; audio.js plays a voice only when its pack is here) ----------
+const VBASE = /^https?:$/.test(location.protocol) && location.hostname !== 'app.safetyhero.local' ? new URL('snd/v/', location.href).href : 'https://ahmedamgod.github.io/safety-game/snd/v/';
+const vHave = id => localStorage.getItem('sh_vpack_' + id) === '1';
+let VMAN = null; const vBusy = {};
+async function vpacks() {
+  if (!$('#vpacks')) return;
+  if (!VMAN) { try { VMAN = await (await fetch('snd/v/index.json?v=38')).json(); } catch (e) { return; } }
+  if (!VMAN.packs || !$('#vpacks')) return;
+  $('#vpacks').innerHTML = `<section class="card vpk"><b>🎙️ حزم الأصوات</b><p class="mut sm">الأصوات مش جوه التطبيق عشان يفضل خفيف. حمّل اللي يعجبك بس، واللعبة شغالة من غيرهم بالكلام المكتوب.</p>
+    ${Object.entries(VMAN.packs).map(([id, p]) => `<div class="vpk-r"><span>${p.t}<small>${(p.kb / 1024).toFixed(1)} ميجا</small></span>${vBusy[id] != null ? `<button class="btn sm" disabled>${vBusy[id]}%</button>`
+      : vHave(id) ? `<button class="btn ghost sm" data-del="${id}">✔ متحمّلة · امسح</button>` : `<button class="btn sm" data-get="${id}">⬇️ تحميل</button>`}</div>`).join('')}</section>`;
+  $$('#vpacks [data-get]').forEach(b => b.onclick = () => { sfx.click(); vGetPack(b.dataset.get); });
+  $$('#vpacks [data-del]').forEach(b => b.onclick = async () => { sfx.click(); const id = b.dataset.del; localStorage.setItem('sh_vpack_' + id, '0');
+    try { const c = await caches.open('sh-voices'); for (const f of VMAN.packs[id].f) await c['delete'](VBASE + f + '.mp3'); } catch (e) {} toast('اتمسحت 🗑️'); vpacks(); });
+}
+async function vGetPack(id) {
+  const fs = VMAN.packs[id].f; vBusy[id] = 0; vpacks();
+  try { const c = window.caches ? await caches.open('sh-voices') : null; let n = 0;
+    for (const f of fs) { const u = VBASE + f + '.mp3'; if (c && !(await c.match(u))) { const r = await fetch(u, { cache: 'reload' }); if (!r.ok) throw new Error(r.status); await c.put(u, r); }
+      vBusy[id] = Math.round(++n / fs.length * 100); const b = $('#vpacks .vpk-r button[disabled]'); if (b) b.textContent = vBusy[id] + '%'; }
+    localStorage.setItem('sh_vpack_' + id, '1'); vBusy[id] = null; sfx.click(); toast('✔ الحزمة اتحمّلت');
+  } catch (e) { vBusy[id] = null; toast('مفيش نت؟ جرّب تاني 📶'); }
+  vpacks();
 }
 
 function toast(m) {
@@ -890,7 +916,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=37').then(m => m.startWorld({
+  import('./world.js?v=38').then(m => m.startWorld({
     tone, sfx, buzz, audio: audioCtx,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -901,7 +927,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=37').then(m => m.startSolar({
+  import('./solar.js?v=38').then(m => m.startSolar({
     tone, sfx, buzz, day, audio: audioCtx,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },

@@ -20,6 +20,7 @@ jobs:
           D=ios/game
           rm -rf "$D" && mkdir -p "$D"
           cp -r index.html game.css art.js game.js world.js solar.js chars.js audio.js snd version.json icon.svg icon-192.png logo.svg logo-192.png apple-touch-icon.png manifest.webmanifest fonts lib "$D"/
+          find "$D/snd/v" -name "*.mp3" -delete   # voices = optional download packs (game.js vpacks), not bundled
       - name: Build unsigned IPA
         working-directory: safety-game/ios
         run: |

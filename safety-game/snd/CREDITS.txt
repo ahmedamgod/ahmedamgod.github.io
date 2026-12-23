@@ -30,4 +30,5 @@ steps_hard.mp3	#530588	Nox_Sound	Footsteps_Boots_Tile_Mono.wav	https://freesound
 vox.mp3 (7 clips × 2 s)	#383783 Man Coughing Cough · #125403 jasonLON Man clearing throat, coughing · #383785 Man Sneezing Sneeze · #693938 tadiyan man laugh · #272030 aldenroth2 Male Yawn	https://freesound.org/s/383783/ https://freesound.org/s/125403/ https://freesound.org/s/383785/ https://freesound.org/s/693938/ https://freesound.org/s/272030/
 crowd_ar.mp3	#816180	sounds_from_palestine	Arabic Crowd Ambience – Indoor Lobby	https://freesound.org/s/816180/
 
-snd/v/*.mp3 = spoken lines (TBT lecture, greetings, office and camp chat) rendered once with Microsoft neural text-to-speech voices ar-EG-ShakirNeural / ar-EG-SalmaNeural (pitch/rate varied per character). snd/v/index.json maps each line's text to its file.
+
+snd/v/*.mp3 = spoken lines (TBT lecture, greetings, office and camp chat), voiced with ElevenLabs (elevenlabs.io), model eleven_v3. Optional download packs, not bundled in the app.

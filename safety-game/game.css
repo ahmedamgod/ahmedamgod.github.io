@@ -371,3 +371,8 @@ body{-webkit-touch-callout:none}
 .w-card .w-sub{font-size:1.12rem;font-weight:700;line-height:1.9;background:rgba(255,255,255,.06);border-radius:14px;padding:12px 14px;margin:10px 0}
 .w-card .w-prog{height:6px;border-radius:4px;background:rgba(255,255,255,.12);overflow:hidden;margin:8px 0 4px}
 .w-card .w-prog i{display:block;height:100%;background:linear-gradient(90deg,#facc15,#f97316);transition:width .4s}
+/* voice packs card */
+.vpk p{margin:.3em 0 .6em}
+.vpk-r{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)}
+.vpk-r span{font-weight:700;font-size:.92rem}.vpk-r small{display:block;opacity:.65;font-weight:400}
+.vpk-r .btn.sm{flex:none;padding:8px 12px;font-size:.85rem;min-width:96px}
