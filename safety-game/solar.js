@@ -4,8 +4,8 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=39';
-import { makeSound, makeLife, makeVoice, vHave } from './audio.js?v=39';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=40';
+import { makeSound, makeLife, makeVoice, vHave } from './audio.js?v=40';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -1476,8 +1476,8 @@ export async function startSolar(o) {
   const crew = []; for (const n of npcs) { const o = n.p || n.g; if (o && o.visible && o.position.z < 165 && o.position.z > -400) { o.visible = false; crew.push(o); } }
   function crewToWork() { if (!crew.length) return; crew.forEach(o => { o.visible = true; }); crew.length = 0; tbtCrowd.forEach(p => { p.visible = false; }); say('👷 <b>العمال خلصوا الـ TBT واتوزعوا على البلوكات</b>، والشغل بدأ.', 4200); }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=39' });
-  const VOICE = makeVoice(SND, '?v=39');
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=40' });
+  const VOICE = makeVoice(SND, '?v=40');
   SND.load(['vox', 'eng_start', 'door_open', 'door_close', 'horn', 'horn_truck', 'steps', 'steps_hard', 'pile', 'hammer']);
   const sAmb = SND.loop('site_amb', null, { vol: .22 }), sWind = SND.loop('wind', null, { vol: .3 }), sStorm = SND.loop('storm', null, { vol: .9, on: false }), sBell = SND.loop('bell', null, { vol: .35, on: false });
   const sIdle = SND.loop('eng_idle', car, { vol: .55, ref: 5, max: 90, on: false }), sDrive = SND.loop('eng_drive', car, { vol: 0, ref: 5, max: 90, on: false }), sTire = SND.loop('tires', car, { vol: 0, ref: 4, max: 70, on: false });

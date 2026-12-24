@@ -328,7 +328,7 @@ const vHave = id => localStorage.getItem('sh_vpack_' + id) === '1';
 let VMAN = null; const vBusy = {};
 async function vpacks() {
   if (!$('#vpacks')) return;
-  if (!VMAN) { try { VMAN = await (await fetch('snd/v/index.json?v=39')).json(); } catch (e) { return; } }
+  if (!VMAN) { try { VMAN = await (await fetch('snd/v/index.json?v=40')).json(); } catch (e) { return; } }
   if (!VMAN.packs || !$('#vpacks')) return;
   $('#vpacks').innerHTML = `<section class="card vpk"><b>🎙️ حزم الأصوات</b><p class="mut sm">الأصوات مش جوه التطبيق عشان يفضل خفيف. حمّل اللي يعجبك بس، واللعبة شغالة من غيرهم بالكلام المكتوب.</p>
     ${Object.entries(VMAN.packs).map(([id, p]) => `<div class="vpk-r"><span>${p.t}<small>${(p.kb / 1024).toFixed(1)} ميجا</small></span>${vBusy[id] != null ? `<button class="btn sm" disabled>${vBusy[id]}%</button>`
@@ -916,7 +916,7 @@ function quizGo(l, api, tier) {
 let WORLD = null;
 function world(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز الموقع…</p></div>`;
-  import('./world.js?v=39').then(m => m.startWorld({
+  import('./world.js?v=40').then(m => m.startWorld({
     tone, sfx, buzz, audio: audioCtx,
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
     onExit: () => { WORLD = null; home(); },
@@ -927,7 +927,7 @@ function world(l, api) {
 function solar(l, api) {
   api.area.innerHTML = `<div class="loading"><div class="spin"></div><p>جاري تجهيز موقع الطاقة الشمسية…</p></div>`;
   let day = 1; try { day = +localStorage.getItem('sh_solar_day') || 1; } catch (e) {}
-  import('./solar.js?v=39').then(m => m.startSolar({
+  import('./solar.js?v=40').then(m => m.startSolar({
     tone, sfx, buzz, day, audio: audioCtx,
     restart: () => { WORLD = null; solar(l, api); },
     onEnd: (sc, learn) => { WORLD = null; api.end(sc, learn); },
