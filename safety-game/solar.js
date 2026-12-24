@@ -4,8 +4,8 @@
 // drill, permit closure) while catching violations in 6 blocks + the admin area. Hitting a worker = accident (ambulance comes).
 // Exports startSolar({tone,sfx,buzz,onEnd,onExit}) -> {stop, back, _dbg}.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=38';
-import { makeSound, makeLife, makeVoice, vHave } from './audio.js?v=38';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill, animeRest } from './chars.js?v=39';
+import { makeSound, makeLife, makeVoice, vHave } from './audio.js?v=39';
 
 const OK = 'سليم – مفيش مخالفة ✅';
 const DOC_OK = 'سليمة ✅ – ادّيها استيكر Inspected وتشتغل';
@@ -839,19 +839,24 @@ export async function startSolar(o) {
   let paused = true, over = false, hp = 100, inCar = true, lights = false, permit = false, t0 = performance.now(), T = 0;
   let speed = 0, steer = 0, heading = Math.PI, yaw = 0, pitch = .3, camDist = 10.5, lookT = 0, hurtCD = 0, found = 0, lastMsg = 0, limiter = false, gas = false, brk = false;
   let overT = 0, overFlag = false, fogNoLightT = 0, fogFined = false, obsAsk = 0, obsOk = 0, nmCD = 0, hintCD = 0, greeted = false, acc = null, drill = null, fireOut = 0, misDelay = 0, newLMove = null, newN = null, rescue = null, injured = 0, stopCD = 0, earTold = false, call = null, phoneT = 0, storm = false, stormK = 0;
-  const mine = [];
+  const mine = []; const LIVES = 5; let deadShown = false; const livesLeft = () => Math.max(0, LIVES - mine.length);
   const keys = {}, joy = { id: null, ox: 0, oy: 0, x: 0, y: 0 }, look = { id: null, x: 0, y: 0 };
   const fogAt = z => clamp(Math.min(z - 1180, 1452 - z) / 45, 0, 1);
   const zoneAt = z => z > 1150 ? (fogAt(z) > .4 ? { n: 'شبورة', lim: 40 } : { n: 'طريق أسفلت', lim: 80 }) : z > 385 ? { n: 'المدق', lim: 60 } : z > 250 ? { n: 'حرم الموقع', lim: 40 } : { n: 'داخل الموقع', lim: 20 };
   const refPos = () => inCar ? car.position : player.position;
   function hud() {
     $('.w-hpbar i').style.width = Math.max(0, hp) + '%'; $('.w-hpbar i').style.background = hp > 60 ? '#22c55e' : hp > 30 ? '#f59e0b' : '#ef4444';
-    $('#w-count').textContent = `⚠️ ${found}/${VIOL}`; $('#w-mine').textContent = `🚫 ${mine.length}`;
+    $('#w-count').textContent = `⚠️ ${found}/${VIOL}`; const lv = livesLeft(); $('#w-mine').textContent = lv > 0 ? '❤️'.repeat(lv) + '🤍'.repeat(LIVES - lv) : '💔'; if (!lv && !deadShown) outOfLives();
     carBtn.querySelector('span').textContent = inCar ? 'انزل' : 'اركب'; lightBtn.classList.toggle('on', lights); root.classList.toggle('driving', inCar); $('.w-lim').classList.toggle('on', limiter);
   }
   function say(m, ms = 3200) { msgEl.innerHTML = m; msgEl.classList.add('on'); lastMsg = performance.now() + ms; }
   function radio() { tone(880, .07, 'square', .05); setTimeout(() => tone(1320, .09, 'square', .05), 110); }
-  function fine(t, tip) { mine.push({ t, tip }); S('bad'); buzz([60, 40, 60]); say(`<b>🚫 مخالفة عليك: ${t}</b><br>${tip}`, 4500); hud(); }
+  function fine(t, tip) { if (over) return; mine.push({ t, tip }); S('bad'); buzz([60, 40, 60]);
+    say(`<b>🚫 مخالفة عليك: ${t}</b> (−❤️ فاضل ${livesLeft()})<br>${tip}`, 4500); hud(); }
+  // every violation of yours (speeding, no lights in fog, hitting someone, getting hurt…) costs a heart ❤️; no hearts left = the day ends
+  function outOfLives() { deadShown = true; setTimeout(() => { if (over || stopped) return; paused = true; speed = 0;
+      showPanel(`<div class="w-badge">💔</div><h3>خلصت فرصك</h3><p>عملت <b>${mine.length} مخالفات</b> على نفسك. مسؤول السلامة لازم يبقى قدوة: لو هو نفسه بيخالف، العمال مش هيلتزموا.</p><div class="w-opts">${mine.slice(-5).map(x => `<div class="opt">🚫 ${x.t}</div>`).join('')}</div><button class="btn big" id="w-dead">شوف النتيجة</button>`);
+      $('#w-dead').onclick = () => finishRound(true); }, 2500); }
   function hurt(n, why, tip) { if (hurtCD > 0 || over) return; hp -= n; hurtCD = 1.6; hud(); vig.classList.remove('hit'); void vig.offsetWidth; vig.classList.add('hit'); S('bad'); buzz([80, 40, 80]); say(`<b>${why}</b><br>${tip}`, 4500); if (hp <= 0) { hp = 0; hud(); die(why, tip); } }
 
   // ---------------- panels ----------------
@@ -1056,6 +1061,7 @@ export async function startSolar(o) {
   function evacBack() { if (!evac) return; const list = evac; evac = null;
     list.forEach(e => { const p = e.n.p; goTo(p, Math.hypot(p.position.x - e.x, p.position.z - e.z) < 110 ? [[e.x, e.z]] : [...route(p.position.x, p.position.z, e.x, e.z), [e.x, e.z]], 3.2, () => { p.position.y = e.y; p.rotation.y = e.ry; e.n.pose = e.pose; }); }); }
   function closeFlow() {
+    if (leftItems().length) { S('bad'); say(`📝 <b>لسه بدري على قفل التصريح</b><br>فيه ${leftItems().length} مخالفات لسه في الموقع. النجمة ⭐ هتوديك عليهم.`, 4500); return; }
     paused = true;
     askOne('📝', 'قفل تصريح العمل', 'الوردية خلصت. التصريح…', [['يتقفل بعد ما المكان يبقى آمن والعمال والمعدات يمشوا، والمسؤولين يمضوا على القفل', 1], ['يفضل مفتوح عشان بكرة', 0], ['يترمي عشان خلاص', 0]],
       'التصريح صالح للوردية بس. في الآخر يتقفل (Permit closure) بعد التأكد من المكان، وبكرة يتعمل تصريح جديد و TBT جديد.', s => { resume(); completeMission(s); });
@@ -1449,26 +1455,29 @@ export async function startSolar(o) {
   }
 
   // ---- the star ⭐ leads step by step: where to go now, and why (permit = TBT → 4 offices in order, patrol = nearest block with violations left)
+  const shownObj = o => { for (; o; o = o.parent) if (!o.visible && !o.userData.culled) return false; return true; };
+  const leftItems = () => items.filter(it => it.bad && !it.done && !it.hidden && (permit || it.free) && (!it.at.isObject3D || shownObj(it.at)));
+  function nearestLeft() { let best = null, bd = 1e9; const r = refPos(); for (const it of leftItems()) { const p = posOf(it), d = Math.hypot(p.x - r.x, p.z - r.z); if (d < bd) { bd = d; best = p; } } return best; }
+  const blockOf = p => BLOCKS.find(b => p.x >= b.x1 && p.x <= b.x2 && p.z >= b.z1 && p.z <= b.z2);
   const SIG_WHY = ['مقاول الباطن هو اللي بيطلب التصريح، فمهندس التنفيذ بتاعه يمضي الأول: يأكد الشغل والمكان والوقت.', 'مسؤول سلامة مقاول الباطن يراجع الـ TBT وتقييم المخاطر والمرفقات قبل ما يمضي.', 'مهندس تنفيذ المقاول الرئيسي يتأكد إن مفيش شغلانتين بيضاربوا في بعض (SIMOPS).', 'مسؤول سلامة المقاول الرئيسي هو آخر إمضاء: بيعتمد التصريح ويبقى ساري.'];
   const MIS_WHY = { equip: 'أي معدة جديدة لازم تتفحص وتاخد استيكر قبل ما تشتغل في الموقع.', nearmiss: 'البلاغ لازم يتشاف في مكانه بسرعة: نأمّن المكان ونعرف السبب.', heat: 'الإجهاد الحراري خطر على الحياة: لازم توصله بسرعة (بس بالسرعة المقررة).', drill: 'في الطوارئ كله يروح نقطة التجمع عشان العدّ (Head count).', spill: 'التسريب لازم يتوقف ويتحاصر قبل ما يكبر أو يولّع.', fire: 'الحريقة الصغيرة بتتطفي في أول دقيقة، بعدها بتكبر.', firstaid: 'الجرح اللي بينزف محتاج إسعاف أولي فورًا.', storm: 'في العاصفة الشغل يقف والكل يروح المظلة لحد ما تعدّي.', close: 'التصريح صالح للوردية بس، ولازم يتقفل آخر اليوم بعد ما تتأكد إن المكان آمن.', arrive: 'يومك بيبدأ من البوابة: أول حاجة TBT مع العمال وبعدين التصريح.' };
   let stepKey = '';
   function stepOf(m) {
     if (m.id === 'permit') { if (sig) { const k = sig.i; return { k: 'sig' + k, at: { x: OFFS[k].x, z: 238 }, t: `إمضاء ${k + 1}/4: ${OFFS[k].role}`, why: `ادخل مكتب <b>${OFFS[k].who}</b> واتكلم معاه 💬. ${SIG_WHY[k]}` }; }
       return { k: 'tbt', at: TBTP, t: 'روح تجمّع الـ TBT', why: 'العمال مستنيينك جنب المكاتب. <b>مفيش حد بيدخل البلوكات قبل الـ TBT والتصريح</b>: المحاضرة الأول عشان كل واحد يعرف مخاطر شغل النهارده.' }; }
-    if (m.id === 'patrol') { let best = null, bd = 1e9; const r = refPos();
-      for (const it of items) { if (!it.bad || it.done || it.hidden || !(permit || it.free)) continue; const p = posOf(it), d = Math.hypot(p.x - r.x, p.z - r.z); if (d < bd) { bd = d; best = p; } }
+    if (m.id === 'patrol' || (m.id === 'close' && leftItems().length)) { const best = nearestLeft();
       if (!best) return { k: 'patrol-', t: m.t };
-      const b = BLOCKS.find(b => best.x >= b.x1 && best.x <= b.x2 && best.z >= b.z1 && best.z <= b.z2);
-      return b ? { k: 'patrol' + b.n, at: { x: (b.x1 + b.x2) / 2, z: (b.z1 + b.z2) / 2 }, t: `فتّش بلوك ${b.n} (${b.t})`, why: `لسه فيه مخالفات في <b>بلوك ${b.n}</b>. لف فيه على رجلك وافحص 🔍 أي حاجة شاكك فيها.` }
-        : { k: 'patrol-' + Math.round(best.x / 40) + Math.round(best.z / 40), at: best, t: 'فتّش المنطقة دي', why: 'فيه مخالفات لسه هنا. قرّب وافحص 🔍.' }; }
+      const b = blockOf(best), at = { x: best.x, z: best.z }, n = leftItems().length, pre = m.id === 'close' ? `قبل ما تقفل التصريح لسه فيه <b>${n} مخالفات</b>. ` : '';
+      return { k: m.id + Math.round(best.x) + '_' + Math.round(best.z), at, t: m.id === 'close' ? `لسه ${n} مخالفات قبل قفل التصريح` : b ? `فتّش في بلوك ${b.n} (${b.t})` : 'فتّش المنطقة دي',
+        why: pre + `النجمة واقفة على أقرب حاجة غلط${b ? ` في <b>بلوك ${b.n}</b>` : ''}: قرّب منها واضغط 🔍 افحص وشوف إيه المشكلة.` }; }
     return { k: m.id, at: m.at, t: m.t, why: MIS_WHY[m.id] };
   }
   // ---- nobody works in the blocks before the TBT + permit: the crew shows up there once the permit is signed
   const crew = []; for (const n of npcs) { const o = n.p || n.g; if (o && o.visible && o.position.z < 165 && o.position.z > -400) { o.visible = false; crew.push(o); } }
   function crewToWork() { if (!crew.length) return; crew.forEach(o => { o.visible = true; }); crew.length = 0; tbtCrowd.forEach(p => { p.visible = false; }); say('👷 <b>العمال خلصوا الـ TBT واتوزعوا على البلوكات</b>، والشغل بدأ.', 4200); }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=38' });
-  const VOICE = makeVoice(SND, '?v=38');
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=39' });
+  const VOICE = makeVoice(SND, '?v=39');
   SND.load(['vox', 'eng_start', 'door_open', 'door_close', 'horn', 'horn_truck', 'steps', 'steps_hard', 'pile', 'hammer']);
   const sAmb = SND.loop('site_amb', null, { vol: .22 }), sWind = SND.loop('wind', null, { vol: .3 }), sStorm = SND.loop('storm', null, { vol: .9, on: false }), sBell = SND.loop('bell', null, { vol: .35, on: false });
   const sIdle = SND.loop('eng_idle', car, { vol: .55, ref: 5, max: 90, on: false }), sDrive = SND.loop('eng_drive', car, { vol: 0, ref: 5, max: 90, on: false }), sTire = SND.loop('tires', car, { vol: 0, ref: 4, max: 70, on: false });

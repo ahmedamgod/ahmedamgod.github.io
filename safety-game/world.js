@@ -2,8 +2,8 @@
 // The player is the site's HSE officer: wears PPE at the gate, walks the site among working NPCs and moving
 // vehicles, inspects things and judges whether they are hazards. Uses globals PPE_ITEMS and OV from art.js.
 import * as THREE from './lib/three.module.min.js';
-import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill } from './chars.js?v=38';
-import { makeSound, makeLife, makeVoice } from './audio.js?v=38';
+import { animePerson, animeHelmet, animeLOD, animeWalk, animeStill } from './chars.js?v=39';
+import { makeSound, makeLife, makeVoice } from './audio.js?v=39';
 
 const SAFE = 'آمن – مفيش خطر هنا ✅';
 
@@ -583,7 +583,7 @@ export async function startWorld(o) {
     renderer.render(scene, camera);
   }
   // ---- real recorded sounds (audio.js, snd/*.mp3) ----
-  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=38' });
+  const SND = makeSound({ THREE, ac: o.audio || (() => null), v: '?v=39' });
   SND.load(['vox', 'horn_truck', 'steps', 'hammer']);
   SND.loop('site_amb', null, { vol: .3 }); SND.loop('wind', null, { vol: .15 });
   SND.loop('loader', truck, { vol: .7, rate: .8, ref: 5, max: 60 }); SND.loop('eng_idle', fork, { vol: .55, rate: 1.3, ref: 4, max: 45 }); SND.loop('backup', fork, { vol: .45, ref: 4, max: 40 });
@@ -591,7 +591,7 @@ export async function startWorld(o) {
   SND.loop('weld', { x: 16, y: 1, z: -22.9 }, { vol: .5, ref: 2.5, max: 35 }); SND.loop('crane', swing, { vol: .45, ref: 8, max: 80 });
   SND.loop('compactor', { x: -9.6, y: 1, z: -22 }, { vol: .35, rate: .7, ref: 3, max: 35 });
   let stepK = -1; const hamK = new Map();
-  const VOICE = makeVoice(SND, '?v=38');
+  const VOICE = makeVoice(SND, '?v=39');
   const LIFE = makeLife({ THREE, scene, SND, VOICE, people: () => npcs.map(n => n.p), me: () => player, busy: () => paused || !gateOpen });
   function updSnd(dt) {
     LIFE.update(dt);
